@@ -773,16 +773,20 @@ function stepSwimmers(dt) {
     for (let i = c.list.length - 1; i >= 0; i--) {
       const o = c.list[i], ax = o.x + Math.cos(o.h) * 70, ay = o.y + Math.sin(o.h) * 70;
       const margin = ax < 20 || ay < 20 || ax > W - 20 || ay > H - TASKBAR - 20;
-      if (margin || curS(ax, ay) < c.minS) {
+      const shore = margin || curS(ax, ay) < c.minS, flee = nearCursor(o.x, o.y);
+      if (shore) {
         let gx = curS(o.x + 10, o.y) - curS(o.x - 10, o.y), gy = curS(o.x, o.y + 10) - curS(o.x, o.y - 10);
         if (margin) { gx += (W / 2 - o.x) * 0.02; gy += ((H - TASKBAR) / 2 - o.y) * 0.02; }
         o.h = turnToward(o.h, Math.atan2(gy, gx), c.turn * dt);
+      } else if (flee) {
+        o.h = turnToward(o.h, Math.atan2(o.y - cursor.y, o.x - cursor.x), 4 * dt);
       } else {
         o.wander += dt * 0.3;
         o.h += (vnoise(o.wander, i * 13 + 3) - 0.5) * c.turn * dt;
       }
-      o.ph = (o.ph + dt * c.beat) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
-      o.x += Math.cos(o.h) * o.v * dt; o.y += Math.sin(o.h) * o.v * dt;
+      const rush = flee && !shore ? 3 : 1;           // imleçten kaçarken hızlı; kıyıya dönerken değil
+      o.ph = (o.ph + dt * c.beat * rush) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
+      o.x += Math.cos(o.h) * o.v * rush * dt; o.y += Math.sin(o.h) * o.v * rush * dt;
       if (curS(o.x, o.y) < c.minS * 0.4) { const n = spawnSwimmer(c); if (n) c.list[i] = n; else c.list.splice(i, 1); }
     }
   }
@@ -818,7 +822,8 @@ function stepBirds(dt) {
       b.modeT = b.mode ? 4 + Math.random() * 6 : 3 + Math.random() * 5;
     }
     b.wander += dt * 0.4;
-    if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
+    if (nearCursor(b.x, b.y)) { b.h = turnToward(b.h, Math.atan2(b.y - cursor.y, b.x - cursor.x), 4 * dt); b.flap = true; b.flapT = 1; }
+    else if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
       b.h = turnToward(b.h, Math.atan2(H2 / 2 - b.y, W / 2 - b.x), 1.3 * dt);
     else b.h += (b.mode * 0.55 + (vnoise(b.wander, i * 7.3) - 0.5) * 0.8) * dt;
     if ((b.flapT -= dt) <= 0) { b.flap = !b.flap; b.flapT = b.flap ? 0.8 + Math.random() * 1.2 : 2.5 + Math.random() * 4; }
@@ -832,6 +837,8 @@ function stepBirds(dt) {
    Simgeler
    ====================================================================== */
 let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
+let cursor = null;                                // boş masaüstündeki imleç (CSS pikseli); hayvanlar ondan kaçar
+const nearCursor = (x, y) => !!cursor && Math.hypot(x - cursor.x, y - cursor.y) < 120;
 function mulberry32(a) {
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
@@ -839,14 +846,18 @@ function mulberry32(a) {
 /* ======================================================================
    Boyut / ana döngü
    ====================================================================== */
-function resize() {
-  W = innerWidth; H = innerHeight;
+let RES = 1;                                     // görüntü kalitesi (ana programın genel tercihi): tuval çözünürlüğü çarpanı
+function sizeCanvas() {
   // Önizleme: sayfa tüm masaüstü boyutunda dizilip küçültülür, tuvale çok düşük çözünürlük yeter
-  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality) * RES;
   // Tuvalin gerçek kapladığı boyuta göre (küsuratlı: 2560 genişlik %150 ölçekte 1706.67 olur, innerWidth 1707'ye yuvarlar),
   // yoksa tuval ekrandan bir piksel büyük kalır, tarayıcı tüm resmi ölçekler ve bulanıklaşır
   const box = cv.getBoundingClientRect();
   cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+}
+function resize() {
+  W = innerWidth; H = innerHeight;
+  sizeCanvas();
   Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
   buildNoise();
   allocField();
@@ -857,8 +868,8 @@ let lastT = 0, frameN = 0;
 const kayBuf = new Float32Array(16), birdBuf = new Float32Array(32), fishBuf = new Float32Array(24), turtBuf = new Float32Array(12);
 let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 function frame(now) {
+  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
   if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
   lastT = now;
@@ -939,8 +950,10 @@ requestAnimationFrame(frame);
    ====================================================================== */
 // Ayarları uygula: yalnız bilinen anahtarlar; kıyıyla ilgili olanlar arazi alanını yeniden hesaplatır, kalite tuvali yeniden kurar, kano sayısı artar ya da azalır
 function applySettings(v) {
+  flowersSun(v.sun);
   if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   // Yalnız panelde olan ayarlar kabul edilir: kaldırılan seçenekler (tanecik, kalite) eski ayar dosyasında kalsa da etkisizdir
+  if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
   let field = false, kay = false, bird = false, swim = false;
@@ -982,6 +995,7 @@ function startHostedMode() {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t === 'cursor') { const k = window.devicePixelRatio || 1; cursor = m.x === undefined ? null : { x: m.x / k, y: m.y / k }; return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];

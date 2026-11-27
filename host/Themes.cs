@@ -31,11 +31,6 @@ static class Themes
         return Ready(pageDir).Find(delegate(Dictionary<string, object> t) { return (t["id"] as string) == id; });
     }
 
-    public static List<string> ReadyIds(string pageDir)
-    {
-        return Ready(pageDir).ConvertAll(delegate(Dictionary<string, object> t) { return t["id"] as string; });
-    }
-
     public static string PageFor(string pageDir, string id)
     {
         var theme = Find(pageDir, id);

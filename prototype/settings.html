@@ -10,9 +10,9 @@
   - Tema ve parametreler themes.json'dan gelir, denetimler listeye göre kendiliğinden üretilir
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / autostart {v} / autostartWarnSeen / lang {v} / updateCheck / updateProgram
-      alınan: init {theme,params,screen,autostart,autostartWarn,autostartSw,fps,rotate,lang,langEff,langSys} / themeChanged {id} / lang {v,eff,sys}
-              / icons {vis,r} / autostart {v} / updateState {version,status,error} (status: checking / available / installing / latest / error)
+      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / autostartWarnSeen / lang {v} / updateCheck / updateProgram
+      alınan: init {theme,params,screen,autostartWarn,autostartSw,fps,lang,langEff,langSys} / themeChanged {id} / lang {v,eff,sys}
+              / icons {vis,r} / updateState {version,status,error} (status: checking / available / installing / latest / error)
               / stats {cpu,ram,gpu} (2 saniyede bir, WebView2 alt süreçleri dahil; cpu ve gpu yüzde, ram MB, -1 = alınamadı)
 -->
 <style>
@@ -36,13 +36,14 @@
   .top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 24px; }
   .brand { font-size: 24px; line-height: 1; font-weight: 750; letter-spacing: -.8px; color: var(--accent); }
   .top-right { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
-  .lang-row { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); }
-  .lang-row svg { width: 15px; height: 15px; flex: none; }
-  .lang-row select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
-    width: 130px; flex: none; padding: 7px 7px; cursor: pointer; }
-  .lang-row.pref { white-space: nowrap; }
-  .lang-row.pref select { width: auto; }
-  .lang-row select:hover, .lang-row select:focus-visible { border-color: var(--accent); outline: none; }
+  .pref { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+  .pref select, .lang select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px; cursor: pointer; }
+  .pref select:hover, .pref select:focus-visible { border-color: var(--accent); outline: none; }
+  /* Dil: yalnız simge görünür, görünmez seçim kutusu üstünü kaplar */
+  .lang { position: relative; display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
+  .lang:hover, .lang:focus-within { border-color: var(--accent); color: var(--text); }
+  .lang svg { width: 16px; height: 16px; }
+  .lang select { position: absolute; inset: 0; width: 100%; opacity: 0; }
   html:not(.ready) body { visibility: hidden; }   /* metinler dile göre doldurulmadan gösterme */
 
   .switch-row { position: relative; display: flex; align-items: center; gap: 9px; color: var(--muted); cursor: pointer; white-space: nowrap; }
@@ -125,6 +126,7 @@
   .preview-card { grid-area: preview; display: flex; flex-direction: column; padding: 16px; }
   .preview-head { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .adaptive-switch[hidden] { display: none; }
+  .new-look { margin-left: auto; padding: 5px 11px; }
   .preview-head h2 { font-size: 21px; font-weight: 650; letter-spacing: -.03em; line-height: 1.2; }
   .stage { display: flex; flex: 1 1 0; min-height: 0; overflow: hidden; align-items: center; justify-content: center; }
   .preview { position: relative; flex: none; overflow: hidden; border-radius: 14px; background: var(--panel-2); }
@@ -230,18 +232,16 @@
     <div class="stats" id="stats" data-i18n-title="statsTitle" title="">
       <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>
     </div>
-    <label class="lang-row pref" data-i18n-title="fpsTitle">
+    <label class="pref" data-i18n-title="fpsTitle">
       <span data-i18n="fps">Smoothness</span><select id="fps"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
     </label>
-    <label class="lang-row pref" data-i18n-title="rotateTitle">
-      <span data-i18n="rotate">Change theme</span><select id="rotate"></select>
+    <label class="pref" data-i18n-title="qualityTitle">
+      <span data-i18n="quality">Quality</span><select id="res"><option value="100" data-i18n="qualityHigh">High</option><option value="75" data-i18n="qualityMid">Medium</option><option value="50" data-i18n="qualityLow">Low</option></select>
     </label>
-    <label class="lang-row">
+    <label class="switch-row" data-i18n-title="gameTitle"><span data-i18n="game">Game mode</span><input type="checkbox" id="game" role="switch"><i class="switch" aria-hidden="true"></i></label>
+    <label class="lang">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.8 1.7 2.7 3.8 2.7 6.2S9.8 12.5 8 14.2C6.2 12.5 5.3 10.4 5.3 8S6.2 3.5 8 1.8z"/></svg>
       <select id="lang" data-i18n-title="language" aria-label="Language"></select>
-    </label>
-    <label class="switch-row" data-i18n-title="autostartTitle" title="Run Flowers automatically when you sign in">
-      <span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart"><i class="switch"></i>
     </label>
   </div>
 </header>
@@ -257,7 +257,7 @@
   </div>
 
   <section class="card preview-card">
-    <div class="preview-head"><h2 id="themeName">&nbsp;</h2><label class="switch-row adaptive-switch" id="adaptiveRow" hidden><span data-i18n="adaptive">Adaptive</span><input type="checkbox" id="adaptive" role="switch" checked><i class="switch" aria-hidden="true"></i></label></div>
+    <div class="preview-head"><h2 id="themeName">&nbsp;</h2><button class="ghost-btn new-look" id="newLook" data-i18n="newLook" data-i18n-title="newLookTitle">New look</button><label class="switch-row adaptive-switch" id="adaptiveRow" hidden><span data-i18n="adaptive">Adaptive</span><input type="checkbox" id="adaptive" role="switch" checked><i class="switch" aria-hidden="true"></i></label></div>
     <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe></div></div>
   </section>
 
@@ -282,7 +282,7 @@ const host = window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
-  langSetting: 'auto', langSys: 'en', fps: 30, rotate: 0, autostartWarn: false, autostartSw: '',
+  langSetting: 'auto', langSys: 'en', fps: 30, res: 100, game: 0, autostartWarn: false, autostartSw: '',
   updateVersion: '', updateStatus: '', updateError: '' };
 const $ = id => document.getElementById(id);
 const frame = $('preview');
@@ -339,9 +339,9 @@ function applyStatic() {
     Object.entries(LANGS).map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
   $('lang').value = state.langSetting in LANGS ? state.langSetting : 'auto';
   $('lang').setAttribute('aria-label', t('language'));
-  $('rotate').innerHTML = [0, 15, 60, 180].map(n => `<option value="${n}">${t('rotate' + n)}</option>`).join('');
-  $('rotate').value = state.rotate;
   $('fps').value = state.fps;
+  $('res').value = state.res;
+  $('game').checked = state.game === 1;
 }
 async function setLang(code) {
   if (!LANGS[code]) code = 'en';
@@ -422,7 +422,7 @@ const ICONS = { time: '🕒', season: '🍂', treeSize: '🌳', sigma: '📏', w
 const ENDS = { warp: ['straight', 'curvy'], shoal: ['less', 'more'], shallow: ['narrow', 'wide'], cover: ['less', 'more'], flow: ['still', 'fast'], wind: ['none', 'strong'], life: ['quiet', 'busy'],
   palms: ['none', 'more'], kayaks: ['none', 'more'], birds: ['none', 'more'], fishSchools: ['none', 'more'], turtles: ['none', 'more'],
   'beach.sigma': ['near', 'far'], 'beach-turquoise.sigma': ['near', 'far'], 'meadow.sigma': ['small', 'big'], 'forest.sigma': ['narrow', 'wide'] };
-const OPTION_ICONS = { time: ['🔄', '☀️', '🌇', '🌙'], season: ['🌸', '☀️', '🍂', '❄️'] };
+const OPTION_ICONS = { time: ['🔄', '☀️', '🌇', '🌙'], season: ['🌸', '☀️', '🍂', '❄️', '🔄'] };
 const icon = key => ICONS[key] ? `<span class="icon" aria-hidden="true">${ICONS[key]}</span>` : '';
 const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
 let advOpen = false;
@@ -557,10 +557,12 @@ function flashSaved() {
   }, 700);
 }
 
-$('autostart').addEventListener('change', e => send({ t: 'autostart', v: e.target.checked }));
-// Genel tercihler (temadan bağımsız): kare hızı yalnız duvar kâğıdına gider, önizleme 30 fps kalır
-for (const key of ['fps', 'rotate']) $(key).addEventListener('change', e => { state[key] = +e.target.value; send({ t: 'pref', key, v: state[key] }); flashSaved(); });
+// Genel tercih (temadan bağımsız): kare hızı yalnız duvar kâğıdına gider, önizleme 30 fps kalır
+$('fps').addEventListener('change', e => { state.fps = +e.target.value; send({ t: 'pref', key: 'fps', v: state.fps }); flashSaved(); });
+$('res').addEventListener('change', e => { state.res = +e.target.value; send({ t: 'pref', key: 'res', v: state.res }); flashSaved(); });
+$('game').addEventListener('change', e => { state.game = e.target.checked ? 1 : 0; send({ t: 'pref', key: 'game', v: state.game }); flashSaved(); });
 $('adaptive').addEventListener('change', e => setParam('adaptive', e.target.checked ? 1 : 0));
+$('newLook').addEventListener('click', () => { setSeed(newSeed(), true); flashSaved(); });   // aynı tema, yeni yerleşim
 $('autostartWarnOk').addEventListener('click', () => { state.autostartWarn = false; showAutostartWarn(); send({ t: 'autostartWarnSeen' }); });
 // Otomatik başlatma uyarısı: ana program yalnız güvenlik yazılımının adını verir, cümle arayüz dilinde kurulur
 function showAutostartWarn() {
@@ -622,7 +624,7 @@ addEventListener('message', e => {
   if (e.source !== frame.contentWindow) return;
   const m = JSON.parse(e.data);
   if (m.t === 'ready') {                 // önizleme sayfası hazır: önce ayarlar, sonra simgeler
-    toPreview({ t: 'settings', v: valuesOf(themeById(state.theme)) });
+    toPreview({ t: 'settings', v: Object.assign(valuesOf(themeById(state.theme)), { sun: state.sun }) });
     if (state.icons) toPreview(state.icons);
   }
 });
@@ -647,12 +649,13 @@ function onHost(m) {
     state.langSetting = m.lang || 'auto';
     state.langSys = m.langSys || 'en';
     state.fps = m.fps === 60 || m.fps === 15 ? m.fps : 30;
-    state.rotate = m.rotate || 0;
+    state.res = m.res === 75 || m.res === 50 ? m.res : 100;
+    state.game = m.game === 1 ? 1 : 0;
     setLang(m.langEff || state.langSys).then(() => {        // önce dil dosyaları okunur, sonra arayüz çizilir
       state.theme = themeById(m.theme) && themeById(m.theme).status === 'ready' ? m.theme : 'beach';
       state.params = m.params || {};
       state.screen = m.screen;
-      $('autostart').checked = !!m.autostart;
+      state.sun = m.sun;                          // kaba konum: önizleme de duvar kâğıdı gibi güneşe uysun
       state.autostartWarn = !!m.autostartWarn;
       state.autostartSw = m.autostartSw || '';
       showAutostartWarn();
@@ -678,8 +681,6 @@ function onHost(m) {
   } else if (m.t === 'icons') {
     state.icons = m;
     toPreview(m);
-  } else if (m.t === 'autostart') {
-    $('autostart').checked = !!m.v;
   }
 }
 
@@ -690,7 +691,7 @@ function mockHost() {
   for (let c = 0; c < 4; c++) for (let row = 0; row < 9; row++) cell(c, row);
   for (const [c, row] of [[6, 0], [6, 1], [7, 3], [8, 3], [8, 4], [12, 1], [13, 1], [14, 1], [13, 2], [14, 2], [20, 0], [21, 0], [19, 5], [20, 5]]) cell(c, row);
   const bl = browserLang();
-  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, autostart: false, fps: 30, rotate: 0, lang: 'auto', langEff: bl, langSys: bl });
+  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, fps: 30, lang: 'auto', langEff: bl, langSys: bl });
   onHost({ t: 'icons', vis: true, r });
   setInterval(() => onHost({ t: 'stats', cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }), 2000);   // ana program yok: sahte veri
 }

@@ -825,18 +825,23 @@ function binCircles(list, layerIndex, gw, gh) {
    Simgeler
    ====================================================================== */
 let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
+let cursor = null;                                // boş masaüstündeki imleç (CSS pikseli); hayvanlar ondan kaçar
 
 /* ======================================================================
    Boyut / ana döngü
    ====================================================================== */
-function resize() {
-  W = innerWidth; H = innerHeight;
+let RES = 1;                                     // görüntü kalitesi (ana programın genel tercihi): tuval çözünürlüğü çarpanı
+function sizeCanvas() {
   // Önizleme: sayfa tüm masaüstü boyutunda dizilip küçültülür, tuvale çok düşük çözünürlük yeter
-  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality) * RES;
   // Tuvalin gerçek kapladığı boyuta göre (küsuratlı: 2560 genişlik %150 ölçekte 1706.67 olur, innerWidth 1707'ye yuvarlar),
   // yoksa tuval ekrandan bir piksel büyük kalır, tarayıcı tüm resmi ölçekler ve bulanıklaşır
   const box = cv.getBoundingClientRect();
   cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+}
+function resize() {
+  W = innerWidth; H = innerHeight;
+  sizeCanvas();
   Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
   buildNoise();
   allocField();
@@ -849,8 +854,8 @@ window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: gec
 let lastT = 0, frameN = 0;
 let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 function frame(now) {
+  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
   if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
   lastT = now;
@@ -866,8 +871,7 @@ function draw(now) {
   const dtNight = nightLast ? Math.min((now - nightLast) / 2000, 1) : 1;
   nightLast = now;
   night = nightTarget > night ? Math.min(nightTarget, night + dtNight) : Math.max(nightTarget, night - dtNight);
-  const decorScale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
-  const decor = meadowDecor.prepare((now - T0) / 1000, night, decorScale);
+  const decor = meadowDecor.prepare((now - T0) / 1000, night, cv._scale, cursor);
   const cat = P.showCat === 1 && typeof prepareMeadowCat === 'function' ? prepareMeadowCat(now) : null;
   const target = ensureTargets();
   // 30 / 60 karede iki bulut katmanı sırayla güncellenir; 15 karede her karede ikisi birden, yoksa bulut takılır
@@ -919,7 +923,7 @@ function draw(now) {
   gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, target.cloud.textures[1]); gl.uniform1i(U.uShade, 6);
   gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, decor.textures[0]); gl.uniform1i(U.uGround, 9);
   gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, decor.textures[1]); gl.uniform1i(U.uFlora, 10);
-  gl.uniform2f(U.uDecorSize, W, H); gl.uniform1f(U.uDecorScale, decorScale); gl.uniform4f(U.uPond, ...decor.pond);
+  gl.uniform2f(U.uDecorSize, W, H); gl.uniform1f(U.uDecorScale, cv._scale); gl.uniform4f(U.uPond, ...decor.pond);
   gl.uniform4fv(U.uFly, decor.flies); gl.uniform3fv(U.uFlyColor, decor.flyColors); gl.uniform1i(U.uFlyN, decor.flyN);
   gl.uniform4fv(U.uBird, decor.birds); gl.uniform1i(U.uBirdN, decor.birdN);
   gl.uniform3fv(U.uGlow, decor.glows); gl.uniform1i(U.uGlowN, decor.glowN);
@@ -962,7 +966,9 @@ requestAnimationFrame(frame);
    ====================================================================== */
 // Ayarları uygula: yalnız panelde olanlar; küme boyu değişince alan yeniden hesaplanır
 function applySettings(v) {
+  flowersSun(v.sun);
   if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
+  if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
   let field = false, adaptiveChanged = false;
@@ -995,6 +1001,7 @@ function startHostedMode() {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t === 'cursor') { const k = window.devicePixelRatio || 1; cursor = m.x === undefined ? null : { x: m.x / k, y: m.y / k }; return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];

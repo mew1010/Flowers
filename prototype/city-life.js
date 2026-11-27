@@ -53,7 +53,7 @@ const cityLife = (() => {
     const boats = Array.from({ length: 2 }, (_, i) => ({ s: (i + r() * 0.6) / 2, v: (11 + r() * 7) * (i % 2 ? -1 : 1), off: (i % 2 ? -0.2 : 0.2), color: CARS[(r() * CARS.length) | 0], length: (36 + r() * 12) * p.unit }));
     const flock = life.piazzas.filter(a => a.clear > 25).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     const pigeons = flock ? Array.from({ length: 10 }, () => ({ ph: r() * TAU, r: r(), a: r() * TAU, tone: r() })) : [];
-    return { walkers, strollers, vehicles, water, ripples, boats, flock, pigeons };
+    return { walkers, strollers, vehicles, water, ripples, boats, flock, pigeons, shift: 0 };
   }
 
   /* ---------- İnsan ve araç görselleri (+x yönüne bakar) ---------- */
@@ -101,7 +101,7 @@ const cityLife = (() => {
   const mod = (v, m) => ((v % m) + m) % m;
   // Tüm hareketlileri çizer (gündüz renkleriyle; karartmayı sayfa yapar); farı yanan araçları döndürür, farlar karartmadan sonra yakılır
   // dark: zemin zaten tam gece görüntüsü; buradakiler koyu renkle çizilmeli
-  function draw(c, p, life, a, t, night, opts, k, dark) {
+  function draw(c, p, life, a, t, night, opts, k, dark, cursor) {
     const busy = opts.life, lights = [], tint = dark ? nightTint : asIs;
     // Su dalgaları
     c.lineCap = 'round'; c.lineWidth = 1.2;
@@ -172,8 +172,12 @@ const cityLife = (() => {
     c.setTransform(k, 0, 0, k, 0, 0);
     // Güvercinler: meydanda yem yer, arada bir hep birlikte havalanıp bir tur atar
     if (a.flock && night < 0.6) {
-      const period = 29, local = mod(t, period), flying = local < 6, u = flying ? local / 6 : 0, lift = Math.sin(u * Math.PI);
-      const f = a.flock, spread = Math.min(f.w, f.h) * 0.42, cycle = Math.floor(t / period);
+      const period = 29, f = a.flock;
+      let local = mod(t + a.shift, period);
+      // İmleç meydana gelince yerdeki sürü sıradaki kalkışı hemen yapar (saat ileri alınır)
+      if (local >= 6 && cursor && Math.hypot(cursor.x - f.cx, cursor.y - f.cy) < Math.max(f.w, f.h) / 2 + 40) { a.shift += period - local; local = 0; }
+      const flying = local < 6, u = flying ? local / 6 : 0, lift = Math.sin(u * Math.PI);
+      const spread = Math.min(f.w, f.h) * 0.42, cycle = Math.floor((t + a.shift) / period + 1e-6);
       for (const [i, g] of a.pigeons.entries()) {
         const spot = n => { const ang = g.a + n * 2.4, d = f.clear + g.r * Math.max(10, spread - f.clear); return [f.cx + Math.cos(ang) * d * (f.w / Math.min(f.w, f.h)), f.cy + Math.sin(ang) * d * 0.8]; };
         const from = spot(cycle - 1), to = spot(cycle);

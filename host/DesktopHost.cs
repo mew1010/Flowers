@@ -4,7 +4,7 @@
 //   1. Çerçevesiz bir pencereyi masaüstü simgelerinin altına (duvar kâğıdı katmanı) takar; içinde WebView2 ile tema sayfası çalışır
 //   2. Ayar penceresi (prototype/settings.html): tema seçimi ve parametreler; duvar kâğıdına anında uygulanır, settings.json'a kaydedilir
 //   3. Masaüstü simgelerinin yerini 400 ms'de bir okur (masaüstü ListView'ine süreçler arası mesaj); değiştiyse sayfaya gönderir
-//   4. Öndeki pencere ekranı kaplayınca animasyonu duraklatır; tepsi simgesinden duraklatma, güncelleme ve çıkış
+//   4. Masaüstü görünmüyorken (pencereler, kilit, kapalı ekran) animasyonu duraklatır; tepsi simgesinden duraklatma, güncelleme ve çıkış
 //   5. Windows Gezgini duvar kâğıdı katmanını yeniden kurunca (ör. Win+D) pencere yok olur → kendiliğinden yeniden takılır
 //
 // Windows'taki .NET Framework derleyicisiyle derlenir (C# 5), bkz. build.ps1.
@@ -163,6 +163,35 @@ static class Json
     }
 }
 
+// Güneş saati ve yarımküre için kaba konum [enlem, boylam]: Windows "ülke veya bölge" ayarının merkezi; saat dilimi ondan
+// çok uzaksa (geniş ülkeler) boylam dilimden alınır. Ağ ve izin gerekmez; dosyaya ve günlüğe yazılmaz. Bulunamazsa null → sayfa saate uyar
+// shortcut: ülke merkezi, gün batımı yaklaşık 45 dakika şaşabilir; yetmezse Windows Konum API'si
+static class Place
+{
+    public static readonly double[] Sun = Find();
+
+    static double[] Find()
+    {
+        try
+        {
+            int geo = Native.GetUserGeoID(16 /* GEOCLASS_NATION */);
+            double lat, lon;
+            if (!Read(geo, 2 /* GEO_LATITUDE */, out lat) || !Read(geo, 3 /* GEO_LONGITUDE */, out lon)) return null;
+            double zone = TimeZoneInfo.Local.BaseUtcOffset.TotalHours * 15, off = Math.Abs(lon - zone) % 360;
+            return new double[] { lat, Math.Min(off, 360 - off) > 20 ? zone : lon };
+        }
+        catch (Exception ex) { Log.Write("Bölge konumu okunamadı: " + ex.Message); return null; }
+    }
+
+    static bool Read(int geo, int type, out double value)
+    {
+        value = 0;
+        var s = new StringBuilder(64);
+        return Native.GetGeoInfo(geo, type, s, s.Capacity, 0) > 0
+            && double.TryParse(s.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
+    }
+}
+
 // Kullanıcı ayarları: seçili tema + her temanın parametreleri (yalnız değiştirilenler saklanır)
 // %LOCALAPPDATA%\Flowers\settings.json
 static class Settings
@@ -171,7 +200,24 @@ static class Settings
     public static string Theme = "beach";
     public static string Lang = "auto";                // arayüz dili: "auto" ya da I18n.Supported içinden biri
     public static Dictionary<string, Dictionary<string, object>> Params = new Dictionary<string, Dictionary<string, object>>();
-    public static int Fps = 30, Rotate = 0;            // genel tercihler: kare hızı (15 / 30 / 60), tema değiştirme aralığı (dakika, 0 = kapalı)
+    public static int Fps = 30;                        // genel tercih: kare hızı (15 / 30 / 60)
+    public static int Res = 100;                       // genel tercih: görüntü kalitesi, çizim çözünürlüğü yüzdesi (100 / 75 / 50)
+
+    public static int Game;                             // genel tercih: oyun modu (0 / 1), tam ekran oyunda duvar kâğıdı tümden kapanır
+
+    // Kare hızını 15'e indiren neden (yoksa null). Unknown (masaüstü PC) prizde sayılır
+    // shortcut: oyun kolu girdisi boşta süresini sıfırlamaz; gerekirse XInput sorgulanır
+    public static string SlowBy
+    {
+        get
+        {
+            if (SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline) return "pilde";
+            return Native.IdleMs() > 5 * 60000 ? "boşta" : null;
+        }
+    }
+    // Duvar kâğıdının o anki kare hızı (kaydedilmez, kullanıcının seçimi kalır)
+    public static int WallFps { get { return SlowBy != null ? 15 : Fps; } }
+    public static Dictionary<string, object> FpsObj() { int f = WallFps; return Json.Obj("cap30", f != 60, "fps", f, "res", Res); }
 
     // Genel tercihler yalnız sabit değerleri kabul eder
     public static bool SetPref(string key, object v)
@@ -180,7 +226,8 @@ static class Settings
         try { if (v == null) return false; n = Convert.ToInt32(v); }
         catch { return false; }
         if (key == "fps" && (n == 15 || n == 30 || n == 60)) { Fps = n; return true; }
-        if (key == "rotate" && (n == 0 || n == 15 || n == 60 || n == 180)) { Rotate = n; return true; }
+        if (key == "res" && (n == 100 || n == 75 || n == 50)) { Res = n; return true; }
+        if (key == "game" && (n == 0 || n == 1)) { Game = n; return true; }
         return false;
     }
 
@@ -195,7 +242,8 @@ static class Settings
             if (root.TryGetValue("theme", out v) && v is string) Theme = (string)v;
             if (root.TryGetValue("lang", out v) && v is string) Lang = (string)v;
             if (root.TryGetValue("fps", out v)) SetPref("fps", v);
-            if (root.TryGetValue("rotate", out v)) SetPref("rotate", v);
+            if (root.TryGetValue("res", out v)) SetPref("res", v);
+            if (root.TryGetValue("game", out v)) SetPref("game", v);
             if (root.TryGetValue("params", out v) && v is Dictionary<string, object>)
                 foreach (var kv in (Dictionary<string, object>)v)
                 {
@@ -212,7 +260,7 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "rotate", Rotate, "params", Params)), new UTF8Encoding(false));
+            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "game", Game, "params", Params)), new UTF8Encoding(false));
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
     }
@@ -290,8 +338,10 @@ class HostContext : ApplicationContext
     readonly Queue<DateTime> restarts = new Queue<DateTime>();
     WallpaperForm form, dead;
     SettingsForm settingsWin;
-    DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue, nextRotate = DateTime.MaxValue;
+    DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue;
     bool manualPause, exiting;
+    bool gameOff;                                       // oyun modu duvar kâğıdını kapattı
+    DateTime gameFlip = DateTime.MaxValue;              // oyun durumu bu andan beri duvar kâğıdının durumundan farklı
     string autoStartSw;                                 // otomatik başlatma çalışmadıysa güvenlik yazılımının adı ("" = tanınmadı); sorun yoksa null
     string updateVersion, updateStatus = "", updateError = "";
     const string VersionUrl = "https://raw.githubusercontent.com/mew1010/Flowers/main/tools/version.json";
@@ -308,7 +358,6 @@ class HostContext : ApplicationContext
         Log.Write("Başladı, sayfa klasörü: " + pageDir + (showSettings ? "" : " (otomatik başlatma)"));
         if (showSettings) autoStartSw = AutoStartCheck.Detect(IsAutoStart());
         Settings.Load();
-        ScheduleRotate();
         I18n.Load(pageDir, Settings.Lang);
         exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ExitEventName);
         menuEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.MenuEventName);
@@ -323,7 +372,6 @@ class HostContext : ApplicationContext
         {
             manualPause = !manualPause;
             pauseItem.Checked = manualPause;
-            if (form != null) form.SetManualPause(manualPause);
         });
         autoStartItem = new ToolStripMenuItem(I18n.T("trayAutostart"), null, delegate { SetAutoStart(!autoStartItem.Checked); });
         autoStartItem.Checked = IsAutoStart();
@@ -422,41 +470,24 @@ class HostContext : ApplicationContext
         settingsWin.Activate();
     }
 
-    // Duvar kâğıdı sayfasına giden ayarlar: temanın parametreleri + genel kare hızı (cap30 ve fps temaya kaydedilmez)
+    // Duvar kâğıdı sayfasına giden ayarlar: temanın parametreleri + genel kare hızı ve kalite (cap30, fps, res temaya kaydedilmez)
     string SettingsMessage()
     {
         var v = new Dictionary<string, object>(Settings.For(Settings.Theme));
-        v["cap30"] = Settings.Fps != 60;
-        v["fps"] = Settings.Fps;
+        foreach (var kv in Settings.FpsObj()) v[kv.Key] = kv.Value;
+        v["sun"] = Place.Sun;
         return Json.Stringify(Json.Obj("t", "settings", "v", v));
     }
 
-    // Tema değiştir (ayar sayfası ve otomatik değiştirme ortak kullanır)
+    // Ayar sayfasından tema seçimi
     void SwitchTheme(string id)
     {
         string page = Themes.PageFor(pageDir, id);
         if (page == null || id == Settings.Theme) return;
         Settings.Theme = id;
         SaveSoon();
-        ScheduleRotate();
         if (form != null) form.LoadPage(page);
         Log.Write("Tema değişti: " + id);
-    }
-
-    // shortcut: sonraki değiştirme zamanı kaydedilmiyor, yeniden açılışta süre baştan; "günde bir" gibi uzun aralık eklenirse kaydet
-    void ScheduleRotate()
-    {
-        nextRotate = Settings.Rotate > 0 ? DateTime.Now.AddMinutes(Settings.Rotate) : DateTime.MaxValue;
-    }
-
-    void RotateTheme()
-    {
-        ScheduleRotate();
-        var ids = Themes.ReadyIds(pageDir);
-        if (ids.Count < 2) return;
-        string id = ids[(ids.IndexOf(Settings.Theme) + 1) % ids.Count];
-        if (!Settings.For(id).ContainsKey("seed")) Settings.For(id)["seed"] = new Random().Next(1000000);
-        SwitchTheme(id);
     }
 
     string UpdateStateMessage()
@@ -599,7 +630,7 @@ class HostContext : ApplicationContext
 
     void SaveSoon() { saveDue = DateTime.Now.AddMilliseconds(600); }
 
-    // Ayar sayfasından gelen iletiler: hello / set / reset / theme / pref / autostart / lang / updateProgram
+    // Ayar sayfasından gelen iletiler: hello / set / reset / theme / pref / autostartWarnSeen / lang / updateCheck / updateProgram
     public void OnSettingsMessage(string s)
     {
         var m = Json.Parse(s) as Dictionary<string, object>;
@@ -611,10 +642,10 @@ class HostContext : ApplicationContext
             case "hello":
                 Rectangle scr = Screen.PrimaryScreen.Bounds;
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "params", Settings.Params,
-                    "screen", Json.Obj("w", scr.Width, "h", scr.Height), "autostart", IsAutoStart(),
+                    "screen", Json.Obj("w", scr.Width, "h", scr.Height),
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
                     "lang", Settings.Lang, "langEff", I18n.Code, "langSys", I18n.Sys,
-                    "fps", Settings.Fps, "rotate", Settings.Rotate)));
+                    "fps", Settings.Fps, "res", Settings.Res, "game", Settings.Game, "sun", Place.Sun)));
                 if (updateVersion != null) PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
                 break;
@@ -637,7 +668,7 @@ class HostContext : ApplicationContext
                 Settings.Params.Remove(theme);
                 if (hasSeed) Settings.For(theme)["seed"] = seed;   // görüntü aynı kalsın, yalnız parametreler sıfırlansın
                 if (theme == Settings.Theme && form != null)
-                    form.Post(Json.Stringify(Json.Obj("t", "reset", "v", Json.Obj("cap30", Settings.Fps != 60, "fps", Settings.Fps))));
+                    form.Post(Json.Stringify(Json.Obj("t", "reset", "v", Settings.FpsObj())));
                 SaveSoon();
                 Log.Write("Varsayılana dönüldü: " + theme);
                 break;
@@ -654,15 +685,14 @@ class HostContext : ApplicationContext
                 SwitchTheme(id);
                 break;
             }
-            case "pref":                                    // genel tercihler: kare hızı, otomatik tema değiştirme
+            case "pref":                                    // genel tercih: kare hızı, görüntü kalitesi, oyun modu
             {
                 string key = m.ContainsKey("key") ? m["key"] as string : null;
                 object v;
                 if (key == null || !m.TryGetValue("v", out v) || !Settings.SetPref(key, v)) return;
                 SaveSoon();
-                if (key == "fps" && form != null)
-                    form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Json.Obj("cap30", Settings.Fps != 60, "fps", Settings.Fps))));
-                if (key == "rotate") ScheduleRotate();
+                if ((key == "fps" || key == "res") && form != null)
+                    form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.FpsObj())));
                 Log.Write("Tercih: " + key + " = " + v);
                 break;
             }
@@ -683,10 +713,6 @@ class HostContext : ApplicationContext
             case "updateProgram":
             case "updateCheck":
                 CheckForUpdates();
-                break;
-            case "autostart":
-                SetAutoStart(m["v"] is bool && (bool)m["v"]);
-                settingsWin.Post(Json.Stringify(Json.Obj("t", "autostart", "v", IsAutoStart())));
                 break;
         }
     }
@@ -832,8 +858,9 @@ class HostContext : ApplicationContext
             nextStart = DateTime.Now.AddSeconds(5);
             return;
         }
-        form = new WallpaperForm(pageDir, page, manualPause);
+        form = new WallpaperForm(pageDir, page);
         form.SettingsJson = SettingsMessage;
+        form.HostPause = delegate { return manualPause ? "elle" : hotkey.Locked ? "oturum kilitli" : hotkey.DisplayOff ? "ekran kapalı" : null; };
         form.IconsChanged += delegate(string json) { if (settingsWin != null) settingsWin.Post(json); };
         form.HandleDestroyed += OnFormGone;
         form.Show();
@@ -847,6 +874,7 @@ class HostContext : ApplicationContext
         dead = f;                                        // yok edilme geri çağrısının içinde tekrar girmemek için sonra zamanlayıcıda bırakılır
         if (exiting) return;
         if (f.Fatal) { Exit(); return; }
+        if (gameOff) return;                             // bilerek kapatıldı: yeniden deneme sayılmaz, oyun bitince açılır
 
         // 1 dakikada defalarca yok olduysa yeniden deneme: Gezgin ile inatlaşma
         restarts.Enqueue(DateTime.Now);
@@ -871,10 +899,36 @@ class HostContext : ApplicationContext
         PumpStats();
         if (settingsEvent.WaitOne(0)) OpenSettings();
         if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; Settings.Save(); }
-        if (form == null && !exiting && DateTime.Now >= nextStart) StartForm();
-        // Otomatik tema değiştirme: ayar penceresi açıkken yapılmaz (kapanınca süre yeniden başlar); duraklatılmışsa devam etmesi beklenir
-        if (settingsWin != null) ScheduleRotate();
-        else if (DateTime.Now >= nextRotate && form != null && !form.Paused) RotateTheme();
+        WatchGame();
+        if (form == null && !exiting && !gameOff && DateTime.Now >= nextStart) StartForm();
+    }
+
+    // Oyun modu: tam ekran 10 saniye sürerse duvar kâğıdı tümden kapanır (bellek ve ekran kartı oyuna kalır), 5 saniye yoksa yeniden açılır
+    void WatchGame()
+    {
+        // Kilitliyken ya da ekran kapalıyken bildirim durumu oyunu göstermez: duvar kâğıdı boşuna açılıp kapanmasın
+        if (hotkey.Locked || hotkey.DisplayOff) { gameFlip = DateTime.MaxValue; return; }
+        bool game = Settings.Game == 1 && FullScreenGame();
+        if (game == gameOff) { gameFlip = DateTime.MaxValue; return; }
+        if (gameFlip == DateTime.MaxValue) gameFlip = DateTime.Now;
+        if (Settings.Game == 1 && (DateTime.Now - gameFlip).TotalSeconds < (game ? 10 : 5)) return;   // ayar kapatıldıysa beklemeden açılır
+        gameOff = game;
+        gameFlip = DateTime.MaxValue;
+        Log.Write(game ? "Oyun modu: tam ekran uygulama var, duvar kâğıdı kapatılıyor" : "Oyun modu bitti, duvar kâğıdı açılıyor");
+        if (!game) nextStart = DateTime.Now;
+        else if (form != null) form.Shutdown();
+    }
+
+    // Ana ekranda tam ekran oyun / uygulama: Windows bildirim durumu (2: tam ekran uygulama ya da sunum, 3: tam ekran Direct3D)
+    // shortcut: tam ekran video da oyun sayılır; ayrım gerekirse oyun listesi tutulur
+    static bool FullScreenGame()
+    {
+        int state;
+        if (Native.SHQueryUserNotificationState(out state) != 0 || (state != 2 && state != 3)) return false;
+        IntPtr fg = Native.GetForegroundWindow();
+        Native.RECT r;
+        if (fg == IntPtr.Zero || Native.IsDesktopOrTaskbar(Native.ClassOf(fg)) || !Native.GetWindowRect(fg, out r)) return false;
+        return Screen.PrimaryScreen.Bounds.Contains((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
     }
 
     void Exit()
@@ -1022,16 +1076,25 @@ class ResourceMonitor
 }
 
 // Genel kısayol tuşunu alan gizli pencere (yalnız mesaj alır)
+// Görünmez mesaj penceresi: genel kısayol, oturum kilidi ve ekranın açık / kapalı bildirimi
+// shortcut: açılışta kilitsiz varsayılır, uzak masaüstü bağlantısının kopması izlenmez
 class HotkeyWindow : NativeWindow, IDisposable
 {
     public event EventHandler Pressed;
+    public bool Locked { get; private set; }
+    public bool DisplayOff { get; private set; }
     bool registered;
+    IntPtr displayNotify;
 
     public HotkeyWindow()
     {
         var cp = new CreateParams();
         cp.Parent = new IntPtr(-3);                     // HWND_MESSAGE: yalnız mesaj penceresi
         CreateHandle(cp);
+        if (!Native.WTSRegisterSessionNotification(Handle, 0 /* bu oturum */)) Log.Write("Oturum kilidi bildirimi alınamıyor");
+        var displayState = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");   // GUID_CONSOLE_DISPLAY_STATE
+        displayNotify = Native.RegisterPowerSettingNotification(Handle, ref displayState, 0);
+        if (displayNotify == IntPtr.Zero) Log.Write("Ekran durumu bildirimi alınamıyor");
     }
 
     public bool Register(uint modifiers, Keys key)
@@ -1043,6 +1106,17 @@ class HotkeyWindow : NativeWindow, IDisposable
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x0312 /* WM_HOTKEY */ && Pressed != null) Pressed(this, EventArgs.Empty);
+        if (m.Msg == 0x02B1 /* WM_WTSSESSION_CHANGE */)
+        {
+            long what = m.WParam.ToInt64();
+            if (what == 7 /* kilitlendi */ || what == 8 /* açıldı */) Locked = what == 7;
+        }
+        if (m.Msg == 0x0218 /* WM_POWERBROADCAST */ && m.WParam.ToInt64() == 0x8013 /* PBT_POWERSETTINGCHANGE */)
+        {
+            int state = Marshal.ReadInt32(m.LParam, 20);            // GUID (16) + uzunluk (4) + değer: 0 kapalı, 1 açık, 2 kısık
+            DisplayOff = state == 0;
+            Log.Write("Ekran: " + (state == 0 ? "kapalı" : state == 1 ? "açık" : "kısık"));
+        }
         base.WndProc(ref m);
     }
 
@@ -1050,7 +1124,9 @@ class HotkeyWindow : NativeWindow, IDisposable
     {
         if (registered) Native.UnregisterHotKey(Handle, 1);
         registered = false;
-        if (Handle != IntPtr.Zero) DestroyHandle();
+        if (displayNotify != IntPtr.Zero) Native.UnregisterPowerSettingNotification(displayNotify);
+        displayNotify = IntPtr.Zero;
+        if (Handle != IntPtr.Zero) { Native.WTSUnRegisterSessionNotification(Handle); DestroyHandle(); }
     }
 }
 
@@ -1144,29 +1220,29 @@ class SettingsForm : Form
 class WallpaperForm : Form
 {
     readonly WebView2 web;
-    readonly System.Windows.Forms.Timer iconTimer, fgTimer;
+    readonly System.Windows.Forms.Timer iconTimer, fgTimer, curTimer;
     readonly string pageDir;
     readonly IconReader reader = new IconReader();
     Rectangle screen;
     IntPtr parentHwnd, insertAfter;
-    string lastIcons = "";
-    int lastPause = -1;
-    bool manualPause, shuttingDown;
+    string lastIcons = "", lastCursor = "";
+    int lastPause = -1, lastFps = -1;
+    bool shuttingDown, memoryLow, memoryUnsupported;
+    DateTime pausedAt;
 
     public bool Fatal { get; private set; }
-    public bool Paused { get { return lastPause == 1; } }
 
     string page;                                        // seçili temanın sayfası (themes.json "page")
     public Func<string> SettingsJson;                   // sayfa hazır olunca ilk gönderilen ayar iletisi
+    public Func<string> HostPause;                      // programın duraklatma nedeni (elle, kilit, kapalı ekran); yoksa null
     public event Action<string> IconsChanged;           // simgeler değişince ayar önizlemesine iletilir
     public string LastIcons { get { return lastIcons; } }
     protected override bool ShowWithoutActivation { get { return true; } }
 
-    public WallpaperForm(string pageDir, string page, bool manualPause)
+    public WallpaperForm(string pageDir, string page)
     {
         this.pageDir = pageDir;
         this.page = page;
-        this.manualPause = manualPause;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -1186,9 +1262,10 @@ class WallpaperForm : Form
         fgTimer = new System.Windows.Forms.Timer();
         fgTimer.Interval = 500;
         fgTimer.Tick += delegate { PollForeground(); };
+        curTimer = new System.Windows.Forms.Timer();
+        curTimer.Interval = 100;
+        curTimer.Tick += delegate { PollCursor(); };
     }
-
-    public void SetManualPause(bool v) { manualPause = v; PollForeground(); }
 
     public void Post(string json)
     {
@@ -1244,11 +1321,12 @@ class WallpaperForm : Form
             core.WebMessageReceived += delegate
             {
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
-                lastIcons = ""; lastPause = -1; PollIcons(); PollForeground();
+                lastIcons = lastCursor = ""; lastPause = -1; lastFps = -1; PollIcons(); PollForeground();
             };
             core.Navigate(PageUrl);
             iconTimer.Start();
             fgTimer.Start();
+            curTimer.Start();
             Log.Write("WebView2 hazır: " + core.Environment.BrowserVersionString);
         }
         catch (Exception ex)
@@ -1422,34 +1500,70 @@ class WallpaperForm : Form
         Log.Write(string.Format("Simgeler değişti: {0} adet, görünür={1}", rects.Count, visible));
     }
 
-    // Ekran kaplanınca / tam ekranda duraklat
+    // Masaüstü görünmüyorsa duraklat; kare hızı da burada izlenir
     void PollForeground()
     {
         if (web.CoreWebView2 == null) return;
-        bool pause = manualPause;
-        string pauseBy = "";
-        IntPtr fg = Native.GetForegroundWindow();
-        int cloaked = 0;
-        if (!pause && fg != IntPtr.Zero && fg != Handle && Native.IsWindowVisible(fg)
-            && (Native.DwmGetWindowAttribute(fg, 14 /* DWMWA_CLOAKED */, out cloaked, 4) != 0 || cloaked == 0))
+        int fps = Settings.WallFps;                    // fiş takılınca / çekilince kare hızı değişir
+        if (fps != lastFps)
         {
-            var cls = new StringBuilder(64);
-            Native.GetClassName(fg, cls, 64);
-            string c = cls.ToString();
-            if (c != "Progman" && c != "WorkerW" && c != "Shell_TrayWnd" && c != "Shell_SecondaryTrayWnd")
-            {
-                Native.RECT wr;
-                Native.GetWindowRect(fg, out wr);
-                bool covers = wr.Left <= screen.Left && wr.Top <= screen.Top && wr.Right >= screen.Right && wr.Bottom >= screen.Bottom;
-                int cx = (wr.Left + wr.Right) / 2, cy = (wr.Top + wr.Bottom) / 2;
-                if (screen.Contains(cx, cy) && (covers || Native.IsZoomed(fg))) { pause = true; pauseBy = c; }
-            }
+            lastFps = fps;
+            Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.FpsObj())));
+            Log.Write("Kare hızı: " + fps + (Settings.SlowBy != null ? " (" + Settings.SlowBy + ")" : ""));
+            if (shuttingDown) return;                  // gönderim sırasında WebView2 öldüyse pencere kapatıldı
         }
-        int p = pause ? 1 : 0;
-        if (p == lastPause) return;
-        lastPause = p;
-        Post("{\"t\":\"pause\",\"v\":" + (pause ? "true" : "false") + "}");
-        Log.Write(pause ? "Duraklatıldı (ekranı kaplayan pencere ya da elle)" + (pauseBy == "" ? "" : ", ön pencere sınıfı " + pauseBy) : "Devam ediyor");
+        string why = (HostPause != null ? HostPause() : null) ?? FrontCovers() ?? Occlusion.Find(Screen.PrimaryScreen.WorkingArea);
+        int p = why != null ? 1 : 0;
+        if (p != lastPause)
+        {
+            lastPause = p;
+            pausedAt = DateTime.UtcNow;
+            Post("{\"t\":\"pause\",\"v\":" + (why != null ? "true" : "false") + "}");
+            Log.Write(why != null ? "Duraklatıldı: " + why : "Devam ediyor");
+            if (shuttingDown) return;
+        }
+        SetMemoryLow(why != null && (DateTime.UtcNow - pausedAt).TotalSeconds >= 60);
+    }
+
+    // Öndeki pencere ekranı kaplıyor ya da büyütülmüşse neden metni
+    string FrontCovers()
+    {
+        IntPtr fg = Native.GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == Handle || !Native.IsWindowVisible(fg) || Native.IsCloaked(fg)) return null;
+        string c = Native.ClassOf(fg);
+        if (Native.IsDesktopOrTaskbar(c)) return null;
+        Native.RECT wr;
+        Native.GetWindowRect(fg, out wr);
+        bool covers = wr.Left <= screen.Left && wr.Top <= screen.Top && wr.Right >= screen.Right && wr.Bottom >= screen.Bottom;
+        int cx = (wr.Left + wr.Right) / 2, cy = (wr.Top + wr.Bottom) / 2;
+        return screen.Contains(cx, cy) && (covers || Native.IsZoomed(fg)) ? "ön pencere ekranı kaplıyor (" + c + ")" : null;
+    }
+
+    // Uzun duraklamada WebView2'den belleği bırakması istenir. Askıya alınmaz: gizlemek gerekir, ekran yanıp söner
+    void SetMemoryLow(bool low)
+    {
+        if (low == memoryLow || memoryUnsupported) return;
+        memoryLow = low;
+        try
+        {
+            web.CoreWebView2.MemoryUsageTargetLevel = low ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+            Log.Write(low ? "Bellek hedefi düşürüldü" : "Bellek hedefi olağana döndü");
+        }
+        catch (Exception ex) { memoryUnsupported = true; Log.Write("Bellek hedefi ayarlanamadı: " + ex.Message); }
+    }
+
+    // İmlece tepki: imleç boş masaüstündeyken yeri sayfaya iletilir (balıklar kaçar, kuşlar havalanır); başka pencerenin üstündeyken yeri gönderilmez
+    void PollCursor()
+    {
+        if (web.CoreWebView2 == null || lastPause != 0) return;
+        Native.POINT p;
+        if (!Native.GetCursorPos(out p)) return;
+        string c = Native.ClassOf(Native.GetAncestor(Native.WindowFromPoint(p), 2 /* GA_ROOT */));
+        string json = (c == "Progman" || c == "WorkerW") && screen.Contains(p.X, p.Y)
+            ? "{\"t\":\"cursor\",\"x\":" + (p.X - screen.X) + ",\"y\":" + (p.Y - screen.Y) + "}" : "{\"t\":\"cursor\"}";
+        if (json == lastCursor) return;
+        lastCursor = json;
+        Post(json);
     }
 
     // Çıkış: pencereyi sök, Gezgin eski duvar kâğıdını yeniden çizsin
@@ -1457,7 +1571,7 @@ class WallpaperForm : Form
     {
         if (shuttingDown) return;
         shuttingDown = true;
-        iconTimer.Stop(); fgTimer.Stop();
+        iconTimer.Stop(); fgTimer.Stop(); curTimer.Stop();
         reader.Dispose();
         IntPtr parent = parentHwnd;
         try { web.Dispose(); } catch { }
@@ -1471,9 +1585,65 @@ class WallpaperForm : Form
     protected override void OnHandleDestroyed(EventArgs e)
     {
         if (winEventHook != IntPtr.Zero) { Native.UnhookWinEvent(winEventHook); winEventHook = IntPtr.Zero; }
-        iconTimer.Stop(); fgTimer.Stop();
+        iconTimer.Stop(); fgTimer.Stop(); curTimer.Stop();
         reader.Dispose();
         base.OnHandleDestroyed(e);
+    }
+}
+
+// Birkaç pencere birlikte masaüstünü örtüyor mu (yan yana iki pencere, odakta olmayan büyütülmüş pencere)
+static class Occlusion
+{
+    static readonly int Own = Process.GetCurrentProcess().Id;
+
+    static Occlusion()                                  // küçük öz denetim: bozulursa günlükte görünür
+    {
+        var area = new Rectangle(0, 0, 1000, 600);
+        var left = new Rectangle(0, 0, 498, 600);
+        var right = new Rectangle(502, 0, 498, 600);
+        if (!Covered(area, new List<Rectangle> { left, right }) || Covered(area, new List<Rectangle> { left }) || Covered(area, new List<Rectangle>()))
+            Log.Write("Öz denetim başarısız: pencere örtme hesabı");
+    }
+
+    // Alan 24 px aralıklı noktalarla taranır; pencereler 8 px geniş sayılır (aralarındaki ince boşluk görünür sayılmasın)
+    static bool Covered(Rectangle area, List<Rectangle> windows)
+    {
+        for (int y = area.Top + 12; y < area.Bottom; y += 24)
+            for (int x = area.Left + 12; x < area.Right; x += 24)
+            {
+                bool hit = false;
+                foreach (Rectangle w in windows)
+                    if (x >= w.Left - 8 && x < w.Right + 8 && y >= w.Top - 8 && y < w.Bottom + 8) { hit = true; break; }
+                if (!hit) return false;
+            }
+        return true;
+    }
+
+    // Örtülüyse neden metni (yalnız pencere sınıfları; başlık okunmaz), değilse null. Programın kendi pencereleri sayılmaz
+    // shortcut: katmanlı ve etkinleşmeyen pencereler (kaplama araçları) opak olsa da sayılmaz; böyle bir uygulamada duraklamıyorsa saydamlık değeri okunur
+    public static string Find(Rectangle area)
+    {
+        var windows = new List<Rectangle>();
+        var names = new List<string>();
+        Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            string c = Native.ClassOf(h);
+            // Sıralama üstten alta: masaüstünün altında kalan pencere görünmez ("masaüstünü göster" onu öne alır)
+            if ((c == "Progman" || c == "WorkerW") && Native.FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) return false;
+            if (!Native.IsWindowVisible(h) || Native.IsIconic(h)) return true;
+            if ((Native.GetWindowLong(h, Native.GWL_EXSTYLE) & (Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE)) != 0) return true;
+            uint pid;
+            Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == Own || Native.IsCloaked(h)) return true;
+            Native.RECT r;
+            if (Native.IsDesktopOrTaskbar(c) || Native.DwmGetWindowAttribute(h, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS: gölgesiz çerçeve */, out r, 16) != 0) return true;
+            Rectangle rect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+            if (!rect.IntersectsWith(area)) return true;
+            windows.Add(rect);
+            if (!names.Contains(c)) names.Add(c);
+            return true;
+        }, IntPtr.Zero);
+        return Covered(area, windows) ? "pencereler masaüstünü örtüyor (" + string.Join(", ", names.ToArray()) + ")" : null;
     }
 }
 
@@ -1551,11 +1721,32 @@ static class Native
     public const uint LWA_ALPHA = 0x2, SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002;
     public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
     public const int SW_RESTORE = 9;
+    public const int WS_EX_TRANSPARENT = 0x00000020, WS_EX_TOOLWINDOW = 0x00000080, WS_EX_NOACTIVATE = 0x08000000;
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize, dwTime; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+    // Son klavye / fare girdisinden bu yana geçen süre (ms); sayaç başa dönse de fark doğru kalır
+    public static uint IdleMs()
+    {
+        var i = new LASTINPUTINFO { cbSize = 8 };
+        return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.dwTime) : 0;
+    }
+    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+    [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(IntPtr h, int flags);
+    [DllImport("wtsapi32.dll")] public static extern bool WTSUnRegisterSessionNotification(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr RegisterPowerSettingNotification(IntPtr recipient, ref Guid setting, int flags);
+    [DllImport("user32.dll")] public static extern bool UnregisterPowerSettingNotification(IntPtr handle);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT value, int size);
+    public static bool IsCloaked(IntPtr h) { int c; return DwmGetWindowAttribute(h, 14 /* DWMWA_CLOAKED */, out c, 4) == 0 && c != 0; }
+    public static string ClassOf(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+    public static bool IsDesktopOrTaskbar(string c) { return c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd"; }
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint modifiers, uint vk);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
+    [DllImport("kernel32.dll")] public static extern int GetUserGeoID(int geoClass);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int GetGeoInfo(int geo, int type, StringBuilder data, int size, ushort lang);
     [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)] public static extern bool WTSQuerySessionInformation(IntPtr server, int session, int infoClass, out IntPtr buffer, out int bytes);
     [DllImport("wtsapi32.dll")] public static extern void WTSFreeMemory(IntPtr p);
     public delegate void WinEventDelegate(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
@@ -1589,6 +1780,9 @@ static class Native
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);

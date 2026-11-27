@@ -301,7 +301,7 @@ const meadowDecor = (() => {
   const flies = new Float32Array(6 * 4), flyColors = new Float32Array(6 * 3), birds = new Float32Array(5 * 4), glows = new Float32Array(32 * 3);
   const FLY_COLORS = [[1, 0.98, 0.9], [0.98, 0.66, 0.18], [0.45, 0.68, 0.98], [0.99, 0.86, 0.26], [0.95, 0.45, 0.3], [0.98, 0.96, 0.92]];
   const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + (seed % 1009) * 0.173) * 43758.5453; return v - Math.floor(v); };
-  function animate(t, night) {
+  function animate(t, night, cursor) {
     let flyN = 0, birdN = 0, glowN = 0;
     if (P.showFauna === 1) {
       const ground = H - TASKBAR, flowerHomes = scene.flowers;   // manzara gizliyken de bu noktalar kelebek ve ateş böceklerinin "yuvası" olur
@@ -312,6 +312,11 @@ const meadowDecor = (() => {
           home.y + 55 * Math.sin(time * (0.27 + 0.08 * hash(i, 3)) + i * 4.7) + 20 * Math.cos(time * 1.37 + i * 3),
         ];
         const a = at(t), b = at(t + 0.1), flap = 0.28 + 0.72 * Math.abs(Math.sin(t * (7 + 2 * hash(i, 4)) + i));
+        // shortcut: kelebek kaçmaz, yalnız imlecin çevresinden dışarı itilir; yumuşak kaçış istenirse her kelebeğe durum tutulmalı
+        if (cursor) for (const p of [a, b]) {
+          const dx = p[0] - cursor.x, dy = p[1] - cursor.y, d = Math.hypot(dx, dy) || 1;
+          if (d < 120) { p[0] += dx / d * (120 - d); p[1] += dy / d * (120 - d); }
+        }
         flies.set([a[0], a[1], Math.atan2(b[0] - a[0], -(b[1] - a[1])), flap], flyN * 4);
         flyColors.set(FLY_COLORS[i], flyN * 3); flyN++;
       }
@@ -345,11 +350,11 @@ const meadowDecor = (() => {
 
   return {
     // Bu karede gölgelendiriciye verilecekleri döndürür; doku eskidiyse önce yeniden çizer
-    prepare(t, night, k) {
+    prepare(t, night, k, cursor) {
       const next = [W, H, seed, P.showDecor, decorEpoch, k].join(',');
       if (next !== signature) { signature = next; build(k); }
       const p = P.showDecor === 1 && scene.pond;
-      return Object.assign({ textures, pond: p ? [p.x, p.y, p.rx, p.ry] : [-1e4, -1e4, 1, 1], signature }, animate(t, night));
+      return Object.assign({ textures, pond: p ? [p.x, p.y, p.rx, p.ry] : [-1e4, -1e4, 1, 1], signature }, animate(t, night, cursor));
     },
     // Kedinin yatacağı yer sudan ve ağaçlardan uzak olmalı
     obstacles() {

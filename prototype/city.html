@@ -43,6 +43,7 @@ let W = innerWidth, H = innerHeight, icons = [], seed = (Math.random() * 1e6) | 
 let epoch = 0, plan = null, planKey = '', ground = null, layer = null, previous = null, fadeFrom = 0, dirtyAt = Infinity;
 let night = 0, nightTarget = 0, nightLast = 0, cityT = 0, tLast = 0, paused = false, lastT = 0;
 let iconsSeen = false;
+let cursor = null;                                // boş masaüstündeki imleç (CSS pikseli); hayvanlar ondan kaçar
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, burada ışıkları yanan görüntüye geçilir
 const glow = cityLife.sprite('rgba(255,196,110,0.9)'), beam = cityLife.sprite('rgba(255,236,176,0.8)', 96, 72);
 
@@ -80,7 +81,7 @@ function draw(now) {
   if (previous) { ctx.drawImage(previous.day, 0, 0); ctx.globalAlpha = fade; }
   ctx.drawImage(steady ? darkLayer(layer) : layer.day, 0, 0); ctx.globalAlpha = 1;
   ctx.setTransform(cv._scale, 0, 0, cv._scale, 0, 0);
-  const lights = cityLife.draw(ctx, plan, layer.life, layer.agents, cityT, night, P, cv._scale, steady);
+  const lights = cityLife.draw(ctx, plan, layer.life, layer.agents, cityT, night, P, cv._scale, steady, cursor);
   if (night > 0) {
     if (!steady) {                                      // kararırken: önce tüm resim koyulaştırılır, sonra ışıklar yakılır
       cityLife.darken(ctx, cv.width, cv.height, night);
@@ -106,24 +107,30 @@ function darkLayer(l) {
   return l.dark;
 }
 function frame(now) {
+  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
   if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
   lastT = now; cityT += dt * P.flow;
   draw(now);
 }
-function resize() {
-  W = innerWidth; H = innerHeight;
-  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+let RES = 1;                                     // görüntü kalitesi (ana programın genel tercihi): tuval çözünürlüğü çarpanı
+function sizeCanvas() {
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality) * RES;
   const box = cv.getBoundingClientRect();
   cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+}
+function resize() {
+  W = innerWidth; H = innerHeight;
+  sizeCanvas();
 }
 function reseed(v) { seed = v; if (iconsSeen) commit(true); }
 
 /* ---------- Ayarlar ---------- */
 function applySettings(v) {
+  flowersSun(v.sun);
   if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);
+  if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
   let relayout = false;
@@ -149,6 +156,7 @@ function startHostedMode() {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t === 'cursor') { const k = window.devicePixelRatio || 1; cursor = m.x === undefined ? null : { x: m.x / k, y: m.y / k }; return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
