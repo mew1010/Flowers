@@ -31,6 +31,7 @@
 <body>
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
+<script src="ambient.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script src="beach-palms.js"></script>
@@ -51,9 +52,9 @@ const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçü
 // Canlılık düzeyleri (Yok, Az, Normal, Çok): palmiye, martı, balık sürüsü, kaplumbağa, kano sayısı
 const LIVELY = [
   { palms: 0, birds: 0, fishSchools: 0, turtles: 0, kayaks: 0 },
-  { palms: 5, birds: 1, fishSchools: 2, turtles: 0, kayaks: 0 },
+  { palms: 3, birds: 1, fishSchools: 1, turtles: 0, kayaks: 0 },
   { palms: 9, birds: 3, fishSchools: 4, turtles: 1, kayaks: 1 },
-  { palms: 14, birds: 5, fishSchools: 6, turtles: 3, kayaks: 2 },
+  { palms: 20, birds: 8, fishSchools: 10, turtles: 5, kayaks: 3 },
 ];
 const P = {
   time: 1,
@@ -64,7 +65,7 @@ const P = {
 const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
 applyLively();
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'sigma', 'lively'];
+const SLIDERS = ['time', 'lively'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -175,8 +176,8 @@ uniform vec4 uKay[4];          // x, y, yön, kürek evresi
 uniform float uBirdN;
 uniform vec4 uBird[8];         // x, y, yön, kanat açıklığı
 uniform float uFishN, uTurtN;
-uniform vec4 uFish[6];         // balık sürüsü: x, y, yön, kuyruk evresi
-uniform vec4 uTurt[3];         // kaplumbağa: x, y, yön, kulaç evresi
+uniform vec4 uFish[10];        // balık sürüsü: x, y, yön, kuyruk evresi
+uniform vec4 uTurt[5];         // kaplumbağa: x, y, yön, kulaç evresi
 out vec4 o;
 
 // ---- Renk paleti (sRGB) ----
@@ -366,7 +367,7 @@ void main() {
     col = mix(col, coral, reef * (0.45 + 0.35 * ss(0.25, 0.65, knob)));
 
     // Balık sürüleri: her sürü yüzen bir merkezi izler, balıklar çevresindeki hücrelere rastgele dizilir ve ayrı ayrı kuyruk sallar
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 10; i++) {
       if (float(i) >= uFishN) break;
       vec4 f = uFish[i];
       vec2 q = rot(-f.z) * (p - f.xy);
@@ -388,7 +389,7 @@ void main() {
     }
 
     // Kaplumbağalar: su altında yüzer, gölgeleri dibe düşer
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 5; i++) {
       if (float(i) >= uTurtN) break;
       vec4 u = uTurt[i];
       vec2 d = p - u.xy;
@@ -759,8 +760,8 @@ function stepKayaks(dt, now) {
    ====================================================================== */
 const fish = [], turtles = [];
 const SWIM = {
-  fishSchools: { list: fish, max: 6, minS: 90, v: 14, beat: 9, turn: 0.9 },
-  turtles: { list: turtles, max: 3, minS: 110, v: 6, beat: 2.2, turn: 0.5 },
+  fishSchools: { list: fish, max: 10, minS: 90, v: 14, beat: 9, turn: 0.9 },
+  turtles: { list: turtles, max: 5, minS: 110, v: 6, beat: 2.2, turn: 0.5 },
 };
 function spawnSwimmer(c) {
   for (let t = 0; t < 400; t++) {
@@ -782,20 +783,17 @@ function stepSwimmers(dt) {
     for (let i = c.list.length - 1; i >= 0; i--) {
       const o = c.list[i], ax = o.x + Math.cos(o.h) * 70, ay = o.y + Math.sin(o.h) * 70;
       const margin = ax < 20 || ay < 20 || ax > W - 20 || ay > H - TASKBAR - 20;
-      const shore = margin || curS(ax, ay) < c.minS, flee = nearCursor(o.x, o.y);
+      const shore = margin || curS(ax, ay) < c.minS;
       if (shore) {
         let gx = curS(o.x + 10, o.y) - curS(o.x - 10, o.y), gy = curS(o.x, o.y + 10) - curS(o.x, o.y - 10);
         if (margin) { gx += (W / 2 - o.x) * 0.02; gy += ((H - TASKBAR) / 2 - o.y) * 0.02; }
         o.h = turnToward(o.h, Math.atan2(gy, gx), c.turn * dt);
-      } else if (flee) {
-        o.h = turnToward(o.h, Math.atan2(o.y - cursor.y, o.x - cursor.x), 4 * dt);
       } else {
         o.wander += dt * 0.3;
         o.h += (vnoise(o.wander, i * 13 + 3) - 0.5) * c.turn * dt;
       }
-      const rush = flee && !shore ? 3 : 1;           // imleçten kaçarken hızlı; kıyıya dönerken değil
-      o.ph = (o.ph + dt * c.beat * rush) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
-      o.x += Math.cos(o.h) * o.v * rush * dt; o.y += Math.sin(o.h) * o.v * rush * dt;
+      o.ph = (o.ph + dt * c.beat) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
+      o.x += Math.cos(o.h) * o.v * dt; o.y += Math.sin(o.h) * o.v * dt;
       if (curS(o.x, o.y) < c.minS * 0.4) { const n = spawnSwimmer(c); if (n) c.list[i] = n; else c.list.splice(i, 1); }
     }
   }
@@ -831,8 +829,7 @@ function stepBirds(dt) {
       b.modeT = b.mode ? 4 + Math.random() * 6 : 3 + Math.random() * 5;
     }
     b.wander += dt * 0.4;
-    if (nearCursor(b.x, b.y)) { b.h = turnToward(b.h, Math.atan2(b.y - cursor.y, b.x - cursor.x), 4 * dt); b.flap = true; b.flapT = 1; }
-    else if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
+    if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
       b.h = turnToward(b.h, Math.atan2(H2 / 2 - b.y, W / 2 - b.x), 1.3 * dt);
     else b.h += (b.mode * 0.55 + (vnoise(b.wander, i * 7.3) - 0.5) * 0.8) * dt;
     if ((b.flapT -= dt) <= 0) { b.flap = !b.flap; b.flapT = b.flap ? 0.8 + Math.random() * 1.2 : 2.5 + Math.random() * 4; }
@@ -846,8 +843,6 @@ function stepBirds(dt) {
    Simgeler
    ====================================================================== */
 let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
-let cursor = null;                                // boş masaüstündeki imleç (CSS pikseli); hayvanlar ondan kaçar
-const nearCursor = (x, y) => !!cursor && Math.hypot(x - cursor.x, y - cursor.y) < 120;
 function mulberry32(a) {
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
@@ -874,7 +869,7 @@ function resize() {
 
 const T0 = performance.now();
 let lastT = 0, frameN = 0;
-const kayBuf = new Float32Array(16), birdBuf = new Float32Array(32), fishBuf = new Float32Array(24), turtBuf = new Float32Array(12);
+const kayBuf = new Float32Array(16), birdBuf = new Float32Array(32), fishBuf = new Float32Array(40), turtBuf = new Float32Array(20);
 let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 function frame(now) {
   if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
@@ -965,14 +960,12 @@ function applySettings(v) {
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
-  let field = false, life = false;
+  let life = false;
   for (const k in v) {
     if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     P[k] = v[k];
-    if (k === 'sigma') field = true;
-    else if (k === 'lively') life = true;
+    if (k === 'lively') life = true;
   }
-  if (field && FB) refresh();
   if (life) { applyLively(); syncKayaks(); syncSwimmers(); syncBirds(); }
   flowersDaylight(P.time);
 }
@@ -1000,7 +993,6 @@ function startHostedMode() {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
-    if (m.t === 'cursor') { const k = window.devicePixelRatio || 1; cursor = m.x === undefined ? null : { x: m.x / k, y: m.y / k }; return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];

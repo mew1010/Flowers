@@ -31,6 +31,7 @@
 <body>
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
+<script src="ambient.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script src="beach-palms.js"></script>
@@ -51,9 +52,9 @@ const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçü
 // Canlılık düzeyleri (Yok, Az, Normal, Çok): palmiye, martı, balık sürüsü, yunus grubu, yengeç sayısı
 const LIVELY = [
   { palms: 0, birds: 0, schools: 0, pods: 0, crabs: 0 },
-  { palms: 5, birds: 1, schools: 2, pods: 0, crabs: 2 },
+  { palms: 3, birds: 1, schools: 1, pods: 0, crabs: 1 },
   { palms: 9, birds: 3, schools: 4, pods: 1, crabs: 4 },
-  { palms: 14, birds: 5, schools: 6, pods: 2, crabs: 7 },
+  { palms: 20, birds: 8, schools: 10, pods: 3, crabs: 14 },
 ];
 const P = {
   time: 1,
@@ -64,7 +65,7 @@ const P = {
 const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
 applyLively();
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'sigma', 'lively'];
+const SLIDERS = ['time', 'lively'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -171,13 +172,19 @@ uniform sampler2D uNoise, uFA, uFB;
 uniform vec2 uRes, uGrid;
 uniform float uScale, uSeed, uStep, uMix, uTime, uSpeed, uRunup, uShallow, uShoal, uGrain, uWave, uSigma, uSpacing, uWaves;
 uniform float uFishN, uDolN, uCrabN;
-uniform vec4 uFish[6];         // balık sürüsü: x, y, yön, kuyruk evresi
-uniform vec4 uFishK[6];        // tür (0 sardalya, 1 sarı balık, 2 vatoz), uzama, kıvrılma, yayılma
-uniform vec4 uDol[6];          // yunus: x, y, yön, sıçrama evresi (<0 su altı, 0-1 havada, 1-1.6 dalış köpüğü)
-uniform vec4 uCrab[8];         // yengeç: x, y, yön, bacak evresi
-uniform float uCrabA[8];       // yengecin görünürlüğü (kuma gömülürken söner)
+uniform vec4 uFish[10];        // balık sürüsü: x, y, yön, kuyruk evresi
+uniform vec4 uFishK[10];       // tür (0 sardalya, 1 sarı balık, 2 vatoz), uzama, kıvrılma, yayılma
+uniform vec4 uDol[8];          // yunus: x, y, yön, sıçrama evresi (<0 su altı, 0-1 havada, 1-1.6 dalış köpüğü)
+uniform vec4 uCrab[14];        // yengeç: x, y, yön, bacak evresi
+uniform float uCrabA[14];      // yengecin görünürlüğü (kuma gömülürken söner)
 uniform float uBirdN;
 uniform vec4 uBird[8];         // x, y, yön, kanat açıklığı
+uniform float uNight;          // 0 gündüz, 1 gece (yakamoz)
+uniform float uTrackN;
+uniform vec4 uTrack[24];       // yengeç izi: başlangıç x, y, bitiş x, y
+uniform float uTrackA[24];     // izin silinme durumu
+uniform vec4 uTurtle;          // yüzeye çıkan kaplumbağa: x, y, yön, kulaç evresi
+uniform vec2 uTurtleK;         // görünürlük, yüzeyde olma
 out vec4 o;
 
 // ---- Renk paleti (sRGB) ----
@@ -275,6 +282,41 @@ vec3 gullSD(vec2 q, float span) {
   return vec3(min(body, tail), wing, u);
 }
 
+// Kaplumbağa (üstten, x ileri): x = tümü, y = yalnız kabuk
+vec2 turtleSD(vec2 q, float ph) {
+  float shell = (length(q / vec2(10.0, 7.8)) - 1.0) * 7.8;
+  float head = (length((q - vec2(12.5, 0.0)) / vec2(4.2, 3.0)) - 1.0) * 3.0;
+  vec2 m = vec2(q.x, abs(q.y));                                      // sol-sağ simetrik
+  vec2 a = rot(-(1.0 + sin(ph) * 0.45)) * (m - vec2(4.0, 5.5));      // ön yüzgeç: geniş kulaç
+  float front = (length((a - vec2(6.5, 0.0)) / vec2(7.5, 2.4)) - 1.0) * 2.4;
+  vec2 b = rot(-(2.5 + sin(ph + 1.5) * 0.25)) * (m - vec2(-7.0, 4.0));
+  float rear = (length((b - vec2(3.5, 0.0)) / vec2(4.5, 2.0)) - 1.0) * 2.0;
+  return vec2(min(min(shell, head), min(front, rear)), shell);
+}
+// Kumdaki süsler: 0 deniz yıldızı, 1 yelpaze kabuk, 2 salyangoz kabuğu
+float decoSD(vec2 q, int kind, float R) {
+  if (kind == 0) {
+    float a = mod(atan(q.y, q.x) + 0.6283, 1.2566) - 0.6283;
+    vec2 f = length(q) * vec2(cos(a), sin(a));
+    float k = clamp(f.x / R, 0.0, 1.0);
+    return length(f - vec2(k * R, 0.0)) - mix(0.34, 0.11, k) * R;
+  }
+  if (kind == 1) {
+    vec2 v = q + vec2(0.0, R * 0.55);                                // menteşe altta, yelpaze +y'ye açılır
+    float a = atan(v.x, v.y);
+    float fan = max(length(v) - R * (1.05 + 0.08 * abs(cos(a * 7.0))), (abs(a) - 1.1) * length(v));
+    return min(fan, max(abs(v.x) - R * 0.36, abs(v.y - 0.6) - 0.9));
+  }
+  return length(q * vec2(0.82, 1.1)) - R * (0.72 + 0.26 * fract(atan(q.y, q.x) / 6.2832 + 0.5));
+}
+
+// Gece renkleri (daylight.js'in gece filtresinin karşılığı) gölgelendiricide uygulanır: yakamoz karanlığın üstünde tam parlak kalır
+vec3 nightShade(vec3 c) {
+  vec3 n = c * 0.46;
+  n = mix(vec3(dot(n, vec3(0.213, 0.715, 0.072))), n, 0.82) * vec3(0.95, 1.0, 1.07);
+  return mix(c, n, uNight);
+}
+
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
   float t = uTime;
@@ -322,6 +364,8 @@ void main() {
   }
 
   vec3 col;
+  float glow = 0.0;                                                    // gece köpükte parlayan yakamoz
+  float nk = step(0.001, uNight);
   if (s > 2.0) {
     // ---------- Deniz ----------
     float depth = pow(clamp(max(s - uShoal * 0.45, 0.0) / (uShallow * 1.3), 0.0, 1.0), 0.62);
@@ -368,7 +412,7 @@ void main() {
 
     // ---------- Balıklar: sardalya sürüsü (sık, koyu), sarı balıklar (iri, seyrek), dipte vatoz ----------
     float under = ss(30.0, 55.0, s);
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 10; i++) {
       if (float(i) >= uFishN) break;
       vec4 f = uFish[i], kd = uFishK[i];
       vec2 d = p - f.xy;
@@ -413,6 +457,27 @@ void main() {
       }
     }
 
+    // ---------- Deniz kaplumbağası: derinde gölge olarak belirir, yüzeye çıkınca renkleri netleşir, çevresine halka yayar ----------
+    if (uTurtleK.x > 0.0) {
+      vec2 d = p - uTurtle.xy;
+      if (dot(d, d) < 3600.0) {
+        float up = uTurtleK.y, a = uTurtleK.x * ss(40.0, 75.0, s);
+        for (int j = 0; j < 2; j++) {
+          float age = fract(t * 0.32 + float(j) * 0.5);
+          float ring = 1.0 - ss(0.6, 2.2, abs(length(d) - 17.0 - age * 32.0));
+          col = mix(col, FOAM, ring * (1.0 - age) * 0.55 * up * a);
+          glow = max(glow, ring * (1.0 - age) * 0.7 * up * a);
+        }
+        vec2 q = rot(-uTurtle.z) * d / (1.2 + 0.35 * up);
+        vec2 tu = turtleSD(q, uTurtle.w);
+        float seam = min(abs(abs(q.y) - 2.9), abs(fract(q.x / 5.6) - 0.5) * 5.6);   // kabuk plakalarının ek yeri
+        vec3 shellC = mix(vec3(0.70, 0.58, 0.31), vec3(0.40, 0.31, 0.16), ss(0.2, 1.0, seam));
+        shellC = mix(shellC, vec3(0.30, 0.24, 0.13), ss(-2.0, -0.4, tu.y));
+        vec3 tc = mix(vec3(0.33, 0.48, 0.28), shellC, ss(0.6, -0.6, tu.y));
+        col = mix(col, mix(col * vec3(0.40, 0.55, 0.60), tc, 0.2 + 0.8 * up), ss(0.8, -0.8, tu.x) * (0.75 + 0.25 * up) * a);
+      }
+    }
+
     // ---------- Denizdeki dalgalar ----------
     float dd = s - 2.0;
     // Uzaktaki dalga çizgisi: kıyıya ilerler, vardığı anda ince su katmanını iter
@@ -433,9 +498,16 @@ void main() {
     crest *= mix(0.3, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, t), 110.0).r));     // dalga çizgisi kesik kesik, düzgün bir beyaz şerit değil
     float foam = max(crest, step(g2, max(spray, crestSpray)) * 0.7);   // serpinti kısılır, koyu zeminde göz almaz
     col = mix(col, FOAM, foam);
+    if (nk > 0.0) {                                                              // yakamoz: dalga çizgisi, çevresindeki hale ve göz kırpan noktalar
+      float tw = hash2(floor(p / 3.2) + 91.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
+      float halo = (1.0 - ss(cw, 11.0 * cw, dpx)) * vis;
+      float near = max(max(halo, exp(-fr * lam / (24.0 * wv)) * vis), exp(-dd / (22.0 * wv)) * energy * (0.35 + burst));
+      float patchy = 0.35 + 0.65 * ss(0.3, 0.62, N(p + vec2(t * 4.0, 0.0), 240.0).g);
+      glow = max(glow, max(max(crest * 1.4, spray * 2.0), max(halo * 0.7, step(0.8, tw) * blink * near * 1.8)) * patchy);
+    }
 
     // ---------- Yunuslar: çoğu zaman su altında koyu gölge; sırayla sıçrar, çıkışta ve dalışta köpük halkası ----------
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 8; i++) {
       if (float(i) >= uDolN) break;
       vec4 u = uDol[i];
       vec2 d = p - u.xy;
@@ -489,10 +561,53 @@ void main() {
       col *= 1.0 - 0.25 * sh * (1.0 - peb) * pk;
       col = mix(col, ph0 < 0.018 ? vec3(0.90, 0.84, 0.74) : vec3(0.33, 0.27, 0.22), peb * 0.75 * pk);
     }
+    // Deniz yıldızları ve kabuklar: kum şeridinde seyrek; yeri hücre ortasındaki kıyı uzaklığıyla seçilir, yarım kesilmez
+    vec2 sc = floor(p / 46.0);
+    float pick = hash2(sc + 71.3);
+    if (pick < 0.42) {
+      vec2 c = (sc + 0.25 + 0.5 * vec2(hash2(sc + 5.1), hash2(sc + 9.7))) * 46.0, d = p - c;
+      if (dot(d, d) < 190.0) {
+        float cs = mix(fieldS(uFA, c), fieldS(uFB, c), uMix);
+        float show = ss(-uSigma * 0.9, -uSigma * 0.74, cs) * (1.0 - ss(-20.0, -12.0, cs));
+        int kind = pick < 0.13 ? 0 : pick < 0.30 ? 1 : 2;
+        float v = hash2(sc + 13.9), R = kind == 0 ? 7.5 + 2.5 * v : kind == 1 ? 5.0 + 2.5 * v : 3.8 + 1.8 * v;
+        mat2 M = rot(hash2(sc + 3.7) * 6.2832);
+        vec2 q = M * d;
+        col *= 1.0 - 0.26 * ss(1.4, -0.8, decoSD(M * (d - vec2(1.4, 1.8)), kind, R)) * show;
+        vec3 dc;
+        if (kind == 0) {
+          float a = mod(atan(q.y, q.x) + 0.6283, 1.2566) - 0.6283;
+          vec2 f = length(q) * vec2(cos(a), sin(a));
+          dc = v < 0.5 ? vec3(0.90, 0.44, 0.18) : vec3(0.76, 0.24, 0.20);
+          dc = mix(dc, vec3(0.99, 0.80, 0.55), 1.0 - ss(0.5, 1.1, length(vec2(mod(f.x, 3.0) - 1.5, f.y))));   // kollardaki benekler
+        } else if (kind == 1) {
+          vec2 h = q + vec2(0.0, R * 0.55);
+          dc = v < 0.5 ? vec3(0.96, 0.78, 0.70) : vec3(0.97, 0.91, 0.78);
+          dc *= 0.82 + 0.18 * ss(-0.35, 0.35, cos(atan(h.x, h.y) * 14.0));                                       // yelpaze çizgileri
+        } else {
+          dc = mix(vec3(0.62, 0.44, 0.30), vec3(0.93, 0.84, 0.68), ss(-0.35, 0.35, sin(atan(q.y, q.x) + length(q) * 1.9)));
+        }
+        col = mix(col, dc, ss(0.6, -0.6, decoSD(q, kind, R)) * show);
+      }
+    }
+    // Yengeç izleri: ıslak kumda iki sıra küçük çentik, birkaç saniyede silinir; tırmanan su üstlerini örter
+    float wetK = ss(-52.0, -34.0, s);
+    if (wetK > 0.0) for (int i = 0; i < 24; i++) {
+      if (float(i) >= uTrackN) break;
+      vec4 k = uTrack[i];
+      vec2 d = p - k.xy, ab = k.zw - k.xy;
+      float len = length(ab);
+      if (len < 3.0 || dot(d, d) > (len + 9.0) * (len + 9.0)) continue;
+      vec2 dir = ab / len;
+      float x = dot(d, dir), y = d.y * dir.x - d.x * dir.y;
+      if (x < 0.0 || x > len || abs(y) > 7.0) continue;
+      float nick = 1.0 - ss(0.8, 1.9, length(vec2(mod(x + step(0.0, y) * 2.4, 4.8) - 2.4, abs(y) - 4.0)));
+      col *= 1.0 - 0.52 * nick * uTrackA[i] * wetK;
+    }
     // Islak kum yansıması: suyun hemen yanındaki dar şerit göğü yansıtır, su kenarından önce biter
     col = mix(col, SKY, ss(-22.0, -7.0, s) * (1.0 - ss(-5.0, 1.0, s)) * ss(0.3, 0.75, N(p, 300.0).b) * 0.3);
     // Yengeçler: kumun üstünde yan yan yürür; ince su üstlerinden geçer
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 14; i++) {
       if (float(i) >= uCrabN) break;
       vec4 c = uCrab[i];
       vec2 d = p - c.xy;
@@ -557,8 +672,15 @@ void main() {
       lineE *= mix(0.35, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, 0.0), 90.0).r));  // beyaz kenar yer yer koyu, yer yer soluk
       float bubbles = (1.0 - ss(0.04, 0.16, wl.y - wl.x)) * exp(-max(d, 0.0) / (13.0 * wv)) * cov * edgeK * onSand;   // cephenin ardındaki ağ biçimli köpük
       col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.6));
+      if (nk > 0.0) {
+        float tw = hash2(floor(p / 3.2) + 17.0 + float(j) * 31.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
+        float wash = exp(-max(d, 0.0) / (16.0 * wv)) * cov * edgeK * onSand;          // suyun içinde kalan ışıltı
+        float dots = step(0.82, tw) * blink * wash;
+        glow = max(glow, max(max(lineE * 1.3, bubbles), max(wash * 0.45, dots * 1.8)));
+      }
     }
   }
+  col = mix(nightShade(col), vec3(0.30, 0.92, 0.98), clamp(glow, 0.0, 1.0) * 0.85 * uNight);
 
   // ---------- Deniz kuşları: beyaz gövdeli, açık gri kanatlı, kanat ucu siyah martılar; yüksekten uçar, gölgeleri uzağa düşer ----------
   for (int i = 0; i < 8; i++) {
@@ -572,9 +694,9 @@ void main() {
     if (dot(d0, d0) < 400.0) {
       vec3 g = gullSD(rot(-b.z) * d0, b.w);
       vec3 wingC = mix(vec3(0.80, 0.84, 0.88), vec3(0.20, 0.22, 0.26), ss(0.72, 0.8, g.z));
-      col = mix(col, wingC, ss(0.6, -0.6, g.y));
-      col = mix(col, vec3(0.99, 0.99, 0.98), ss(0.6, -0.6, g.x));
-      col = mix(col, vec3(0.98, 0.78, 0.22), ss(0.5, -0.5, length(rot(-b.z) * d0 - vec2(7.2, 0.0)) - 0.9));   // sarı gaga
+      col = mix(col, nightShade(wingC), ss(0.6, -0.6, g.y));
+      col = mix(col, nightShade(vec3(0.99, 0.99, 0.98)), ss(0.6, -0.6, g.x));
+      col = mix(col, nightShade(vec3(0.98, 0.78, 0.22)), ss(0.5, -0.5, length(rot(-b.z) * d0 - vec2(7.2, 0.0)) - 0.9));   // sarı gaga
     }
   }
 
@@ -607,7 +729,9 @@ function program(fs, vs = VS) {
   return { p, U };
 }
 const PR = program(FS);
-const palmPR = program(FS.slice(0, FS.indexOf('void main() {')) + BEACH_PALM_FS, BEACH_PALM_VS);
+const palmFS = BEACH_PALM_FS.replace('tree.rgb * alpha', 'nightShade(tree.rgb) * alpha');   // palmiyeler de gece kararır
+console.assert(palmFS !== BEACH_PALM_FS, 'palm night shade');
+const palmPR = program(FS.slice(0, FS.indexOf('void main() {')) + palmFS, BEACH_PALM_VS);
 gl.bindVertexArray(gl.createVertexArray());
 
 let noiseTex = null;
@@ -711,15 +835,18 @@ function swimHeading(o, dt, lo, hi, threat, turn) {
 const FISH = [{ lo: 80, hi: Infinity, v: 19, beat: 10 }, { lo: 55, hi: 210, v: 13, beat: 7 }, { lo: 60, hi: 260, v: 8, beat: 3.2 }];
 function spawnFish(slot) {
   const kind = slot % 3, c = FISH[kind];
-  const at = findSpot((x, y) => curS(x, y) > c.lo && curS(x, y) < c.hi && apart(fish, x, y, 130));
-  return at && { ...at, slot, kind, h: Math.random() * Math.PI * 2, v: c.v * (0.8 + 0.4 * Math.random()), ph: Math.random() * 6, wander: Math.random() * 100, stretch: 1, bend: 0, size: 1 };
+  const spot = hi => findSpot((x, y) => curS(x, y) > c.lo && curS(x, y) < hi && apart(fish, x, y, 130));
+  // sardalyaların dörtte üçü görünür olsun diye kıyıya yakın dolaşır; yer yoksa (ya da simge yoksa) açık denize açılır
+  let hi = kind === 0 && slot % 4 ? 420 : c.hi, at = spot(hi);
+  if (!at) { hi = c.hi; at = spot(hi); }
+  return at && { ...at, slot, kind, hi, h: Math.random() * Math.PI * 2, v: c.v * (0.8 + 0.4 * Math.random()), ph: Math.random() * 6, wander: Math.random() * 100, stretch: 1, bend: 0, size: 1 };
 }
 function stepFish(dt) {
   for (let i = fish.length - 1; i >= 0; i--) {
     const o = fish[i], c = FISH[o.kind];
-    // sürüler imleçten ve yakından geçen yunustan ürker, vatoz yalnız imleçten
-    const threat = nearCursor(o.x, o.y) ? cursor : o.kind < 2 ? pods.find(q => Math.hypot(q.x - o.x, q.y - o.y) < 110) : null;
-    const h = swimHeading(o, dt, c.lo, c.hi, threat, 0.9), rate = angleDiff(h, o.h) / dt, ease = Math.min(1, dt * 2);
+    // sürüler yakından geçen yunustan ürker, vatoz ürkmez
+    const threat = o.kind < 2 ? pods.find(q => Math.hypot(q.x - o.x, q.y - o.y) < 110) : null;
+    const h = swimHeading(o, dt, c.lo, o.hi, threat, 0.9), rate = angleDiff(h, o.h) / dt, ease = Math.min(1, dt * 2);
     o.h = h;
     const rush = threat ? 2.6 : 1;
     o.stretch += (1 + 0.2 * Math.sin(o.wander * 2.3 + o.slot) + (threat ? 0.15 : 0) - o.stretch) * ease;
@@ -742,7 +869,7 @@ function spawnPod(slot) {
 function stepPods(dt) {
   for (let i = pods.length - 1; i >= 0; i--) {
     const o = pods[i];
-    o.h = swimHeading(o, dt, podDepth() * 0.9, Infinity, nearCursor(o.x, o.y) ? cursor : null, 0.8);
+    o.h = swimHeading(o, dt, podDepth() * 0.9, Infinity, null, 0.8);
     o.x += Math.cos(o.h) * POD_V * dt; o.y += Math.sin(o.h) * POD_V * dt;
     if ((o.jt -= dt) < -((o.n - 1) * 0.4 + JUMP_S * 1.6)) o.jt = 8 + Math.random() * 12;
     if (curS(o.x, o.y) < podDepth() * 0.43) pods.splice(i, 1);
@@ -760,7 +887,7 @@ function fillDolphins(buf) {
   return n;
 }
 
-// Yengeçler: kuru kum şeridinde kıyıya koşut yan yan koşar, durur; imleç yaklaşınca kuma gömülüp başka yerde çıkar.
+// Yengeçler: kuru kum şeridinde kıyıya koşut yan yan koşar, durur; yeri uygunsuzlaşınca başka yerde çıkar.
 // Yerleşim son arazi alanına (FB) göre denetlenir: açılışta kara büyürken yengeçler silinmez, kum geldikçe görünür
 function crabSpot(x, y) {
   if (!FB || x < 12 || y < 12 || x > W - 12 || y > H - TASKBAR - 12) return false;
@@ -769,30 +896,62 @@ function crabSpot(x, y) {
 }
 const shoreAngle = (x, y) => Math.atan2(sampleArr(FB.s, x, y + 8) - sampleArr(FB.s, x, y - 8), sampleArr(FB.s, x + 8, y) - sampleArr(FB.s, x - 8, y)) - Math.PI / 2;
 function spawnCrab(slot) {
-  const at = findSpot((x, y) => crabSpot(x, y) && !nearCursor(x, y) && apart(crabs, x, y, 40));
-  return at && { ...at, slot, h: shoreAngle(at.x, at.y), ph: Math.random() * 6, dir: Math.random() < 0.5 ? -1 : 1, run: false, t: Math.random() * 4, a: 0, hide: false };
+  const at = findSpot((x, y) => crabSpot(x, y) && apart(crabs, x, y, 40));
+  return at && { ...at, slot, h: shoreAngle(at.x, at.y), ph: Math.random() * 6, dir: Math.random() < 0.5 ? -1 : 1, run: false, t: Math.random() * 4, a: 0 };
 }
 function stepCrabs(dt) {
   for (let i = crabs.length - 1; i >= 0; i--) {
     const o = crabs[i];
-    if (nearCursor(o.x, o.y)) o.hide = true;
-    o.a = Math.max(0, Math.min(1, o.a + (o.hide ? -3 : 1.5) * dt));
-    if ((o.hide && o.a === 0) || !crabSpot(o.x, o.y)) { crabs.splice(i, 1); continue; }
+    o.a = Math.min(1, o.a + 1.5 * dt);
+    if (!crabSpot(o.x, o.y)) { crabs.splice(i, 1); continue; }
     if ((o.t -= dt) <= 0) {
       o.run = !o.run;
       o.t = o.run ? 0.5 + Math.random() : 2 + Math.random() * 4;
       if (o.run && Math.random() < 0.5) o.dir = -o.dir;
+      o.track = o.run ? { ax: o.x, ay: o.y, bx: o.x, by: o.y, a: 1 } : null;
+      if (o.track && tracks.push(o.track) > 24) tracks.shift();
     }
     o.h += angleDiff(shoreAngle(o.x, o.y), o.h) * Math.min(1, dt * 3);
-    if (!o.run || o.hide) continue;
+    if (!o.run) continue;
     const x = o.x + Math.cos(o.h) * o.dir * 18 * dt, y = o.y + Math.sin(o.h) * o.dir * 18 * dt;
-    if (crabSpot(x, y)) { o.x = x; o.y = y; o.ph = (o.ph + dt * 18) % (Math.PI * 2); }
+    if (crabSpot(x, y)) {
+      o.x = x; o.y = y; o.ph = (o.ph + dt * 18) % (Math.PI * 2);
+      if (o.track) { o.track.bx = x; o.track.by = y; }
+    }
     else { o.dir = -o.dir; o.run = false; o.t = 1 + Math.random() * 2; }
   }
 }
+// Yengeç izleri: koşu başladığı yerden yengece uzanan kısa çizgi; yaklaşık 8 sn'de silinir (sayı gölgelendiricideki diziyle uyumlu)
+const tracks = [];
+function stepTracks(dt) {
+  for (const k of tracks) k.a -= dt / 8;
+  while (tracks.length && tracks[0].a <= 0) tracks.shift();
+}
+// Deniz kaplumbağası: 40-90 saniyede bir derinden belirir, yüzeye çıkıp nefes alır ve dalar
+const TURTLE_S = 14;
+let turtle = null, turtleWait = 8 + Math.random() * 15;
+function stepTurtle(dt) {
+  if (!P.lively) { turtle = null; return; }                    // Canlılık "Yok": kaplumbağa da yok
+  const o = turtle;
+  if (!o) {
+    if ((turtleWait -= dt) > 0) return;
+    const at = findSpot((x, y) => curS(x, y) > 100 && apart(pods, x, y, 150));
+    if (at) turtle = { ...at, slot: 0, h: Math.random() * Math.PI * 2, wander: Math.random() * 100, ph: 0, t: 0 };
+    else turtleWait = 5;
+    return;
+  }
+  o.h = swimHeading(o, dt, 80, Infinity, null, 0.5);
+  o.x += Math.cos(o.h) * 7 * dt; o.y += Math.sin(o.h) * 7 * dt;
+  o.ph = (o.ph + dt * 2.2) % (Math.PI * 2);
+  if ((o.t += dt) >= TURTLE_S || curS(o.x, o.y) < 40) { turtle = null; turtleWait = 40 + Math.random() * 50; }
+}
+// [görünürlük, yüzeyde olma]: belirir (0-2 sn), yükselir (3-5), yüzeyde kalır, dalar (9-11), kaybolur (12-14)
+const turtleLook = t => [Math.max(0, Math.min(1, t / 2, (TURTLE_S - t) / 2)), ss01((t - 3) / 2) * (1 - ss01((t - 9) / 2))];
+const ss01 = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+console.assert(turtleLook(0)[0] === 0 && turtleLook(7).join() === '1,1' && turtleLook(TURTLE_S)[0] === 0, 'turtle surfacing');
 function syncLife() { syncSlots(fish, P.schools, spawnFish); syncSlots(pods, P.pods, spawnPod); syncSlots(crabs, P.crabs, spawnCrab); }
 // Kıyı tümden değişince canlılar yeni denize ve kuma göre yeniden yerleşir
-function respawnLife() { fish.length = pods.length = crabs.length = 0; syncLife(); }
+function respawnLife() { fish.length = pods.length = crabs.length = tracks.length = 0; turtle = null; syncLife(); }
 
 /* ======================================================================
    Deniz kuşları: ekranın üstünde süzülür, kâh döner kâh kanat çırpar; ekrandan çıkınca geri döner
@@ -822,8 +981,7 @@ function stepBirds(dt) {
       b.modeT = b.mode ? 4 + Math.random() * 6 : 3 + Math.random() * 5;
     }
     b.wander += dt * 0.4;
-    if (nearCursor(b.x, b.y)) { b.h = turnToward(b.h, Math.atan2(b.y - cursor.y, b.x - cursor.x), 4 * dt); b.flap = true; b.flapT = 1; }
-    else if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
+    if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
       b.h = turnToward(b.h, Math.atan2(H2 / 2 - b.y, W / 2 - b.x), 1.3 * dt);
     else b.h += (b.mode * 0.55 + (vnoise(b.wander, i * 7.3) - 0.5) * 0.8) * dt;
     if ((b.flapT -= dt) <= 0) { b.flap = !b.flap; b.flapT = b.flap ? 0.8 + Math.random() * 1.2 : 2.5 + Math.random() * 4; }
@@ -837,8 +995,6 @@ function stepBirds(dt) {
    Simgeler
    ====================================================================== */
 let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
-let cursor = null;                                // boş masaüstündeki imleç (CSS pikseli); hayvanlar ondan kaçar
-const nearCursor = (x, y) => !!cursor && Math.hypot(x - cursor.x, y - cursor.y) < 120;
 function mulberry32(a) {
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
@@ -865,8 +1021,11 @@ function resize() {
 
 const T0 = performance.now();
 let lastT = 0;
-const birdBuf = new Float32Array(32), fishBuf = new Float32Array(24), fishKBuf = new Float32Array(24), dolBuf = new Float32Array(24);
-const crabBuf = new Float32Array(32), crabABuf = new Float32Array(8);
+const birdBuf = new Float32Array(32), fishBuf = new Float32Array(40), fishKBuf = new Float32Array(40), dolBuf = new Float32Array(32);   // boyutlar gölgelendiricideki dizilerle ve LIVELY üst sınırıyla uyumlu
+const crabBuf = new Float32Array(56), crabABuf = new Float32Array(14);
+const trackBuf = new Float32Array(96), trackABuf = new Float32Array(24);
+let nightK = 0, nightOn = false;
+window.flowersNight = on => { nightOn = on; };    // daylight.js: bu tema geceyi kendisi boyar
 let frameN = 0, dolN = 0;
 let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 function frame(now) {
@@ -878,14 +1037,17 @@ function frame(now) {
   const e = Math.min((now - morphT0) / morphDur, 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   if (++frameN % 60 === 0) syncLife();              // kaybolan canlılar birkaç saniye sonra geri gelir
-  stepFish(dt); stepPods(dt); stepCrabs(dt);
+  stepFish(dt); stepPods(dt); stepCrabs(dt); stepTracks(dt); stepTurtle(dt);
+  nightK = Math.max(0, Math.min(1, nightK + (nightOn ? dt : -dt) / 2));   // gündüz filtresine geçişle aynı hızda (2 sn)
   stepBirds(dt);
   draw(now);
 }
 function draw(now) {
+  if (paused) nightK = +nightOn;                 // duraklamışken tek kare çizilir, geçiş beklenmez
   fish.forEach((o, i) => { fishBuf.set([o.x, o.y, o.h, o.ph], i * 4); fishKBuf.set([o.kind, o.stretch, o.bend, o.size], i * 4); });
   dolN = fillDolphins(dolBuf);
   crabs.forEach((o, i) => { crabBuf.set([o.x, o.y, o.h, o.ph], i * 4); crabABuf[i] = o.a; });
+  tracks.forEach((k, i) => { trackBuf.set([k.ax, k.ay, k.bx, k.by], i * 4); trackABuf[i] = Math.max(0, Math.min(1, k.a * 1.6)); });
   birdBuf.fill(0);
   birds.forEach((b, i) => birdBuf.set([b.x, b.y, b.h, 0.68 + 0.32 * Math.cos(b.ph)], i * 4));
 
@@ -916,6 +1078,10 @@ function configureBeachPass(now, pass) {
   gl.uniform1f(U.uDolN, dolN); gl.uniform4fv(U.uDol, dolBuf);
   gl.uniform1f(U.uCrabN, crabs.length); gl.uniform4fv(U.uCrab, crabBuf); gl.uniform1fv(U.uCrabA, crabABuf);
   gl.uniform1f(U.uBirdN, birds.length); gl.uniform4fv(U.uBird, birdBuf);
+  gl.uniform1f(U.uNight, nightK);
+  gl.uniform1f(U.uTrackN, tracks.length); gl.uniform4fv(U.uTrack, trackBuf); gl.uniform1fv(U.uTrackA, trackABuf);
+  if (turtle) gl.uniform4f(U.uTurtle, turtle.x, turtle.y, turtle.h, turtle.ph);
+  gl.uniform2f(U.uTurtleK, ...(turtle ? turtleLook(turtle.t) : [0, 0]));
 }
 
 // Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
@@ -953,14 +1119,12 @@ function applySettings(v) {
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
-  let field = false, life = false;
+  let life = false;
   for (const k in v) {
     if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     P[k] = v[k];
-    if (k === 'sigma') field = true;
-    else if (k === 'lively') life = true;
+    if (k === 'lively') life = true;
   }
-  if (field && FB) refresh();
   if (life) { applyLively(); syncBirds(); syncLife(); }
   flowersDaylight(P.time);
 }
@@ -988,7 +1152,6 @@ function startHostedMode() {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
-    if (m.t === 'cursor') { const k = window.devicePixelRatio || 1; cursor = m.x === undefined ? null : { x: m.x / k, y: m.y / k }; return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];

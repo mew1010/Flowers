@@ -31,6 +31,7 @@
   function apply() {
     const cv = document.getElementById('art'), now = new Date();
     const phase = mode || (sun ? phaseOfSun(elevation(now, sun[0], sun[1])) : phaseOf(now.getHours() + now.getMinutes() / 60));
+    window.flowersPhase = phase;                               // ambient.js: gece sesleri
     // flowersNight tanımlayan temalar geceyi kendisi boyar (ışıklar, ateş böcekleri yansın diye); burada filtre uygulanmaz
     const own = typeof window.flowersNight === 'function';
     cv.style.filter = own && phase === 3 ? FILTERS[1] : FILTERS[phase];

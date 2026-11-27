@@ -2,7 +2,7 @@
 // Az ve sakin; insanlar ve araçlar önce küçük görsellere çizilir, her karede yalnız basılır (güç tasarrufu).
 const cityLife = (() => {
   const TAU = Math.PI * 2;
-  const { rng, lineDist, inside, boat } = cityGen;
+  const { rng, lineDist, boat } = cityPlan;
   const COATS = ['#b8483a', '#3d6c96', '#ebe7da', '#3d7a5c', '#c98a3a', '#6c5484', '#44566a', '#cf7086'];
   const HAIR = ['#3b2418', '#1e1a18', '#8a5a2b', '#c9a15a'];
   const CARS = ['#a8453a', '#ece4d2', '#37647a', '#d6ac46', '#54724f', '#7fb0aa'];
@@ -18,42 +18,53 @@ const cityLife = (() => {
     let lo = 0, hi = at.length - 1;
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (at[mid] <= s) lo = mid; else hi = mid; }
     const a = pts[lo], b = pts[hi], len = at[hi] - at[lo] || 1, t = (s - at[lo]) / len;
-    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx: (b.x - a.x) / len, dy: (b.y - a.y) / len };
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx: (b.x - a.x) / len, dy: (b.y - a.y) / len, i: lo };
   }
-  const onBridge = (p, x, y, m = 0) => p.bridges.some(b => {
-    const u = b.vertical ? Math.abs(x - b.x) : Math.abs(y - b.y), v = b.vertical ? Math.abs(y - b.y) : Math.abs(x - b.x);
-    return u < b.w / 2 + m && v < b.len / 2 + m;
-  });
+  const onBridge = (p, x, y, m = 0) => p.bridges.some(b => lineDist(x, y, b.pts) < b.w / 2 + m);
 
-  // Şehir yerleştikten sonra bir kez hesaplanır: yürünebilen yollar ve su konumları
+  // Şehir her yerleştiğinde bir kez hesaplanır: yürünebilen yollar ve su konumları
   function prepare(p, life) {
-    const r = rng(p.seed ^ 5150);
-    const covered = (x, y) => life.houses.some(h => inside(h, x, y, 3)) || (!onBridge(p, x, y) && lineDist(x, y, p.river.pts) < p.river.w / 2 + 4);
-    const roads = p.hs.concat(p.vs).map(s => {
+    const covered = (x, y) => p.homes.taken(x, y) || (!onBridge(p, x, y) && p.riverGap(x, y) < 4);
+    const roads = p.roads.map(s => {
       const line = measure(s.pts);
-      line.width = s.w;
+      line.width = s.w; line.kind = s.kind;
       line.open = [];
       for (let d = 0; d <= line.length; d += 6) { const q = along(line, d); line.open.push(!covered(q.x, q.y)); }
-      line.share = line.open.reduce((n, v) => n + (v ? 1 : 0), 0);
       return line;
     });
-    const total = roads.reduce((n, l) => n + l.share, 0) || 1;
-    const road = () => { let k = r() * total; for (const l of roads) { k -= l.share; if (k <= 0) return l; } return roads[0]; };
-    const person = () => ({ coat: COATS[(r() * COATS.length) | 0], hair: HAIR[(r() * HAIR.length) | 0] });
-    const walkers = Array.from({ length: 44 }, () => Object.assign(person(), { road: road(), s: r(), v: (8 + r() * 9) * (r() < 0.5 ? -1 : 1), side: (r() - 0.5) * 0.7, ph: r() * TAU }));
-    // Meydan ve parkta gezinenler: büyük alanda daha çok kişi
+    const wide = roads.filter(l => l.kind !== 'alley');           // araçlar dar ara sokağa girmez
+    // Her yaya ve araç ekranda kendine ait bir noktanın en yakınındaki yolda gezer: simge oynayınca uzaktakiler yerinde kalır
+    const road = (r, list) => {
+      const x = r() * p.W, y = r() * p.H;
+      let best = list[0], top = Infinity;
+      for (const l of list) for (let i = 0; i < l.pts.length; i += 3) {
+        const q = l.pts[i], d = (q.x - x) ** 2 + (q.y - y) ** 2;
+        if (d < top && l.open[Math.round(l.at[i] / 6)]) { top = d; best = l; }
+      }
+      return best;
+    };
+    // Her topluluk kendi tohumunu kullanır: birinin sayısı değişince ötekiler karışmaz
+    const seeded = k => rng(p.seed ^ (5150 + k));
+    const person = r => ({ coat: COATS[(r() * COATS.length) | 0], hair: HAIR[(r() * HAIR.length) | 0] });
+    let r = seeded(0);
+    const walkers = roads.length ? Array.from({ length: 44 }, () => Object.assign(person(r), { road: road(r, roads), s: r(), v: (8 + r() * 9) * (r() < 0.5 ? -1 : 1), side: (r() - 0.5) * 0.7, ph: r() * TAU })) : [];
+    // Meydanda gezinenler: büyük alanda daha çok kişi
+    r = seeded(1);
     const strollers = [];
-    for (const area of life.piazzas) for (let i = Math.min(4, Math.round(area.w * area.h / 14000)); i > 0; i--)
-      strollers.push(Object.assign(person(), { area, ph: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], w: 0.04 + r() * 0.07 }));
+    for (const area of life.piazzas) for (let i = Math.min(8, Math.round(area.w * area.h / 2500)); i > 0; i--)
+      strollers.push(Object.assign(person(r), { area, ph: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], w: 0.04 + r() * 0.07 }));
     strollers.sort(() => r() - 0.5);
     strollers.length = Math.min(strollers.length, 20);
-    const vehicles = Array.from({ length: 6 }, () => ({ road: road(), s: r(), v: (30 + r() * 24) * (r() < 0.5 ? -1 : 1), car: r() < 0.45, color: CARS[(r() * CARS.length) | 0] }));
+    r = seeded(2);
+    const vehicles = wide.length ? Array.from({ length: 6 }, () => ({ road: road(r, wide), s: r(), v: (30 + r() * 24) * (r() < 0.5 ? -1 : 1), car: r() < 0.45, color: CARS[(r() * CARS.length) | 0] })) : [];
+    r = seeded(3);
     const water = measure(p.river.pts);
     const ripples = Array.from({ length: Math.round(water.length / 48) }, () => ({ s: r(), off: (r() - 0.5) * 0.78, v: 7 + r() * 10, len: 6 + r() * 12, ph: r() * TAU }));
     const boats = Array.from({ length: 2 }, (_, i) => ({ s: (i + r() * 0.6) / 2, v: (11 + r() * 7) * (i % 2 ? -1 : 1), off: (i % 2 ? -0.2 : 0.2), color: CARS[(r() * CARS.length) | 0], length: (36 + r() * 12) * p.unit }));
+    r = seeded(4);
     const flock = life.piazzas.filter(a => a.clear > 25).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     const pigeons = flock ? Array.from({ length: 10 }, () => ({ ph: r() * TAU, r: r(), a: r() * TAU, tone: r() })) : [];
-    return { walkers, strollers, vehicles, water, ripples, boats, flock, pigeons, shift: 0 };
+    return { walkers, strollers, vehicles, water, ripples, boats, flock, pigeons };
   }
 
   /* ---------- İnsan ve araç görselleri (+x yönüne bakar) ---------- */
@@ -101,7 +112,7 @@ const cityLife = (() => {
   const mod = (v, m) => ((v % m) + m) % m;
   // Tüm hareketlileri çizer (gündüz renkleriyle; karartmayı sayfa yapar); farı yanan araçları döndürür, farlar karartmadan sonra yakılır
   // dark: zemin zaten tam gece görüntüsü; buradakiler koyu renkle çizilmeli
-  function draw(c, p, life, a, t, night, opts, k, dark, cursor) {
+  function draw(c, p, life, a, t, night, opts, k, dark) {
     const busy = opts.life, lights = [], tint = dark ? nightTint : asIs;
     // Su dalgaları
     c.lineCap = 'round'; c.lineWidth = 1.2;
@@ -110,15 +121,15 @@ const cityLife = (() => {
     c.beginPath();
     for (const w of a.ripples) {
       if (Math.sin(t * 0.9 + w.ph) <= 0.2) continue;
-      const q = along(a.water, mod(w.s * a.water.length + w.v * t, a.water.length)), x = q.x - q.dy * w.off * p.river.w, y = q.y + q.dx * w.off * p.river.w;
-      if (onBridge(p, x, y, 3) || life.houses.some(h => inside(h, x, y, 6))) continue;
+      const q = along(a.water, mod(w.s * a.water.length + w.v * t, a.water.length)), span = 2 * p.river.half[q.i], x = q.x - q.dy * w.off * span, y = q.y + q.dx * w.off * span;
+      if (onBridge(p, x, y, 3) || p.homes.taken(x, y)) continue;
       c.moveTo(x - q.dx * w.len / 2, y - q.dy * w.len / 2); c.quadraticCurveTo(x - q.dy * 1.6, y + q.dx * 1.6, x + q.dx * w.len / 2, y + q.dy * w.len / 2);
     }
     c.stroke();
     // Tekneler (köprünün altından geçer)
     if (opts.boats) for (const b of a.boats) {
-      const q = along(a.water, mod(b.s * a.water.length + b.v * t, a.water.length)), x = q.x - q.dy * b.off * p.river.w, y = q.y + q.dx * b.off * p.river.w;
-      if (onBridge(p, x, y, b.length * 0.5) || life.houses.some(h => inside(h, x, y, b.length * 0.55))) continue;
+      const q = along(a.water, mod(b.s * a.water.length + b.v * t, a.water.length)), half = p.river.half[q.i], x = q.x - q.dy * b.off * 2 * half, y = q.y + q.dx * b.off * 2 * half;
+      if (half < 18 || onBridge(p, x, y, b.length * 0.5) || p.homes.taken(x, y)) continue;      // dar boğazda tekne görünmez
       const dir = Math.sign(b.v), angle = Math.atan2(q.dy * dir, q.dx * dir);
       boat(c, x, y, angle, b.color, b.length, tint);
       c.fillStyle = tint('#ebe7da'); c.beginPath(); c.arc(x - Math.cos(angle) * b.length * 0.24, y - Math.sin(angle) * b.length * 0.24, 3, 0, TAU); c.fill();
@@ -128,7 +139,7 @@ const cityLife = (() => {
     const faded = c.globalAlpha;
     for (const f of life.fountains) for (let i = 0; i < 2; i++) {
       const q = mod(t * 0.4 + i / 2, 1);
-      c.globalAlpha = faded * (1 - q) * 0.65; c.beginPath(); c.arc(f.x, f.y, f.r * (0.2 + 0.8 * q), 0, TAU); c.stroke();
+      c.globalAlpha = faded * (1 - q) * 0.65; c.beginPath(); c.ellipse(f.x, f.y, f.r * (0.2 + 0.8 * q), f.r * (0.16 + 0.64 * q), 0, 0, TAU); c.stroke();
     }
     c.globalAlpha = faded;
     // Yayalar ve araçlar: önce bu karede kimlerin çizileceği hesaplanır, gölgeler tek yolda bir kerede çizilir
@@ -146,7 +157,7 @@ const cityLife = (() => {
         area.x + area.w * (0.5 + 0.34 * Math.sin(time * s.w + s.ph[0]) + 0.14 * Math.sin(time * s.w * 2.3 + s.ph[1])),
         area.y + area.h * (0.5 + 0.34 * Math.sin(time * s.w * 1.31 + s.ph[2]) + 0.14 * Math.sin(time * s.w * 2.9 + s.ph[3]))];
       const u = at(t), v = at(t + 0.2), len = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
-      if (Math.hypot(u[0] - area.cx, u[1] - area.cy) < area.clear || life.houses.some(h => inside(h, u[0], u[1], 3))) continue;
+      if (Math.hypot(u[0] - area.cx, u[1] - area.cy) < area.clear || p.homes.taken(u[0], u[1])) continue;
       people.push([s, u[0], u[1], (v[0] - u[0]) / len, (v[1] - u[1]) / len, Math.sin(t * 6 + i) > 0]);
     }
     if (opts.vehicles) {
@@ -173,11 +184,9 @@ const cityLife = (() => {
     // Güvercinler: meydanda yem yer, arada bir hep birlikte havalanıp bir tur atar
     if (a.flock && night < 0.6) {
       const period = 29, f = a.flock;
-      let local = mod(t + a.shift, period);
-      // İmleç meydana gelince yerdeki sürü sıradaki kalkışı hemen yapar (saat ileri alınır)
-      if (local >= 6 && cursor && Math.hypot(cursor.x - f.cx, cursor.y - f.cy) < Math.max(f.w, f.h) / 2 + 40) { a.shift += period - local; local = 0; }
+      const local = mod(t, period);
       const flying = local < 6, u = flying ? local / 6 : 0, lift = Math.sin(u * Math.PI);
-      const spread = Math.min(f.w, f.h) * 0.42, cycle = Math.floor((t + a.shift) / period + 1e-6);
+      const spread = Math.min(f.w, f.h) * 0.42, cycle = Math.floor(t / period + 1e-6);
       for (const [i, g] of a.pigeons.entries()) {
         const spot = n => { const ang = g.a + n * 2.4, d = f.clear + g.r * Math.max(10, spread - f.clear); return [f.cx + Math.cos(ang) * d * (f.w / Math.min(f.w, f.h)), f.cy + Math.sin(ang) * d * 0.8]; };
         const from = spot(cycle - 1), to = spot(cycle);
@@ -235,18 +244,18 @@ const cityLife = (() => {
     c.fillStyle = g; c.fillRect(-1, -1, 2, 2);
     return s;
   }
-  // Gece ışıkları (saydam zemin: sokak lambaları, pencereler, kubbe ışığı), karartılmış görüntünün üstüne bindirilir
+  // Gece ışıkları (saydam zemin: sokak lambaları, pencereler), karartılmış görüntünün üstüne bindirilir
   function nightLayer(width, height, life, k, glow) {
     const n = document.createElement('canvas'); n.width = width; n.height = height;
     const c = n.getContext('2d');
     c.setTransform(k, 0, 0, k, 0, 0); c.globalCompositeOperation = 'lighter';
     for (const [x, y] of life.lamps) { c.globalAlpha = 0.45; c.drawImage(glow, x - 30, y - 30, 60, 60); c.globalAlpha = 0.85; c.drawImage(glow, x - 5.5, y - 5.5, 11, 11); }
-    for (const [x, y, w, h, v] of life.windows) {
+    for (const [x, y, ux, uy, w, top, h, v] of life.windows) {
       if (v > 0.62) continue;
-      c.globalAlpha = 0.95; c.fillStyle = '#e8a84c'; c.fillRect(x, y, w, h);
-      c.globalAlpha = 0.3; c.drawImage(glow, x + w / 2 - 11, y + h / 2 - 7, 22, 18);
+      c.setTransform(k * ux, k * uy, 0, k, k * x, k * y);        // duvarın eğimiyle
+      c.globalAlpha = 0.95; c.fillStyle = '#e8a84c'; c.fillRect(-w / 2, top, w, h);
+      c.globalAlpha = 0.3; c.drawImage(glow, -11, top + h / 2 - 7, 22, 18);
     }
-    if (life.dome) { const [x, y, r] = life.dome; c.globalAlpha = 0.42; c.drawImage(glow, x - r * 1.6, y - r * 1.6, r * 3.2, r * 3.2); }
     return n;
   }
 

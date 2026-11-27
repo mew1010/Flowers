@@ -203,6 +203,9 @@ static class Settings
     public static int Fps = 30;                        // genel tercih: kare hızı (15 / 30 / 60)
     public static int Res = 100;                       // genel tercih: görüntü kalitesi, çizim çözünürlüğü yüzdesi (100 / 75 / 50)
 
+    public static int Vol = 20;                        // genel tercih: ortam sesi düzeyi (0-100)
+    public static bool Mute;
+
     // Kare hızını 15'e indiren neden (yoksa null). Unknown (masaüstü PC) prizde sayılır
     // shortcut: oyun kolu girdisi boşta süresini sıfırlamaz; gerekirse XInput sorgulanır
     public static string SlowBy
@@ -215,7 +218,7 @@ static class Settings
     }
     // Duvar kâğıdının o anki kare hızı (kaydedilmez, kullanıcının seçimi kalır)
     public static int WallFps { get { return SlowBy != null ? 15 : Fps; } }
-    public static Dictionary<string, object> FpsObj() { int f = WallFps; return Json.Obj("cap30", f != 60, "fps", f, "res", Res); }
+    public static Dictionary<string, object> PrefObj() { int f = WallFps; return Json.Obj("cap30", f != 60, "fps", f, "res", Res, "vol", Mute ? 0 : Vol); }
 
     // Genel tercihler yalnız sabit değerleri kabul eder
     public static bool SetPref(string key, object v)
@@ -225,6 +228,8 @@ static class Settings
         catch { return false; }
         if (key == "fps" && (n == 15 || n == 30 || n == 60)) { Fps = n; return true; }
         if (key == "res" && (n == 100 || n == 75 || n == 50)) { Res = n; return true; }
+        if (key == "vol" && n >= 0 && n <= 100) { Vol = n; return true; }
+        if (key == "mute" && (n == 0 || n == 1)) { Mute = n == 1; return true; }
         return false;
     }
 
@@ -240,6 +245,8 @@ static class Settings
             if (root.TryGetValue("lang", out v) && v is string) Lang = (string)v;
             if (root.TryGetValue("fps", out v)) SetPref("fps", v);
             if (root.TryGetValue("res", out v)) SetPref("res", v);
+            if (root.TryGetValue("vol", out v)) SetPref("vol", v);
+            if (root.TryGetValue("mute", out v)) SetPref("mute", v);
             if (root.TryGetValue("params", out v) && v is Dictionary<string, object>)
                 foreach (var kv in (Dictionary<string, object>)v)
                 {
@@ -256,7 +263,7 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "params", Params)), new UTF8Encoding(false));
+            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "params", Params)), new UTF8Encoding(false));
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
     }
@@ -326,7 +333,7 @@ class HostContext : ApplicationContext
 
     readonly string pageDir;
     readonly NotifyIcon tray;
-    readonly ToolStripMenuItem pauseItem, autoStartItem, settingsItem, updateItem, exitItem;
+    readonly ToolStripMenuItem pauseItem, muteItem, autoStartItem, settingsItem, updateItem, exitItem;
     readonly ResourceMonitor monitor = new ResourceMonitor();
     readonly System.Windows.Forms.Timer watch;
     readonly EventWaitHandle exitEvent, menuEvent, settingsEvent;
@@ -367,6 +374,7 @@ class HostContext : ApplicationContext
             manualPause = !manualPause;
             pauseItem.Checked = manualPause;
         });
+        muteItem = new ToolStripMenuItem(I18n.T("trayMute"), null, delegate { ToggleMute(); });
         autoStartItem = new ToolStripMenuItem(I18n.T("trayAutostart"), null, delegate { SetAutoStart(!autoStartItem.Checked); });
         autoStartItem.Checked = IsAutoStart();
         if (autoStartItem.Checked && AutoStartValue() != "")
@@ -399,11 +407,12 @@ class HostContext : ApplicationContext
             new ToolStripSeparator(),
             settingsItem,
             pauseItem,
+            muteItem,
             autoStartItem,
             new ToolStripSeparator(),
             exitItem,
         });
-        menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); };   // sağ tık menüyü kendisi açar
+        menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); muteItem.Checked = Settings.Mute; };   // sağ tık menüyü kendisi açar
         tray.ContextMenuStrip = menu;
         tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenSettings(); };   // sol tık: ayarlar
         tray.Visible = true;
@@ -422,6 +431,7 @@ class HostContext : ApplicationContext
     {
         settingsItem.Text = I18n.T("traySettings");
         pauseItem.Text = I18n.T("trayPause");
+        muteItem.Text = I18n.T("trayMute");
         autoStartItem.Text = I18n.T("trayAutostart");
         updateItem.Text = UpdateItemText();
         exitItem.Text = I18n.T("trayExit");
@@ -446,6 +456,15 @@ class HostContext : ApplicationContext
         return image;
     }
 
+    void ToggleMute()
+    {
+        Settings.Mute = !Settings.Mute;
+        SaveSoon();
+        if (form != null) form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
+        if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "sound", "vol", Settings.Vol, "mute", Settings.Mute)));
+        Log.Write(Settings.Mute ? "Ses kapatıldı" : "Ses açıldı");
+    }
+
     // Ayar penceresi
     public void OpenSettings()
     {
@@ -464,11 +483,11 @@ class HostContext : ApplicationContext
         settingsWin.Activate();
     }
 
-    // Duvar kâğıdı sayfasına giden ayarlar: temanın parametreleri + genel kare hızı ve kalite (cap30, fps, res temaya kaydedilmez)
+    // Duvar kâğıdı sayfasına giden ayarlar: temanın parametreleri + genel kare hızı, kalite ve ses (cap30, fps, res, vol temaya kaydedilmez)
     string SettingsMessage()
     {
         var v = new Dictionary<string, object>(Settings.For(Settings.Theme));
-        foreach (var kv in Settings.FpsObj()) v[kv.Key] = kv.Value;
+        foreach (var kv in Settings.PrefObj()) v[kv.Key] = kv.Value;
         v["sun"] = Place.Sun;
         return Json.Stringify(Json.Obj("t", "settings", "v", v));
     }
@@ -639,7 +658,7 @@ class HostContext : ApplicationContext
                     "screen", Json.Obj("w", scr.Width, "h", scr.Height),
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
                     "lang", Settings.Lang, "langEff", I18n.Code, "langSys", I18n.Sys,
-                    "fps", Settings.Fps, "res", Settings.Res, "sun", Place.Sun)));
+                    "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun)));
                 if (updateVersion != null) PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
                 break;
@@ -662,7 +681,7 @@ class HostContext : ApplicationContext
                 Settings.Params.Remove(theme);
                 if (hasSeed) Settings.For(theme)["seed"] = seed;   // görüntü aynı kalsın, yalnız parametreler sıfırlansın
                 if (theme == Settings.Theme && form != null)
-                    form.Post(Json.Stringify(Json.Obj("t", "reset", "v", Settings.FpsObj())));
+                    form.Post(Json.Stringify(Json.Obj("t", "reset", "v", Settings.PrefObj())));
                 SaveSoon();
                 Log.Write("Varsayılana dönüldü: " + theme);
                 break;
@@ -679,15 +698,15 @@ class HostContext : ApplicationContext
                 SwitchTheme(id);
                 break;
             }
-            case "pref":                                    // genel tercih: kare hızı, görüntü kalitesi
+            case "pref":                                    // genel tercih: kare hızı, görüntü kalitesi, ses
             {
                 string key = m.ContainsKey("key") ? m["key"] as string : null;
                 object v;
                 if (key == null || !m.TryGetValue("v", out v) || !Settings.SetPref(key, v)) return;
                 SaveSoon();
-                if ((key == "fps" || key == "res") && form != null)
-                    form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.FpsObj())));
-                Log.Write("Tercih: " + key + " = " + v);
+                if (form != null)
+                    form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
+                if (key != "vol") Log.Write("Tercih: " + key + " = " + v);   // sürgü sürüklenirken günlük dolmasın
                 break;
             }
             case "autostartWarnSeen":
@@ -1126,8 +1145,7 @@ class SettingsForm : Form
         web = new WebView2();
         web.Dock = DockStyle.Fill;
         web.DefaultBackgroundColor = BackColor;
-        web.CreationProperties = new CoreWebView2CreationProperties();
-        web.CreationProperties.UserDataFolder = Path.Combine(Log.DataDir, "WebView2");
+        web.CreationProperties = WebEnv.Props();
         Controls.Add(web);
     }
 
@@ -1180,15 +1198,28 @@ class SettingsForm : Form
 
 }
 
+// Duvar kâğıdı sesi kullanıcı tıklaması olmadan başlayabilsin diye otomatik oynatma izni verilir
+static class WebEnv
+{
+    public static CoreWebView2CreationProperties Props()
+    {
+        return new CoreWebView2CreationProperties
+        {
+            UserDataFolder = Path.Combine(Log.DataDir, "WebView2"),
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required",
+        };
+    }
+}
+
 class WallpaperForm : Form
 {
     readonly WebView2 web;
-    readonly System.Windows.Forms.Timer iconTimer, fgTimer, curTimer;
+    readonly System.Windows.Forms.Timer iconTimer, fgTimer;
     readonly string pageDir;
     readonly IconReader reader = new IconReader();
     Rectangle screen;
     IntPtr parentHwnd, insertAfter;
-    string lastIcons = "", lastCursor = "";
+    string lastIcons = "";
     int lastPause = -1, lastFps = -1;
     bool shuttingDown, memoryLow, memoryUnsupported;
     DateTime pausedAt;
@@ -1215,8 +1246,7 @@ class WallpaperForm : Form
         web = new WebView2();
         web.Dock = DockStyle.Fill;
         web.DefaultBackgroundColor = BackColor;
-        web.CreationProperties = new CoreWebView2CreationProperties();
-        web.CreationProperties.UserDataFolder = Path.Combine(Log.DataDir, "WebView2");
+        web.CreationProperties = WebEnv.Props();
         Controls.Add(web);
 
         iconTimer = new System.Windows.Forms.Timer();
@@ -1225,9 +1255,6 @@ class WallpaperForm : Form
         fgTimer = new System.Windows.Forms.Timer();
         fgTimer.Interval = 500;
         fgTimer.Tick += delegate { PollForeground(); };
-        curTimer = new System.Windows.Forms.Timer();
-        curTimer.Interval = 100;
-        curTimer.Tick += delegate { PollCursor(); };
     }
 
     public void Post(string json)
@@ -1284,12 +1311,11 @@ class WallpaperForm : Form
             core.WebMessageReceived += delegate
             {
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
-                lastIcons = lastCursor = ""; lastPause = -1; lastFps = -1; PollIcons(); PollForeground();
+                lastIcons = ""; lastPause = -1; lastFps = -1; PollIcons(); PollForeground();
             };
             core.Navigate(PageUrl);
             iconTimer.Start();
             fgTimer.Start();
-            curTimer.Start();
             Log.Write("WebView2 hazır: " + core.Environment.BrowserVersionString);
         }
         catch (Exception ex)
@@ -1471,7 +1497,7 @@ class WallpaperForm : Form
         if (fps != lastFps)
         {
             lastFps = fps;
-            Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.FpsObj())));
+            Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
             Log.Write("Kare hızı: " + fps + (Settings.SlowBy != null ? " (" + Settings.SlowBy + ")" : ""));
             if (shuttingDown) return;                  // gönderim sırasında WebView2 öldüyse pencere kapatıldı
         }
@@ -1515,26 +1541,12 @@ class WallpaperForm : Form
         catch (Exception ex) { memoryUnsupported = true; Log.Write("Bellek hedefi ayarlanamadı: " + ex.Message); }
     }
 
-    // İmlece tepki: imleç boş masaüstündeyken yeri sayfaya iletilir (balıklar kaçar, kuşlar havalanır); başka pencerenin üstündeyken yeri gönderilmez
-    void PollCursor()
-    {
-        if (web.CoreWebView2 == null || lastPause != 0) return;
-        Native.POINT p;
-        if (!Native.GetCursorPos(out p)) return;
-        string c = Native.ClassOf(Native.GetAncestor(Native.WindowFromPoint(p), 2 /* GA_ROOT */));
-        string json = (c == "Progman" || c == "WorkerW") && screen.Contains(p.X, p.Y)
-            ? "{\"t\":\"cursor\",\"x\":" + (p.X - screen.X) + ",\"y\":" + (p.Y - screen.Y) + "}" : "{\"t\":\"cursor\"}";
-        if (json == lastCursor) return;
-        lastCursor = json;
-        Post(json);
-    }
-
     // Çıkış: pencereyi sök, Gezgin eski duvar kâğıdını yeniden çizsin
     public void Shutdown()
     {
         if (shuttingDown) return;
         shuttingDown = true;
-        iconTimer.Stop(); fgTimer.Stop(); curTimer.Stop();
+        iconTimer.Stop(); fgTimer.Stop();
         reader.Dispose();
         IntPtr parent = parentHwnd;
         try { web.Dispose(); } catch { }
@@ -1548,7 +1560,7 @@ class WallpaperForm : Form
     protected override void OnHandleDestroyed(EventArgs e)
     {
         if (winEventHook != IntPtr.Zero) { Native.UnhookWinEvent(winEventHook); winEventHook = IntPtr.Zero; }
-        iconTimer.Stop(); fgTimer.Stop(); curTimer.Stop();
+        iconTimer.Stop(); fgTimer.Stop();
         reader.Dispose();
         base.OnHandleDestroyed(e);
     }
@@ -1742,9 +1754,6 @@ static class Native
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
-    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
-    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);

@@ -29,6 +29,7 @@
 <body>
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
+<script src="ambient.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script>
@@ -825,7 +826,6 @@ function binCircles(list, layerIndex, gw, gh) {
    Simgeler
    ====================================================================== */
 let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
-let cursor = null;                                // boş masaüstündeki imleç (CSS pikseli); hayvanlar ondan kaçar
 
 /* ======================================================================
    Boyut / ana döngü
@@ -871,7 +871,7 @@ function draw(now) {
   const dtNight = nightLast ? Math.min((now - nightLast) / 2000, 1) : 1;
   nightLast = now;
   night = nightTarget > night ? Math.min(nightTarget, night + dtNight) : Math.max(nightTarget, night - dtNight);
-  const decor = meadowDecor.prepare((now - T0) / 1000, night, cv._scale, cursor);
+  const decor = meadowDecor.prepare((now - T0) / 1000, night, cv._scale);
   const cat = P.showCat === 1 && typeof prepareMeadowCat === 'function' ? prepareMeadowCat(now) : null;
   const target = ensureTargets();
   // 30 / 60 karede iki bulut katmanı sırayla güncellenir; 15 karede her karede ikisi birden, yoksa bulut takılır
@@ -1001,7 +1001,6 @@ function startHostedMode() {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
-    if (m.t === 'cursor') { const k = window.devicePixelRatio || 1; cursor = m.x === undefined ? null : { x: m.x / k, y: m.y / k }; return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];

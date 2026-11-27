@@ -33,6 +33,9 @@
     "updateCheckFailedTitle": "Güncellemeler denetlenemedi",
     "livePreview": "Canlı önizleme",
     "autosave": "Değişiklikler otomatik kaydedilir ve hemen masaüstünüze uygulanır",
+    "soundMute": "Sesi kapat",
+    "soundOn": "Sesi aç",
+    "soundVolume": "Ses düzeyi",
     "saved": "Kaydedildi ✓",
     "resetAll": "Tümünü sıfırla",
     "resetAllTitle": "Bu temanın tüm ayarlarını varsayılana döndür",
@@ -49,6 +52,7 @@
     "traySettings": "Ayarlar…",
     "trayPause": "Animasyonu duraklat",
     "trayAutostart": "Windows ile başlat",
+    "trayMute": "Sesi kapat",
     "trayExit": "Çıkış (duvar kâğıdını geri yükle)",
     "welcomeTitle": "Flowers çalışıyor",
     "welcomeBody": "Ayarları açmak için sistem tepsisindeki sahil simgesine tıklayın; menü için sağ tıklayın{hotkey}.\nGöremiyor musunuz? Görev çubuğunun sağındaki ^ işaretine tıklayın.",
@@ -73,20 +77,18 @@
     "beach-turquoise": {
       "name": "Maldivler",
       "desc": "Turkuaz su ve açık bej kum; koyu mercan resiflerinin arasında küçük balık sürüleri yüzer",
-      "groups": ["Görünüm", "Kıyı çizgisi", "Canlılık"],
+      "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "sigma": { "label": "Kıyı uzaklığı", "hint": "Kıyı çizgisinin simgelerinizden ne kadar uzakta olacağı" },
         "lively": {"label": "Canlılık", "hint": "Palmiye, balık sürüsü, kaplumbağa, kano ve martı sayısı", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "beach": {
       "name": "Sahil",
       "desc": "Dalgalar dosyalarınızın çevresindeki kuma vururken balık sürüleri, yunuslar ve yengeçler eşlik eder",
-      "groups": ["Görünüm", "Kıyı çizgisi", "Canlılık"],
+      "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "sigma": { "label": "Kıyı uzaklığı", "hint": "Kıyı çizgisinin simgelerinizden ne kadar uzakta olacağı" },
         "lively": {"label": "Canlılık", "hint": "Palmiye, balık, yunus, yengeç ve martı sayısı", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
@@ -116,7 +118,7 @@
     },
     "italy": {
       "name": "İtalyan Kasabası",
-      "desc": "Simgeleriniz renkli çatılı apartmanlara dönüşür; boş alanlar park, meydan ve katedral, aralarından bir nehir akar",
+      "desc": "Simgelerinizin altında küçük evler ve avluyu saran geniş binalar toplanır; kıvrımlı sokaklar ve nehir çevrelerinden dolaşır, aralarda koru, meydan ve kilise olur",
       "groups": ["Görünüm", "Sokak hayatı", "Ayrıntılar"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},

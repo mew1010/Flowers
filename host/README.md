@@ -42,4 +42,4 @@ Deneme için `FLOWERS_PROFILE_DIR` ortam değişkenine tam yol verilebilir: ayar
 
 Ayar sayfası `hello`, `set`, `reset`, `theme`, `lang`, `pref` gibi iletiler gönderir; ana program başlangıç ayarlarını ve simge dikdörtgenlerini yollar.
 
-Tema sayfası `ready` gönderince ana program sırayla ayarları ve simge yerlerini iletir; sonrasında ayar, simge, duraklatma ve imleç (`cursor`) değişikliklerini bildirir. Önizlemeye imleç gönderilmez. Ayar ve tema sayfaları aynı yerel sanal alan adından yüklenir.
+Tema sayfası `ready` gönderince ana program sırayla ayarları ve simge yerlerini iletir; sonrasında ayar, simge ve duraklatma değişikliklerini bildirir. Ayar ve tema sayfaları aynı yerel sanal alan adından yüklenir.

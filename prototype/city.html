@@ -6,8 +6,8 @@
 <title>Flowers · Italian town</title>
 <!--
   İtalyan kasabası teması (kuş bakışı; 2D tuval)
-  - Evler yalnız simge olan yerlere kurulur, komşu simgeler farklı uzunlukta bitişik yapılara dönüşür; boşluklar park, meydan, çayır, bostan, pazar ve katedral olur; şehrin içinden bir nehir geçer
-  - city-gen.js: planlama ve durağan görüntü (simgeler değişince bir kez çizilir, eskisiyle yenisi yumuşakça geçer); city-life.js: her karede hareket edenler
+  - Evler simgelerin altında kurulur (küçük ev, apartman, avluyu saran halka binalar); nehir ve sokaklar çevrelerinden kıvrılır, boşluklar koru, bağ, meydan ve kilise olur
+  - city-plan.js: planlama ve durağan görüntü (simgeler değişince bir kez çizilir, eskisiyle yenisi yumuşakça geçer); city-life.js: her karede hareket edenler
 -->
 <style>
   * { box-sizing: border-box; }
@@ -25,7 +25,8 @@
 <body>
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
-<script src="city-gen.js"></script>
+<script src="ambient.js"></script>
+<script src="city-plan.js"></script>
 <script src="city-life.js"></script>
 <script>
 'use strict';
@@ -40,24 +41,24 @@ const SLIDERS = ['time', 'life', 'vehicles', 'boats'];
 const cv = document.getElementById('art');
 const ctx = cv.getContext('2d');
 let W = innerWidth, H = innerHeight, icons = [], seed = (Math.random() * 1e6) | 0;
-let epoch = 0, plan = null, planKey = '', ground = null, layer = null, previous = null, fadeFrom = 0, dirtyAt = Infinity;
+let epoch = 0, planKey = '', base = null, layer = null, previous = null, fadeFrom = 0, dirtyAt = Infinity;
 let night = 0, nightTarget = 0, nightLast = 0, cityT = 0, tLast = 0, paused = false, lastT = 0;
 let iconsSeen = false;
-let cursor = null;                                // boş masaüstündeki imleç (CSS pikseli); hayvanlar ondan kaçar
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, burada ışıkları yanan görüntüye geçilir
 const glow = cityLife.sprite('rgba(255,196,110,0.9)'), beam = cityLife.sprite('rgba(255,236,176,0.8)', 96, 72);
 
 const visibleIcons = () => P.adaptive === 1 ? icons : [];
-// Durağan görüntüyü yeniden çiz. Şehir planı yalnız tohum ya da boyut değişince ve açılışta yenilenir
+// Durağan görüntüyü yeniden çiz. Nehrin, caddelerin ve meydanların yeri yalnız tohum ya da boyut değişince ve açılışta yenilenir
 function build() {
   const want = [W, H, seed, epoch].join(',');
-  if (want !== planKey) { planKey = want; plan = cityGen.plan(seed, W, H, visibleIcons()); }
-  const baseKey = [want, cv.width, cv.height].join(',');
-  if (!ground || ground.key !== baseKey) { ground = cityGen.base(plan, cv.width, cv.height, cv._scale); ground.key = baseKey; }
+  if (want !== planKey) { planKey = want; base = null; }
+  const plan = cityPlan.plan(seed, W, H, visibleIcons(), base);
+  base = plan.base;
   const canvas = document.createElement('canvas');
   canvas.width = cv.width; canvas.height = cv.height;
-  const life = cityGen.render(canvas.getContext('2d'), plan, visibleIcons(), ground, cv._scale);
-  layer = { day: canvas, night: null, life, agents: cityLife.prepare(plan, life), plan: planKey, scale: cv._scale, w: cv.width, h: cv.height };
+  const c = canvas.getContext('2d'); c.setTransform(cv._scale, 0, 0, cv._scale, 0, 0);
+  const life = cityPlan.draw(c, plan);
+  layer = { plan, day: canvas, night: null, life, agents: cityLife.prepare(plan, life), scale: cv._scale, w: cv.width, h: cv.height };
 }
 // Simgeler değişti: biraz bekle (sürekli sürüklemede bir kez çizilsin); fromEmpty: yeni görüntü, baştan diz
 function commit(fromEmpty = false) {
@@ -65,23 +66,27 @@ function commit(fromEmpty = false) {
   else dirtyAt = performance.now() + 250;
 }
 function draw(now) {
+  if (!layer && !iconsSeen && now < 1500) return;       // açılışta simge konumları beklenir, şehir iki kez kurulmasın
   const stale = !layer || layer.w !== cv.width || layer.h !== cv.height;
-  if (stale || now >= dirtyAt) {
-    const old = !stale && layer.plan === [W, H, seed, epoch].join(',') ? layer : null;   // aynı şehirde simge taşındı: eskiyle yeni yumuşakça geçer
+  if (stale || (now >= dirtyAt && !previous)) {         // süren geçiş bitmeden yenisi başlamaz
+    const old = stale ? null : layer;
     dirtyAt = Infinity; build();
-    previous = old; fadeFrom = now;
+    previous = old; fadeFrom = now = performance.now();
   }
   const dn = nightLast ? Math.min((now - nightLast) / 2000, 1) : 1;
   nightLast = now;
   night = nightTarget > night ? Math.min(nightTarget, night + dn) : Math.max(nightTarget, night - dn);
-  const fade = previous ? Math.min((now - fadeFrom) / 600, 1) : 1;
+  const fade = previous ? Math.min(Math.max(now - fadeFrom, 0) / 1500, 1) : 1;
   if (fade >= 1) previous = null;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   const steady = night >= 1 && !previous;               // hava tamamen karardı: gece görüntüsü bir kez birleştirilir, sonra doğrudan basılır
   if (previous) { ctx.drawImage(previous.day, 0, 0); ctx.globalAlpha = fade; }
   ctx.drawImage(steady ? darkLayer(layer) : layer.day, 0, 0); ctx.globalAlpha = 1;
   ctx.setTransform(cv._scale, 0, 0, cv._scale, 0, 0);
-  const lights = cityLife.draw(ctx, plan, layer.life, layer.agents, cityT, night, P, cv._scale, steady, cursor);
+  const moving = l => cityLife.draw(ctx, l.plan, l.life, l.agents, cityT, night, P, cv._scale, steady);
+  if (previous) { ctx.globalAlpha = 1 - fade; moving(previous); ctx.globalAlpha = fade; }   // hareketliler de zeminle birlikte geçer
+  const lights = moving(layer);
+  ctx.globalAlpha = 1;
   if (night > 0) {
     if (!steady) {                                      // kararırken: önce tüm resim koyulaştırılır, sonra ışıklar yakılır
       cityLife.darken(ctx, cv.width, cv.height, night);
@@ -91,7 +96,7 @@ function draw(now) {
     }
     cityLife.headlights(ctx, lights, night, beam);
   }
-  cityLife.sky(ctx, plan, cityT, night);
+  cityLife.sky(ctx, layer.plan, cityT, night);
 }
 function lamps(c, l, alpha) {
   if (!l.night) l.night = cityLife.nightLayer(l.w, l.h, l.life, l.scale, glow);
@@ -156,7 +161,6 @@ function startHostedMode() {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
-    if (m.t === 'cursor') { const k = window.devicePixelRatio || 1; cursor = m.x === undefined ? null : { x: m.x / k, y: m.y / k }; return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];

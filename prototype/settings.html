@@ -11,7 +11,7 @@
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
       gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / autostartWarnSeen / lang {v} / updateCheck / updateProgram
-      alınan: init {theme,params,screen,autostartWarn,autostartSw,fps,lang,langEff,langSys} / themeChanged {id} / lang {v,eff,sys}
+      alınan: init {theme,params,screen,autostartWarn,autostartSw,fps,vol,mute,lang,langEff,langSys} / themeChanged {id} / lang {v,eff,sys} / sound {vol,mute}
               / icons {vis,r} / updateState {version,status,error} (status: checking / available / installing / latest / error)
               / stats {cpu,ram,gpu} (2 saniyede bir, WebView2 alt süreçleri dahil; cpu ve gpu yüzde, ram MB, -1 = alınamadı)
 -->
@@ -186,6 +186,20 @@
   .bottom { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 10px 24px 12px; color: var(--faint); font-size: 11px; }
   .saved { transition: color .2s; }
   .saved.flash { color: var(--text); }
+  /* Ses düğmesi: üzerine gelince sürgü yukarı açılır */
+  .sound { position: relative; flex: none; margin: -8px 0; }
+  .sound-btn { display: grid; place-items: center; width: 32px; height: 30px; padding: 0; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .sound-btn:hover { border-color: var(--muted); background: var(--accent-soft); }
+  .sound-btn svg { width: 17px; height: 17px; }
+  .sound-btn .x, .sound-btn.off .waves { display: none; }
+  .sound-btn.off { color: var(--faint); }
+  .sound-btn.off .x { display: inline; }
+  .sound-pop { position: absolute; z-index: 5; bottom: 100%; left: 0; right: 0; padding-bottom: 6px; visibility: hidden; opacity: 0; transition: opacity .12s, visibility .12s; }
+  .sound:hover .sound-pop, .sound:active .sound-pop, .sound:has(:focus-visible) .sound-pop { visibility: visible; opacity: 1; }
+  .sound-pop div { display: flex; justify-content: center; padding: 10px 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+  .sound-pop input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 110px; margin: 0; }
+  .sound-pop input[type=range]::-webkit-slider-runnable-track { width: 4px; height: 100%; background: linear-gradient(to top, var(--accent) 0 var(--p, 50%), var(--track) var(--p, 50%) 100%); }
+  .sound-pop input[type=range]::-webkit-slider-thumb { margin: 0 0 0 -6px; border-color: var(--panel-2); }
   .ghost-btn {
     display: inline-block; text-decoration: none; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 10px;
     padding: 8px 13px; cursor: pointer; transition: background .12s, border-color .12s;
@@ -263,6 +277,12 @@
 
 <footer class="bottom">
   <span class="saved" id="saved" data-i18n="autosave">Changes are saved automatically and applied to your desktop right away</span>
+  <div class="sound">
+    <div class="sound-pop"><div><input type="range" id="vol" min="0" max="100" step="1" value="20"></div></div>
+    <button type="button" class="sound-btn" id="mute">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5h2.8L10 4v12l-4.2-3.5H3z"/><path class="waves" d="M13 7.5a3.6 3.6 0 0 1 0 5M15.3 5.5a6.6 6.6 0 0 1 0 9"/><path class="x" d="m13 7.7 4.6 4.6m0-4.6L13 12.3"/></svg>
+    </button>
+  </div>
 </footer>
 
 <script>
@@ -271,7 +291,7 @@ const host = window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
-  langSetting: 'auto', langSys: 'en', fps: 30, res: 100, autostartWarn: false, autostartSw: '',
+  langSetting: 'auto', langSys: 'en', fps: 30, res: 100, vol: 20, mute: false, autostartWarn: false, autostartSw: '',
   updateVersion: '', updateStatus: '', updateError: '' };
 const $ = id => document.getElementById(id);
 const frame = $('preview');
@@ -330,6 +350,7 @@ function applyStatic() {
   $('lang').setAttribute('aria-label', t('language'));
   $('fps').value = state.fps;
   $('res').value = state.res;
+  showSound();
 }
 async function setLang(code) {
   if (!LANGS[code]) code = 'en';
@@ -497,6 +518,24 @@ function flashSaved() {
 // Genel tercih (temadan bağımsız): kare hızı yalnız duvar kâğıdına gider, önizleme 30 fps kalır
 $('fps').addEventListener('change', e => { state.fps = +e.target.value; send({ t: 'pref', key: 'fps', v: state.fps }); flashSaved(); });
 $('res').addEventListener('change', e => { state.res = +e.target.value; send({ t: 'pref', key: 'res', v: state.res }); flashSaved(); });
+
+/* ---------- Ses ---------- */
+function showSound() {
+  const v = state.mute ? 0 : state.vol, label = t(v ? 'soundMute' : 'soundOn');
+  $('vol').value = v; fill($('vol'));
+  $('vol').setAttribute('aria-label', t('soundVolume'));
+  $('mute').classList.toggle('off', !v);
+  $('mute').title = label; $('mute').setAttribute('aria-label', label);
+}
+function setSound(vol, mute) {
+  if (vol !== state.vol) send({ t: 'pref', key: 'vol', v: vol });
+  if (mute !== state.mute) send({ t: 'pref', key: 'mute', v: mute ? 1 : 0 });
+  state.vol = vol; state.mute = mute;
+  showSound(); flashSaved();
+}
+// Ses açıksa kapatır; kapalıysa (ya da düzey sıfırsa) açar
+$('mute').addEventListener('click', () => { const on = !state.mute && state.vol > 0; setSound(state.vol || 20, on); });
+$('vol').addEventListener('input', e => setSound(+e.target.value, false));   // sürgüyü oynatmak sesi açar
 $('adaptive').addEventListener('change', e => setParam('adaptive', e.target.checked ? 1 : 0));
 $('autostartWarnOk').addEventListener('click', () => { state.autostartWarn = false; showAutostartWarn(); send({ t: 'autostartWarnSeen' }); });
 // Otomatik başlatma uyarısı: ana program yalnız güvenlik yazılımının adını verir, cümle arayüz dilinde kurulur
@@ -586,6 +625,8 @@ function onHost(m) {
     state.langSys = m.langSys || 'en';
     state.fps = m.fps === 60 || m.fps === 15 ? m.fps : 30;
     state.res = m.res === 75 || m.res === 50 ? m.res : 100;
+    state.vol = Number.isFinite(m.vol) ? m.vol : 20;
+    state.mute = !!m.mute;
     setLang(m.langEff || state.langSys).then(() => {        // önce dil dosyaları okunur, sonra arayüz çizilir
       state.theme = themeById(m.theme) && themeById(m.theme).status === 'ready' ? m.theme : 'beach';
       state.params = m.params || {};
@@ -611,6 +652,9 @@ function onHost(m) {
     state.langSetting = m.v;
     state.langSys = m.sys || state.langSys;
     setLang(m.eff).then(rerenderTexts);
+  } else if (m.t === 'sound') {                               // tepsi menüsünden ses açılıp kapatıldı
+    state.vol = m.vol; state.mute = !!m.mute;
+    showSound();
   } else if (m.t === 'stats') {
     showStats(m);
   } else if (m.t === 'icons') {
@@ -626,7 +670,7 @@ function mockHost() {
   for (let c = 0; c < 4; c++) for (let row = 0; row < 9; row++) cell(c, row);
   for (const [c, row] of [[6, 0], [6, 1], [7, 3], [8, 3], [8, 4], [12, 1], [13, 1], [14, 1], [13, 2], [14, 2], [20, 0], [21, 0], [19, 5], [20, 5]]) cell(c, row);
   const bl = browserLang();
-  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, fps: 30, lang: 'auto', langEff: bl, langSys: bl });
+  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, fps: 30, vol: 20, mute: false, lang: 'auto', langEff: bl, langSys: bl });
   onHost({ t: 'icons', vis: true, r });
   setInterval(() => onHost({ t: 'stats', cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }), 2000);   // ana program yok: sahte veri
 }

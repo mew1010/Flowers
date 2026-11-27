@@ -97,17 +97,17 @@ function chooseMaldivesPalms() {
   const random = mulberry32((seed ^ 0x41fc72) >>> 0), chosen = [], order = BEACH_PALM_STYLES.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {const j = Math.floor(random() * (i + 1));[order[i], order[j]] = [order[j], order[i]];}
   const styleRandom = mulberry32((seed ^ 0x6ac309) >>> 0);
-  while (order.length < 14) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
+  while (order.length < 20) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
   // Uygun kum alanının tamamından eşit olasılıkla seçilir, hep aynı kıyı uzaklığına yığılmaz; sabit tohum kareden kareye sıçramayı önler.
   for (const variant of order) {
-    const style = BEACH_PALM_STYLES[variant], spacing = 50 + random() * 30;let selected = null;
+    const style = BEACH_PALM_STYLES[variant], spacing = 42 + random() * 24;let selected = null;
     // Yalnız normal boy denenir; kum ya da simge aralığı yetmezse ağaç atlanır, küçültülmez.
     for (const baseScale of [.62]) {
       const scale = baseScale * .80 * (style.size || 1);
       const radius = style.radius * scale, offsetX = random() * 13, offsetY = random() * 13;let best = null, candidates = 0;
       for (let y = 100 * scale + offsetY; y < H - TASKBAR - 55 * scale; y += 13) for (let x = radius + 5 + offsetX; x < W - radius - 5; x += 13) {
         const shore = sampleArr(FB.s, x, y);
-        if (shore > -25 || shore < -58) continue;
+        if (shore > -25 || shore < -75) continue;
         if (chosen.some(q => Math.hypot(q.x - x, q.y - y) < spacing)) continue;
         // Eğik gövdeli tür kökünden aynalanır, eğim kıyı çizgisine uyup suya bakar; ağacın dikey bakışı döndürülmez.
         const seaX = style.faceSea ? sampleArr(FB.s, x + 8, y) - sampleArr(FB.s, x - 8, y) : 0;
@@ -128,7 +128,7 @@ function drawMaldivesPalms(now, pass, configurePass, context) {
   if (!FB || !beachPalmImages.every(image => image.complete && image.naturalWidth)) return;
   if (!beachPalmsScene) beachPalmsScene = {atlas: makeMaldivesPalmAtlas(), palms: [], previous: now};
   const scene = beachPalmsScene, dt = Math.max(0, Math.min(.1, (now - scene.previous) / 1000));scene.previous = now;
-  const count = Math.max(0, Math.min(14, Math.round(P.palms)));
+  const count = Math.max(0, Math.min(20, Math.round(P.palms)));
   const layoutChanged = scene.field !== FB || scene.seed !== seed || scene.width !== W || scene.height !== H;
   if (layoutChanged || scene.count !== count) {
     if (layoutChanged || !scene.placements) scene.placements = count ? chooseMaldivesPalms() : null;

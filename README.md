@@ -25,11 +25,11 @@ host\bin\Flowers.exe --exit
 ## Özellikler
 
 - **Görüntü kalitesi:** Yüksek, Orta ya da Düşük; düşük kalite ekran kartını daha az yorar.
+- **Ortam sesi:** her temanın hafif bir sesi var (dalga ve martı, meltem ve kuş, orman, kasaba). Dosya indirilmez, ses uygulamada üretilir. Ayar penceresindeki hoparlör düğmesinden ya da tepsi menüsünden kapatılır; duvar kâğıdı örtülüyken de çalar.
 - **Akıllı duraklatma:** masaüstü görünmüyorken (pencerelerle örtülü, tam ekran, kilitli oturum, kapalı ekran) animasyon durur.
 - **Pil ve boşta:** fiş çekiliyken ya da 5 dakika klavye ve fare kullanılmayınca duvar kâğıdı 15 fps'e iner.
 - **Otomatik mevsim** (Orman): ağaçlar takvime uyar; güney yarımkürede mevsimler ters.
 - **Otomatik günün saati:** Windows bölgenize göre güneşi izler. Ülkenin ya da saat diliminin ortası esas alındığı için gün batımı yaklaşık 45 dakika şaşabilir.
-- **İmlece tepki:** boş masaüstünde imleç yaklaşınca balıklar, yunuslar, kuşlar ve kelebekler uzaklaşır, yengeçler kuma gömülür.
 
 ## Güncelleme
 
