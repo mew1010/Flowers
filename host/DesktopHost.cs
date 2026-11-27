@@ -203,8 +203,6 @@ static class Settings
     public static int Fps = 30;                        // genel tercih: kare hızı (15 / 30 / 60)
     public static int Res = 100;                       // genel tercih: görüntü kalitesi, çizim çözünürlüğü yüzdesi (100 / 75 / 50)
 
-    public static int Game;                             // genel tercih: oyun modu (0 / 1), tam ekran oyunda duvar kâğıdı tümden kapanır
-
     // Kare hızını 15'e indiren neden (yoksa null). Unknown (masaüstü PC) prizde sayılır
     // shortcut: oyun kolu girdisi boşta süresini sıfırlamaz; gerekirse XInput sorgulanır
     public static string SlowBy
@@ -227,7 +225,6 @@ static class Settings
         catch { return false; }
         if (key == "fps" && (n == 15 || n == 30 || n == 60)) { Fps = n; return true; }
         if (key == "res" && (n == 100 || n == 75 || n == 50)) { Res = n; return true; }
-        if (key == "game" && (n == 0 || n == 1)) { Game = n; return true; }
         return false;
     }
 
@@ -243,7 +240,6 @@ static class Settings
             if (root.TryGetValue("lang", out v) && v is string) Lang = (string)v;
             if (root.TryGetValue("fps", out v)) SetPref("fps", v);
             if (root.TryGetValue("res", out v)) SetPref("res", v);
-            if (root.TryGetValue("game", out v)) SetPref("game", v);
             if (root.TryGetValue("params", out v) && v is Dictionary<string, object>)
                 foreach (var kv in (Dictionary<string, object>)v)
                 {
@@ -260,7 +256,7 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "game", Game, "params", Params)), new UTF8Encoding(false));
+            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "params", Params)), new UTF8Encoding(false));
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
     }
@@ -320,8 +316,8 @@ static class I18n
 }
 
 // Programın yaşam döngüsü: tepsi simgesi hep durur; duvar kâğıdı penceresi yok olursa yenisi kurulur
-// Menü: tepsi simgesine tık, Ctrl+Alt+H (ya da --menu)
-// Ayarlar: programı yeniden çalıştırma, tepsi simgesine çift tık, menü → Ayarlar (ya da --settings)
+// Menü: tepsi simgesine sağ tık, Ctrl+Alt+H (ya da --menu)
+// Ayarlar: programı yeniden çalıştırma, tepsi simgesine sol tık, menü → Ayarlar (ya da --settings)
 class HostContext : ApplicationContext
 {
     public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Flowers";
@@ -340,8 +336,6 @@ class HostContext : ApplicationContext
     SettingsForm settingsWin;
     DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue;
     bool manualPause, exiting;
-    bool gameOff;                                       // oyun modu duvar kâğıdını kapattı
-    DateTime gameFlip = DateTime.MaxValue;              // oyun durumu bu andan beri duvar kâğıdının durumundan farklı
     string autoStartSw;                                 // otomatik başlatma çalışmadıysa güvenlik yazılımının adı ("" = tanınmadı); sorun yoksa null
     string updateVersion, updateStatus = "", updateError = "";
     const string VersionUrl = "https://raw.githubusercontent.com/mew1010/Flowers/main/tools/version.json";
@@ -409,9 +403,9 @@ class HostContext : ApplicationContext
             new ToolStripSeparator(),
             exitItem,
         });
+        menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); };   // sağ tık menüyü kendisi açar
         tray.ContextMenuStrip = menu;
-        tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowMenu(); };
-        tray.DoubleClick += delegate { OpenSettings(); };   // çift tık: ayarlar
+        tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenSettings(); };   // sol tık: ayarlar
         tray.Visible = true;
         ShowWelcomeOnce(hotkeyOk);
 
@@ -438,7 +432,7 @@ class HostContext : ApplicationContext
         return I18n.T("trayUpdate") + "  ·  " + I18n.T("trayVersion", "version", CurrentVersion());
     }
 
-    // Menüde "Güncelle" simgesi: yeşil daire içinde yukarı ok
+    // Menüde "Güncellemeleri denetle" simgesi: yeşil daire içinde yukarı ok
     static Bitmap UpdateArrow()
     {
         var image = new Bitmap(16, 16);
@@ -645,7 +639,7 @@ class HostContext : ApplicationContext
                     "screen", Json.Obj("w", scr.Width, "h", scr.Height),
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
                     "lang", Settings.Lang, "langEff", I18n.Code, "langSys", I18n.Sys,
-                    "fps", Settings.Fps, "res", Settings.Res, "game", Settings.Game, "sun", Place.Sun)));
+                    "fps", Settings.Fps, "res", Settings.Res, "sun", Place.Sun)));
                 if (updateVersion != null) PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
                 break;
@@ -685,7 +679,7 @@ class HostContext : ApplicationContext
                 SwitchTheme(id);
                 break;
             }
-            case "pref":                                    // genel tercih: kare hızı, görüntü kalitesi, oyun modu
+            case "pref":                                    // genel tercih: kare hızı, görüntü kalitesi
             {
                 string key = m.ContainsKey("key") ? m["key"] as string : null;
                 object v;
@@ -721,7 +715,6 @@ class HostContext : ApplicationContext
     void ShowMenu()
     {
         if (exiting) return;
-        autoStartItem.Checked = IsAutoStart();
         if (ShowTrayMenu != null) ShowTrayMenu.Invoke(tray, null);
     }
 
@@ -874,7 +867,6 @@ class HostContext : ApplicationContext
         dead = f;                                        // yok edilme geri çağrısının içinde tekrar girmemek için sonra zamanlayıcıda bırakılır
         if (exiting) return;
         if (f.Fatal) { Exit(); return; }
-        if (gameOff) return;                             // bilerek kapatıldı: yeniden deneme sayılmaz, oyun bitince açılır
 
         // 1 dakikada defalarca yok olduysa yeniden deneme: Gezgin ile inatlaşma
         restarts.Enqueue(DateTime.Now);
@@ -899,36 +891,7 @@ class HostContext : ApplicationContext
         PumpStats();
         if (settingsEvent.WaitOne(0)) OpenSettings();
         if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; Settings.Save(); }
-        WatchGame();
-        if (form == null && !exiting && !gameOff && DateTime.Now >= nextStart) StartForm();
-    }
-
-    // Oyun modu: tam ekran 10 saniye sürerse duvar kâğıdı tümden kapanır (bellek ve ekran kartı oyuna kalır), 5 saniye yoksa yeniden açılır
-    void WatchGame()
-    {
-        // Kilitliyken ya da ekran kapalıyken bildirim durumu oyunu göstermez: duvar kâğıdı boşuna açılıp kapanmasın
-        if (hotkey.Locked || hotkey.DisplayOff) { gameFlip = DateTime.MaxValue; return; }
-        bool game = Settings.Game == 1 && FullScreenGame();
-        if (game == gameOff) { gameFlip = DateTime.MaxValue; return; }
-        if (gameFlip == DateTime.MaxValue) gameFlip = DateTime.Now;
-        if (Settings.Game == 1 && (DateTime.Now - gameFlip).TotalSeconds < (game ? 10 : 5)) return;   // ayar kapatıldıysa beklemeden açılır
-        gameOff = game;
-        gameFlip = DateTime.MaxValue;
-        Log.Write(game ? "Oyun modu: tam ekran uygulama var, duvar kâğıdı kapatılıyor" : "Oyun modu bitti, duvar kâğıdı açılıyor");
-        if (!game) nextStart = DateTime.Now;
-        else if (form != null) form.Shutdown();
-    }
-
-    // Ana ekranda tam ekran oyun / uygulama: Windows bildirim durumu (2: tam ekran uygulama ya da sunum, 3: tam ekran Direct3D)
-    // shortcut: tam ekran video da oyun sayılır; ayrım gerekirse oyun listesi tutulur
-    static bool FullScreenGame()
-    {
-        int state;
-        if (Native.SHQueryUserNotificationState(out state) != 0 || (state != 2 && state != 3)) return false;
-        IntPtr fg = Native.GetForegroundWindow();
-        Native.RECT r;
-        if (fg == IntPtr.Zero || Native.IsDesktopOrTaskbar(Native.ClassOf(fg)) || !Native.GetWindowRect(fg, out r)) return false;
-        return Screen.PrimaryScreen.Bounds.Contains((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+        if (form == null && !exiting && DateTime.Now >= nextStart) StartForm();
     }
 
     void Exit()
@@ -1730,7 +1693,6 @@ static class Native
         var i = new LASTINPUTINFO { cbSize = 8 };
         return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.dwTime) : 0;
     }
-    [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(IntPtr h, int flags);
     [DllImport("wtsapi32.dll")] public static extern bool WTSUnRegisterSessionNotification(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr RegisterPowerSettingNotification(IntPtr recipient, ref Guid setting, int flags);

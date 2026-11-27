@@ -33,9 +33,9 @@
   h1, h2, h3, p { margin: 0; }
 
   /* ---------- Üst çubuk: solda ad, sağda genel ayarlar ---------- */
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 24px; }
-  .brand { font-size: 24px; line-height: 1; font-weight: 750; letter-spacing: -.8px; color: var(--accent); }
-  .top-right { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; padding: 16px 24px; }
+  .brand { font-size: 34px; line-height: 1; font-weight: 750; letter-spacing: -1.1px; color: var(--accent); }
+  .top-right { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
   .pref { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
   .pref select, .lang select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px; cursor: pointer; }
   .pref select:hover, .pref select:focus-visible { border-color: var(--accent); outline: none; }
@@ -44,6 +44,7 @@
   .lang:hover, .lang:focus-within { border-color: var(--accent); color: var(--text); }
   .lang svg { width: 16px; height: 16px; }
   .lang select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+  .pause-note { flex-basis: 100%; margin: 0; text-align: right; font-size: 12px; color: var(--muted); }
   html:not(.ready) body { visibility: hidden; }   /* metinler dile göre doldurulmadan gösterme */
 
   .switch-row { position: relative; display: flex; align-items: center; gap: 9px; color: var(--muted); cursor: pointer; white-space: nowrap; }
@@ -81,9 +82,9 @@
   .ghost-btn.update-action:hover { opacity: .85; }
   .update-action:disabled { opacity: .65; cursor: default; }
 
-  /* ---------- Sahne: solda büyük önizleme, sağda parametreler, altta yatay tema şeridi ---------- */
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: "notices notices" "preview panel" "strip strip"; column-gap: 16px; padding: 0 24px; min-height: 0; }
+  /* ---------- Sahne: büyük önizleme, altında ayar çubuğu, en altta yatay tema şeridi ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "notices" "preview" "bar" "strip"; padding: 0 24px; min-height: 0; }
   .notices { grid-area: notices; }
 
   /* ---------- Tema şeridi ---------- */
@@ -121,40 +122,36 @@
   .theme.on .badge::before { content: ""; width: 4px; height: 4px; background: currentColor; border-radius: 50%; }
   .theme .name { font-weight: 650; font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  /* ---------- Önizleme + parametreler ---------- */
+  /* ---------- Önizleme ---------- */
   .card { min-width: 0; min-height: 0; background: var(--panel); border-radius: 20px; }
-  .preview-card { grid-area: preview; display: flex; flex-direction: column; padding: 16px; }
-  .preview-head { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .adaptive-switch[hidden] { display: none; }
-  .new-look { margin-left: auto; padding: 5px 11px; }
-  .preview-head h2 { font-size: 21px; font-weight: 650; letter-spacing: -.03em; line-height: 1.2; }
+  .preview-card { grid-area: preview; display: flex; flex-direction: column; padding: 12px; }
   .stage { display: flex; flex: 1 1 0; min-height: 0; overflow: hidden; align-items: center; justify-content: center; }
   .preview { position: relative; flex: none; overflow: hidden; border-radius: 14px; background: var(--panel-2); }
   .preview iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 
-  .controls { grid-area: panel; overflow-y: auto; padding: 0 14px 6px 16px; }
-  .controls::-webkit-scrollbar { width: 8px; }
-  .controls::-webkit-scrollbar-thumb { background: var(--track); border-radius: 4px; }
-  .group { padding: 16px 0 10px; border-bottom: 1px solid var(--line); }
-  .group:last-child { border-bottom: 0; }
-  .group h3 { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .04em; margin-bottom: 6px; }
+  /* ---------- Ayar çubuğu: temanın bütün ayarları yan yana ---------- */
+  .controls { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; padding: 8px 10px; border-radius: 14px; }
+  #barBody { display: contents; }
+  #barBody .param { display: flex; align-items: center; gap: 8px; padding: 0; }
+  #barBody .param .row { align-items: center; }
+  #barBody .param:has(.opts.pics) .row { display: none; }
+  #barBody .opts { margin: 0; }
+  #barBody .opts button { flex: none; padding: 5px 9px; white-space: nowrap; }
+  #barBody .opts.pics button { flex-direction: row; gap: 5px; }
+  #barBody .opts.pics button span { font-size: 14px; }
+  .adaptive-switch[hidden] { display: none; }
+  #barBody .track { width: 130px; }
+  #barBody input[type=range] { display: block; margin: 0; }
+  .ghost-btn.reset-all { margin-left: auto; padding: 6px 12px; }
   .param { padding: 6px 0; }
   .param .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .param .label { font-weight: 600; }
   .param .icon { display: inline-block; width: 22px; font-size: 15px; font-style: normal; }
-  .ends { display: flex; justify-content: space-between; margin-top: -3px; color: var(--faint); font-size: 10.5px; }
   .opts.pics button { display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .opts.pics button span { font-size: 17px; line-height: 1.2; }
   .param .value { color: var(--text); font-variant-numeric: tabular-nums; font-size: 11px; min-width: 44px; text-align: right; white-space: nowrap; }
   .param.changed .value { color: var(--accent); font-weight: 600; }
   .param .right { display: flex; align-items: center; gap: 4px; }
-  /* Tek ayarı varsayılana döndürme: yalnız değiştirilince görünür */
-  .undo {
-    width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
-    font: 13px/20px "Segoe UI Symbol", "Segoe UI", sans-serif; cursor: pointer; visibility: hidden;
-  }
-  .param.changed .undo { visibility: visible; }
-  .undo:hover { background: var(--accent-soft); color: var(--accent); }
   /* Seçenekler (bölümlü düğme): ör. günün saati */
   .opts { display: flex; gap: 3px; margin: 8px 0 2px; padding: 3px; background: var(--panel-2); border-radius: 10px; }
   .opts button { flex: 1; min-width: 0; padding: 6px 3px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
@@ -173,23 +170,11 @@
   }
   input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
   input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft), 0 1px 3px rgba(0, 0, 0, .25); }
-  .reset-all { display: block; width: 100%; margin: 14px 0 4px; }
-  .empty { padding: 40px 10px; text-align: center; color: var(--muted); }
 
-  /* Sade sağ panel: sık kullanılanlar açıkta, ince ayarlar "Gelişmiş ayarlar" içinde */
   .info { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--faint);
     color: var(--faint); font: italic 600 9px/1 Georgia, serif; vertical-align: 1px; cursor: help; }
   .info:hover { color: var(--text); border-color: var(--text); }
-  .group.main { padding-top: 12px; }
   .param .row .switch-row { gap: 0; }
-  .param.preset .opts .on[data-preset="custom"] { background: var(--panel); color: var(--muted); border: 1px dashed var(--line); font-weight: 400; }
-  details.adv { margin-top: 4px; border-top: 1px solid var(--line); }
-  details.adv > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 12px 0; font-weight: 600; color: var(--muted); cursor: pointer; }
-  details.adv > summary::-webkit-details-marker { display: none; }
-  details.adv > summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
-  details.adv[open] > summary::before { transform: rotate(45deg); }
-  details.adv > summary:hover { color: var(--text); }
-  details.adv .group { padding: 2px 0; }
 
   /* ---------- Kaynak kullanımı ---------- */
   .stats { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
@@ -208,9 +193,9 @@
   .ghost-btn[hidden] { display: none; }
   .ghost-btn:hover { border-color: var(--muted); background: var(--accent-soft); }
   @media (max-width: 1000px) {
-    .top { flex-wrap: wrap; gap: 10px; padding: 12px 20px; }
-    .top-right { gap: 12px; }
-    .layout { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 12px; padding: 0 20px; }
+    .top { gap: 6px 10px; padding: 12px 20px; }
+    .top-right { gap: 8px 12px; }
+    .layout { padding: 0 20px; }
     .theme { flex-basis: 132px; }
     .bottom { padding: 8px 20px 10px; }
   }
@@ -218,7 +203,8 @@
     .themes { margin-top: 8px; }
     .theme-list { padding-top: 6px; }
     .theme .thumb { height: 54px; }
-    .preview-card { padding: 12px; }
+    .preview-card { padding: 8px; }
+    .controls { margin-top: 8px; padding: 6px 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
@@ -238,12 +224,12 @@
     <label class="pref" data-i18n-title="qualityTitle">
       <span data-i18n="quality">Quality</span><select id="res"><option value="100" data-i18n="qualityHigh">High</option><option value="75" data-i18n="qualityMid">Medium</option><option value="50" data-i18n="qualityLow">Low</option></select>
     </label>
-    <label class="switch-row" data-i18n-title="gameTitle"><span data-i18n="game">Game mode</span><input type="checkbox" id="game" role="switch"><i class="switch" aria-hidden="true"></i></label>
     <label class="lang">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.8 1.7 2.7 3.8 2.7 6.2S9.8 12.5 8 14.2C6.2 12.5 5.3 10.4 5.3 8S6.2 3.5 8 1.8z"/></svg>
       <select id="lang" data-i18n-title="language" aria-label="Language"></select>
     </label>
   </div>
+  <p class="pause-note" data-i18n="pauseNote">All animation stops while a full-screen game, video or app is open, and whenever the desktop is hidden.</p>
 </header>
 
 <main class="layout">
@@ -256,12 +242,15 @@
     <div class="warn" id="autostartWarn" hidden role="alert"><p><b data-i18n="autostartBlocked">Start with Windows may have been blocked</b><br><span id="autostartWarnText"></span></p><button id="autostartWarnOk" data-i18n="gotIt">Got it</button></div>
   </div>
 
-  <section class="card preview-card">
-    <div class="preview-head"><h2 id="themeName">&nbsp;</h2><button class="ghost-btn new-look" id="newLook" data-i18n="newLook" data-i18n-title="newLookTitle">New look</button><label class="switch-row adaptive-switch" id="adaptiveRow" hidden><span data-i18n="adaptive">Adaptive</span><input type="checkbox" id="adaptive" role="switch" checked><i class="switch" aria-hidden="true"></i></label></div>
+  <section class="card preview-card" id="previewCard">
     <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe></div></div>
   </section>
 
-  <section class="card controls" id="controls"></section>
+  <section class="card controls" id="controls">
+    <div id="barBody"></div>
+    <label class="switch-row adaptive-switch" id="adaptiveRow" hidden><span data-i18n="adaptive">Adaptive</span><input type="checkbox" id="adaptive" role="switch" checked><i class="switch" aria-hidden="true"></i></label>
+    <button class="ghost-btn reset-all" id="resetAll" data-i18n="resetAll" data-i18n-title="resetAllTitle">Reset all</button>
+  </section>
 
   <section class="themes">
     <div class="collection-head">
@@ -282,7 +271,7 @@ const host = window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
-  langSetting: 'auto', langSys: 'en', fps: 30, res: 100, game: 0, autostartWarn: false, autostartSw: '',
+  langSetting: 'auto', langSys: 'en', fps: 30, res: 100, autostartWarn: false, autostartSw: '',
   updateVersion: '', updateStatus: '', updateError: '' };
 const $ = id => document.getElementById(id);
 const frame = $('preview');
@@ -341,7 +330,6 @@ function applyStatic() {
   $('lang').setAttribute('aria-label', t('language'));
   $('fps').value = state.fps;
   $('res').value = state.res;
-  $('game').checked = state.game === 1;
 }
 async function setLang(code) {
   if (!LANGS[code]) code = 'en';
@@ -401,91 +389,45 @@ $('themes').addEventListener('click', e => {
   if (!b || b.disabled || b.dataset.id === state.theme) return;
   state.theme = b.dataset.id;
   send({ t: 'theme', id: state.theme });
-  if (seedOf(state.theme) === undefined) setSeed(newSeed(), false);   // tohum yoksa ver: masaüstü ve önizleme baştan aynı görüntü olsun
   showTheme();
 });
 
 /* ---------- Görüntü tohumu (tema başına kaydedilir; masaüstü ve önizleme aynısını kullanır) ---------- */
 const newSeed = () => Math.floor(Math.random() * 1e6);
 const seedOf = id => (state.params[id] || {}).seed;
-function setSeed(v, live) {
+function setSeed(v) {
   (state.params[state.theme] = state.params[state.theme] || {}).seed = v;
   send({ t: 'set', theme: state.theme, key: 'seed', value: v });
-  if (live) toPreview({ t: 'settings', v: { seed: v } });
 }
 
-/* ---------- Parametre denetimleri (listeye göre üretilir) ----------
-   Sık kullanılanlar açıkta (saat, mevsim, yoğunluk ön ayarı, anahtarlar, bir iki sürgü); listede adv olanlar "Gelişmiş ayarlar" içinde. */
-/* Her parametreye küçük simge; sürgü uçlarına ne değiştirdiğini anlatan sözcükler (i18n ui.end_*) */
-const ICONS = { time: '🕒', season: '🍂', treeSize: '🌳', sigma: '📏', warp: '〰️', shoal: '🏖️', shallow: '🌊', palms: '🌴', kayaks: '🛶', birds: '🐦',
-  fishSchools: '🐟', turtles: '🐢', cover: '☁️', flow: '💨', wind: '🍃', showCat: '🐈', showDecor: '🌼', showFauna: '🦋', life: '🚶', vehicles: '🚗', boats: '⛵' };
-const ENDS = { warp: ['straight', 'curvy'], shoal: ['less', 'more'], shallow: ['narrow', 'wide'], cover: ['less', 'more'], flow: ['still', 'fast'], wind: ['none', 'strong'], life: ['quiet', 'busy'],
-  palms: ['none', 'more'], kayaks: ['none', 'more'], birds: ['none', 'more'], fishSchools: ['none', 'more'], turtles: ['none', 'more'],
-  'beach.sigma': ['near', 'far'], 'beach-turquoise.sigma': ['near', 'far'], 'meadow.sigma': ['small', 'big'], 'forest.sigma': ['narrow', 'wide'] };
+/* ---------- Parametre denetimleri (listeye göre üretilir; hepsi alt çubukta) ---------- */
+/* Her parametreye küçük simge */
+const ICONS = { time: '🕒', season: '🍂', treeSize: '🌳', sigma: '📏', birds: '🐦', lively: '✨', showCat: '🐈', showDecor: '🌼', showFauna: '🦋', life: '🚶', vehicles: '🚗', boats: '⛵' };
 const OPTION_ICONS = { time: ['🔄', '☀️', '🌇', '🌙'], season: ['🌸', '☀️', '🍂', '❄️', '🔄'] };
 const icon = key => ICONS[key] ? `<span class="icon" aria-hidden="true">${ICONS[key]}</span>` : '';
 const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
-let advOpen = false;
 function paramHTML(p, vals) {
   const changed = vals[p.key] !== p.default;
   const info = p.hint ? `<span class="info" title="${p.hint}" aria-label="${p.hint}">i</span>` : '';
-  const undo = `<button class="undo" data-reset="${p.key}" title="${t('resetOne', { v: fmt(p, p.default) })}" aria-label="${t('resetOneAria', { label: p.label })}">↺</button>`;
-  const head = right => `<div class="row"><span class="label">${icon(p.key)}${p.label}${info}</span><span class="right">${undo}${right}</span></div>`;
+  const head = right => `<div class="row"><span class="label">${icon(p.key)}${p.label}${info}</span><span class="right">${right}</span></div>`;
   let body;
   if (isToggle(p)) {
     body = head(`<label class="switch-row"><input type="checkbox" data-toggle="${p.key}" role="switch" aria-label="${p.label}" ${vals[p.key] === 1 ? 'checked' : ''}><i class="switch" aria-hidden="true"></i></label>`);
   } else if (p.options) {
     const pics = OPTION_ICONS[p.key];
-    body = head('') + `<div class="opts${pics ? ' pics' : ''}" data-key="${p.key}" role="radiogroup" aria-label="${p.label}">${p.options.map((o, i) =>
+    body = head('') + `<div class="opts${pics ? ' pics' : ''}" data-key="${p.key}" role="radiogroup" aria-label="${p.label}"${pics && p.hint ? ` title="${p.hint}"` : ''}>${p.options.map((o, i) =>
       `<button data-opt="${i}" class="${vals[p.key] === i ? 'on' : ''}" role="radio" aria-checked="${vals[p.key] === i}">${pics ? `<span aria-hidden="true">${pics[i]}</span>` : ''}${o}</button>`).join('')}</div>`;
   } else {
-    const ends = ENDS[state.theme + '.' + p.key] || ENDS[p.key];
     const count = Number.isInteger(p.step) && p.max <= 12;     // sayı yalnız "kaç adet" türü parametrelerde gösterilir
     body = head(count ? `<span class="value" id="v-${p.key}">${Math.round(vals[p.key])}</span>` : '') + `<div class="track" title="${t('dblclickReset', { v: fmt(p, p.default) })}">
-      <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}"></div>` +
-      (ends ? `<div class="ends"><span>${t('end_' + ends[0])}</span><span>${t('end_' + ends[1])}</span></div>` : '');
+      <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}"></div>`;
   }
   return `<div class="param${changed ? ' changed' : ''}" id="p-${p.key}">${body}</div>`;
 }
-const presetLevels = () => ['presetOff', 'presetLow', 'presetMid', 'presetHigh'].map(k => t(k));
-function presetHTML(theme, vals) {
-  const pr = theme.preset;
-  return `<div class="param preset" id="presetBox"><div class="row"><span class="label"><span class="icon" aria-hidden="true">✨</span>${t('presetLabel')}<span class="info" title="${t('presetHint')}" aria-label="${t('presetHint')}">i</span></span></div>
-    <div class="opts" id="presetOpts" role="radiogroup" aria-label="${t('presetLabel')}">${presetLevels().map((o, i) =>
-      `<button data-preset="${i}" role="radio">${o}</button>`).join('')}<button data-preset="custom" role="radio" disabled>${t('presetCustom')}</button></div></div>`;
-}
-function currentPreset(theme) {
-  const pr = theme.preset, v = valuesOf(theme);
-  const i = pr.levels.findIndex(l => pr.keys.every((k, n) => v[k] === l[n]));
-  return i < 0 ? 'custom' : String(i);
-}
-function syncPreset() {
-  const theme = themeById(state.theme);
-  if (!theme.preset || !$('presetOpts')) return;
-  const cur = currentPreset(theme);
-  $('presetOpts').querySelectorAll('button').forEach(b => {
-    const on = b.dataset.preset === cur;
-    b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
-    if (b.dataset.preset === 'custom') b.hidden = !on;
-  });
-}
 function renderControls() {
   const theme = themeById(state.theme), vals = valuesOf(theme);
-  if (!theme.groups) { $('controls').innerHTML = '<div class="empty">' + t('noParams') + '</div>'; return; }
-  const all = theme.groups.flatMap(g => g.params);
-  const main = all.filter(p => !p.adv);
-  // ön ayar, saat / mevsim seçeneklerinden sonra, sürgülerden önce
-  const firstSlider = main.findIndex(p => !p.options);
-  const mainHTML = main.map((p, i) => (theme.preset && i === (firstSlider < 0 ? main.length : firstSlider) ? presetHTML(theme, vals) : '') + paramHTML(p, vals)).join('');
-  const advGroups = theme.groups.filter(g => g.params.some(p => p.adv));
-  const advHTML = advGroups.length ? `<details class="adv" ${advOpen ? 'open' : ''}><summary>${t('advanced')}</summary>${advGroups.map(g =>
-    `<div class="group">${g.params.filter(p => p.adv).map(p => paramHTML(p, vals)).join('')}</div>`).join('')}</details>` : '';
-  $('controls').innerHTML = `<div class="group main">${mainHTML}</div>${advHTML}
-    <button class="ghost-btn reset-all" id="resetAll" title="${t('resetAllTitle')}">${t('resetAll')}</button>`;
-  $('controls').querySelectorAll('input[type=range]').forEach(fill);
-  const d = $('controls').querySelector('details.adv');
-  if (d) d.addEventListener('toggle', () => { advOpen = d.open; });
-  syncPreset();
+  $('barBody').innerHTML = (theme.groups || []).flatMap(g => g.params).map(p => paramHTML(p, vals)).join('');
+  $('barBody').querySelectorAll('input[type=range]').forEach(fill);
 }
 function fill(inp) { inp.style.setProperty('--p', ((inp.value - inp.min) / (inp.max - inp.min) * 100) + '%'); }
 const paramOf = key => themeById(state.theme).groups.flatMap(g => g.params).find(x => x.key === key);
@@ -511,7 +453,6 @@ function setParam(key, v) {
     $('p-' + key).classList.toggle('changed', v !== p.default);
   }
   (state.params[state.theme] = state.params[state.theme] || {})[key] = v;
-  syncPreset();
   pending[key] = v;
   // requestAnimationFrame kullanılmaz: pencere arkadayken durur, iletiler birikir
   if (!scheduled) { scheduled = true; setTimeout(flush, 30); }
@@ -527,13 +468,9 @@ function resetTheme() {
   toPreview({ t: 'reset' });
   renderHead(); renderControls(); flashSaved();
 }
-// Tek ayarı döndürme: ↺ düğmesi ya da sürgüye çift tık
+// Tek ayarı döndürme: sürgüye çift tık
 $('controls').addEventListener('click', e => {
   if (e.target.closest('#resetAll')) { resetTheme(); return; }
-  const b = e.target.closest('[data-reset]');
-  if (b) setParam(b.dataset.reset, paramOf(b.dataset.reset).default);
-  const pb = e.target.closest('[data-preset]');
-  if (pb && pb.dataset.preset !== 'custom') { const pr = themeById(state.theme).preset; pr.keys.forEach((k, n) => setParam(k, pr.levels[+pb.dataset.preset][n])); }
   const o = e.target.closest('[data-opt]');
   if (o) setParam(o.closest('.opts').dataset.key, +o.dataset.opt);
 });
@@ -560,9 +497,7 @@ function flashSaved() {
 // Genel tercih (temadan bağımsız): kare hızı yalnız duvar kâğıdına gider, önizleme 30 fps kalır
 $('fps').addEventListener('change', e => { state.fps = +e.target.value; send({ t: 'pref', key: 'fps', v: state.fps }); flashSaved(); });
 $('res').addEventListener('change', e => { state.res = +e.target.value; send({ t: 'pref', key: 'res', v: state.res }); flashSaved(); });
-$('game').addEventListener('change', e => { state.game = e.target.checked ? 1 : 0; send({ t: 'pref', key: 'game', v: state.game }); flashSaved(); });
 $('adaptive').addEventListener('change', e => setParam('adaptive', e.target.checked ? 1 : 0));
-$('newLook').addEventListener('click', () => { setSeed(newSeed(), true); flashSaved(); });   // aynı tema, yeni yerleşim
 $('autostartWarnOk').addEventListener('click', () => { state.autostartWarn = false; showAutostartWarn(); send({ t: 'autostartWarnSeen' }); });
 // Otomatik başlatma uyarısı: ana program yalnız güvenlik yazılımının adını verir, cümle arayüz dilinde kurulur
 function showAutostartWarn() {
@@ -630,12 +565,13 @@ addEventListener('message', e => {
 });
 function renderHead() {
   const th = themeById(state.theme);
-  $('themeName').textContent = th.name;
+  $('previewCard').setAttribute('aria-label', th.name);
   $('adaptiveRow').hidden = !th.adaptive;
   $('adaptive').checked = valuesOf(th).adaptive !== 0;
   $('adaptive').setAttribute('aria-label', t('adaptive'));
 }
 function showTheme() {
+  if (seedOf(state.theme) === undefined) setSeed(newSeed());   // tohum yoksa ver: masaüstü ve önizleme baştan aynı görüntü olsun
   renderHead();
   renderThemes();
   renderControls();
@@ -650,7 +586,6 @@ function onHost(m) {
     state.langSys = m.langSys || 'en';
     state.fps = m.fps === 60 || m.fps === 15 ? m.fps : 30;
     state.res = m.res === 75 || m.res === 50 ? m.res : 100;
-    state.game = m.game === 1 ? 1 : 0;
     setLang(m.langEff || state.langSys).then(() => {        // önce dil dosyaları okunur, sonra arayüz çizilir
       state.theme = themeById(m.theme) && themeById(m.theme).status === 'ready' ? m.theme : 'beach';
       state.params = m.params || {};

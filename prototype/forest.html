@@ -51,7 +51,7 @@ const P = {
   warp: 30, quality: 2, cap30: true,
 };
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'season', 'treeSize', 'sigma', 'wind', 'birds'];
+const SLIDERS = ['time', 'season', 'treeSize', 'sigma', 'birds'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -668,7 +668,7 @@ function applyLook(key) {
   if (key === 'season') { gl.deleteTexture(atlasTex); atlasTex = makeTreeAtlas(); }
   else { plantTrees(); birds.length = 0; aimTrees(); }
 }
-// Yeni görüntü: yeni tohum (ayar penceresindeki yenileme). Simge yerleri biliniyorsa açılış baştan oynar;
+// Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
 // duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
 let iconsSeen = false;
 function reseed(v) {
@@ -706,7 +706,7 @@ requestAnimationFrame(frame);
 // Ayarları uygula: yalnız bilinen anahtarlar; açıklık boyutu arazi alanını yeniden hesaplatır, kuş sayısı artar ya da azalır
 function applySettings(v) {
   flowersSun(v.sun);                              // mevsimden önce: yarımküre bilinsin
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // tohum değişti: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)

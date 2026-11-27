@@ -48,14 +48,23 @@ const QS = new URLSearchParams(location.search);
 const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçük canlı görüntü (iframe), iletiler üst sayfadan gelir
 // Varsayılanlar themes.json'daki Maldivler temasının default değerleriyle aynı kalmalı
 // Dalga ayarları (speed, runup, wave, spacing, waves) ile grain ve quality artık ayarlara açılmaz, burada sabittir
+// Canlılık düzeyleri (Yok, Az, Normal, Çok): palmiye, martı, balık sürüsü, kaplumbağa, kano sayısı
+const LIVELY = [
+  { palms: 0, birds: 0, fishSchools: 0, turtles: 0, kayaks: 0 },
+  { palms: 5, birds: 1, fishSchools: 2, turtles: 0, kayaks: 0 },
+  { palms: 9, birds: 3, fishSchools: 4, turtles: 1, kayaks: 1 },
+  { palms: 14, birds: 5, fishSchools: 6, turtles: 3, kayaks: 2 },
+];
 const P = {
   time: 1,
   sigma: 85, warp: 34, shallow: 420, shoal: 110,
   speed: 22, runup: 120, wave: 1.6, spacing: 70, waves: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
-  kayaks: 1, birds: 3, palms: 4, fishSchools: 4, turtles: 1, cap30: true,
+  lively: 2, cap30: true,
 };
+const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
+applyLively();
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'palms', 'sigma', 'warp', 'shoal', 'shallow', 'kayaks', 'birds', 'fishSchools', 'turtles'];
+const SLIDERS = ['time', 'sigma', 'lively'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -921,7 +930,7 @@ function configureBeachPass(now, pass) {
   gl.uniform1f(U.uTurtN, turtles.length); gl.uniform4fv(U.uTurt, turtBuf);
 }
 
-// Yeni görüntü: yeni tohum (ayar penceresindeki yenileme). Simge yerleri biliniyorsa açılış baştan oynar;
+// Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
 // duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
 let iconsSeen = false;
 function reseed(v) {
@@ -948,27 +957,23 @@ requestAnimationFrame(frame);
    - önizleme modu (?preview=1): ayar penceresi (settings.html) iframe postMessage ile ileti yollar
    iletiler: icons (gerçek simge dikdörtgenleri, fiziksel piksel) / settings (ayarlar, kısmi) / reset (varsayılan) / pause
    ====================================================================== */
-// Ayarları uygula: yalnız bilinen anahtarlar; kıyıyla ilgili olanlar arazi alanını yeniden hesaplatır, kalite tuvali yeniden kurar, kano sayısı artar ya da azalır
+// Ayarları uygula: yalnız bilinen anahtarlar; kıyıyla ilgili olanlar arazi alanını yeniden hesaplatır, kalite tuvali yeniden kurar, canlılık düzeyi canlı sayılarını değiştirir
 function applySettings(v) {
   flowersSun(v.sun);
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // tohum değişti: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   // Yalnız panelde olan ayarlar kabul edilir: kaldırılan seçenekler (tanecik, kalite) eski ayar dosyasında kalsa da etkisizdir
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
-  let field = false, kay = false, bird = false, swim = false;
+  let field = false, life = false;
   for (const k in v) {
     if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
-    P[k] = k === 'palms' ? Math.max(0, Math.min(10, Math.round(Number.isFinite(v[k]) ? v[k] : DEFAULTS.palms))) : v[k];
-    if (k === 'sigma' || k === 'warp') field = true;
-    else if (k === 'kayaks') kay = true;
-    else if (k === 'birds') bird = true;
-    else if (k === 'fishSchools' || k === 'turtles') swim = true;
+    P[k] = v[k];
+    if (k === 'sigma') field = true;
+    else if (k === 'lively') life = true;
   }
   if (field && FB) refresh();
-  if (kay) syncKayaks();
-  if (bird) syncBirds();
-  if (swim) syncSwimmers();
+  if (life) { applyLively(); syncKayaks(); syncSwimmers(); syncBirds(); }
   flowersDaylight(P.time);
 }
 

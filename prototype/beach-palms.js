@@ -1,4 +1,4 @@
-// Kumsalın beş hindistan cevizi palmiyesi, kökleri kumun iç tarafına yakın; görseller ve gölgeler yalnız başlangıçta birleştirilir.
+// Kumsalın hindistan cevizi palmiyeleri (beş tür), kökleri kumun iç tarafına yakın; görseller ve gölgeler yalnız başlangıçta birleştirilir.
 const BEACH_PALM_STYLES = [
   {file: 'beach-coconut-palm-v2.png', foot: [.454, .98], crown: [9, -84], radius: 80},
   {file: 'beach-coconut-palm-curved.png', foot: [.470, .98], crown: [18, -80], radius: 84, faceSea: true},
@@ -97,10 +97,10 @@ function chooseMaldivesPalms() {
   const random = mulberry32((seed ^ 0x41fc72) >>> 0), chosen = [], order = BEACH_PALM_STYLES.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {const j = Math.floor(random() * (i + 1));[order[i], order[j]] = [order[j], order[i]];}
   const styleRandom = mulberry32((seed ^ 0x6ac309) >>> 0);
-  while (order.length < 10) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
+  while (order.length < 14) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
   // Uygun kum alanının tamamından eşit olasılıkla seçilir, hep aynı kıyı uzaklığına yığılmaz; sabit tohum kareden kareye sıçramayı önler.
   for (const variant of order) {
-    const style = BEACH_PALM_STYLES[variant], spacing = 60 + random() * 35;let selected = null;
+    const style = BEACH_PALM_STYLES[variant], spacing = 50 + random() * 30;let selected = null;
     // Yalnız normal boy denenir; kum ya da simge aralığı yetmezse ağaç atlanır, küçültülmez.
     for (const baseScale of [.62]) {
       const scale = baseScale * .80 * (style.size || 1);
@@ -128,7 +128,7 @@ function drawMaldivesPalms(now, pass, configurePass, context) {
   if (!FB || !beachPalmImages.every(image => image.complete && image.naturalWidth)) return;
   if (!beachPalmsScene) beachPalmsScene = {atlas: makeMaldivesPalmAtlas(), palms: [], previous: now};
   const scene = beachPalmsScene, dt = Math.max(0, Math.min(.1, (now - scene.previous) / 1000));scene.previous = now;
-  const count = Math.max(0, Math.min(10, Math.round(Number.isFinite(P.palms) ? P.palms : 4)));
+  const count = Math.max(0, Math.min(14, Math.round(P.palms)));
   const layoutChanged = scene.field !== FB || scene.seed !== seed || scene.width !== W || scene.height !== H;
   if (layoutChanged || scene.count !== count) {
     if (layoutChanged || !scene.placements) scene.placements = count ? chooseMaldivesPalms() : null;

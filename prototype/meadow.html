@@ -52,7 +52,7 @@ const P = {
 };
 const DEFAULTS = Object.assign({}, P);
 const DISPLAY_KEYS = ['showCat', 'showDecor', 'showFauna', 'adaptive'];
-const SLIDERS = ['time', 'sigma', 'cover', 'flow'];
+const SLIDERS = ['time', 'sigma'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -938,7 +938,7 @@ function draw(now) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
-// Yeni görüntü: yeni tohum (ayar penceresindeki yenileme). Simge yerleri biliniyorsa açılış baştan oynar;
+// Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
 // duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
 let iconsSeen = false;
 function reseed(v) {
@@ -967,7 +967,7 @@ requestAnimationFrame(frame);
 // Ayarları uygula: yalnız panelde olanlar; küme boyu değişince alan yeniden hesaplanır
 function applySettings(v) {
   flowersSun(v.sun);
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // tohum değişti: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
