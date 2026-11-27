@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers</title>
+<!--
+  Flowers ayar penceresi
+  - Ana program (host/Flowers.exe) WebView2 içinde açar; tarayıcıda tek başına açılınca arayüzü denemek için sahte veri kullanır
+  - Tema ve parametreler themes.json'dan gelir, denetimler listeye göre kendiliğinden üretilir
+  - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
+  - Ana programla iletiler (JSON metni):
+      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / autostart {v} / autostartWarnSeen / lang {v} / updateCheck / updateProgram
+      alınan: init {theme,params,screen,autostart,autostartWarn,autostartSw,fps,rotate,lang,langEff,langSys} / themeChanged {id} / lang {v,eff,sys}
+              / icons {vis,r} / autostart {v} / updateState {version,status,error} (status: checking / available / installing / latest / error)
+              / stats {cpu,ram,gpu} (2 saniyede bir, WebView2 alt süreçleri dahil; cpu ve gpu yüzde, ram MB, -1 = alınamadı)
+-->
+<style>
+  :root {
+    --bg: #0e1a2b; --panel: #15253a; --panel-2: #1d314b; --line: #2b4463;
+    --text: #eef6fb; --muted: #a9c0d4; --faint: #829db5;
+    --accent: #2ad4c4; --accent-ink: #06222a; --accent-soft: rgba(42, 212, 196, .13); --track: #2b4463;
+    --shadow: 0 0 0 transparent; --selection-shadow: 0 0 0 1px rgba(42, 212, 196, .7);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text); overflow: hidden;
+    font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); user-select: none;   /* üst çubuk / sahne / alt çubuk */
+  }
+  h1, h2, h3, p { margin: 0; }
+
+  /* ---------- Üst çubuk: solda ad, sağda genel ayarlar ---------- */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 24px; }
+  .brand { font-size: 24px; line-height: 1; font-weight: 750; letter-spacing: -.8px; color: var(--accent); }
+  .top-right { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
+  .lang-row { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); }
+  .lang-row svg { width: 15px; height: 15px; flex: none; }
+  .lang-row select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    width: 130px; flex: none; padding: 7px 7px; cursor: pointer; }
+  .lang-row.pref { white-space: nowrap; }
+  .lang-row.pref select { width: auto; }
+  .lang-row select:hover, .lang-row select:focus-visible { border-color: var(--accent); outline: none; }
+  html:not(.ready) body { visibility: hidden; }   /* metinler dile göre doldurulmadan gösterme */
+
+  .switch-row { position: relative; display: flex; align-items: center; gap: 9px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .switch-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch { flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--track); position: relative; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff;
+    transition: transform .15s, background .15s; }
+  .switch-row input:checked + .switch { background: var(--accent); }
+  .switch-row input:checked + .switch::after { transform: translateX(14px); background: var(--accent-ink); }
+  .switch-row input:focus-visible + .switch { outline: 2px solid var(--muted); outline-offset: 3px; }
+  .switch-row.is-disabled { cursor: not-allowed; opacity: .45; }
+  .switch-row.is-disabled .switch { background: var(--track); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
+
+  /* ---------- Uyarı (otomatik başlatma engellendi) ---------- */
+  .warn { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(240, 160, 40, .12); border: 1px solid rgba(220, 140, 30, .35); color: var(--text); }
+  .warn[hidden] { display: none; }
+  .warn b { color: #f0b04a; }
+  .warn p { flex: 1; }
+  .warn button { flex: none; font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+
+  /* Yalnız güncelleme durumu varken görünür; sürüm bilgisi ana programdan gelir. */
+  .update-notice { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; padding: 10px 14px;
+    border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  .update-notice[hidden] { display: none; }
+  .update-symbol { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%;
+    background: #278b78; color: #fff; }
+  .update-symbol svg { width: 17px; height: 17px; }
+  .update-copy { flex: 1; min-width: 0; }
+  .update-copy b { display: block; font-size: 13px; }
+  .update-copy p { margin-top: 2px; color: var(--muted); font-size: 11px; }
+  .ghost-btn.update-action { flex: none; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .ghost-btn.update-action:hover { opacity: .85; }
+  .update-action:disabled { opacity: .65; cursor: default; }
+
+  /* ---------- Sahne: solda büyük önizleme, sağda parametreler, altta yatay tema şeridi ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "notices notices" "preview panel" "strip strip"; column-gap: 16px; padding: 0 24px; min-height: 0; }
+  .notices { grid-area: notices; }
+
+  /* ---------- Tema şeridi ---------- */
+  .themes { grid-area: strip; min-width: 0; margin-top: 14px; }
+  .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; }
+  .collection-head h1 { font-size: 15px; font-weight: 650; }
+  .collection-head p { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+  .theme-list { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
+  .theme-list::-webkit-scrollbar { height: 8px; }
+  .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 4px; }
+  .theme {
+    position: relative; display: flex; flex: 0 0 150px; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 0;
+    border-radius: 14px; border: 1px solid transparent; background: var(--panel); text-align: left; color: inherit; font: inherit; cursor: pointer;
+    transition: box-shadow .12s, border-color .12s, background .12s;
+  }
+  .theme:hover:not(:disabled) { background: var(--panel-2); }
+  .theme.on { border-color: var(--accent); box-shadow: var(--selection-shadow); }
+  .theme:disabled { cursor: default; }
+  .upcoming-title { flex: none; align-self: center; margin: 0; padding-left: 14px; border-left: 1px solid var(--line);
+    color: var(--muted); font-size: 12px; font-weight: 650; }
+  .upcoming { display: flex; flex: none; gap: 10px; }
+  .upcoming .theme { flex-basis: 112px; opacity: .8; }
+  /* Küçük resimler prototype/thumbs/ içinde (bkz. themes.json thumb); gradyan, resim yüklenene kadar zemin olur */
+  .theme-copy { padding: 6px 10px 7px; }
+  .theme-meta { position: absolute; left: 6px; top: 6px; z-index: 1; }
+  .theme:not(.on) .theme-meta, .theme-arrow { display: none; }
+  .theme .thumb { flex: none; width: 100%; height: 72px; border-radius: 13px; position: relative; overflow: hidden; }
+  .theme .thumb > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .theme:disabled .thumb { filter: saturate(.55) brightness(.9); }
+  .theme .badge {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 20px; font-size: 10px; line-height: 1.5;
+    background: var(--panel-2); color: var(--muted);
+  }
+  .theme.on .badge { background: var(--accent); color: var(--accent-ink); }
+  .theme.on .badge::before { content: ""; width: 4px; height: 4px; background: currentColor; border-radius: 50%; }
+  .theme .name { font-weight: 650; font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- Önizleme + parametreler ---------- */
+  .card { min-width: 0; min-height: 0; background: var(--panel); border-radius: 20px; }
+  .preview-card { grid-area: preview; display: flex; flex-direction: column; padding: 16px; }
+  .preview-head { margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .adaptive-switch[hidden] { display: none; }
+  .preview-head h2 { font-size: 21px; font-weight: 650; letter-spacing: -.03em; line-height: 1.2; }
+  .stage { display: flex; flex: 1 1 0; min-height: 0; overflow: hidden; align-items: center; justify-content: center; }
+  .preview { position: relative; flex: none; overflow: hidden; border-radius: 14px; background: var(--panel-2); }
+  .preview iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+
+  .controls { grid-area: panel; overflow-y: auto; padding: 0 14px 6px 16px; }
+  .controls::-webkit-scrollbar { width: 8px; }
+  .controls::-webkit-scrollbar-thumb { background: var(--track); border-radius: 4px; }
+  .group { padding: 16px 0 10px; border-bottom: 1px solid var(--line); }
+  .group:last-child { border-bottom: 0; }
+  .group h3 { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .04em; margin-bottom: 6px; }
+  .param { padding: 6px 0; }
+  .param .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .param .label { font-weight: 600; }
+  .param .icon { display: inline-block; width: 22px; font-size: 15px; font-style: normal; }
+  .ends { display: flex; justify-content: space-between; margin-top: -3px; color: var(--faint); font-size: 10.5px; }
+  .opts.pics button { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .opts.pics button span { font-size: 17px; line-height: 1.2; }
+  .param .value { color: var(--text); font-variant-numeric: tabular-nums; font-size: 11px; min-width: 44px; text-align: right; white-space: nowrap; }
+  .param.changed .value { color: var(--accent); font-weight: 600; }
+  .param .right { display: flex; align-items: center; gap: 4px; }
+  /* Tek ayarı varsayılana döndürme: yalnız değiştirilince görünür */
+  .undo {
+    width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+    font: 13px/20px "Segoe UI Symbol", "Segoe UI", sans-serif; cursor: pointer; visibility: hidden;
+  }
+  .param.changed .undo { visibility: visible; }
+  .undo:hover { background: var(--accent-soft); color: var(--accent); }
+  /* Seçenekler (bölümlü düğme): ör. günün saati */
+  .opts { display: flex; gap: 3px; margin: 8px 0 2px; padding: 3px; background: var(--panel-2); border-radius: 10px; }
+  .opts button { flex: 1; min-width: 0; padding: 6px 3px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
+  .opts button:hover { background: var(--accent-soft); }
+  .opts button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .track { position: relative; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 2px 0 0; background: transparent; cursor: pointer; }
+  input[type=range]:focus { outline: none; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--accent) 0 var(--p, 50%), var(--track) var(--p, 50%) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
+    background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); transition: transform .1s;
+  }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft), 0 1px 3px rgba(0, 0, 0, .25); }
+  .reset-all { display: block; width: 100%; margin: 14px 0 4px; }
+  .empty { padding: 40px 10px; text-align: center; color: var(--muted); }
+
+  /* Sade sağ panel: sık kullanılanlar açıkta, ince ayarlar "Gelişmiş ayarlar" içinde */
+  .info { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--faint);
+    color: var(--faint); font: italic 600 9px/1 Georgia, serif; vertical-align: 1px; cursor: help; }
+  .info:hover { color: var(--text); border-color: var(--text); }
+  .group.main { padding-top: 12px; }
+  .param .row .switch-row { gap: 0; }
+  .param.preset .opts .on[data-preset="custom"] { background: var(--panel); color: var(--muted); border: 1px dashed var(--line); font-weight: 400; }
+  details.adv { margin-top: 4px; border-top: 1px solid var(--line); }
+  details.adv > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 12px 0; font-weight: 600; color: var(--muted); cursor: pointer; }
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary::before { content: ""; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+  details.adv[open] > summary::before { transform: rotate(45deg); }
+  details.adv > summary:hover { color: var(--text); }
+  details.adv .group { padding: 2px 0; }
+
+  /* ---------- Kaynak kullanımı ---------- */
+  .stats { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+    color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: help; }
+  .stats b { margin-left: 4px; color: var(--text); font-weight: 600; }
+  .stats i { width: 1px; height: 12px; background: var(--line); }
+
+  /* ---------- Alt çubuk ---------- */
+  .bottom { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 10px 24px 12px; color: var(--faint); font-size: 11px; }
+  .saved { transition: color .2s; }
+  .saved.flash { color: var(--text); }
+  .ghost-btn {
+    display: inline-block; text-decoration: none; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px 13px; cursor: pointer; transition: background .12s, border-color .12s;
+  }
+  .ghost-btn[hidden] { display: none; }
+  .ghost-btn:hover { border-color: var(--muted); background: var(--accent-soft); }
+  @media (max-width: 1000px) {
+    .top { flex-wrap: wrap; gap: 10px; padding: 12px 20px; }
+    .top-right { gap: 12px; }
+    .layout { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 12px; padding: 0 20px; }
+    .theme { flex-basis: 132px; }
+    .bottom { padding: 8px 20px 10px; }
+  }
+  @media (max-height: 740px) {
+    .themes { margin-top: 8px; }
+    .theme-list { padding-top: 6px; }
+    .theme .thumb { height: 54px; }
+    .preview-card { padding: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Flowers</div>
+  <div class="top-right">
+    <div class="stats" id="stats" data-i18n-title="statsTitle" title="">
+      <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>
+    </div>
+    <label class="lang-row pref" data-i18n-title="fpsTitle">
+      <span data-i18n="fps">Smoothness</span><select id="fps"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
+    </label>
+    <label class="lang-row pref" data-i18n-title="rotateTitle">
+      <span data-i18n="rotate">Change theme</span><select id="rotate"></select>
+    </label>
+    <label class="lang-row">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.8 1.7 2.7 3.8 2.7 6.2S9.8 12.5 8 14.2C6.2 12.5 5.3 10.4 5.3 8S6.2 3.5 8 1.8z"/></svg>
+      <select id="lang" data-i18n-title="language" aria-label="Language"></select>
+    </label>
+    <label class="switch-row" data-i18n-title="autostartTitle" title="Run Flowers automatically when you sign in">
+      <span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart"><i class="switch"></i>
+    </label>
+  </div>
+</header>
+
+<main class="layout">
+  <div class="notices">
+    <div class="update-notice" id="updateNotice" hidden role="status" aria-live="polite">
+      <span class="update-symbol" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5"/><path d="M4 12v3.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V12"/></svg></span>
+      <div class="update-copy"><b data-i18n="updateAvailable">Update available</b><p id="updateVersion"></p></div>
+      <button class="ghost-btn update-action" id="updateProgram" data-i18n="updateProgram">Update now</button>
+    </div>
+    <div class="warn" id="autostartWarn" hidden role="alert"><p><b data-i18n="autostartBlocked">Start with Windows may have been blocked</b><br><span id="autostartWarnText"></span></p><button id="autostartWarnOk" data-i18n="gotIt">Got it</button></div>
+  </div>
+
+  <section class="card preview-card">
+    <div class="preview-head"><h2 id="themeName">&nbsp;</h2><label class="switch-row adaptive-switch" id="adaptiveRow" hidden><span data-i18n="adaptive">Adaptive</span><input type="checkbox" id="adaptive" role="switch" checked><i class="switch" aria-hidden="true"></i></label></div>
+    <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe></div></div>
+  </section>
+
+  <section class="card controls" id="controls"></section>
+
+  <section class="themes">
+    <div class="collection-head">
+      <h1 data-i18n="collectionTitle">Find your scenery.</h1>
+      <p data-i18n="collectionSubtitle">Make your icons part of the landscape.</p>
+    </div>
+    <div class="theme-list" id="themes"></div>
+  </section>
+</main>
+
+<footer class="bottom">
+  <span class="saved" id="saved" data-i18n="autosave">Changes are saved automatically and applied to your desktop right away</span>
+</footer>
+
+<script>
+'use strict';
+const host = window.chrome && window.chrome.webview;
+const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
+
+const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
+  langSetting: 'auto', langSys: 'en', fps: 30, rotate: 0, autostartWarn: false, autostartSw: '',
+  updateVersion: '', updateStatus: '', updateError: '' };
+const $ = id => document.getElementById(id);
+const frame = $('preview');
+
+/* ---------- Arayüz dili: metinler i18n/<dil>.json içinde (ui: arayüz; themes: tema adları ve parametreler; İngilizcesi themes.json'un kendisi) ---------- */
+// Dil eklerken ana programdaki I18n.Supported listesini de güncelle.
+const LANGS = { 'en': 'English', 'tr': 'Türkçe' };
+const I18N = {};
+let lang = 'en';
+const loadLang = code => I18N[code] ? Promise.resolve() :
+  fetch('i18n/' + code + '.json').then(r => r.json()).then(j => { I18N[code] = j; }).catch(() => { I18N[code] = {}; });
+// Bir arayüz metni: seçili dil → İngilizce; {ad} yerine vars içindeki değer yazılır
+function t(key, vars) {
+  const pick = c => I18N[c] && I18N[c].ui && I18N[c].ui[key];
+  let str = pick(lang) ?? pick('en') ?? key;
+  if (vars) str = str.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+  return str;
+}
+// Ana program yokken (tarayıcıda deneme) "sistem dili" tarayıcının dilidir
+function browserLang() {
+  for (const l of navigator.languages || [navigator.language]) {
+    const two = (l || '').toLowerCase().slice(0, 2);
+    if (LANGS[two]) return two;
+  }
+  return 'en';
+}
+// Tema adı, açıklama, grup ve parametre metinleri seçili dile çevrilir; çevirisi yoksa themes.json'daki İngilizce kalır
+function localizeRegistry() {
+  const reg = JSON.parse(JSON.stringify(state.registry0));
+  const srcs = lang === 'en' ? [] : [(I18N[lang] && I18N[lang].themes) || {}];
+  for (const th of reg.themes) {
+    const trs = srcs.map(x => x[th.id]).filter(Boolean);
+    const get = f => { for (const x of trs) { const v = f(x); if (v != null) return v; } return null; };
+    th.name = get(x => x.name) ?? th.name;
+    th.desc = get(x => x.desc) ?? th.desc;
+    (th.groups || []).forEach((g, gi) => {
+      g.name = get(x => x.groups && x.groups[gi]) ?? g.name;
+      for (const p of g.params) {
+        const q = f => get(x => x.params && x.params[p.key] ? f(x.params[p.key]) : null);
+        p.label = q(y => y.label) ?? p.label;
+        p.hint = q(y => y.hint) ?? p.hint;
+        p.options = q(y => y.options) ?? p.options;
+        p.unit = q(y => y.unit) ?? p.unit;
+      }
+    });
+  }
+  state.registry = reg;
+}
+function applyStatic() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+  $('lang').innerHTML = `<option value="auto" title="${t('langAutoWith', { name: LANGS[state.langSys] || '' })}">${t('langAuto')}</option>` +
+    Object.entries(LANGS).map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+  $('lang').value = state.langSetting in LANGS ? state.langSetting : 'auto';
+  $('lang').setAttribute('aria-label', t('language'));
+  $('rotate').innerHTML = [0, 15, 60, 180].map(n => `<option value="${n}">${t('rotate' + n)}</option>`).join('');
+  $('rotate').value = state.rotate;
+  $('fps').value = state.fps;
+}
+async function setLang(code) {
+  if (!LANGS[code]) code = 'en';
+  await Promise.all([loadLang('en'), loadLang(code)]);
+  lang = code;
+  localizeRegistry();
+  applyStatic();
+}
+// Dil değişti: tüm metinler yeniden doldurulur (önizleme yeniden yüklenmez)
+function rerenderTexts() {
+  if (!state.screen) return;
+  renderHead(); renderThemes(); renderControls(); showAutostartWarn(); showUpdate();
+}
+$('lang').addEventListener('change', e => {
+  state.langSetting = e.target.value;
+  if (host) send({ t: 'lang', v: state.langSetting });     // ana program kaydeder, tepsi menüsünü değiştirir ve kullanılan dili lang ile geri yollar
+  else setLang(state.langSetting === 'auto' ? state.langSys : state.langSetting).then(rerenderTexts);
+});
+
+/* ---------- Tema listesi ---------- */
+const themeById = id => state.registry.themes.find(t => t.id === id);
+function defaultsOf(theme) {
+  const d = {};
+  if (theme.adaptive) d.adaptive = 1;
+  for (const g of theme.groups || []) for (const p of g.params) d[p.key] = p.default;
+  return d;
+}
+function valuesOf(theme) { return Object.assign(defaultsOf(theme), state.params[theme.id] || {}); }
+const pct = n => lang === 'tr' ? '%' + n : n + '%';   // Türkçede yüzde işareti sayıdan önce
+function fmt(p, v) {
+  if (p.options) return p.options[v] || '';
+  if (p.format === 'times') return '×' + v.toFixed(2);
+  if (p.format === 'percent') return pct(Math.round(v * 100));
+  const s = Number.isInteger(p.step) ? String(Math.round(v)) : v.toFixed(2);
+  return p.unit ? s + ' ' + p.unit : s;
+}
+
+const thumbUrl = value => String(value || '').match(/^url\(([^)]+)\)/)?.[1] || '';
+function themeCard(th, usable) {
+  const on = usable && th.id === state.theme, img = thumbUrl(th.thumb);
+  return `<button class="theme${on ? ' on' : ''}" data-id="${th.id}" aria-pressed="${on}" title="${th.name}" ${usable ? '' : 'disabled'}>
+      <div class="theme-copy">${usable ? `<div class="theme-meta"><span class="badge">${t(on ? 'badgeOn' : 'badgeReady')}</span>
+        <svg class="theme-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></div>` : ''}
+        <div class="name">${th.name}</div></div>
+      <div class="thumb" style="background:${th.thumb || '#ccc'}">${img ? `<img src="${img}" alt="" decoding="async">` : ''}</div></button>`;
+}
+// Hazır temalar önde; henüz yapılmayanlar "Yakında" altında, tıklanamaz
+function renderThemes() {
+  const all = state.registry.themes, ready = all.filter(th => th.status === 'ready'), soon = all.filter(th => th.status !== 'ready');
+  $('themes').innerHTML = ready.map(th => themeCard(th, true)).join('') +
+    (soon.length ? `<h2 class="upcoming-title">${t('badgeSoon')}</h2><div class="upcoming">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
+}
+// Tema şeridi yataydır: fare tekerleği sağa sola kaydırır
+$('themes').addEventListener('wheel', e => { $('themes').scrollLeft += e.deltaY; }, { passive: true });
+$('themes').addEventListener('click', e => {
+  const b = e.target.closest('.theme');
+  if (!b || b.disabled || b.dataset.id === state.theme) return;
+  state.theme = b.dataset.id;
+  send({ t: 'theme', id: state.theme });
+  if (seedOf(state.theme) === undefined) setSeed(newSeed(), false);   // tohum yoksa ver: masaüstü ve önizleme baştan aynı görüntü olsun
+  showTheme();
+});
+
+/* ---------- Görüntü tohumu (tema başına kaydedilir; masaüstü ve önizleme aynısını kullanır) ---------- */
+const newSeed = () => Math.floor(Math.random() * 1e6);
+const seedOf = id => (state.params[id] || {}).seed;
+function setSeed(v, live) {
+  (state.params[state.theme] = state.params[state.theme] || {}).seed = v;
+  send({ t: 'set', theme: state.theme, key: 'seed', value: v });
+  if (live) toPreview({ t: 'settings', v: { seed: v } });
+}
+
+/* ---------- Parametre denetimleri (listeye göre üretilir) ----------
+   Sık kullanılanlar açıkta (saat, mevsim, yoğunluk ön ayarı, anahtarlar, bir iki sürgü); listede adv olanlar "Gelişmiş ayarlar" içinde. */
+/* Her parametreye küçük simge; sürgü uçlarına ne değiştirdiğini anlatan sözcükler (i18n ui.end_*) */
+const ICONS = { time: '🕒', season: '🍂', treeSize: '🌳', sigma: '📏', warp: '〰️', shoal: '🏖️', shallow: '🌊', palms: '🌴', kayaks: '🛶', birds: '🐦',
+  fishSchools: '🐟', turtles: '🐢', cover: '☁️', flow: '💨', wind: '🍃', showCat: '🐈', showDecor: '🌼', showFauna: '🦋', life: '🚶', vehicles: '🚗', boats: '⛵' };
+const ENDS = { warp: ['straight', 'curvy'], shoal: ['less', 'more'], shallow: ['narrow', 'wide'], cover: ['less', 'more'], flow: ['still', 'fast'], wind: ['none', 'strong'], life: ['quiet', 'busy'],
+  palms: ['none', 'more'], kayaks: ['none', 'more'], birds: ['none', 'more'], fishSchools: ['none', 'more'], turtles: ['none', 'more'],
+  'beach.sigma': ['near', 'far'], 'beach-turquoise.sigma': ['near', 'far'], 'meadow.sigma': ['small', 'big'], 'forest.sigma': ['narrow', 'wide'] };
+const OPTION_ICONS = { time: ['🔄', '☀️', '🌇', '🌙'], season: ['🌸', '☀️', '🍂', '❄️'] };
+const icon = key => ICONS[key] ? `<span class="icon" aria-hidden="true">${ICONS[key]}</span>` : '';
+const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
+let advOpen = false;
+function paramHTML(p, vals) {
+  const changed = vals[p.key] !== p.default;
+  const info = p.hint ? `<span class="info" title="${p.hint}" aria-label="${p.hint}">i</span>` : '';
+  const undo = `<button class="undo" data-reset="${p.key}" title="${t('resetOne', { v: fmt(p, p.default) })}" aria-label="${t('resetOneAria', { label: p.label })}">↺</button>`;
+  const head = right => `<div class="row"><span class="label">${icon(p.key)}${p.label}${info}</span><span class="right">${undo}${right}</span></div>`;
+  let body;
+  if (isToggle(p)) {
+    body = head(`<label class="switch-row"><input type="checkbox" data-toggle="${p.key}" role="switch" aria-label="${p.label}" ${vals[p.key] === 1 ? 'checked' : ''}><i class="switch" aria-hidden="true"></i></label>`);
+  } else if (p.options) {
+    const pics = OPTION_ICONS[p.key];
+    body = head('') + `<div class="opts${pics ? ' pics' : ''}" data-key="${p.key}" role="radiogroup" aria-label="${p.label}">${p.options.map((o, i) =>
+      `<button data-opt="${i}" class="${vals[p.key] === i ? 'on' : ''}" role="radio" aria-checked="${vals[p.key] === i}">${pics ? `<span aria-hidden="true">${pics[i]}</span>` : ''}${o}</button>`).join('')}</div>`;
+  } else {
+    const ends = ENDS[state.theme + '.' + p.key] || ENDS[p.key];
+    const count = Number.isInteger(p.step) && p.max <= 12;     // sayı yalnız "kaç adet" türü parametrelerde gösterilir
+    body = head(count ? `<span class="value" id="v-${p.key}">${Math.round(vals[p.key])}</span>` : '') + `<div class="track" title="${t('dblclickReset', { v: fmt(p, p.default) })}">
+      <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}"></div>` +
+      (ends ? `<div class="ends"><span>${t('end_' + ends[0])}</span><span>${t('end_' + ends[1])}</span></div>` : '');
+  }
+  return `<div class="param${changed ? ' changed' : ''}" id="p-${p.key}">${body}</div>`;
+}
+const presetLevels = () => ['presetOff', 'presetLow', 'presetMid', 'presetHigh'].map(k => t(k));
+function presetHTML(theme, vals) {
+  const pr = theme.preset;
+  return `<div class="param preset" id="presetBox"><div class="row"><span class="label"><span class="icon" aria-hidden="true">✨</span>${t('presetLabel')}<span class="info" title="${t('presetHint')}" aria-label="${t('presetHint')}">i</span></span></div>
+    <div class="opts" id="presetOpts" role="radiogroup" aria-label="${t('presetLabel')}">${presetLevels().map((o, i) =>
+      `<button data-preset="${i}" role="radio">${o}</button>`).join('')}<button data-preset="custom" role="radio" disabled>${t('presetCustom')}</button></div></div>`;
+}
+function currentPreset(theme) {
+  const pr = theme.preset, v = valuesOf(theme);
+  const i = pr.levels.findIndex(l => pr.keys.every((k, n) => v[k] === l[n]));
+  return i < 0 ? 'custom' : String(i);
+}
+function syncPreset() {
+  const theme = themeById(state.theme);
+  if (!theme.preset || !$('presetOpts')) return;
+  const cur = currentPreset(theme);
+  $('presetOpts').querySelectorAll('button').forEach(b => {
+    const on = b.dataset.preset === cur;
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', on);
+    if (b.dataset.preset === 'custom') b.hidden = !on;
+  });
+}
+function renderControls() {
+  const theme = themeById(state.theme), vals = valuesOf(theme);
+  if (!theme.groups) { $('controls').innerHTML = '<div class="empty">' + t('noParams') + '</div>'; return; }
+  const all = theme.groups.flatMap(g => g.params);
+  const main = all.filter(p => !p.adv);
+  // ön ayar, saat / mevsim seçeneklerinden sonra, sürgülerden önce
+  const firstSlider = main.findIndex(p => !p.options);
+  const mainHTML = main.map((p, i) => (theme.preset && i === (firstSlider < 0 ? main.length : firstSlider) ? presetHTML(theme, vals) : '') + paramHTML(p, vals)).join('');
+  const advGroups = theme.groups.filter(g => g.params.some(p => p.adv));
+  const advHTML = advGroups.length ? `<details class="adv" ${advOpen ? 'open' : ''}><summary>${t('advanced')}</summary>${advGroups.map(g =>
+    `<div class="group">${g.params.filter(p => p.adv).map(p => paramHTML(p, vals)).join('')}</div>`).join('')}</details>` : '';
+  $('controls').innerHTML = `<div class="group main">${mainHTML}</div>${advHTML}
+    <button class="ghost-btn reset-all" id="resetAll" title="${t('resetAllTitle')}">${t('resetAll')}</button>`;
+  $('controls').querySelectorAll('input[type=range]').forEach(fill);
+  const d = $('controls').querySelector('details.adv');
+  if (d) d.addEventListener('toggle', () => { advOpen = d.open; });
+  syncPreset();
+}
+function fill(inp) { inp.style.setProperty('--p', ((inp.value - inp.min) / (inp.max - inp.min) * 100) + '%'); }
+const paramOf = key => themeById(state.theme).groups.flatMap(g => g.params).find(x => x.key === key);
+
+// Tek parametre değiştir: arayüzü güncelle, ana programa ve önizlemeye sıraya koy (sürüklerken en çok 30 ms de bir)
+let pending = {}, scheduled = false;
+function setParam(key, v) {
+  if (key === 'adaptive') {
+    if (!themeById(state.theme).adaptive || (v !== 0 && v !== 1)) return;
+    $('adaptive').checked = v === 1;
+  } else {
+    const p = paramOf(key);
+    if (isToggle(p)) {
+      const cb = document.querySelector(`input[data-toggle="${key}"]`);
+      if (cb) cb.checked = v === 1;
+    } else if (p.options) {
+      document.querySelectorAll(`.opts[data-key="${key}"] button`).forEach(b => { const on = +b.dataset.opt === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    } else {
+      const inp = document.querySelector(`input[data-key="${key}"]`);
+      if (inp) { if (+inp.value !== v) inp.value = v; fill(inp); }
+    }
+    if ($('v-' + key)) $('v-' + key).textContent = fmt(p, v);
+    $('p-' + key).classList.toggle('changed', v !== p.default);
+  }
+  (state.params[state.theme] = state.params[state.theme] || {})[key] = v;
+  syncPreset();
+  pending[key] = v;
+  // requestAnimationFrame kullanılmaz: pencere arkadayken durur, iletiler birikir
+  if (!scheduled) { scheduled = true; setTimeout(flush, 30); }
+}
+$('controls').addEventListener('input', e => { if (e.target.dataset.key) setParam(e.target.dataset.key, +e.target.value); });
+$('controls').addEventListener('change', e => { if (e.target.dataset.toggle) setParam(e.target.dataset.toggle, e.target.checked ? 1 : 0); });
+// Bu temayı varsayılana döndür (tohum kalır: görüntü aynı, yalnız parametreler sıfırlanır)
+function resetTheme() {
+  const seed = seedOf(state.theme);
+  pending = {};                                   // henüz gönderilmemiş değişiklikler iptal
+  state.params[state.theme] = seed === undefined ? {} : { seed };
+  send({ t: 'reset', theme: state.theme });
+  toPreview({ t: 'reset' });
+  renderHead(); renderControls(); flashSaved();
+}
+// Tek ayarı döndürme: ↺ düğmesi ya da sürgüye çift tık
+$('controls').addEventListener('click', e => {
+  if (e.target.closest('#resetAll')) { resetTheme(); return; }
+  const b = e.target.closest('[data-reset]');
+  if (b) setParam(b.dataset.reset, paramOf(b.dataset.reset).default);
+  const pb = e.target.closest('[data-preset]');
+  if (pb && pb.dataset.preset !== 'custom') { const pr = themeById(state.theme).preset; pr.keys.forEach((k, n) => setParam(k, pr.levels[+pb.dataset.preset][n])); }
+  const o = e.target.closest('[data-opt]');
+  if (o) setParam(o.closest('.opts').dataset.key, +o.dataset.opt);
+});
+$('controls').addEventListener('dblclick', e => {
+  const inp = e.target.closest('.track') && e.target.closest('.track').querySelector('input');
+  if (inp) setParam(inp.dataset.key, paramOf(inp.dataset.key).default);
+});
+function flush() {
+  scheduled = false;
+  const batch = pending; pending = {};
+  for (const k in batch) send({ t: 'set', theme: state.theme, key: k, value: batch[k] });
+  toPreview({ t: 'settings', v: batch });
+  flashSaved();
+}
+let savedT = 0;
+function flashSaved() {
+  clearTimeout(savedT);
+  savedT = setTimeout(() => {
+    $('saved').textContent = t('saved'); $('saved').classList.add('flash');
+    setTimeout(() => { $('saved').textContent = t('autosave'); $('saved').classList.remove('flash'); }, 1600);
+  }, 700);
+}
+
+$('autostart').addEventListener('change', e => send({ t: 'autostart', v: e.target.checked }));
+// Genel tercihler (temadan bağımsız): kare hızı yalnız duvar kâğıdına gider, önizleme 30 fps kalır
+for (const key of ['fps', 'rotate']) $(key).addEventListener('change', e => { state[key] = +e.target.value; send({ t: 'pref', key, v: state[key] }); flashSaved(); });
+$('adaptive').addEventListener('change', e => setParam('adaptive', e.target.checked ? 1 : 0));
+$('autostartWarnOk').addEventListener('click', () => { state.autostartWarn = false; showAutostartWarn(); send({ t: 'autostartWarnSeen' }); });
+// Otomatik başlatma uyarısı: ana program yalnız güvenlik yazılımının adını verir, cümle arayüz dilinde kurulur
+function showAutostartWarn() {
+  $('autostartWarnText').textContent = state.autostartSw ? t('autostartWarnSw', { sw: state.autostartSw }) : t('autostartWarnGeneric');
+  $('autostartWarn').hidden = !state.autostartWarn;
+}
+
+/* ---------- Program güncellemesi: sürüm, aşama ve hata ana programdan gelir ---------- */
+function showUpdate() {
+  const status = state.updateStatus, checking = status === 'checking', latest = status === 'latest';
+  const busy = status === 'installing';
+  $('updateNotice').hidden = !status;
+  if (!status) return;
+  let detail = state.updateVersion ? t('updateVersion', { version: state.updateVersion }) : '';
+  if (checking) detail = t('updateChecking');
+  else if (busy) detail = t('updateInstalling');
+  else if (latest) detail = t('updateLatest', { version: state.updateVersion });
+  else if (status === 'error') detail = t('updateFailed');
+  const titleKey = latest ? 'updateLatestTitle' : checking ? 'updateCheckingTitle' :
+    status === 'error' ? (state.updateVersion ? 'updateFailedTitle' : 'updateCheckFailedTitle') : 'updateAvailable';
+  document.querySelector('.update-copy b').textContent = t(titleKey);
+  $('updateVersion').textContent = detail;
+  $('updateProgram').hidden = latest;
+  $('updateProgram').disabled = busy || checking;
+  $('updateProgram').textContent = t(busy || checking ? 'updateWorking' : status === 'error' ? 'updateRetry' : 'updateProgram');
+}
+$('updateProgram').addEventListener('click', () => {
+  if ($('updateProgram').disabled) return;
+  if (state.updateStatus === 'error' && !state.updateVersion) { send({ t: 'updateCheck' }); return; }
+  if (state.updateVersion) send({ t: 'updateProgram' });
+});
+
+/* ---------- Kaynak kullanımı: cpu ve gpu yüzde, ram MB, alınamayan -1 ---------- */
+function showStats(m) {
+  const num = v => typeof v === 'number' && v >= 0;
+  $('stCpu').textContent = num(m.cpu) ? pct(Math.round(m.cpu)) : '–';
+  $('stRam').textContent = num(m.ram) ? (m.ram >= 1024 ? (m.ram / 1024).toFixed(1) + ' GB' : Math.round(m.ram) + ' MB') : '–';
+  $('stGpu').textContent = num(m.gpu) ? pct(Math.round(m.gpu)) : '–';
+  $('stats').title = t('statsTitle') + (num(m.gpu) ? '' : '\n' + t('statsNoGpu'));
+}
+
+/* ---------- Canlı önizleme: iframe tüm masaüstü boyutunda çizilir, sonra küçültülür ---------- */
+const toPreview = m => { if (frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify(m), '*'); };
+function screenCss() {
+  const k = window.devicePixelRatio || 1;
+  return { w: Math.round(state.screen.w / k), h: Math.round(state.screen.h / k) };
+}
+function layoutPreview() {
+  if (!state.screen) return;
+  const s = screenCss(), stage = $('stage').getBoundingClientRect();
+  const k = Math.min(stage.width / s.w, stage.height / s.h);        // sahnede kalan yer kadar büyüt
+  $('previewBox').style.width = Math.floor(s.w * k) + 'px';
+  $('previewBox').style.height = Math.floor(s.h * k) + 'px';
+  frame.style.width = s.w + 'px'; frame.style.height = s.h + 'px';
+  frame.style.transform = `scale(${k})`;
+}
+new ResizeObserver(layoutPreview).observe($('stage'));   // pencere boyutu ya da uyarılar değişince de yeniden hesaplanır
+addEventListener('message', e => {
+  if (e.source !== frame.contentWindow) return;
+  const m = JSON.parse(e.data);
+  if (m.t === 'ready') {                 // önizleme sayfası hazır: önce ayarlar, sonra simgeler
+    toPreview({ t: 'settings', v: valuesOf(themeById(state.theme)) });
+    if (state.icons) toPreview(state.icons);
+  }
+});
+function renderHead() {
+  const th = themeById(state.theme);
+  $('themeName').textContent = th.name;
+  $('adaptiveRow').hidden = !th.adaptive;
+  $('adaptive').checked = valuesOf(th).adaptive !== 0;
+  $('adaptive').setAttribute('aria-label', t('adaptive'));
+}
+function showTheme() {
+  renderHead();
+  renderThemes();
+  renderControls();
+  layoutPreview();
+  frame.src = themeById(state.theme).page + '?preview=1';
+}
+
+/* ---------- Ana programla iletişim ---------- */
+function onHost(m) {
+  if (m.t === 'init') {
+    state.langSetting = m.lang || 'auto';
+    state.langSys = m.langSys || 'en';
+    state.fps = m.fps === 60 || m.fps === 15 ? m.fps : 30;
+    state.rotate = m.rotate || 0;
+    setLang(m.langEff || state.langSys).then(() => {        // önce dil dosyaları okunur, sonra arayüz çizilir
+      state.theme = themeById(m.theme) && themeById(m.theme).status === 'ready' ? m.theme : 'beach';
+      state.params = m.params || {};
+      state.screen = m.screen;
+      $('autostart').checked = !!m.autostart;
+      state.autostartWarn = !!m.autostartWarn;
+      state.autostartSw = m.autostartSw || '';
+      showAutostartWarn();
+      showUpdate();
+      showTheme();
+      document.documentElement.classList.add('ready');
+    });
+  } else if (m.t === 'themeChanged') {
+    if (!themeById(m.id) || themeById(m.id).status !== 'ready') return;
+    state.theme = m.id;
+    showTheme();
+  } else if (m.t === 'updateState') {
+    state.updateVersion = String(m.version || '').trim();
+    state.updateStatus = m.status || (state.updateVersion ? 'available' : '');
+    state.updateError = m.error || '';
+    showUpdate();
+  } else if (m.t === 'lang') {                                // dil değişti (ana program kaydetti, tepsi menüsünü güncelledi)
+    state.langSetting = m.v;
+    state.langSys = m.sys || state.langSys;
+    setLang(m.eff).then(rerenderTexts);
+  } else if (m.t === 'stats') {
+    showStats(m);
+  } else if (m.t === 'icons') {
+    state.icons = m;
+    toPreview(m);
+  } else if (m.t === 'autostart') {
+    $('autostart').checked = !!m.v;
+  }
+}
+
+// Tarayıcıda tek başına açılınca (ana program yok): arayüzü denemek için sahte masaüstü verisi
+function mockHost() {
+  const k = window.devicePixelRatio || 1, W = 1707, H = 1067, r = [];
+  const cell = (c, row) => { const x = 4 + c * 76, y = 6 + row * 100; r.push([x * k, y * k, (x + 76) * k, (y + 92) * k]); };
+  for (let c = 0; c < 4; c++) for (let row = 0; row < 9; row++) cell(c, row);
+  for (const [c, row] of [[6, 0], [6, 1], [7, 3], [8, 3], [8, 4], [12, 1], [13, 1], [14, 1], [13, 2], [14, 2], [20, 0], [21, 0], [19, 5], [20, 5]]) cell(c, row);
+  const bl = browserLang();
+  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, autostart: false, fps: 30, rotate: 0, lang: 'auto', langEff: bl, langSys: bl });
+  onHost({ t: 'icons', vis: true, r });
+  setInterval(() => onHost({ t: 'stats', cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }), 2000);   // ana program yok: sahte veri
+}
+
+fetch('themes.json').then(r => r.json()).then(reg => {
+  state.registry0 = state.registry = reg;
+  if (host) {
+    host.addEventListener('message', e => onHost(JSON.parse(e.data)));
+    send({ t: 'hello' });
+  } else mockHost();
+});
+</script>
+</body>
+</html>

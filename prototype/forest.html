@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Forest</title>
+<!--
+  Orman teması (saf WebGL2, 2D)
+  - Alan (CPU, yalnız simgeler değişince hesaplanır): açıklığın sınırına uzaklık s (<0 simgelerin çevresindeki açıklık, >0 orman)
+  - Zemin: açık sarı-yeşil çayır, ağaçların altı biraz daha koyu, kısa ot çizgileri ve küçük çiçekler
+  - Ağaçlar: sayfa açılırken 2D tuvale çizilen 12 çeşit guaj üslubunda ağaç, örneklemeli (instanced) çizilir; rüzgâr tepelerini sallar
+  - Kuşlar: ağaç tepesine konar, arada yakındaki başka bir ağaca uçar
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b3cf7c; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  /* Gerçek simge ve görev çubuğunu Windows çizer; önizlemede (?preview=1) simgeler yarı saydam karelerle gösterilir */
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px;
+    background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(40,60,90,.28); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<div id="nogl">This browser does not support WebGL2.</div>
+
+<script>
+'use strict';
+
+/* ======================================================================
+   Ayarlar
+   ====================================================================== */
+const TASKBAR = 48;
+const STEP = 5;
+const MORPH_MS = 1800;
+
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçük canlı görüntü (iframe), iletiler üst sayfadan gelir
+// Varsayılanlar themes.json'daki orman temasının default değerleriyle aynı kalmalı
+// warp (açıklık kenarının kıvrımı) ve quality ayarlara açılmaz
+const P = {
+  time: 1, season: 1, treeSize: 1,
+  sigma: 85, wind: 1, birds: 4,
+  warp: 30, quality: 2, cap30: true,
+};
+const DEFAULTS = Object.assign({}, P);
+const SLIDERS = ['time', 'season', 'treeSize', 'sigma', 'wind', 'birds'];
+
+/* ======================================================================
+   CPU gürültüsü + döşenebilir gürültü dokusu
+   ====================================================================== */
+let seed = (Math.random() * 1e6) | 0;
+function hash2(x, y, k = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, k = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, k), b = hash2(ix + 1, iy, k), c = hash2(ix, iy + 1, k), d = hash2(ix + 1, iy + 1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, k = 0) {
+  let a = 0.5, s = 0;
+  for (let i = 0; i < 4; i++) { s += a * vnoise(x, y, k + i * 7); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+function tileNoise(x, y, px, py, k) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const m = (v, p) => ((v % p) + p) % p;
+  const x0 = m(ix, px), x1 = m(ix + 1, px), y0 = m(iy, py), y1 = m(iy + 1, py);
+  const a = hash2(x0, y0, k), b = hash2(x1, y0, k), c = hash2(x0, y1, k), d = hash2(x1, y1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tileFbm(u, v, periods, k) {
+  let s = 0, w = 0.5, tw = 0;
+  for (let i = 0; i < periods.length; i++) { s += w * tileNoise(u * periods[i], v * periods[i], periods[i], periods[i], k + i * 13); tw += w; w *= 0.5; }
+  return s / tw;
+}
+function makeNoiseImage() {
+  const S = 256, d = new Uint8Array(S * S * 4);
+  const chans = [[8, 16, 32, 64], [8, 16, 32, 64], [8, 16, 32], [16, 32, 64, 128]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      let n = tileFbm(u, v, chans[c], 100 + c * 50);
+      d[i + c] = Math.min(Math.max((n - 0.5) * 1.9 + 0.5, 0), 1) * 255;
+    }
+  }
+  return { S, d };
+}
+
+/* ======================================================================
+   Arazi alanı (CPU): s = açıklık sınırına işaretli uzaklık (<0 açıklık, >0 orman)
+   ====================================================================== */
+let W = innerWidth, H = innerHeight, Gw = 1, Gh = 1, NZ = null;
+function buildNoise() {
+  const N = Gw * Gh;
+  NZ = { wx: new Float32Array(N), wy: new Float32Array(N) };
+  for (let gy = 0; gy < Gh; gy++) for (let gx = 0; gx < Gw; gx++) {
+    const i = gy * Gw + gx, x = gx * STEP, y = gy * STEP;
+    NZ.wx[i] = fbm(x * 0.0028, y * 0.0028, 1) - 0.47;
+    NZ.wy[i] = fbm(x * 0.0028, y * 0.0028, 2) - 0.47;
+  }
+}
+function computeField(rects) {
+  const N = Gw * Gh, f1 = new Float32Array(N);
+  const sig = P.sigma, is1 = 1 / (sig * sig);
+  const wa = P.warp * 2.2, wmax = wa * 0.5;
+  for (const r of rects) {
+    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
+    const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
+    const chw = r.hw * 0.5, chh = r.hh * 0.5;
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const i = gy * Gw + gx;
+      const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
+      let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
+      if (dx < 0) dx = 0; if (dy < 0) dy = 0;
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+    }
+  }
+  // Alt sınır = hesap alanının kenarındaki katkı: alanın içi ve dışı aynı uzaklığı verir, kare biçimli dikiş oluşmaz
+  const c0 = Math.sqrt(-Math.log(0.35)), s = new Float32Array(N), fMin = Math.exp(-30);
+  for (let i = 0; i < N; i++) {
+    const g = Math.log(Math.max(f1[i], fMin));
+    s[i] = sig * (Math.sqrt(Math.max(-g, 0)) - c0) - sig * 0.6 * Math.max(g, 0);
+  }
+  return { s };
+}
+function sampleArr(a, x, y) {
+  const fx = Math.min(Math.max(x / STEP, 0), Gw - 1.001), fy = Math.min(Math.max(y / STEP, 0), Gh - 1.001);
+  const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * Gw + ix;
+  return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + Gw] * (1 - tx) + a[i + Gw + 1] * tx) * ty;
+}
+
+/* ======================================================================
+   Gölgelendiriciler
+   ====================================================================== */
+const VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+// Zemin
+const FS = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise, uFA, uFB;
+uniform vec2 uRes, uGrid;
+uniform float uScale, uSeed, uStep, uMix;
+out vec4 o;
+uniform vec3 uC0, uC1, uF0, uF1, uInk, uPetalA, uPetalB;   // mevsime göre: açıklık, orman altı, ot öbekleri, çiçekler (güzün dökülen yapraklar)
+uniform float uBloom;                                      // hücrede çiçek çıkma eşiği; 1'den büyükse hiç çıkmaz
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
+float fieldS(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
+float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a, q = p - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
+  float s = mix(fieldS(uFA, p), fieldS(uFB, p), uMix);
+  vec4 n1 = N(p, 760.0), n2 = N(p + vec2(57.0, 19.0), 210.0), n3 = N(p, 44.0);
+  float wood = ss(-10.0, 55.0, s + (n2.r - 0.5) * 40.0);
+  vec3 col = mix(uC0, uC1, ss(0.40, 0.66, n1.r * 0.65 + n2.g * 0.35));
+  col = mix(col, mix(uF0, uF1, ss(0.38, 0.70, n2.g)), wood);
+  col += (n3.b - 0.5) * 0.035;
+  // Ot öbekleri: her hücreye rastgele üç kısa çizgi
+  vec2 cell = floor(p / 27.0), q = p - (cell + 0.5) * 27.0;
+  float h = hash2(cell + uSeed);
+  if (h < 0.34) {
+    q -= (vec2(hash2(cell + 7.1), hash2(cell + 3.7)) - 0.5) * 13.0;
+    float d = min(seg(q, vec2(0.0, 3.0), vec2(0.0, -3.2)),
+              min(seg(q, vec2(-2.2, 3.0), vec2(-4.4, -1.4)), seg(q, vec2(2.2, 3.0), vec2(4.4, -1.4))));
+    col = mix(col, uInk, ss(1.15, 0.25, d) * 0.55);
+  } else if (h > uBloom) {                                            // açıklıkta tek tük çiçek
+    q -= (vec2(hash2(cell + 1.3), hash2(cell + 9.9)) - 0.5) * 15.0;
+    vec3 petal = hash2(cell + 4.2) < 0.5 ? uPetalA : uPetalB;
+    float d = length(q) - 2.1 - 0.6 * cos(atan(q.y, q.x) * 5.0);
+    col = mix(col, petal, ss(0.7, -0.7, d) * (1.0 - wood));
+  }
+  o = vec4(col, 1.0);
+}`;
+
+// Ağaçlar: tek seferde örnekli çizim. Köşe gölgelendiricisi rüzgâra göre tepeyi sallar, kök oynamaz
+const TREE_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec4 aTree;   // x, y (kök), ölçek, tür
+layout(location = 1) in float aPhase;
+layout(location = 2) in float aGrow;
+uniform vec2 uRes;
+uniform vec4 uBox[12];                // yarı en, boy, atlastaki hücrenin sol üst x, y
+uniform vec4 uAtlasInfo;              // atlas eni, boyu, kökün hücre içindeki x, y
+uniform float uTime, uWind;
+out vec2 vUV;
+out float vA, vTone;
+void main() {
+  if (aGrow < 0.01) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+  vec4 b = uBox[int(aTree.w + 0.5)];
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vec2 local = mix(vec2(-b.x, -b.y), vec2(b.x, 9.0), c);
+  vUV = (b.zw + uAtlasInfo.zw + local) / uAtlasInfo.xy;
+  vec2 p = aTree.xy + local * aTree.z * (0.35 + 0.65 * aGrow);
+  // swayAt() (kuşlar kullanır) ile aynı formül
+  float sway = uWind * (sin(uTime * 1.15 - aTree.x * 0.009 - aTree.y * 0.005 + aPhase * 0.6) * 2.6 + sin(uTime * 2.6 + aPhase * 6.283) * 0.8);
+  p.x += sway * max(-local.y, 0.0) / b.y;
+  vA = aGrow;
+  vTone = 0.93 + 0.12 * fract(aPhase * 7.31);
+  gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
+}`;
+const TREE_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uAtlas;
+in vec2 vUV;
+in float vA, vTone;
+out vec4 o;
+void main() {
+  vec4 t = texture(uAtlas, vUV);      // alfa önceden çarpılmış
+  if (t.a < 0.01) discard;
+  o = vec4(min(t.rgb * vTone, vec3(t.a)), t.a) * vA;
+}`;
+
+// Küçük kuş: tünemişken yandan görünür, uçarken kanat çırpar
+const BIRD_VS = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform vec4 uB;                      // x, y (ayak), yön ±1, kanat evresi (-2 = tünemiş)
+out vec2 q;
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vec2 local = mix(vec2(-26.0, -32.0), vec2(26.0, 14.0), c);
+  vec2 p = uB.xy + local;
+  q = vec2(local.x * uB.z, local.y);
+  gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
+}`;
+const BIRD_FS = `#version 300 es
+precision highp float;
+uniform vec4 uB;
+uniform vec3 uColor;
+in vec2 q;
+out vec4 o;
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float ell(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
+float taper(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+  vec2 d = b - a, v = p - a; float t = clamp(dot(v, d) / dot(d, d), 0.0, 1.0);
+  return length(v - d * t) - mix(ra, rb, t);
+}
+void main() {
+  vec2 p = q / 1.45;
+  bool fly = uB.w > -1.5;
+  float body = min(ell(p - vec2(0.0, -5.0), vec2(6.8, 4.8)), length(p - vec2(5.2, -9.2)) - 3.5);
+  body = min(body, taper(p, vec2(-5.0, -5.0), vec2(-12.5, fly ? -5.0 : -1.5), 2.2, 0.9));
+  float f = fly ? sin(uB.w) : 0.0;
+  float wing = fly ? taper(p, vec2(0.5, -6.5), vec2(-4.0, -6.5 - 11.0 * f), 3.4, 0.7)
+                   : ell(p - vec2(-1.4, -4.8), vec2(4.4, 2.5));
+  float beak = taper(p, vec2(8.0, -9.0), vec2(12.0, -8.4), 1.5, 0.2);
+  float all = min(min(body, wing), beak);
+  vec3 col = uColor * 0.35;                                          // koyu dış çizgi
+  col = mix(col, vec3(0.93, 0.62, 0.18), ss(0.5, -0.5, beak));
+  col = mix(col, uColor, ss(0.2, -0.8, body));
+  col = mix(col, uColor * 0.68, ss(0.4, -0.6, wing));
+  col = mix(col, vec3(0.08, 0.08, 0.08), ss(1.2, 0.4, length(p - vec2(6.3, -10.0))));
+  float a = ss(0.8, -0.2, all);
+  o = vec4(col * a, a);
+}`;
+
+/* ======================================================================
+   WebGL
+   ====================================================================== */
+const cv = document.getElementById('art');
+const gl = cv.getContext('webgl2', { antialias: false });
+if (!gl) document.getElementById('nogl').style.display = 'grid';
+function program(fs, vs = VS) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+const PR = program(FS), treePR = program(TREE_FS, TREE_VS), birdPR = program(BIRD_FS, BIRD_VS);
+const baseVAO = gl.createVertexArray(), treeVAO = gl.createVertexArray();
+gl.bindVertexArray(baseVAO);
+
+let noiseTex = null;
+function buildNoiseTex() {
+  const { S, d } = makeNoiseImage();
+  noiseTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+}
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+function toHalf(v) {
+  f32[0] = v; const x = u32[0];
+  const sign = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) return sign;
+  if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | (m >>> 13);
+}
+// İki arazi alanı dokusu: from → to arasında geçiş
+const ftex = [null, null];
+let fromI = 0, toI = 0, morphT0 = -1e9, morphDur = MORPH_MS, FA = null, FB = null;
+function allocField() {
+  for (let i = 0; i < 2; i++) {
+    if (ftex[i]) gl.deleteTexture(ftex[i]);
+    ftex[i] = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, Gw, Gh, 0, gl.RED, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+}
+function uploadField(i, Fd) {
+  const d = new Uint16Array(Gw * Gh);
+  for (let k = 0; k < d.length; k++) d[k] = toHalf(Fd.s[k]);
+  gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+  // R16F piksel başına 2 bayt; ızgara eni tek sayıyken satır 4'ün katı olmaz, veri sıkışık haliyle yüklenir.
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
+}
+
+const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }));
+function commit(fromEmpty = false) {
+  const nf = computeField(iconRects());
+  const target = 1 - toI;
+  if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
+  else FA = FB;
+  FB = nf;
+  uploadField(target, FB);
+  fromI = toI; toI = target;
+  morphT0 = performance.now();
+  morphDur = fromEmpty ? 2600 : MORPH_MS;
+  aimTrees();
+}
+function refresh() {
+  FA = FB = computeField(iconRects());
+  uploadField(toI, FB);
+  fromI = toI; morphT0 = -1e9;
+  aimTrees();
+}
+
+/* ======================================================================
+   Ağaçlar: guaj-çizgi film tarzında 12 ağaç tek atlasa çizilir; yerleri tohum belirler, simgeler değişince yalnız hangisinin büyüyüp hangisinin çekileceği değişir
+   ====================================================================== */
+// [tür, en, boy, renk]
+const KINDS = [
+  ['pine', 40, 82, '#2f7a4f'], ['pine', 34, 72, '#1f6a63'], ['pine', 44, 92, '#4f9a55'],
+  ['cone', 22, 94, '#2b5f78'], ['cone', 19, 76, '#245c40'], ['cone', 25, 66, '#4d9c84'],
+  ['round', 50, 70, '#2f7a4f'], ['round', 42, 58, '#74b565'], ['oval', 36, 82, '#3f8a5c'],
+  ['oval', 30, 66, '#2c7c74'], ['round', 32, 46, '#a3c456'], ['pine', 28, 56, '#6fae5e'],
+];
+// Dört mevsim (0 ilkbahar 1 yaz 2 sonbahar 3 kış): tree yukarıdaki 12 ağacın yeni renkleridir (yazın özgün renk), ground sırasıyla
+// uC0 uC1 uF0 uF1 uInk uPetalA uPetalB. Kış karı mavi-griye kısılır, beyaz simge adı okunabilsin
+const SEASONS = [
+  { bloom: 0.925, shadow: 'rgba(52,90,40,.24)',
+    tree: ['#4a9a5c', '#2f8574', '#6db564', '#3a7a8c', '#357a54', '#62b394', '#ee9db6', '#9fd678', '#5cab6c', '#3f9a86', '#f5bfd0', '#8cc86c'],
+    ground: [[.86, .93, .64], [.76, .89, .58], [.65, .81, .50], [.54, .74, .46], [.40, .64, .30], [.99, .98, .94], [.98, .72, .80]] },
+  { bloom: 0.965, shadow: 'rgba(52,84,40,.26)', tree: null,
+    ground: [[.83, .89, .60], [.75, .84, .52], [.62, .75, .45], [.52, .68, .42], [.40, .58, .28], [.99, .98, .92], [.98, .83, .36]] },
+  { bloom: 0.93, shadow: 'rgba(100,62,20,.26)',
+    tree: ['#3d6f45', '#2d5f55', '#8a8c3c', '#2e5560', '#2b5236', '#b0792c', '#d9622b', '#e8a12e', '#c24a2c', '#b5782a', '#f0bd3a', '#c98a30'],
+    ground: [[.88, .81, .54], [.83, .72, .45], [.73, .57, .35], [.64, .47, .30], [.60, .43, .21], [.86, .36, .15], [.95, .64, .17]] },
+  { bloom: 2, shadow: 'rgba(50,80,120,.28)', snow: true,
+    tree: ['#41706a', '#33606a', '#557f77', '#3a5c76', '#32544e', '#5c8d89', '#8fa9b8', '#a7bdc8', '#7d99a9', '#6a8a9d', '#b5c8d1', '#6f9488'],
+    ground: [[.76, .83, .90], [.68, .77, .86], [.64, .74, .82], [.55, .67, .77], [.52, .63, .74], [1, 1, 1], [1, 1, 1]] },
+];
+const seasonNow = () => SEASONS[P.season] || SEASONS[1];
+const CELL_TW = 80, CELL_TH = 120, FOOT_X = 40, FOOT_Y = 108, ATLAS_W = CELL_TW * 6, ATLAS_H = CELL_TH * 2;
+
+function drawTreeSprite(ctx, [type, w, h, color], random, season) {
+  const r = w / 2;
+  ctx.fillStyle = season.shadow;                            // kök dibindeki gölge
+  ctx.beginPath(); ctx.ellipse(3, 1, w * 0.44, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+  const trunk = (top, tw) => {
+    ctx.fillStyle = '#8c5b3e'; ctx.fillRect(-tw / 2, -top, tw, top);
+    ctx.fillStyle = 'rgba(50,25,10,.28)'; ctx.fillRect(0, -top, tw / 2, top);
+  };
+  // geçerli yolu boyar, sağ yarıyı koyulaştırır (ışık sol üstten), sonra doku çizer
+  const paint = (texture, [capY, capX, capH]) => {
+    ctx.save(); ctx.fillStyle = color; ctx.fill(); ctx.clip();
+    ctx.fillStyle = 'rgba(8,40,45,.22)'; ctx.fillRect(1, -h - 2, r + 2, h + 4);
+    if (texture) texture();
+    if (season.snow) { ctx.fillStyle = 'rgba(248,251,255,.92)'; ctx.beginPath(); ctx.ellipse(-1, capY, capX, capH, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  };
+  if (type === 'pine') {
+    trunk(16, 5);
+    const tiers = 4, base = 11, step = (h - base) / (tiers + 0.9);
+    for (let i = 0; i < tiers; i++) {
+      const y = -(base + i * step), half = r * (1 - i * 0.17), top = i === tiers - 1 ? -h : y - step * 1.9;
+      ctx.beginPath(); ctx.moveTo(0, top);
+      ctx.quadraticCurveTo(half * 0.45, y - step * 0.6, half, y);
+      ctx.quadraticCurveTo(0, y + 5, -half, y);
+      ctx.quadraticCurveTo(-half * 0.45, y - step * 0.6, 0, top);
+      paint(() => { ctx.strokeStyle = 'rgba(255,255,235,.20)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(-half, y - 2); ctx.quadraticCurveTo(0, y + 2, half, y - 2); ctx.stroke(); }, [top, half * 0.8, (y - top) * 0.5]);
+    }
+  } else if (type === 'cone') {
+    trunk(12, 4);
+    ctx.beginPath(); ctx.moveTo(0, -h);
+    ctx.bezierCurveTo(r * 0.55, -h * 0.72, r, -h * 0.34, r * 0.86, -14);
+    ctx.quadraticCurveTo(0, -5, -r * 0.86, -14);
+    ctx.bezierCurveTo(-r, -h * 0.34, -r * 0.55, -h * 0.72, 0, -h);
+    paint(() => {
+      ctx.strokeStyle = 'rgba(255,255,235,.22)'; ctx.lineWidth = 1;
+      for (let y = -h + 16; y < -14; y += 9) { ctx.beginPath(); ctx.moveTo(-r, y - 5); ctx.lineTo(0, y + 2); ctx.lineTo(r, y - 5); ctx.stroke(); }
+    }, [-h, r, h * 0.26]);
+  } else {
+    const ry = type === 'oval' ? h * 0.40 : Math.min(r * 1.04, h * 0.40), cy = -h + ry;
+    trunk(-cy, 5);
+    ctx.beginPath(); ctx.ellipse(0, cy, r, ry, 0, 0, Math.PI * 2);
+    paint(() => {
+      ctx.strokeStyle = 'rgba(255,255,230,.24)'; ctx.lineWidth = 1.1;
+      if (type === 'round') {                               // balık pulu gibi yaprak deseni
+        for (let row = 0, y = cy - ry + 8; y < cy + ry; y += 8, row++)
+          for (let x = -r + (row % 2) * 5; x < r; x += 10) { ctx.beginPath(); ctx.arc(x, y, 4.2, 0.12 * Math.PI, 0.88 * Math.PI); ctx.stroke(); }
+      } else {                                              // tek tek kısa vuruşlar
+        ctx.fillStyle = 'rgba(255,255,230,.22)';
+        for (let i = 0; i < 46; i++) { ctx.beginPath(); ctx.ellipse((random() - 0.5) * w, cy + (random() - 0.5) * ry * 2, 1.2, 2.6, 0.5, 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.fillStyle = 'rgba(255,250,200,.13)';
+      ctx.beginPath(); ctx.ellipse(-r * 0.35, cy - ry * 0.35, r * 0.55, ry * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    }, [cy - ry * 0.8, r * 0.9, ry * 0.5]);
+  }
+}
+function makeTreeAtlas() {
+  const season = seasonNow();
+  const S = 2, canvas = document.createElement('canvas');
+  canvas.width = ATLAS_W * S; canvas.height = ATLAS_H * S;
+  const ctx = canvas.getContext('2d'), random = mulberry32(20261127);
+  ctx.scale(S, S);
+  KINDS.forEach((kind, i) => {
+    ctx.save(); ctx.translate((i % 6) * CELL_TW + FOOT_X, Math.floor(i / 6) * CELL_TH + FOOT_Y);
+    drawTreeSprite(ctx, season.tree ? [...kind.slice(0, 3), season.tree[i]] : kind, random, season); ctx.restore();
+  });
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height), d = img.data;   // guaj boyanın taneciği
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const n = (random() - 0.5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+  const texture = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return texture;
+}
+const boxBuf = new Float32Array(48);
+KINDS.forEach(([, w, h], i) => boxBuf.set([w / 2 + 6, h + 5, (i % 6) * CELL_TW, Math.floor(i / 6) * CELL_TH], i * 4));
+
+let trees = [], growBuf = new Float32Array(0), growDirty = false;const treeBuf = gl.createBuffer(), growVBO = gl.createBuffer();
+// Ekran boyutu ve tohuma göre aday yerler dizilir, y'ye göre uzaktan yakına sıralanır (sonra çizilen öncekini örter)
+function plantTrees() {
+  const size = [1, 1.35, 1.7][P.treeSize] || 1.35;     // ağaç boyu (aralık da birlikte büyür)
+  const list = [];
+  for (let row = 0, y = 16; y < H + 60; y += 29 * size, row++) {
+    for (let col = 0, x = -12 + (row % 2) * 18 * size; x < W + 24; x += 36 * size, col++) {
+      const r = k => hash2(col, row, k);
+      const tx = x + (r(301) - 0.5) * 24 * size, ty = y + (r(302) - 0.5) * 20 * size;
+      const group = Math.floor(vnoise(tx * 0.007, ty * 0.007, 303) * 7);      // aynı kümede benzer türler
+      const v = r(304) < 0.55 ? (group * 3 + Math.floor(r(305) * 3)) % 12 : Math.floor(r(305) * 12);
+      list.push({ x: tx, y: ty, s: (0.74 + r(306) * 0.38) * size, v, ph: r(307), edge: 4 + r(308) * 46, rate: 2.5 + r(309) * 4, grow: 0, want: 0 });
+    }
+  }
+  list.sort((a, b) => a.y - b.y);
+  trees = list;
+  growBuf = new Float32Array(list.length); growDirty = false;
+  const data = new Float32Array(list.length * 5);
+  list.forEach((t, i) => data.set([t.x, t.y, t.s, t.v, t.ph], i * 5));
+  gl.bindVertexArray(treeVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, treeBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 20, 0); gl.vertexAttribDivisor(0, 1);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 16); gl.vertexAttribDivisor(1, 1);
+  gl.bindBuffer(gl.ARRAY_BUFFER, growVBO); gl.bufferData(gl.ARRAY_BUFFER, growBuf, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 4, 0); gl.vertexAttribDivisor(2, 1);
+  gl.bindVertexArray(baseVAO);
+}
+// Bir ağaç büyümeli mi: kökü ve tepesi ormanda olmalı, hiçbir simgeyi örtmemeli
+function aimTrees() {
+  for (const t of trees) {
+    let ok = iconsSeen && !!FB;                 // simge yerleri bilinmeden ağaç büyümez
+    if (ok) {
+      const half = KINDS[t.v][1] * t.s / 2, h = KINDS[t.v][2] * t.s;
+      ok = sampleArr(FB.s, t.x, t.y) > t.edge && sampleArr(FB.s, t.x, t.y - h * 0.55) > 0 && sampleArr(FB.s, t.x, t.y - h) > -8 &&
+        icons.every(ic => t.x + half < ic.x - 12 || t.x - half > ic.x + ic.w + 12 || t.y + 4 < ic.y - 4 || t.y - h > ic.y + ic.h + 4);
+    }
+    t.want = ok ? 1 : 0;
+  }
+}
+function stepTrees(dt) {
+  for (let i = 0; i < trees.length; i++) {
+    const t = trees[i];
+    if (t.grow === t.want) continue;
+    t.grow += (t.want - t.grow) * (1 - Math.exp(-dt * t.rate));
+    if (Math.abs(t.want - t.grow) < 0.01) t.grow = t.want;
+    growBuf[i] = t.grow; growDirty = true;
+  }
+}
+function finishTrees() { trees.forEach((t, i) => { growBuf[i] = t.grow = t.want; }); growDirty = true; }
+const windNow = () => Math.max(0, Math.min(2, Number.isFinite(P.wind) ? P.wind : DEFAULTS.wind));
+const swayAt = (t, time) => windNow() * (Math.sin(time * 1.15 - t.x * 0.009 - t.y * 0.005 + t.ph * 0.6) * 2.6 + Math.sin(time * 2.6 + t.ph * 6.283) * 0.8);
+
+/* ======================================================================
+   Küçük kuşlar: tepeye tüner, bir süre sonra yakındaki başka ağaca uçar; altındaki ağaç çekilirse hemen havalanır
+   ====================================================================== */
+const birds = [];
+const BIRD_COLORS = [[0.89, 0.34, 0.22], [0.24, 0.47, 0.82], [0.97, 0.96, 0.91], [0.97, 0.77, 0.20]];
+const topY = t => t.y - KINDS[t.v][2] * t.s + 4;
+const perchOK = t => t.want === 1 && t.grow > 0.95 && t.x > 24 && t.x < W - 24 && topY(t) > 26 && topY(t) < H - TASKBAR - 12;
+function pickTree(from, lo, hi) {
+  for (let k = 0; k < 300 && trees.length; k++) {
+    const t = trees[Math.floor(Math.random() * trees.length)];
+    if (!perchOK(t) || birds.some(b => b.at === t)) continue;
+    if (from) { const d = Math.hypot(t.x - from.x, topY(t) - from.y); if (d < lo || d > hi) continue; }
+    return t;
+  }
+  return null;
+}
+function syncBirds() {
+  const want = Math.max(0, Math.min(8, Math.round(Number.isFinite(P.birds) ? P.birds : DEFAULTS.birds)));
+  while (birds.length > want) birds.pop();
+  while (birds.length < want) {
+    const t = pickTree();
+    if (!t) break;
+    const used = birds.map(b => b.c), c = [0, 1, 2, 3].find(i => !used.includes(i));
+    birds.push({ at: t, x: t.x, y: topY(t), fx: 0, fy: 0, arc: 0, u: 0, dur: 0, wait: 2 + Math.random() * 8, face: Math.random() < 0.5 ? -1 : 1, ph: 0, c: c === undefined ? birds.length % 4 : c });
+  }
+}
+function stepBirds(dt, time) {
+  for (let i = birds.length - 1; i >= 0; i--) {
+    const b = birds[i], x = b.at.x + swayAt(b.at, time) * 0.95, y = topY(b.at);
+    if (!b.dur) {                                           // tünemiş
+      b.x = x; b.y = y;
+      const gone = !perchOK(b.at);
+      if ((b.wait -= dt) > 0 && !gone) continue;
+      const next = pickTree(b, 60, 320) || (gone ? pickTree() : null);
+      if (!next) { if (gone) birds.splice(i, 1); else b.wait = 3; continue; }
+      const dist = Math.hypot(next.x - b.x, topY(next) - b.y);
+      Object.assign(b, { at: next, fx: b.x, fy: b.y, u: 0, dur: 0.35 + dist / 130, arc: Math.min(46, 14 + dist * 0.15), face: next.x > b.x ? 1 : -1, ph: 0 });
+    } else {                                                // hedef tepeye uçuyor
+      b.u = Math.min(1, b.u + dt / b.dur);
+      const e = b.u * b.u * (3 - 2 * b.u);
+      b.x = b.fx + (x - b.fx) * e; b.y = b.fy + (y - b.fy) * e - Math.sin(Math.PI * e) * b.arc;
+      b.ph += dt * 22;
+      if (b.u >= 1) { b.dur = 0; b.wait = 3 + Math.random() * 9; }
+    }
+  }
+}
+
+/* ======================================================================
+   Simgeler
+   ====================================================================== */
+let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+/* ======================================================================
+   Boyut / ana döngü
+   ====================================================================== */
+function resize() {
+  W = innerWidth; H = innerHeight;
+  // Önizleme: sayfa tüm masaüstü boyutunda dizilip küçültülür, tuvale çok düşük çözünürlük yeter
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  // Tuvalin gerçek kapladığı boyuta göre (küsuratlı: 2560 genişlik %150 ölçekte 1706.67 olur, innerWidth 1707'ye yuvarlar),
+  // yoksa tuval ekrandan bir piksel büyük kalır, tarayıcı tüm resmi ölçekler ve bulanıklaşır
+  const box = cv.getBoundingClientRect();
+  cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+  Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
+  buildNoise();
+  allocField();
+  plantTrees();
+}
+
+const T0 = performance.now();
+let lastT = 0, frameN = 0;
+let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
+let curMix = 1;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (paused) { lastT = 0; return; }
+  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now;
+  const e = Math.min((now - morphT0) / morphDur, 1);
+  curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
+  stepTrees(dt);
+  stepBirds(dt, (now - T0) / 1000);
+  draw(now);
+  if (++frameN % 30 === 0) syncBirds();            // ağaçlar büyüyünce eksik kuşlar tamamlanır
+}
+function draw(now) {
+  const time = (now - T0) / 1000, resW = cv.width / cv._scale, resH = cv.height / cv._scale;   // tuvalin gerçek pikselleriyle hizalı
+  gl.viewport(0, 0, cv.width, cv.height);
+  // Zemin
+  gl.useProgram(PR.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex[fromI]);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ftex[toI]);
+  const U = PR.U;
+  gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uFA, 1); gl.uniform1i(U.uFB, 2);
+  gl.uniform2f(U.uRes, resW, resH); gl.uniform2f(U.uGrid, Gw, Gh);
+  gl.uniform1f(U.uScale, cv._scale); gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
+  gl.uniform1f(U.uStep, STEP); gl.uniform1f(U.uMix, curMix);
+  const season = seasonNow();
+  ['uC0', 'uC1', 'uF0', 'uF1', 'uInk', 'uPetalA', 'uPetalB'].forEach((n, i) => gl.uniform3fv(U[n], season.ground[i]));
+  gl.uniform1f(U.uBloom, season.bloom);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  // Ağaçlar
+  gl.useProgram(treePR.p);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+  const T = treePR.U;
+  gl.uniform1i(T.uAtlas, 3); gl.uniform2f(T.uRes, resW, resH); gl.uniform4fv(T.uBox, boxBuf);
+  gl.uniform4f(T.uAtlasInfo, ATLAS_W, ATLAS_H, FOOT_X, FOOT_Y);
+  gl.uniform1f(T.uTime, time); gl.uniform1f(T.uWind, windNow());
+  if (growDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, growVBO); gl.bufferSubData(gl.ARRAY_BUFFER, 0, growBuf); growDirty = false; }
+  gl.bindVertexArray(treeVAO);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, trees.length);
+  gl.bindVertexArray(baseVAO);
+  // Kuşlar
+  gl.useProgram(birdPR.p);
+  gl.uniform2f(birdPR.U.uRes, resW, resH);
+  for (const b of birds) {
+    gl.uniform4f(birdPR.U.uB, b.x, b.y, b.face, b.dur ? b.ph % (Math.PI * 2) : -2);
+    gl.uniform3fv(birdPR.U.uColor, BIRD_COLORS[b.c]);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  gl.disable(gl.BLEND);
+}
+
+// Mevsim değişince ağaç atlası yeniden çizilir; ağaç boyu değişince ağaçlar yeniden dikilir (topraktan yeniden büyür)
+function applyLook(key) {
+  if (key === 'season') { gl.deleteTexture(atlasTex); atlasTex = makeTreeAtlas(); }
+  else { plantTrees(); birds.length = 0; aimTrees(); }
+}
+// Yeni görüntü: yeni tohum (ayar penceresindeki yenileme). Simge yerleri biliniyorsa açılış baştan oynar;
+// duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
+let iconsSeen = false;
+function reseed(v) {
+  seed = v; buildNoise(); plantTrees(); birds.length = 0;
+  if (!iconsSeen) return;
+  commit(true);
+}
+// Geçiş canlandırmasını atlayıp son görüntüyü çizer
+function settleNow() {
+  curMix = 1; morphT0 = -1e9;
+  const now = performance.now();
+  finishTrees(); syncBirds(); stepBirds(0, (now - T0) / 1000);
+  draw(now);
+}
+let resizeT = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { birds.length = 0; resize(); refresh(); settleNow(); }, 100);   // resize() ağaçları yeniden diker
+});
+
+/* ---------- Başlatma ---------- */
+let atlasTex = makeTreeAtlas();
+buildNoiseTex();
+resize();
+startHostedMode();
+requestAnimationFrame(frame);
+
+/* ======================================================================
+   Barındırılan mod: görüntüyü dışarıdan yönetirler
+   - duvar kâğıdı modu (?wallpaper=1): ana program host/Flowers.exe WebView2 ile ileti yollar
+   - önizleme modu (?preview=1): ayar penceresi (settings.html) iframe postMessage ile ileti yollar
+   iletiler: icons (gerçek simge dikdörtgenleri, fiziksel piksel) / settings (ayarlar, kısmi) / reset (varsayılan) / pause
+   ====================================================================== */
+// Ayarları uygula: yalnız bilinen anahtarlar; açıklık boyutu arazi alanını yeniden hesaplatır, kuş sayısı artar ya da azalır
+function applySettings(v) {
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
+  if (typeof v.fps === 'number') P.fps = v.fps;
+  if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
+  let field = false, bird = false;
+  for (const k in v) {
+    if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    P[k] = v[k];
+    if (k === 'sigma') field = true;
+    else if (k === 'birds') bird = true;
+    else if (k === 'season' || k === 'treeSize') applyLook(k);
+  }
+  if (field && FB) refresh();
+  if (bird) syncBirds();
+  if (paused && iconsSeen) settleNow();
+  flowersDaylight(P.time);
+}
+
+function drawGhosts() {
+  const box = document.getElementById('ghosts');
+  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+}
+
+function startHostedMode() {
+  if (PREVIEW) {
+    document.body.classList.add('preview');
+    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
+  }
+  icons = [];
+  commit(true);                                   // önce boş çayır
+  let first = true;
+  const settlePaused = () => { if (paused && iconsSeen) settleNow(); };   // duraklatma yalnız canlandırmayı dondurur; ilk arazi ve simge yerleşimi yine tamamlanır
+  const handle = m => {
+    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
+    if (m.t === 'settings') { applySettings(m.v || {}); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
+    icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true;
+    commit(first);                                // ilk seferde ağaçlar çayırdan büyür; sonrakilerde açıklık yumuşakça kayar
+    first = false;
+    settlePaused();
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  host.postMessage('ready');
+}
+</script>
+</body>
+</html>

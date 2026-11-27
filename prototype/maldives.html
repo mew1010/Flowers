@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Maldives</title>
+<!--
+  Maldivler teması (düz illüstrasyon; saf WebGL2, 2D, her kare doğrudan hesaplanır)
+  Üslup: düz renk lekeleri + püskürtme boya grenleri (serigrafi hissi)
+  - Kara alanı (CPU, yalnız simgeler değişince hesaplanır): Gauss meta-küreleri + gürültüyle bükme → kıyıya uzaklık s; simgeler değişince kıyı yumuşakça kayar
+  - Deniz: turkuaz su; su yüzeyinde düzensiz açık ışık lekeleri, koyu mercan resifleri arasında balık sürüleri ve kaplumbağalar
+  - Dalga: kıyıda ince beyaz çizgi + deniz tarafında grenli serpinti; biraz açıkta kıyıya ilerleyen soluk dalga çizgisi; su düzenli aralıklarla kuma yürür
+  - Kumsal: açık bej kum, dalganın ulaştığı yerlerde ıslak kum şeritleri
+  - Kanolar: derin suda yavaşça kürek çeker, karadan kaçınır
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #19b3b5; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  /* Gerçek simge ve görev çubuğunu Windows çizer; önizlemede (?preview=1) simgeler yarı saydam karelerle gösterilir */
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px;
+    background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(40,60,90,.28); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<div id="nogl">This browser does not support WebGL2.</div>
+
+<script src="beach-palms.js"></script>
+<script>
+'use strict';
+
+/* ======================================================================
+   Ayarlar
+   ====================================================================== */
+const TASKBAR = 48;
+const STEP = 5;
+const MORPH_MS = 1800;
+
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçük canlı görüntü (iframe), iletiler üst sayfadan gelir
+// Varsayılanlar themes.json'daki Maldivler temasının default değerleriyle aynı kalmalı
+// Dalga ayarları (speed, runup, wave, spacing, waves) ile grain ve quality artık ayarlara açılmaz, burada sabittir
+const P = {
+  time: 1,
+  sigma: 85, warp: 34, shallow: 420, shoal: 110,
+  speed: 22, runup: 120, wave: 1.6, spacing: 70, waves: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
+  kayaks: 1, birds: 3, palms: 4, fishSchools: 4, turtles: 1, cap30: true,
+};
+const DEFAULTS = Object.assign({}, P);
+const SLIDERS = ['time', 'palms', 'sigma', 'warp', 'shoal', 'shallow', 'kayaks', 'birds', 'fishSchools', 'turtles'];
+
+/* ======================================================================
+   CPU gürültüsü + döşenebilir gürültü dokusu
+   ====================================================================== */
+let seed = (Math.random() * 1e6) | 0;
+function hash2(x, y, k = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, k = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, k), b = hash2(ix + 1, iy, k), c = hash2(ix, iy + 1, k), d = hash2(ix + 1, iy + 1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, k = 0) {
+  let a = 0.5, s = 0;
+  for (let i = 0; i < 4; i++) { s += a * vnoise(x, y, k + i * 7); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+function tileNoise(x, y, px, py, k) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const m = (v, p) => ((v % p) + p) % p;
+  const x0 = m(ix, px), x1 = m(ix + 1, px), y0 = m(iy, py), y1 = m(iy + 1, py);
+  const a = hash2(x0, y0, k), b = hash2(x1, y0, k), c = hash2(x0, y1, k), d = hash2(x1, y1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tileFbm(u, v, periods, k) {
+  let s = 0, w = 0.5, tw = 0;
+  for (let i = 0; i < periods.length; i++) { s += w * tileNoise(u * periods[i], v * periods[i], periods[i], periods[i], k + i * 13); tw += w; w *= 0.5; }
+  return s / tw;
+}
+function makeNoiseImage() {
+  const S = 256, d = new Uint8Array(S * S * 4);
+  const chans = [[8, 16, 32, 64], [8, 16, 32, 64], [8, 16, 32], [16, 32, 64, 128]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      let n = tileFbm(u, v, chans[c], 100 + c * 50);
+      d[i + c] = Math.min(Math.max((n - 0.5) * 1.9 + 0.5, 0), 1) * 255;
+    }
+  }
+  return { S, d };
+}
+
+/* ======================================================================
+   Arazi alanı (CPU): s = kıyıya işaretli uzaklık (<0 kara)
+   ====================================================================== */
+let W = innerWidth, H = innerHeight, Gw = 1, Gh = 1, NZ = null;
+function buildNoise() {
+  const N = Gw * Gh;
+  NZ = { wx: new Float32Array(N), wy: new Float32Array(N) };
+  for (let gy = 0; gy < Gh; gy++) for (let gx = 0; gx < Gw; gx++) {
+    const i = gy * Gw + gx, x = gx * STEP, y = gy * STEP;
+    NZ.wx[i] = fbm(x * 0.0028, y * 0.0028, 1) - 0.47;
+    NZ.wy[i] = fbm(x * 0.0028, y * 0.0028, 2) - 0.47;
+  }
+}
+function computeField(rects) {
+  const N = Gw * Gh, f1 = new Float32Array(N);
+  const sig = P.sigma, is1 = 1 / (sig * sig);
+  const wa = P.warp * 2.2, wmax = wa * 0.5;
+  for (const r of rects) {
+    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
+    const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
+    const chw = r.hw * 0.5, chh = r.hh * 0.5;
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const i = gy * Gw + gx;
+      const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
+      let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
+      if (dx < 0) dx = 0; if (dy < 0) dy = 0;
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+    }
+  }
+  // Alt sınır = hesap alanının kenarındaki katkı: alanın içi ve dışı aynı "kıyıdan uzaklık" değerini verir, açık denizde kare dikiş oluşmaz
+  const c0 = Math.sqrt(-Math.log(0.35)), s = new Float32Array(N), fMin = Math.exp(-30);
+  for (let i = 0; i < N; i++) {
+    const g = Math.log(Math.max(f1[i], fMin));
+    s[i] = sig * (Math.sqrt(Math.max(-g, 0)) - c0) - sig * 0.6 * Math.max(g, 0);
+  }
+  return { s };
+}
+function sampleArr(a, x, y) {
+  const fx = Math.min(Math.max(x / STEP, 0), Gw - 1.001), fy = Math.min(Math.max(y / STEP, 0), Gh - 1.001);
+  const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * Gw + ix;
+  return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + Gw] * (1 - tx) + a[i + Gw + 1] * tx) * ty;
+}
+
+/* ======================================================================
+   Gölgelendiriciler
+   ====================================================================== */
+const VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise, uFA, uFB;
+uniform vec2 uRes, uGrid;
+uniform float uScale, uSeed, uStep, uMix, uTime, uSpeed, uRunup, uShallow, uShoal, uGrain, uWave, uSigma, uSpacing, uWaves;
+uniform float uKayN;
+uniform vec4 uKay[4];          // x, y, yön, kürek evresi
+uniform float uBirdN;
+uniform vec4 uBird[8];         // x, y, yön, kanat açıklığı
+uniform float uFishN, uTurtN;
+uniform vec4 uFish[6];         // balık sürüsü: x, y, yön, kuyruk evresi
+uniform vec4 uTurt[3];         // kaplumbağa: x, y, yön, kulaç evresi
+out vec4 o;
+
+// ---- Renk paleti (sRGB) ----
+// Deniz: kıyıdan açığa
+const vec3 SEA0 = vec3(0.72, 0.94, 0.87), SEA1 = vec3(0.45, 0.90, 0.83), SEA2 = vec3(0.16, 0.83, 0.80);
+const vec3 SEA3 = vec3(0.08, 0.73, 0.74), SEA4 = vec3(0.04, 0.60, 0.67);
+// Kum: kurudan en ıslağa (açık krem)
+const vec3 SAND0 = vec3(0.98, 0.94, 0.85), SAND1 = vec3(0.96, 0.90, 0.79), SAND2 = vec3(0.91, 0.83, 0.70), SAND3 = vec3(0.84, 0.75, 0.62);
+const vec3 FOAM = vec3(0.99, 1.00, 0.99);
+const vec3 SKY = vec3(0.80, 0.92, 0.93);       // ıslak kum ve ince suya yansıyan gök rengi
+// Islak kum: kurudan biraz koyu ve sarımsı (kıyı şeridi bu renge yaklaşır)
+const vec3 WETSAND = vec3(0.90, 0.81, 0.64);
+
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Tanecik ve parıltı noktaları için rastgele sayı (Dave Hoskins'in hash12 işlevi): tam sayı hücrelerinde de yeterince dağınık, sıra sıra dizilmez
+float hash2(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
+float fieldS(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
+
+vec3 seaRamp(float v) {
+  v = clamp(v, 0.0, 1.0) * 4.0;
+  if (v < 1.0) return mix(SEA0, SEA1, v);
+  if (v < 2.0) return mix(SEA1, SEA2, v - 1.0);
+  if (v < 3.0) return mix(SEA2, SEA3, v - 2.0);
+  return mix(SEA3, SEA4, v - 3.0);
+}
+vec3 sandRamp(float v) {
+  v = clamp(v, 0.0, 1.0) * 3.0;
+  if (v < 1.0) return mix(SAND0, SAND1, v);
+  if (v < 2.0) return mix(SAND1, SAND2, v - 1.0);
+  return mix(SAND2, SAND3, v - 2.0);
+}
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+// Worley (hücre) gürültüsü: x = F1, y = F2. F2 - F1'in küçük olduğu yer hücre sınırıdır → ışık ağı ve köpük ağı için
+vec2 worley(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), c = i + g;
+    vec2 r = g + vec2(hash(c + uSeed), hash(c + uSeed + 17.3)) * 0.8 + 0.1 - f;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return vec2(sqrt(d1), sqrt(d2));
+}
+// Kano gövdesi: iki ucu sivri mekik biçimi, işaretli uzaklık döndürür (<0 teknenin içi)
+float hullSD(vec2 q) {
+  float L = 22.0, Wd = 5.4;
+  float t = clamp(q.x / L, -1.0, 1.0);
+  float w = Wd * (1.0 - t * t);
+  return max(abs(q.y) - w, abs(q.x) - L);
+}
+float segSD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+// Kürek: ince bir sap + iki uçta kırmızı pala
+vec2 paddleSD(vec2 q, float ph) {
+  float a = 1.5708 + sin(ph) * 0.55;
+  vec2 dir = vec2(cos(a), sin(a)) , c = vec2(0.5, 0.0);
+  float shaft = segSD(q, c - dir * 13.0, c + dir * 13.0) - 0.7;
+  vec2 b1 = q - (c + dir * 13.5), b2 = q - (c - dir * 13.5);
+  mat2 r = rot(-a);
+  vec2 l1 = r * b1, l2 = r * b2;
+  float blade = min(length(l1 / vec2(3.6, 1.6)) - 1.0, length(l2 / vec2(3.6, 1.6)) - 1.0) * 1.6;
+  return vec2(shaft, blade);
+}
+// Martı (üstten, x ileri): (gövde, kanat, kanattaki konum 0 kök → 1 uç) döndürür; span = kanat açıklığı, çırparken kısalır
+vec3 gullSD(vec2 q, float span) {
+  float body = (length((q - vec2(0.8, 0.0)) / vec2(6.2, 1.9)) - 1.0) * 1.9;
+  float tail = max(abs(q.y) - 1.4 - (-q.x - 4.0) * 0.25, max(-q.x - 8.5, q.x + 4.0));
+  float y = abs(q.y), reach = 15.0 * span;
+  float u = clamp((y - 1.0) / reach, 0.0, 1.0);
+  float lead = 1.0 + 1.3 * sin(u * 3.14159) - 4.0 * u * u;     // hücum kenarı: ortada hafif öne bombeli, uçlar geriye süzülür
+  float chord = mix(4.4, 1.3, u);
+  float wing = max(max(q.x - lead, lead - chord - q.x), y - reach - 1.0);
+  return vec3(min(body, tail), wing, u);
+}
+
+// Kaplumbağa (üstten, x ileri): x = tümü, y = yalnız kabuk
+vec2 turtleSD(vec2 q, float ph) {
+  float shell = (length(q / vec2(10.0, 7.8)) - 1.0) * 7.8;
+  float head = (length((q - vec2(12.5, 0.0)) / vec2(4.2, 3.0)) - 1.0) * 3.0;
+  vec2 m = vec2(q.x, abs(q.y));                                      // sol-sağ simetrik
+  vec2 a = rot(-(1.0 + sin(ph) * 0.45)) * (m - vec2(4.0, 5.5));      // ön yüzgeç: geniş kulaç
+  float front = (length((a - vec2(6.5, 0.0)) / vec2(7.5, 2.4)) - 1.0) * 2.4;
+  vec2 b = rot(-(2.5 + sin(ph + 1.5) * 0.25)) * (m - vec2(-7.0, 4.0));
+  float rear = (length((b - vec2(3.5, 0.0)) / vec2(4.5, 2.0)) - 1.0) * 2.0;
+  return vec2(min(min(shell, head), min(front, rear)), shell);
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
+  float t = uTime;
+  // Püskürtme tanecik: yaklaşık 1.3 piksellik rastgele noktalar (sabit, basılı kâğıt dokusu gibi)
+  vec2 gp = floor(p * (0.78 * max(uScale, 1.0)));   // tanecik ekranın gerçek piksellerine göre (yüksek çözünürlükte kare kare olmaz)
+  // hash2 kullanılır: eski hash tam sayı koordinatta onlarca pikselde bir yinelenir, parlak tanecikler ızgara gibi dizilirdi
+  float g1 = hash2(gp + 0.5), g2 = hash2(gp + 7.3);
+  float gAmt = uGrain;
+
+  float s0 = mix(fieldS(uFA, p), fieldS(uFB, p), uMix);
+  float s = s0 + (N(p, 700.0).r - 0.5) * 10.0;
+
+  // Dalga saati: kıyı boyunca yalnız büyük ölçekli gecikme farkı var, uzun bir sahil birlikte yükselir
+  float wv = uWave;                                // dalga boyu: çizgi kalınlığını ve serpintiyi büyütür
+  float lam = uSpacing;                            // dalga aralığı (px)
+  // Kıyı boyunca gecikme farkı çok yumuşak olmalı: en kaba gürültü katmanı, büyütülmüş ölçek. Eskiden r kanalındaki 37 px ayrıntı yüzünden
+  // yüz küsur pikselde ritim çeyrek vuruş kayar, yeni dalganın yanı kıyıdan dik yükselir, iki vuruşun sınırında beyaz kenar birden kesilirdi
+  float along = N(p, 4200.0).b * 1.2;
+  float u = t * uSpeed / lam + along;             // her 1.0 = bir dalga
+  float fu = fract(u), cyc = floor(u);
+
+  // Dalga enerjisi: yalnız açık suda dalga olur. Karaya ve denize doğru birer adım yoklanır:
+  // kara çok darsa (karşıdaki suya denk gelir) ya da su çok küçükse (derin su bulunmaz) → dalga söner
+  vec2 gr = vec2(dFdx(s0), -dFdy(s0));
+  vec2 nrm = length(gr) > 1e-4 ? normalize(gr) : vec2(0.0, 1.0);
+  float sIn = mix(fieldS(uFA, p - nrm * 45.0), fieldS(uFB, p - nrm * 45.0), uMix);
+  float sOut = mix(fieldS(uFA, p + nrm * 70.0), fieldS(uFB, p + nrm * 70.0), uMix);
+  float energy = mix(ss(2.0, -18.0, sIn), 1.0, ss(15.0, 40.0, s)) * ss(25.0, 70.0, sOut);
+  // Kumsalda (tırmanan ince su, ıslak şerit) "kıyı çizgisindeki" enerji kullanılır: normal boyunca kıyıya dönülüp iki yana yoklanır.
+  // Pikselin kendi konumundan yoklanamaz: karaya çıktıkça enerji düşer, suyun ne kadar tırmanacağı pikselin yerine bağlı olur,
+  // kıyı dönünce yoklama yönü hızla değişir ve su cephesinde basamaklar, gedikler çıkar
+  // sW: ince su katmanının "kıyıdan uzaklığı". Karaya doğru gidince keskin dönüşlerdeki eş uzaklık çizgileri sivrilir (ıslak iz ve su cephesinde kama),
+  // bu yüzden çevredeki 10 px'in ortalamasıyla yuvarlatılır; suyun dibinde özgün değer kalır, su zarı kıyıyla örtüşür
+  float shoreE = 0.0, sW = s;
+  if (s < 4.0 && s > -uSigma * 0.78 - 12.0) {         // yalnız ince suyun ulaşabildiği kum şeridi için (daha içerideki kuru kum hesaplanmaz)
+    // normal de dört yandaki farktan hesaplanır: dFdx alan dokusunun her 5 px'lik hücre kenarında sıçrar, köşede yoklanan yer de sıçrardı
+    #define SF(q) mix(fieldS(uFA, q), fieldS(uFB, q), uMix)
+    float fR = SF(p + vec2(10.0, 0.0)), fL = SF(p - vec2(10.0, 0.0)), fD = SF(p + vec2(0.0, 10.0)), fU = SF(p - vec2(0.0, 10.0));
+    vec2 g10 = vec2(fR - fL, fD - fU);
+    vec2 n10 = length(g10) > 1e-3 ? normalize(g10) : nrm;
+    vec2 sp = p - n10 * s0;
+    float eIn = SF(sp - n10 * 45.0), eOut = SF(sp + n10 * 70.0);
+    shoreE = ss(2.0, -18.0, eIn) * ss(25.0, 70.0, eOut);
+    sW = mix(s, (fR + fL + fD + fU) * 0.25 + (s - s0), ss(-2.0, -16.0, s));
+  }
+
+  vec3 col;
+  if (s > 2.0) {
+    // ---------- Deniz ----------
+    float depth = pow(clamp(max(s - uShoal * 0.45, 0.0) / (uShallow * 1.3), 0.0, 1.0), 0.62);
+    col = seaRamp(depth + (g1 - 0.5) * 0.09 * gAmt);                               // tanecikli renk geçişi
+
+    // Alacalı ışık lekeleri: çarpıtılmış gürültü eşiklenir, kenarlar tanecikle dağıtılır; kıyıya yakın daha sık; yavaş akar
+    vec2 drift = vec2(t * 2.2, t * 0.9);
+    // Deniz yüzeyine desen çizilmez: yalnız çok soluk, yavaş akan geniş açık-koyu alanlar; açıkta tek tük güneş parıltısı
+    float deepK = ss(uShallow * 0.35, uShallow * 1.1, s);
+    col *= 1.0 + (N(p + drift * 4.0, 1600.0).r - 0.5) * 0.07 * ss(0.0, uShoal + 40.0, s);
+    // Güneş parıltıları: farklı boyda, birbirine göre döndürülmüş iki ızgara; her hücreye rastgele bir nokta (yer, boy, yanıp sönme rastgele),
+    // büyük ölçekli gürültüyle öbeklenir → ızgara seçilmez
+    float glitter = ss(0.32, 0.72, N(p + drift * 3.0, 520.0).g) * deepK;
+    float spark = 0.0;
+    for (int L = 0; L < 2; L++) {
+      float fl = float(L), cs = L == 0 ? 23.0 : 37.0;
+      mat2 R = rot(L == 0 ? 0.62 : -1.13);
+      vec2 q = R * p / cs + fl * 17.3;
+      vec2 cell = floor(q), f = fract(q);
+      vec2 seedc = cell + fl * 51.7 + uSeed * 0.1;
+      if (hash2(seedc) > (L == 0 ? 0.11 : 0.16) * glitter) continue;
+      vec2 c = 0.15 + 0.7 * vec2(hash2(seedc + 1.3), hash2(seedc + 2.9));
+      float life = fract(t * (0.3 + 0.35 * hash2(seedc + 8.1)) + hash2(seedc + 5.7));
+      float tw = ss(0.0, 0.1, life) * (1.0 - ss(0.2, 0.45, life));
+      float r = 0.7 + 0.9 * hash2(seedc + 3.3);
+      spark = max(spark, (1.0 - ss(r * 0.5, r * 1.5, length((f - c) * cs))) * tw);
+    }
+    col = mix(col, vec3(0.95, 1.0, 1.0), spark * 0.85);
+
+    // Saydam sığlık: dibin göründüğü kadar sığ su; açığa gittikçe turkuaz örter (geçiş de tanecikle püskürtülür)
+    float shoal = uShoal;
+    float k = clamp(ss(shoal * 0.15, shoal * 1.25, s) + (g2 - 0.5) * 0.16 * gAmt, 0.0, 1.0);
+    if (k < 1.0) {
+      vec3 bed = mix(vec3(0.97, 0.91, 0.77), vec3(0.86, 0.90, 0.73), ss(0.0, shoal, s));
+      vec3 tint = mix(vec3(0.93, 0.99, 0.96), vec3(0.60, 0.93, 0.87), ss(0.0, shoal * 0.9, s));
+      col = mix(bed * tint, col, k);
+    }
+    // Kıyıya bitişik dip ıslak kumdur: kıyıdaki ıslak kum renginden sığlık dibine yavaşça geçer, kumsalla birleşir, suda kenar kalmaz
+    col = mix(col, mix(sandRamp((g1 - 0.5) * 0.1 * gAmt), WETSAND, 0.6), 1.0 - ss(2.0, 38.0, s));
+    // Mercan resifi: sığ denizde küme küme koyu kayalıklar; büyük dış hat içinde farklı tonda küçük parçalara bölünür
+    // Gürültü dokusu yinelenir: büyük ölçekli kaydırma ve döndürme yinelenme hissini kırar, geniş ekranda ızgara seçilmez
+    vec2 rp = p + (N(p + vec2(311.0, 127.0), 2900.0).rg - 0.5) * 300.0;
+    float reefN = N(rp, 620.0).r * 0.62 + N(rot(0.9) * p + vec2(91.0, 37.0), 190.0).g * 0.38;
+    float knob = N(rot(2.1) * p + vec2(13.0, 71.0), 70.0).r;
+    float reef = ss(0.56, 0.69, reefN + (knob - 0.5) * 0.12) * ss(30.0, 75.0, s) * (1.0 - ss(min(uShallow * 0.4, 200.0), min(uShallow * 0.8, 340.0), s));   // s en çok yaklaşık 378 px; açık suda resif çıkmaz
+    vec3 coral = col * mix(vec3(0.46, 0.64, 0.66), vec3(0.74, 0.75, 0.62), ss(0.35, 0.7, knob));
+    col = mix(col, coral, reef * (0.45 + 0.35 * ss(0.25, 0.65, knob)));
+
+    // Balık sürüleri: her sürü yüzen bir merkezi izler, balıklar çevresindeki hücrelere rastgele dizilir ve ayrı ayrı kuyruk sallar
+    for (int i = 0; i < 6; i++) {
+      if (float(i) >= uFishN) break;
+      vec4 f = uFish[i];
+      vec2 q = rot(-f.z) * (p - f.xy);
+      if (length(q / vec2(72.0, 40.0)) >= 1.0) continue;
+      vec2 cs = vec2(13.0, 8.0);
+      vec2 id = floor(q / cs);
+      float spread = length((id + 0.5) * cs / vec2(64.0, 32.0));        // hücre merkezine göre karar verilir, balık yarım kesilmez
+      if (spread >= 1.0) continue;
+      vec2 key = id + float(i) * 37.0 + 0.5;
+      if (hash2(key) > 0.85 * (1.0 - spread * spread)) continue;
+      float beat = f.w + hash2(key + 3.1) * 6.28;
+      vec2 d = q - (id + 0.5) * cs;
+      d.x += (hash2(key + 1.7) - 0.5) * 2.0 + sin(beat * 0.5) * 0.5;
+      d.y += (hash2(key + 5.3) - 0.5) * 2.0 + sin(beat) * 0.7 * clamp(-d.x / 4.0, 0.0, 1.0);
+      float body = (length((d - vec2(1.0, 0.0)) / vec2(3.2, 1.3)) - 1.0) * 1.3;
+      float tail = max(abs(d.y) - (-d.x - 1.6) * 0.55, max(-d.x - 4.4, d.x + 1.6));
+      float fm = ss(0.6, -0.6, min(body, tail));
+      col = mix(col, col * vec3(0.20, 0.34, 0.42), fm * 0.8 * ss(35.0, 65.0, s));
+    }
+
+    // Kaplumbağalar: su altında yüzer, gölgeleri dibe düşer
+    for (int i = 0; i < 3; i++) {
+      if (float(i) >= uTurtN) break;
+      vec4 u = uTurt[i];
+      vec2 d = p - u.xy;
+      if (dot(d, d) > 1400.0) continue;
+      float under = ss(35.0, 65.0, s);
+      float tsh = turtleSD(rot(-u.z) * (d - vec2(7.0, 11.0)), u.w).x;
+      col = mix(col, col * vec3(0.58, 0.74, 0.78), ss(2.0, -2.0, tsh) * 0.6 * under);
+      vec2 q = rot(-u.z) * d;
+      vec2 tu = turtleSD(q, u.w);
+      float seam = min(abs(abs(q.y) - 2.9), abs(fract(q.x / 5.6) - 0.5) * 5.6);   // kabuk plakalarının ek yeri
+      vec3 shellC = mix(vec3(0.66, 0.56, 0.31), vec3(0.40, 0.31, 0.16), ss(0.2, 1.0, seam));
+      shellC = mix(shellC, vec3(0.30, 0.24, 0.13), ss(-2.0, -0.4, tu.y));
+      vec3 tc = mix(vec3(0.27, 0.40, 0.27), shellC, ss(0.6, -0.6, tu.y));
+      col = mix(col, tc, ss(0.8, -0.8, tu.x) * 0.88 * under);
+    }
+
+    // Kano gölgeleri (berrak su, gölge dibe düşer)
+    float shadow = 0.0;
+    for (int i = 0; i < 4; i++) {
+      if (float(i) >= uKayN) break;
+      vec4 k = uKay[i];
+      vec2 q2 = rot(-k.z) * (p - k.xy - vec2(8.0, 13.0));
+      float sd = hullSD(q2);
+      vec2 pd = paddleSD(q2, k.w);
+      shadow = max(shadow, ss(1.6, -1.6, min(sd, min(pd.x, pd.y))));
+    }
+    col = mix(col, col * vec3(0.62, 0.78, 0.84), shadow * 0.7);
+
+    // ---------- Denizdeki dalgalar ----------
+    float dd = s - 2.0;
+    // Uzaktaki dalga çizgisi: kıyıya ilerler, vardığı anda ince su katmanını iter
+    float ph = (s + t * uSpeed) / lam + along;
+    float fr = fract(ph);
+    float dpx = min(fr, 1.0 - fr) * lam;
+    // Dalga uzaktan kıyıya ilerler: yaklaşık 1.35 dalga aralığı açıkta belli belirsiz doğar, yaklaştıkça belirginleşir (denizde genelde tek çizgi olur); su kenarına kadar sönmez,
+    // yoksa çizgi kıyıya varmadan kaybolur, varış anındaki serpinti yoktan var olmuş gibi durur
+    float vis = (1.0 - ss(lam * 0.45, lam * 1.35, s)) * ss(0.0, 4.0, dd) * energy;
+    // Kıyıya yaklaşınca kırılmaya başlar: çizgi kalınlaşıp beyazlaşır, arkasındaki serpinti artar
+    float brk = 1.0 - ss(8.0, 55.0, s);
+    float cw = wv * (1.0 + 0.8 * brk);
+    float crest = (1.0 - ss(0.7 * cw, 1.9 * cw, dpx)) * vis * (0.55 + 0.4 * brk);
+    float crestSpray = exp(-fr * lam / (7.0 * cw)) * vis * (0.25 + 0.4 * brk);        // dalga çizgisinin ardındaki serpinti
+    // Dalga kıyıya vardığı an hafifçe bir serpinti daha saçar (yalnız gelen dalganın devamı, başrol değil)
+    float burst = exp(-fu * 4.5) * ss(0.0, 0.04, fu);
+    float spray = exp(-dd / (6.0 * wv)) * burst * energy * 0.45;
+    crest *= mix(0.3, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, t), 110.0).r));     // dalga çizgisi kesik kesik, düzgün bir beyaz şerit değil
+    float foam = max(crest, step(g2, max(spray, crestSpray)) * 0.7);   // serpinti kısılır, koyu zeminde göz almaz
+    col = mix(col, FOAM, foam);
+  } else {
+    // ---------- Kumsal (kuru kum + su kenarında hep ıslak dar şerit) ----------
+    // su kenarındaki wet 0.6'da kalmalı: denizdeki kıyı bölümünün karışım oranıyla aynı
+    float wet = ss(-30.0 - 8.0 * shoreE + (N(p, 260.0).g - 0.5) * 18.0, 1.0, s) * 0.6;
+    float dry = 1.0 - wet / 0.6;
+    col = mix(sandRamp((g1 - 0.5) * 0.1 * gAmt), WETSAND, wet);
+    col *= 1.0 - 0.035 * ss(0.35, 0.8, N(p, 900.0).r) * dry;                      // kuru kumda geniş açık-koyu alanlar
+    col *= 1.0 + (g2 - 0.5) * 0.07 * gAmt * (0.4 * (1.0 - ss(-6.0, 2.0, s)) + 0.6 * dry);                    // ince kum taneleri
+    // Rüzgârın çizdiği ince kum dalgaları: çarpıtılmış paralel çizgiler, öbek öbek
+    float ridge = sin(dot(p, vec2(0.34, 0.94)) * 0.42 + N(p, 520.0).g * 26.0 + N(p, 190.0).b * 4.0);
+    col *= 1.0 + ridge * 0.02 * ss(0.35, 0.72, N(p, 1100.0).b) * dry;
+    // Tek tük çakıl ve kabuk kırığı: hücre başına en çok bir tane, hafif gölgeli
+    vec2 cell = floor(p / 11.0);
+    float ph0 = hash2(cell + 31.7);
+    if (ph0 < 0.045) {
+      vec2 d0 = (fract(p / 11.0) - 0.25 - 0.4 * vec2(hash2(cell + 1.3), hash2(cell + 2.9))) * 11.0;
+      float r = 0.7 + 1.2 * hash2(cell + 4.1);
+      float peb = 1.0 - ss(r - 0.6, r + 0.6, length(d0));
+      float sh = 1.0 - ss(r - 0.6, r + 0.8, length(d0 - vec2(0.9, 1.1)));
+      float pk = 1.0 - ss(-8.0, 0.0, s);                                          // su kenarından önce söner, sınırda yarım kesilmez
+      col *= 1.0 - 0.1 * sh * (1.0 - peb) * pk;
+      col = mix(col, ph0 < 0.025 ? vec3(1.0, 0.98, 0.93) : vec3(0.72, 0.62, 0.50), peb * 0.75 * pk);
+    }
+    // Islak kum yansıması: suyun hemen yanındaki dar şerit göğü yansıtır, su kenarından önce biter
+    col = mix(col, SKY, ss(-22.0, -7.0, s) * (1.0 - ss(-5.0, 1.0, s)) * ss(0.3, 0.75, N(p, 300.0).b) * 0.3);
+  }
+
+  // ---------- Kumsala kat kat tırmanan ince su ----------
+  // Aynı anda 3 katman: her biri ilerler → durur → çekilir, en yüksek noktaları farklı; önde tanecikli beyaz kenar, geride yavaşça silinen ıslak iz
+  // Ne kadar tırmansa da simgelere ulaşmaz: simge kenarı s ≈ -kıyı payı civarındadır, boşluk bırakılır
+  // ×0.25: açık kıyıda tırmanma ayarı 120 iken su yaklaşık 30 px çıkar; eskisiyle (enerji piksel konumundan yoklanırken fiilen ulaşılan) aynı
+  float reachBase = min(uRunup * 0.25 * shoreE * (0.85 + 0.3 * N(p, 900.0).g), uSigma * 0.78);
+  // İnce su ve ıslak iz kıyı çizgisinde bıçak gibi kesilmez: denize doğru biraz uzayıp yavaşça söner (yalnız açık kıyıda; küçük birikintide dalga yok)
+  float wk = (1.0 - ss(2.0, 38.0, s)) * mix(1.0, energy, ss(2.0, 10.0, s));
+  if ((s < 4.0 && reachBase > 0.5) || (s >= 4.0 && wk > 0.01)) {
+    const vec3 FILM = WETSAND, MARK = WETSAND * 0.97;
+    float onSand = step(s, 4.0);                                                  // öndeki beyaz kenar yalnız kumda çizilir
+    // Su çekilirken kalan ağ biçimli köpük (geri akan suyla denize sürüklenir)
+    vec2 wl = worley((p - nrm * fu * 8.0) / 7.0);
+    float laceNet = (1.0 - ss(0.03, 0.1, wl.y - wl.x)) * ss(0.4, 0.62, N(p + vec2(t * 2.0, 0.0), 120.0).g);
+    float wetMem = 0.0, filmA = 0.0;
+    vec4 layers[3];
+    for (int j = 0; j < 3; j++) {
+      float a = fu + float(j);                                                    // katmanın "yaşı" (birim: bir dalga periyodu)
+      float amp = reachBase * (0.5 + 0.5 * hash(vec2(cyc - float(j), 3.7)));
+      float front = a < 0.45 ? mix(3.0, -amp, 1.0 - pow(1.0 - a / 0.45, 2.2))    // ilerleme: önce hızlı sonra yavaş
+                             : mix(-amp, 3.0, ss(0.45, 1.4, a));                  // geri çekilme
+      float reached = ss(-amp - 4.0, -amp + 12.0, sW);                         // kenar çok yumuşak: çizgi kalmaz
+      wetMem = max(wetMem, reached * (1.0 - ss(0.45, 2.8, a)) * ss(0.2, 0.45, a));
+      float alpha = a < 0.45 ? 0.42 : 0.42 * (1.0 - ss(0.45, 1.4, a));
+      // Çekilen su giderek incelir, net kenarı olmaz: üst sınır yavaşça dağıtılır, arkadan gelen dalgayla kesişince sert köşe (gedik) çıkmaz
+      float feather = 1.0 + 16.0 * ss(0.45, 1.1, a);
+      filmA = max(filmA, ss(front - 1.0, front + feather, sW) * alpha * 1.6);
+      layers[j].w = feather;
+      layers[j].xyz = vec3(front, a, amp);
+    }
+    // Islak iz: suyun ulaştığı yerde kum biraz koyulaşır (sarımsı ıslak kum rengi), yalnız ince bir kat
+    col = mix(col, MARK, wetMem * 0.18 * wk);
+    // Tırmanan ince su: örtüşen katmanlardan yalnız en kalını hesaplanır (üst üste çarpmak gittikçe karartır).
+    // Su altındaki kum sarımsı ıslak kum rengine döner (bir bölümü çarpılır, kumun tanesi korunur; bir bölümü doğrudan o renge yaklaşır).
+    // Turkuazla çarpılamaz: sıcak kum turkuazla çarpılınca griye döner, kıyı kirli görünür; su yüzeyine biraz da gök yansıması eklenir
+    col = mix(col, mix(mix(col * vec3(0.98, 0.96, 0.90), FILM, 0.6), SKY, 0.16), filmA * wk);
+    // İnce su katmanlarının köpüğü ve beyaz kenarı eskiden yeniye çizilir
+    for (int j = 2; j >= 0; j--) {
+      float front = layers[j].x, a = layers[j].y, amp = layers[j].z;
+      float cov = ss(front - 1.0, front + layers[j].w, sW);
+      float lace = laceNet * cov * ss(0.4, 0.6, a) * (1.0 - ss(0.7, 1.4, a)) * wk;
+      col = mix(col, FOAM, lace * 0.75);
+      float edgeK = a < 0.45 ? 1.0 : 1.0 - ss(0.45, 1.05, a);
+      float d = sW - front;
+      float lineE = (1.0 - ss(0.8 * wv, 1.9 * wv, abs(d - 0.9 * wv))) * edgeK * onSand;    // öndeki beyaz kenar
+      float sprayE = exp(-max(d, 0.0) / (5.0 * wv)) * cov * edgeK * 0.5 * onSand;         // beyaz kenarın ardındaki serpinti
+      lineE *= mix(0.35, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, 0.0), 90.0).r));  // beyaz kenar yer yer koyu, yer yer soluk
+      float bubbles = (1.0 - ss(0.04, 0.16, wl.y - wl.x)) * exp(-max(d, 0.0) / (13.0 * wv)) * cov * edgeK * onSand;   // cephenin ardındaki ağ biçimli köpük
+      col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.6));
+    }
+  }
+
+  // ---------- Kanolar ----------
+  for (int i = 0; i < 4; i++) {
+    if (float(i) >= uKayN) break;
+    vec4 k = uKay[i];
+    vec2 q = rot(-k.z) * (p - k.xy);
+    if (dot(q, q) > 900.0) continue;
+    float sd = hullSD(q);
+    vec2 pd = paddleSD(q, k.w);
+    // küreğin teknenin altında kalan kısmı önce çizilir
+    vec3 kc = col;
+    float a = 0.0;
+    float mh = ss(0.7, -0.7, sd);
+    if (mh > 0.0) {
+      float tt = clamp(q.x / 22.0, -1.0, 1.0);
+      float wd = 5.4 * (1.0 - tt * tt);
+      vec3 hull = mix(vec3(0.99, 0.84, 0.16), vec3(1.0, 0.93, 0.45), 1.0 - ss(0.2, 0.7, abs(q.y) / max(wd, 0.5)));
+      hull = mix(hull, vec3(0.90, 0.64, 0.10), ss(0.78, 1.0, abs(q.y) / max(wd, 0.5)));
+      // güvertedeki küçük beyaz daire (ambar kapağı)
+      hull = mix(hull, vec3(0.97, 0.96, 0.9), 1.0 - ss(1.0, 1.6, length(q - vec2(13.0, 0.0))));
+      hull = mix(hull, vec3(0.97, 0.96, 0.9), 1.0 - ss(1.0, 1.6, length(q - vec2(-12.0, 0.0))));
+      // oturma yeri
+      hull = mix(hull, vec3(0.30, 0.24, 0.20), 1.0 - ss(0.0, 0.6, length((q - vec2(-1.0, 0.0)) / vec2(6.0, 2.8)) - 1.0));
+      kc = mix(kc, hull, mh); a = max(a, mh);
+    }
+    // insan: turuncu can yeleği + koyu baş
+    float body = ss(0.5, -0.5, length(q - vec2(-1.5, 0.0)) - 3.3);
+    kc = mix(kc, vec3(0.96, 0.55, 0.18), body);
+    float head = ss(0.5, -0.5, length(q - vec2(0.2, 0.0)) - 2.0);
+    kc = mix(kc, vec3(0.22, 0.17, 0.16), head);
+    // kürek
+    float sh = ss(0.5, -0.5, pd.x), bl = ss(0.5, -0.5, pd.y);
+    kc = mix(kc, vec3(0.28, 0.24, 0.26), sh);
+    kc = mix(kc, vec3(0.90, 0.28, 0.22), bl);
+    col = kc;
+  }
+
+  // ---------- Deniz kuşları: beyaz gövdeli, açık gri kanatlı, kanat ucu siyah martılar; yüksekten uçar, gölgeleri uzağa düşer ----------
+  for (int i = 0; i < 8; i++) {
+    if (float(i) >= uBirdN) break;
+    vec4 b = uBird[i];
+    vec2 d0 = p - b.xy, d1 = d0 - vec2(34.0, 55.0);
+    if (dot(d1, d1) < 400.0) {
+      vec3 g = gullSD(rot(-b.z) * d1, b.w);
+      col = mix(col, col * vec3(0.70, 0.74, 0.84), ss(1.8, -1.8, min(g.x, g.y)) * 0.28);
+    }
+    if (dot(d0, d0) < 400.0) {
+      vec3 g = gullSD(rot(-b.z) * d0, b.w);
+      vec3 wingC = mix(vec3(0.80, 0.84, 0.88), vec3(0.20, 0.22, 0.26), ss(0.72, 0.8, g.z));
+      col = mix(col, wingC, ss(0.6, -0.6, g.y));
+      col = mix(col, vec3(0.99, 0.99, 0.98), ss(0.6, -0.6, g.x));
+      col = mix(col, vec3(0.98, 0.78, 0.22), ss(0.5, -0.5, length(rot(-b.z) * d0 - vec2(7.2, 0.0)) - 0.9));   // sarı gaga
+    }
+  }
+
+  // Baskı hissi: tümünün üstüne çok hafif bir tanecik daha
+  col *= 1.0 + (g2 - 0.5) * 0.035 * gAmt;
+  o = vec4(col, 1.0);
+}`;
+
+/* ======================================================================
+   WebGL
+   ====================================================================== */
+const cv = document.getElementById('art');
+const gl = cv.getContext('webgl2', { antialias: false });
+if (!gl) document.getElementById('nogl').style.display = 'grid';
+function program(fs, vs = VS) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+const PR = program(FS);
+const palmPR = program(FS.slice(0, FS.indexOf('void main() {')) + BEACH_PALM_FS, BEACH_PALM_VS);
+gl.bindVertexArray(gl.createVertexArray());
+
+let noiseTex = null;
+function buildNoiseTex() {
+  const { S, d } = makeNoiseImage();
+  noiseTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+}
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+function toHalf(v) {
+  f32[0] = v; const x = u32[0];
+  const sign = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) return sign;
+  if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | (m >>> 13);
+}
+// İki arazi alanı dokusu: from → to arasında geçiş
+const ftex = [null, null];
+let fromI = 0, toI = 0, morphT0 = -1e9, morphDur = MORPH_MS, FA = null, FB = null;
+function allocField() {
+  for (let i = 0; i < 2; i++) {
+    if (ftex[i]) gl.deleteTexture(ftex[i]);
+    ftex[i] = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, Gw, Gh, 0, gl.RED, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+}
+function uploadField(i, Fd) {
+  const d = new Uint16Array(Gw * Gh);
+  for (let k = 0; k < d.length; k++) d[k] = toHalf(Fd.s[k]);
+  gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+  // R16F piksel başına 2 bayt; ızgara eni tek sayıyken satır 4'ün katı olmaz, veri sıkışık haliyle yüklenir.
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
+}
+
+const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }));
+function commit(fromEmpty = false) {
+  const nf = computeField(iconRects());
+  const target = 1 - toI;
+  if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
+  else FA = FB;
+  FB = nf;
+  uploadField(target, FB);
+  fromI = toI; toI = target;
+  morphT0 = performance.now();
+  morphDur = fromEmpty ? 2600 : MORPH_MS;
+}
+function refresh() {
+  FA = FB = computeField(iconRects());
+  uploadField(toI, FB);
+  fromI = toI; morphT0 = -1e9;
+}
+
+/* ======================================================================
+   Kanolar: derin suda yavaşça kürek çeker, karadan ve diğer teknelerden önceden kaçınır
+   ====================================================================== */
+const kayaks = [];
+let curMix = 1;
+const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
+function spawnKayak() {
+  for (let t = 0; t < 400; t++) {
+    const x = 60 + Math.random() * (W - 120), y = 60 + Math.random() * (H - TASKBAR - 120);
+    if (curS(x, y) > 170 && kayaks.every(k => Math.hypot(k.x - x, k.y - y) > 160))
+      return { x, y, h: Math.random() * Math.PI * 2, v: 7 + Math.random() * 4, ph: Math.random() * 6, wander: Math.random() * 100, fade: 0 };
+  }
+  return null;
+}
+function syncKayaks() {
+  const want = Math.max(0, Math.min(4, Math.round(P.kayaks)));
+  while (kayaks.length > want) kayaks.pop();
+  while (kayaks.length < want) { const k = spawnKayak(); if (!k) break; kayaks.push(k); }
+}
+function stepKayaks(dt, now) {
+  const clearance = 64; // tekne 44 px; kürek payıyla birlikte güvenli aralık
+  const plans = [];
+  for (let i = 0; i < kayaks.length; i++) {
+    const k = kayaks[i];
+    let heading = k.h;
+    const ax = k.x + Math.cos(k.h) * 70, ay = k.y + Math.sin(k.h) * 70;
+    const margin = ax < 40 || ay < 40 || ax > W - 40 || ay > H - TASKBAR - 40;
+    if (curS(ax, ay) < 150 || margin) {
+      // daha derin suya / ekranın ortasına dön
+      let gx = curS(k.x + 10, k.y) - curS(k.x - 10, k.y), gy = curS(k.x, k.y + 10) - curS(k.x, k.y - 10);
+      if (margin) { gx += (W / 2 - k.x) * 0.02; gy += ((H - TASKBAR) / 2 - k.y) * 0.02; }
+      let d = Math.atan2(gy, gx) - k.h;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      heading += Math.sign(d) * Math.min(Math.abs(d), 0.7 * dt);
+    } else {
+      k.wander += dt * 0.3;
+      heading += (vnoise(k.wander, i * 10) - 0.5) * 0.25 * dt;
+    }
+    const fx = Math.cos(k.h), fy = Math.sin(k.h);
+    let steerX = Math.cos(heading), steerY = Math.sin(heading), speed = 1, avoiding = false;
+    for (let j = 0; j < kayaks.length; j++) {
+      if (i === j) continue;
+      const other = kayaks[j], dx = other.x - k.x, dy = other.y - k.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 210) continue;
+      const rvx = Math.cos(other.h) * other.v - fx * k.v;
+      const rvy = Math.sin(other.h) * other.v - fy * k.v;
+      const closing = dx * rvx + dy * rvy;
+      const ahead = Math.max(0, Math.min(7, -closing / Math.max(.01, rvx * rvx + rvy * rvy)));
+      const closest = Math.hypot(dx + rvx * ahead, dy + rvy * ahead);
+      const risk = Math.max(0, Math.min(1, (110 - distance) / 46),
+        closing < 0 ? (1 - Math.min(1, closest / 90)) * (1 - ahead / 8) : 0);
+      if (risk <= 0) continue;
+      avoiding = true;
+      // Karşılaşınca ikisi de kendi sağından geçer; kesişirken ya da arkadan yetişirken ayrıca birbirinden uzaklaşır.
+      const awayX = distance > .001 ? -dx / distance : -fy;
+      const awayY = distance > .001 ? -dy / distance : fx;
+      steerX += (awayX * 2 - fy * 1.6) * risk;
+      steerY += (awayY * 2 + fx * 1.6) * risk;
+      if (dx * fx + dy * fy > 0 && closing < 0)
+        speed = Math.min(speed, .25 + .75 * Math.max(0, Math.min(1, (distance - clearance) / 50)));
+    }
+    if (avoiding) {
+      const d = Math.atan2(Math.sin(Math.atan2(steerY, steerX) - k.h), Math.cos(Math.atan2(steerY, steerX) - k.h));
+      heading = k.h + Math.sign(d) * Math.min(Math.abs(d), dt);
+    }
+    k.ph += dt * 2.4;
+    const v = k.v * (0.75 + 0.25 * Math.abs(Math.sin(k.ph))) * speed; // kürek vuruşunda hızlanır
+    plans.push({ h: heading, dx: Math.cos(heading) * v * dt, dy: Math.sin(heading) * v * dt });
+  }
+  // Aynı karedeki rotalara göre en yakın aralık denetlenir. Aşırı yakınlaşmada yavaşlar ve dönmeyi sürdürür; tekne itilmez, ışınlanmaz.
+  for (let pass = 0; pass < kayaks.length; pass++) {
+    for (let i = 0; i < kayaks.length; i++) for (let j = i + 1; j < kayaks.length; j++) {
+      const a = plans[i], b = plans[j], dx = kayaks[j].x - kayaks[i].x, dy = kayaks[j].y - kayaks[i].y;
+      const vx = b.dx - a.dx, vy = b.dy - a.dy, vv = vx * vx + vy * vy;
+      const dot = dx * vx + dy * vy;
+      if (dot >= 0 || vv < 1e-12) continue;
+      const closestAt = Math.max(0, Math.min(1, -dot / vv));
+      if (Math.hypot(dx + vx * closestAt, dy + vy * closestAt) >= clearance) continue;
+      const gap = dx * dx + dy * dy - clearance * clearance;
+      const fraction = gap <= 0 ? 0 : Math.max(0, Math.min(1, gap / (-dot + Math.sqrt(Math.max(0, dot * dot - vv * gap))) - .001));
+      a.dx *= fraction; a.dy *= fraction; b.dx *= fraction; b.dy *= fraction;
+    }
+  }
+  for (let i = kayaks.length - 1; i >= 0; i--) {
+    const k = kayaks[i], plan = plans[i];
+    k.h = plan.h; k.x += plan.dx; k.y += plan.dy;
+    if (curS(k.x, k.y) < 40) { const n = spawnKayak(); if (n) kayaks[i] = n; else kayaks.splice(i, 1); }   // kara "yutarsa" başka yerde yeniden belirir
+  }
+}
+
+/* ======================================================================
+   Balık sürüleri ve kaplumbağalar: su altında yavaşça yüzer, derine yönelir; kıyıya yaklaşınca ya da ekrandan çıkarken geri döner
+   ====================================================================== */
+const fish = [], turtles = [];
+const SWIM = {
+  fishSchools: { list: fish, max: 6, minS: 90, v: 14, beat: 9, turn: 0.9 },
+  turtles: { list: turtles, max: 3, minS: 110, v: 6, beat: 2.2, turn: 0.5 },
+};
+function spawnSwimmer(c) {
+  for (let t = 0; t < 400; t++) {
+    const x = 40 + Math.random() * (W - 80), y = 40 + Math.random() * (H - TASKBAR - 80);
+    if (curS(x, y) > c.minS && c.list.every(o => Math.hypot(o.x - x, o.y - y) > 140))
+      return { x, y, h: Math.random() * Math.PI * 2, v: c.v * (0.8 + 0.4 * Math.random()), ph: Math.random() * 6, wander: Math.random() * 100 };
+  }
+  return null;
+}
+function syncSwimmers() {
+  for (const key in SWIM) {
+    const c = SWIM[key], want = Math.max(0, Math.min(c.max, Math.round(P[key])));
+    while (c.list.length > want) c.list.pop();
+    while (c.list.length < want) { const o = spawnSwimmer(c); if (!o) break; c.list.push(o); }
+  }
+}
+function stepSwimmers(dt) {
+  for (const c of Object.values(SWIM)) {
+    for (let i = c.list.length - 1; i >= 0; i--) {
+      const o = c.list[i], ax = o.x + Math.cos(o.h) * 70, ay = o.y + Math.sin(o.h) * 70;
+      const margin = ax < 20 || ay < 20 || ax > W - 20 || ay > H - TASKBAR - 20;
+      if (margin || curS(ax, ay) < c.minS) {
+        let gx = curS(o.x + 10, o.y) - curS(o.x - 10, o.y), gy = curS(o.x, o.y + 10) - curS(o.x, o.y - 10);
+        if (margin) { gx += (W / 2 - o.x) * 0.02; gy += ((H - TASKBAR) / 2 - o.y) * 0.02; }
+        o.h = turnToward(o.h, Math.atan2(gy, gx), c.turn * dt);
+      } else {
+        o.wander += dt * 0.3;
+        o.h += (vnoise(o.wander, i * 13 + 3) - 0.5) * c.turn * dt;
+      }
+      o.ph = (o.ph + dt * c.beat) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
+      o.x += Math.cos(o.h) * o.v * dt; o.y += Math.sin(o.h) * o.v * dt;
+      if (curS(o.x, o.y) < c.minS * 0.4) { const n = spawnSwimmer(c); if (n) c.list[i] = n; else c.list.splice(i, 1); }
+    }
+  }
+}
+// Kıyı tümden değişince tekneler, balıklar, kaplumbağalar yeni denize göre yeniden yerleşir
+function respawnSwimmers() { kayaks.length = fish.length = turtles.length = 0; syncKayaks(); syncSwimmers(); }
+
+/* ======================================================================
+   Deniz kuşları: ekranın üstünde süzülür, kâh döner kâh kanat çırpar; ekrandan çıkınca geri döner
+   ====================================================================== */
+const birds = [];
+const turnToward = (h, target, rate) => { let d = target - h; d = Math.atan2(Math.sin(d), Math.cos(d)); return h + Math.sign(d) * Math.min(Math.abs(d), rate); };
+function spawnBird(fromEdge) {
+  const H2 = H - TASKBAR;
+  let x = Math.random() * W, y = Math.random() * H2;
+  if (fromEdge) {                                    // ekranın dışından girer
+    const side = Math.floor(Math.random() * 4);
+    if (side === 0) x = -40; else if (side === 1) x = W + 40; else if (side === 2) y = -40; else y = H2 + 40;
+  }
+  const h = Math.atan2(H2 / 2 - y, W / 2 - x) + (Math.random() - 0.5) * 1.2;
+  return { x, y, h, v: 36 + Math.random() * 16, mode: 0, modeT: 2 + Math.random() * 4, ph: 0, flap: false, flapT: Math.random() * 3, wander: Math.random() * 100 };
+}
+function syncBirds(fromEdge = true) {
+  const want = Math.max(0, Math.min(8, Math.round(P.birds)));
+  while (birds.length > want) birds.pop();
+  while (birds.length < want) birds.push(spawnBird(fromEdge));
+}
+function stepBirds(dt) {
+  const H2 = H - TASKBAR, m = 90;
+  birds.forEach((b, i) => {
+    if ((b.modeT -= dt) <= 0) {                       // uçuş biçimi değişir: düz / sola ya da sağa daire
+      b.mode = Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+      b.modeT = b.mode ? 4 + Math.random() * 6 : 3 + Math.random() * 5;
+    }
+    b.wander += dt * 0.4;
+    if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
+      b.h = turnToward(b.h, Math.atan2(H2 / 2 - b.y, W / 2 - b.x), 1.3 * dt);
+    else b.h += (b.mode * 0.55 + (vnoise(b.wander, i * 7.3) - 0.5) * 0.8) * dt;
+    if ((b.flapT -= dt) <= 0) { b.flap = !b.flap; b.flapT = b.flap ? 0.8 + Math.random() * 1.2 : 2.5 + Math.random() * 4; }
+    if (b.flap || Math.cos(b.ph) < 0.97) b.ph = (b.ph + dt * 9) % (Math.PI * 2);   // dururken başladığı çırpışı tamamlar
+    const v = b.v * (b.flap ? 1.15 : 1);
+    b.x += Math.cos(b.h) * v * dt; b.y += Math.sin(b.h) * v * dt;
+  });
+}
+
+/* ======================================================================
+   Simgeler
+   ====================================================================== */
+let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+/* ======================================================================
+   Boyut / ana döngü
+   ====================================================================== */
+function resize() {
+  W = innerWidth; H = innerHeight;
+  // Önizleme: sayfa tüm masaüstü boyutunda dizilip küçültülür, tuvale çok düşük çözünürlük yeter
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  // Tuvalin gerçek kapladığı boyuta göre (küsuratlı: 2560 genişlik %150 ölçekte 1706.67 olur, innerWidth 1707'ye yuvarlar),
+  // yoksa tuval ekrandan bir piksel büyük kalır, tarayıcı tüm resmi ölçekler ve bulanıklaşır
+  const box = cv.getBoundingClientRect();
+  cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+  Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
+  buildNoise();
+  allocField();
+}
+
+const T0 = performance.now();
+let lastT = 0, frameN = 0;
+const kayBuf = new Float32Array(16), birdBuf = new Float32Array(32), fishBuf = new Float32Array(24), turtBuf = new Float32Array(12);
+let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (paused) { lastT = 0; return; }
+  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now;
+  const e = Math.min((now - morphT0) / morphDur, 1);
+  curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
+  stepKayaks(dt, now);
+  stepSwimmers(dt);
+  stepBirds(dt);
+  draw(now);
+  if (++frameN % 60 === 0) syncSwimmers();         // deniz yeniden genişleyince kaybolan balık ve kaplumbağalar geri gelir
+}
+function draw(now) {
+  kayBuf.fill(0);
+  kayaks.forEach((k, i) => kayBuf.set([k.x, k.y, k.h, k.ph], i * 4));
+  fishBuf.fill(0);
+  fish.forEach((o, i) => fishBuf.set([o.x, o.y, o.h, o.ph], i * 4));
+  turtBuf.fill(0);
+  turtles.forEach((o, i) => turtBuf.set([o.x, o.y, o.h, o.ph], i * 4));
+  birdBuf.fill(0);
+  birds.forEach((b, i) => birdBuf.set([b.x, b.y, b.h, 0.68 + 0.32 * Math.cos(b.ph)], i * 4));
+
+  configureBeachPass(now, PR);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  drawMaldivesPalms(now, palmPR, configureBeachPass);
+}
+function configureBeachPass(now, pass) {
+  const { p, U } = pass;
+  gl.useProgram(p);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex[fromI]);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ftex[toI]);
+  gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uFA, 1); gl.uniform1i(U.uFB, 2);
+  gl.uniform2f(U.uRes, cv.width / cv._scale, cv.height / cv._scale);   // tuvalin gerçek pikselleriyle hizalı (innerWidth, innerHeight yuvarlanmıştır)
+  gl.uniform2f(U.uGrid, Gw, Gh);
+  gl.uniform1f(U.uScale, cv._scale);
+  gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
+  gl.uniform1f(U.uStep, STEP);
+  gl.uniform1f(U.uMix, curMix);
+  gl.uniform1f(U.uTime, (now - T0) / 1000);
+  gl.uniform1f(U.uSpeed, P.speed); gl.uniform1f(U.uRunup, P.runup);
+  gl.uniform1f(U.uShallow, P.shallow); gl.uniform1f(U.uShoal, P.shoal); gl.uniform1f(U.uGrain, P.grain);
+  gl.uniform1f(U.uWave, P.wave); gl.uniform1f(U.uSigma, P.sigma);
+  gl.uniform1f(U.uSpacing, P.spacing); gl.uniform1f(U.uWaves, P.waves);
+  gl.uniform1f(U.uKayN, kayaks.length);
+  gl.uniform4fv(U.uKay, kayBuf);
+  gl.uniform1f(U.uBirdN, birds.length); gl.uniform4fv(U.uBird, birdBuf);
+  gl.uniform1f(U.uFishN, fish.length); gl.uniform4fv(U.uFish, fishBuf);
+  gl.uniform1f(U.uTurtN, turtles.length); gl.uniform4fv(U.uTurt, turtBuf);
+}
+
+// Yeni görüntü: yeni tohum (ayar penceresindeki yenileme). Simge yerleri biliniyorsa açılış baştan oynar;
+// duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
+let iconsSeen = false;
+function reseed(v) {
+  seed = v; buildNoise();
+  if (!iconsSeen) return;
+  commit(true);
+  curMix = 1; respawnSwimmers(); curMix = 0;
+}
+let resizeT = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { resize(); refresh(); respawnSwimmers(); }, 100);
+});
+
+/* ---------- Başlatma ---------- */
+resize();
+buildNoiseTex();
+startHostedMode();
+requestAnimationFrame(frame);
+
+/* ======================================================================
+   Barındırılan mod: görüntüyü dışarıdan yönetirler
+   - duvar kâğıdı modu (?wallpaper=1): ana program host/Flowers.exe WebView2 ile ileti yollar
+   - önizleme modu (?preview=1): ayar penceresi (settings.html) iframe postMessage ile ileti yollar
+   iletiler: icons (gerçek simge dikdörtgenleri, fiziksel piksel) / settings (ayarlar, kısmi) / reset (varsayılan) / pause
+   ====================================================================== */
+// Ayarları uygula: yalnız bilinen anahtarlar; kıyıyla ilgili olanlar arazi alanını yeniden hesaplatır, kalite tuvali yeniden kurar, kano sayısı artar ya da azalır
+function applySettings(v) {
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
+  // Yalnız panelde olan ayarlar kabul edilir: kaldırılan seçenekler (tanecik, kalite) eski ayar dosyasında kalsa da etkisizdir
+  if (typeof v.fps === 'number') P.fps = v.fps;
+  if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
+  let field = false, kay = false, bird = false, swim = false;
+  for (const k in v) {
+    if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    P[k] = k === 'palms' ? Math.max(0, Math.min(10, Math.round(Number.isFinite(v[k]) ? v[k] : DEFAULTS.palms))) : v[k];
+    if (k === 'sigma' || k === 'warp') field = true;
+    else if (k === 'kayaks') kay = true;
+    else if (k === 'birds') bird = true;
+    else if (k === 'fishSchools' || k === 'turtles') swim = true;
+  }
+  if (field && FB) refresh();
+  if (kay) syncKayaks();
+  if (bird) syncBirds();
+  if (swim) syncSwimmers();
+  flowersDaylight(P.time);
+}
+
+function drawGhosts() {
+  const box = document.getElementById('ghosts');
+  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+}
+
+function startHostedMode() {
+  if (PREVIEW) {
+    document.body.classList.add('preview');
+    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
+  }
+  icons = [];
+  commit(true);                                   // önce boş deniz
+  syncBirds(false);
+  let first = true;
+  const settlePaused = () => {
+    if (!paused || !iconsSeen) return;
+    curMix = 1; morphT0 = -1e9;                  // duraklatma yalnız canlandırmayı dondurur; ilk arazi ve simge yerleşimi yine tamamlanır
+    draw(performance.now());
+  };
+  const handle = m => {
+    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
+    if (m.t === 'settings') { applySettings(m.v || {}); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
+    icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true;
+    commit(first);                                // ilk seferde kara denizden "büyür"; sonrakilerde kıyı yumuşakça kayar
+    if (first) { curMix = 1; respawnSwimmers(); curMix = 0; first = false; }
+    settlePaused();
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  host.postMessage('ready');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,361 @@
+// Çayırın çevre ayrıntıları: patika, gölet, ağaçlar, taşlar ve çiçek öbekleri iki dokuya çizilir (yalnız tohum ya da boyut değişince ve simgeler ilk kez gelince yeniden çizilir);
+// kelebek, kuş gölgesi ve ateş böceklerinin yeri her karede hesaplanıp gölgelendiriciye verilir.
+// Tema sayfasından kullandıkları: gl, W, H, TASKBAR, icons, seed, P, decorEpoch.
+const meadowDecor = (() => {
+  const TAU = Math.PI * 2;
+  const rng = a => () => {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  const segDist = (px, py, a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(px - a.x - dx * t, py - a.y - dy * t);
+  };
+  let textures = null, signature = '', scene = null;
+
+  /* ---------- Yerleşim ---------- */
+  function layout() {
+    const rnd = rng((seed | 0) ^ 0x5f3759df);
+    const ground = H - TASKBAR;
+    const cloudR = P.sigma * 1.15;
+    const iconDist = (x, y) => {
+      let d = 1e9;
+      for (const ic of icons) d = Math.min(d, Math.hypot(Math.max(ic.x - x, 0, x - ic.x - ic.w), Math.max(ic.y - y, 0, y - ic.y - ic.h)));
+      return d - cloudR;
+    };
+    const solids = [];                                          // büyük öğeler: birbirine binmez
+    const solidDist = (x, y) => solids.reduce((d, s) => Math.min(d, Math.hypot(x - s.x, y - s.y) - s.r), 1e9);
+    // Rastgele noktalar içinden simgelere ve diğer büyük öğelere en uzak olanı seçilir; yer yoksa konmaz
+    const place = (r, tries = 220) => {
+      let best = null, bestScore = -1e9;
+      for (let i = 0; i < tries; i++) {
+        const x = r * 0.8 + rnd() * Math.max(1, W - r * 1.6), y = r * 0.8 + rnd() * Math.max(1, ground - r * 1.6);
+        const score = Math.min(iconDist(x, y), solidDist(x, y), r * 1.6) + rnd() * 8;
+        if (score > bestScore) { best = { x, y, r }; bestScore = score; }
+      }
+      return bestScore > r * 0.35 ? best : null;
+    };
+    const unit = Math.max(0.6, Math.min(1.35, Math.min(W / 1920, ground / 1032)));
+
+    let pond = null;
+    for (const r of [135, 115, 95]) { pond = place(r * unit); if (pond) break; }
+    if (pond) { pond.rx = pond.r; pond.ry = pond.r * (0.64 + rnd() * 0.12); solids.push(pond); }
+
+    const trees = [];
+    for (let i = 0; i < 3; i++) {
+      const t = place((48 + rnd() * 26) * unit);
+      if (t) { trees.push(t); solids.push(t); }
+    }
+
+    // Patika: bir kenardan karşı kenara; simgelerin ve büyük öğelerin en az üstünden geçen seçilir
+    let path = null, pathScore = Infinity;
+    for (let i = 0; i < 90; i++) {
+      const across = rnd() < 0.65;
+      const a = across ? { x: -40, y: ground * (0.1 + rnd() * 0.85) } : { x: W * (0.1 + rnd() * 0.8), y: -40 };
+      const d = across ? { x: W + 40, y: ground * (0.1 + rnd() * 0.85) } : { x: W * (0.1 + rnd() * 0.8), y: H + 40 };
+      const b = across ? { x: W * (0.2 + rnd() * 0.2), y: ground * rnd() } : { x: W * rnd(), y: ground * (0.2 + rnd() * 0.2) };
+      const c = across ? { x: W * (0.6 + rnd() * 0.2), y: ground * rnd() } : { x: W * rnd(), y: ground * (0.6 + rnd() * 0.2) };
+      const points = [];
+      let score = 0;
+      for (let k = 0; k <= 60; k++) {
+        const t = k / 60, u = 1 - t;
+        const x = u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x;
+        const y = u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y;
+        points.push({ x, y });
+        score += Math.max(0, -iconDist(x, y)) * 0.25;
+        for (const s of solids) score += Math.max(0, s.r + 30 - Math.hypot(x - s.x, y - s.y));
+      }
+      if (score < pathScore) { path = points; pathScore = score; }
+    }
+    const pathDist = (x, y) => {
+      let d = 1e9;
+      for (let k = 1; k < path.length; k++) d = Math.min(d, segDist(x, y, path[k - 1], path[k]));
+      return d - 20;
+    };
+
+    // Küçük öğeler: suya, ağaca, patikaya binmez; olabildiğince bulutun örtmediği yere
+    const scatter = (count, margin) => {
+      const out = [];
+      for (let i = 0; i < count * 12 && out.length < count; i++) {
+        const x = rnd() * W, y = rnd() * ground;
+        if (solidDist(x, y) < margin || pathDist(x, y) < margin * 0.6 || iconDist(x, y) < -cloudR * 0.4) continue;
+        out.push({ x, y });
+      }
+      return out;
+    };
+    const area = Math.max(0.5, W * ground / (1920 * 1032));
+    return {
+      rnd, unit, pond, trees, path,
+      flowers: scatter(Math.round(24 * area), 30),
+      stones: scatter(Math.round(12 * area), 16),
+      tufts: scatter(Math.round(150 * area), 6),
+      clovers: scatter(Math.round(18 * area), 14),
+    };
+  }
+
+  /* ---------- Dokuları çiz ---------- */
+  function blob(ctx, x, y, rx, ry, wobble, rnd, n = 26) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, k = 1 - wobble / 2 + wobble * rnd();
+      pts.push([x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]);
+    }
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[(i + 1) % n], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+      if (!i) { const o = pts[n - 1]; ctx.moveTo((o[0] + p[0]) / 2, (o[1] + p[1]) / 2); }
+      ctx.quadraticCurveTo(p[0], p[1], mx, my);
+    }
+    ctx.closePath();
+  }
+  const dot = (ctx, x, y, rx, ry, color, rot = 0) => {
+    ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, TAU); ctx.fill();
+  };
+  function drawPath(ctx, s) {
+    const { path, rnd } = s;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const stroke = (width, color, jitter = 0) => {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+      path.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x + (rnd() - 0.5) * jitter, p.y + (rnd() - 0.5) * jitter));
+      ctx.stroke();
+    };
+    stroke(38, 'rgba(116,128,60,0.20)', 5);
+    stroke(29, 'rgba(163,145,92,0.55)', 3);
+    stroke(24, '#cbb983', 2);
+    stroke(14, 'rgba(226,210,163,0.65)', 5);
+    for (let k = 1; k < path.length; k++) {
+      const a = path[k - 1], b = path[k], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+      for (let i = 0; i < len / 7; i++) {
+        const t = rnd(), off = (rnd() - 0.5) * 22, x = a.x + (b.x - a.x) * t + nx * off, y = a.y + (b.y - a.y) * t + ny * off;
+        dot(ctx, x, y, 0.8 + rnd() * 1.8, 0.7 + rnd() * 1.2, rnd() < 0.5 ? 'rgba(125,108,70,0.55)' : 'rgba(240,229,193,0.8)', rnd() * 3);
+      }
+      for (const side of [-1, 1]) if (rnd() < 0.75) {
+        const t = rnd(), off = side * (12 + rnd() * 4), x = a.x + (b.x - a.x) * t + nx * off, y = a.y + (b.y - a.y) * t + ny * off;
+        tuft(ctx, x, y, 0.65, rnd);
+      }
+    }
+  }
+  function tuft(ctx, x, y, k, rnd) {
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const dx = (i - 2.5) * 2.1 * k, len = (6 + rnd() * 7) * k;
+      ctx.strokeStyle = i % 2 ? 'rgba(62,98,40,0.80)' : 'rgba(95,134,54,0.85)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath(); ctx.moveTo(x + dx * 0.4, y);
+      ctx.quadraticCurveTo(x + dx, y - len * 0.65, x + dx * 1.8, y - len * (0.7 + rnd() * 0.3));
+      ctx.stroke();
+    }
+  }
+  function stone(ctx, x, y, r, rnd) {
+    const ry = r * (0.65 + rnd() * 0.2), state = (rnd() * 1e9) | 0;
+    ctx.fillStyle = 'rgba(48,72,36,0.30)'; blob(ctx, x + r * 0.3, y + ry * 0.45, r, ry, 0.22, rng(state), 11); ctx.fill();
+    const g = ctx.createLinearGradient(x - r, y - ry, x + r, y + ry);
+    g.addColorStop(0, '#dedacb'); g.addColorStop(0.55, '#b8b3a2'); g.addColorStop(1, '#8c897d');
+    ctx.fillStyle = g; blob(ctx, x, y, r, ry, 0.22, rng(state), 11); ctx.fill();
+    ctx.strokeStyle = 'rgba(70,70,55,0.50)'; ctx.lineWidth = 0.9; ctx.stroke();
+    dot(ctx, x - r * 0.28, y - ry * 0.3, r * 0.28, ry * 0.18, 'rgba(255,253,240,0.55)', -0.4);
+  }
+  function clover(ctx, x, y, rnd) {
+    for (let i = 0; i < 16; i++) {
+      const cx = x + (rnd() - 0.5) * 34, cy = y + (rnd() - 0.5) * 24, a = rnd() * TAU, r = 2.1 + rnd() * 1.3;
+      const color = rnd() < 0.5 ? '#5f8f3c' : '#729f47';
+      for (let k = 0; k < 3; k++) dot(ctx, cx + Math.cos(a + k * TAU / 3) * r, cy + Math.sin(a + k * TAU / 3) * r, r, r * 0.86, color, a + k * TAU / 3);
+      dot(ctx, cx, cy, 0.8, 0.8, 'rgba(215,232,170,0.8)');
+    }
+  }
+  const FLOWER_TYPES = [
+    { petals: 8, color: '#fffdf4', center: '#f4c531', r: 3.7, narrow: 0.34 },   // papatya
+    { petals: 5, color: '#dd4a32', center: '#33221c', r: 3.9, narrow: 0.72 },   // gelincik
+    { petals: 5, color: '#f8d53e', center: '#d9901c', r: 3.0, narrow: 0.62 },   // düğün çiçeği
+    { petals: 4, color: '#9c8be0', center: '#f3ecb8', r: 2.8, narrow: 0.55 },   // mor-mavi küçük çiçek
+  ];
+  function flowerCluster(ctx, x, y, rnd) {
+    const type = FLOWER_TYPES[Math.floor(rnd() * FLOWER_TYPES.length)];
+    const count = 7 + Math.floor(rnd() * 18), spread = 18 + rnd() * 26;
+    for (let i = 0; i < count; i++) {
+      const a = rnd() * TAU, d = Math.sqrt(rnd()) * spread, fx = x + Math.cos(a) * d * 1.3, fy = y + Math.sin(a) * d * 0.85;
+      const r = type.r * (0.65 + rnd() * 0.55), turn = rnd() * TAU;
+      ctx.strokeStyle = 'rgba(58,92,36,0.75)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx + 1.5, fy + r, fx + 0.5, fy + r * 2); ctx.stroke();
+      dot(ctx, fx + 2, fy + r * 1.9, r * 0.8, r * 0.35, 'rgba(45,70,30,0.25)');
+      for (let k = 0; k < type.petals; k++) {
+        const t = turn + k * TAU / type.petals;
+        dot(ctx, fx + Math.cos(t) * r * 0.62, fy + Math.sin(t) * r * 0.62, r * 0.68, r * type.narrow, type.color, t);
+      }
+      dot(ctx, fx, fy, r * 0.34, r * 0.34, type.center);
+    }
+  }
+  function drawPond(ctx, s) {
+    const { pond: p, rnd } = s;
+    const state = (rnd() * 1e9) | 0, shape = (grow) => blob(ctx, p.x, p.y, p.rx + grow, p.ry + grow, 0.2, rng(state));
+    ctx.fillStyle = 'rgba(94,116,52,0.35)'; shape(15); ctx.fill();
+    ctx.fillStyle = '#a99a6c'; shape(7); ctx.fill();
+    ctx.fillStyle = '#7d7650'; shape(2); ctx.fill();
+    const g = ctx.createRadialGradient(p.x + p.rx * 0.12, p.y + p.ry * 0.12, p.ry * 0.1, p.x, p.y, p.rx);
+    g.addColorStop(0, '#3f7c8c'); g.addColorStop(0.6, '#5a9ba2'); g.addColorStop(1, '#86bdb4');
+    ctx.fillStyle = g; shape(-2); ctx.fill();
+    ctx.save(); shape(-2); ctx.clip();
+    ctx.filter = 'blur(7px)';
+    dot(ctx, p.x - p.rx * 0.32, p.y - p.ry * 0.34, p.rx * 0.42, p.ry * 0.2, 'rgba(232,246,250,0.38)', -0.3);
+    ctx.strokeStyle = 'rgba(22,52,50,0.45)'; ctx.lineWidth = 9; ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 6, p.rx * 0.96, p.ry * 0.96, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+    ctx.filter = 'none'; ctx.restore();
+    ctx.strokeStyle = 'rgba(42,74,56,0.55)'; ctx.lineWidth = 1.2; shape(-2); ctx.stroke();
+    // nilüfer
+    const pads = 6 + Math.floor(rnd() * 4), side = rnd() * TAU;
+    for (let i = 0; i < pads; i++) {
+      const a = side + (rnd() - 0.5) * 2.2, d = 0.35 + rnd() * 0.45;
+      const x = p.x + Math.cos(a) * p.rx * d, y = p.y + Math.sin(a) * p.ry * d, r = 6 + rnd() * 6, cut = rnd() * TAU;
+      const pad = (ox, oy, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x + ox, y + oy); ctx.ellipse(x + ox, y + oy, r, r * 0.8, 0, cut + 0.35, cut + TAU - 0.15); ctx.closePath(); ctx.fill(); };
+      pad(2.5, 3.5, 'rgba(20,50,45,0.35)'); pad(0, 0, rnd() < 0.5 ? '#628f40' : '#77a44a');
+      ctx.strokeStyle = 'rgba(200,225,150,0.45)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(cut + Math.PI) * r * 0.75, y + Math.sin(cut + Math.PI) * r * 0.6); ctx.stroke();
+      if (i % 3 === 0) {
+        for (let k = 0; k < 7; k++) { const t = k * TAU / 7; dot(ctx, x + Math.cos(t) * 3, y - 1 + Math.sin(t) * 2.4, 3.2, 1.5, '#f6cbd8', t); }
+        dot(ctx, x, y - 1, 1.8, 1.5, '#f4c531');
+      }
+    }
+    // Kıyıdaki sazlar ve taşlar
+    for (let c = 0; c < 4; c++) {
+      const a = rnd() * TAU, bx = p.x + Math.cos(a) * (p.rx + 1), by = p.y + Math.sin(a) * (p.ry + 1);
+      for (let i = 0; i < 13; i++) {
+        const x = bx + (rnd() - 0.5) * 30, y = by + (rnd() - 0.5) * 13, len = 14 + rnd() * 20, lean = (rnd() - 0.35) * 12;
+        ctx.strokeStyle = i % 2 ? '#4f7430' : '#759642'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.3, y - len * 0.6, x + lean, y - len); ctx.stroke();
+        if (i % 4 === 0) dot(ctx, x + lean, y - len, 1.9, 4.6, '#7a4e2c', lean * 0.03);
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const a = rnd() * TAU, grow = 3 + rnd() * 6;
+      stone(ctx, p.x + Math.cos(a) * (p.rx + grow), p.y + Math.sin(a) * (p.ry + grow), 4 + rnd() * 7, rnd);
+    }
+  }
+  function drawTree(ctx, t, rnd) {
+    const { x, y, r } = t;
+    ctx.save(); ctx.filter = 'blur(5px)';
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU;
+      dot(ctx, x + r * 0.5 + Math.cos(a) * r * 0.55, y + r * 0.66 + Math.sin(a) * r * 0.46, r * 0.44, r * 0.38, 'rgba(46,80,38,0.30)');
+    }
+    dot(ctx, x + r * 0.5, y + r * 0.66, r * 0.8, r * 0.66, 'rgba(46,80,38,0.30)');
+    ctx.restore();
+    const clump = (cx, cy, cr, color) => { ctx.fillStyle = color; blob(ctx, cx, cy, cr, cr * 0.93, 0.26, rnd, 15); ctx.fill(); };
+    const layers = [['#3f6a2c', 0.74, 0.44, 0], ['#56853a', 0.55, 0.38, 0.1], ['#74a447', 0.36, 0.29, 0.22], ['#9cc35c', 0.2, 0.19, 0.34]];
+    clump(x, y, r * 0.8, '#3f6a2c');
+    for (const [color, spread, size, lift] of layers) {
+      const n = Math.round(6 + spread * 12);
+      for (let i = 0; i < n; i++) {
+        const a = i / n * TAU + rnd() * 0.5, d = spread * r * (0.55 + rnd() * 0.5);
+        const cx = x - lift * r * 0.6 + Math.cos(a) * d, cy = y - lift * r * 0.75 + Math.sin(a) * d * 0.9, cr = r * size * (0.75 + rnd() * 0.45);
+        clump(cx, cy, cr, color);
+        ctx.strokeStyle = 'rgba(32,58,22,0.30)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(cx, cy, cr * 0.82, 0.15, 1.9); ctx.stroke();
+      }
+    }
+    for (let i = 0; i < r * 3.2; i++) {
+      const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.95, light = Math.cos(a) * -0.6 + Math.sin(a) * -0.8;
+      dot(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.9, 2.4, 1.2, light + rnd() * 0.8 > 0.45 ? 'rgba(190,220,110,0.65)' : 'rgba(36,66,26,0.50)', rnd() * 3);
+    }
+  }
+
+  function upload(index, canvas) {
+    gl.activeTexture(gl.TEXTURE9 + index);
+    gl.bindTexture(gl.TEXTURE_2D, textures[index]);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  function build(k) {
+    if (!textures) textures = [gl.createTexture(), gl.createTexture()];
+    scene = layout();
+    const make = () => {
+      const c = document.createElement('canvas');
+      c.width = Math.round(W * k); c.height = Math.round(H * k);
+      const ctx = c.getContext('2d'); ctx.scale(c.width / W, c.height / H);
+      return [c, ctx];
+    };
+    const [groundCanvas, g] = make(), [floraCanvas, f] = make();
+    if (P.showDecor === 1) {
+      const rnd = scene.rnd;
+      drawPath(g, scene);
+      for (const c of scene.clovers) clover(g, c.x, c.y, rnd);
+      for (const t of scene.tufts) tuft(g, t.x, t.y, 0.8 + rnd() * 0.5, rnd);
+      for (const p of scene.stones) {
+        const n = 1 + Math.floor(rnd() * 4);
+        for (let i = 0; i < n; i++) stone(g, p.x + (rnd() - 0.5) * 30, p.y + (rnd() - 0.5) * 18, (i ? 3 : 7) + rnd() * 6, rnd);
+      }
+      if (scene.pond) drawPond(g, scene);
+      for (const t of scene.trees) drawTree(g, t, rnd);
+      for (const p of scene.flowers) flowerCluster(f, p.x, p.y, rnd);
+    }
+    upload(0, groundCanvas); upload(1, floraCanvas);
+  }
+
+  /* ---------- Hareketli küçük şeyler (yerleri yalnız zamana ve tohuma bağlı) ---------- */
+  const flies = new Float32Array(6 * 4), flyColors = new Float32Array(6 * 3), birds = new Float32Array(5 * 4), glows = new Float32Array(32 * 3);
+  const FLY_COLORS = [[1, 0.98, 0.9], [0.98, 0.66, 0.18], [0.45, 0.68, 0.98], [0.99, 0.86, 0.26], [0.95, 0.45, 0.3], [0.98, 0.96, 0.92]];
+  const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + (seed % 1009) * 0.173) * 43758.5453; return v - Math.floor(v); };
+  function animate(t, night) {
+    let flyN = 0, birdN = 0, glowN = 0;
+    if (P.showFauna === 1) {
+      const ground = H - TASKBAR, flowerHomes = scene.flowers;   // manzara gizliyken de bu noktalar kelebek ve ateş böceklerinin "yuvası" olur
+      if (night < 1 && flowerHomes.length) for (let i = 0; i < 6; i++) {
+        const home = flowerHomes[Math.floor(hash(i, 1) * flowerHomes.length)];
+        const at = time => [
+          home.x + 85 * Math.sin(time * (0.21 + 0.09 * hash(i, 2)) + i * 2.1) + 28 * Math.sin(time * 1.13 + i),
+          home.y + 55 * Math.sin(time * (0.27 + 0.08 * hash(i, 3)) + i * 4.7) + 20 * Math.cos(time * 1.37 + i * 3),
+        ];
+        const a = at(t), b = at(t + 0.1), flap = 0.28 + 0.72 * Math.abs(Math.sin(t * (7 + 2 * hash(i, 4)) + i));
+        flies.set([a[0], a[1], Math.atan2(b[0] - a[0], -(b[1] - a[1])), flap], flyN * 4);
+        flyColors.set(FLY_COLORS[i], flyN * 3); flyN++;
+      }
+      // Kuş sürüsü: arada bir ekranın dışından gelip geçer
+      const period = 38, cycle = Math.floor(t / period), local = t - cycle * period - 6;
+      if (night < 1 && local > 0) {
+        const leftToRight = hash(cycle, 7) < 0.5, angle = (hash(cycle, 8) - 0.5) * 0.7, speed = 120 + 50 * hash(cycle, 9);
+        const dx = (leftToRight ? 1 : -1) * Math.cos(angle), dy = Math.sin(angle);
+        const startX = leftToRight ? -120 : W + 120, startY = ground * (0.15 + 0.7 * hash(cycle, 10));
+        const count = 3 + Math.floor(hash(cycle, 11) * 3);
+        for (let i = 0; i < count; i++) {
+          const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
+          const x = startX + dx * (speed * local - row * 42) - dy * side * row * 30;
+          const y = startY + dy * (speed * local - row * 42) + dx * side * row * 30;
+          birds.set([x, y, Math.atan2(dx, -dy), Math.sin(t * 6.5 + i * 1.7)], birdN * 4); birdN++;
+        }
+      }
+      if (night > 0.01) {
+        const homes = P.showDecor === 1 ? scene.flowers.concat(scene.trees, scene.pond ? [scene.pond, scene.pond, scene.pond] : []) : scene.tufts;
+        for (let i = 0; i < 32 && homes.length; i++) {
+          const home = homes[Math.floor(hash(i, 21) * homes.length)], spread = 40 + (home.r || 20);
+          const x = home.x + spread * (hash(i, 22) - 0.5) * 2 + 24 * Math.sin(t * 0.31 + i) + 9 * Math.sin(t * 0.93 + i * 5);
+          const y = home.y + spread * (hash(i, 23) - 0.5) * 1.4 + 18 * Math.cos(t * 0.27 + i * 2) + 7 * Math.sin(t * 1.1 + i);
+          const pulse = Math.max(0, Math.sin(t * (0.8 + hash(i, 24)) + i * 2.4));
+          glows.set([x, y, night * (0.12 + 0.88 * pulse * pulse)], glowN * 3); glowN++;
+        }
+      }
+    }
+    return { flies, flyColors, flyN, birds, birdN, glows, glowN };
+  }
+
+  return {
+    // Bu karede gölgelendiriciye verilecekleri döndürür; doku eskidiyse önce yeniden çizer
+    prepare(t, night, k) {
+      const next = [W, H, seed, P.showDecor, decorEpoch, k].join(',');
+      if (next !== signature) { signature = next; build(k); }
+      const p = P.showDecor === 1 && scene.pond;
+      return Object.assign({ textures, pond: p ? [p.x, p.y, p.rx, p.ry] : [-1e4, -1e4, 1, 1], signature }, animate(t, night));
+    },
+    // Kedinin yatacağı yer sudan ve ağaçlardan uzak olmalı
+    obstacles() {
+      if (!scene || P.showDecor !== 1) return [];
+      return scene.trees.concat(scene.pond ? [scene.pond] : []);
+    },
+    get signature() { return signature; },
+  };
+})();

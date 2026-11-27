@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Italian town</title>
+<!--
+  İtalyan kasabası teması (kuş bakışı; 2D tuval)
+  - Evler yalnız simge olan yerlere kurulur, komşu simgeler farklı uzunlukta bitişik yapılara dönüşür; boşluklar park, meydan, çayır, bostan, pazar ve katedral olur; şehrin içinden bir nehir geçer
+  - city-gen.js: planlama ve durağan görüntü (simgeler değişince bir kez çizilir, eskisiyle yenisi yumuşakça geçer); city-life.js: her karede hareket edenler
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c3ae8c; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  /* Gerçek simge ve görev çubuğunu Windows çizer; önizlemede (?preview=1) simgeler yarı saydam karelerle gösterilir */
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px; background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(60,20,10,.3); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="city-gen.js"></script>
+<script src="city-life.js"></script>
+<script>
+'use strict';
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview');
+// Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
+const P = { time: 1, life: 0.4, flow: 1, vehicles: 1, boats: 1, adaptive: 1, cap30: true, fps: 30, quality: 2 };
+const DEFAULTS = Object.assign({}, P);
+const TOGGLES = ['vehicles', 'boats', 'adaptive'];
+const SLIDERS = ['time', 'life', 'flow', 'vehicles', 'boats'];
+
+const cv = document.getElementById('art');
+const ctx = cv.getContext('2d');
+let W = innerWidth, H = innerHeight, icons = [], seed = (Math.random() * 1e6) | 0;
+let epoch = 0, plan = null, planKey = '', ground = null, layer = null, previous = null, fadeFrom = 0, dirtyAt = Infinity;
+let night = 0, nightTarget = 0, nightLast = 0, cityT = 0, tLast = 0, paused = false, lastT = 0;
+let iconsSeen = false;
+window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, burada ışıkları yanan görüntüye geçilir
+const glow = cityLife.sprite('rgba(255,196,110,0.9)'), beam = cityLife.sprite('rgba(255,236,176,0.8)', 96, 72);
+
+const visibleIcons = () => P.adaptive === 1 ? icons : [];
+// Durağan görüntüyü yeniden çiz. Şehir planı yalnız tohum ya da boyut değişince ve açılışta yenilenir
+function build() {
+  const want = [W, H, seed, epoch].join(',');
+  if (want !== planKey) { planKey = want; plan = cityGen.plan(seed, W, H, visibleIcons()); }
+  const baseKey = [want, cv.width, cv.height].join(',');
+  if (!ground || ground.key !== baseKey) { ground = cityGen.base(plan, cv.width, cv.height, cv._scale); ground.key = baseKey; }
+  const canvas = document.createElement('canvas');
+  canvas.width = cv.width; canvas.height = cv.height;
+  const life = cityGen.render(canvas.getContext('2d'), plan, visibleIcons(), ground, cv._scale);
+  layer = { day: canvas, night: null, life, agents: cityLife.prepare(plan, life), plan: planKey, scale: cv._scale, w: cv.width, h: cv.height };
+}
+// Simgeler değişti: biraz bekle (sürekli sürüklemede bir kez çizilsin); fromEmpty: yeni görüntü, baştan diz
+function commit(fromEmpty = false) {
+  if (fromEmpty) { epoch++; dirtyAt = 0; }
+  else dirtyAt = performance.now() + 250;
+}
+function draw(now) {
+  const stale = !layer || layer.w !== cv.width || layer.h !== cv.height;
+  if (stale || now >= dirtyAt) {
+    const old = !stale && layer.plan === [W, H, seed, epoch].join(',') ? layer : null;   // aynı şehirde simge taşındı: eskiyle yeni yumuşakça geçer
+    dirtyAt = Infinity; build();
+    previous = old; fadeFrom = now;
+  }
+  const dn = nightLast ? Math.min((now - nightLast) / 2000, 1) : 1;
+  nightLast = now;
+  night = nightTarget > night ? Math.min(nightTarget, night + dn) : Math.max(nightTarget, night - dn);
+  const fade = previous ? Math.min((now - fadeFrom) / 600, 1) : 1;
+  if (fade >= 1) previous = null;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  const steady = night >= 1 && !previous;               // hava tamamen karardı: gece görüntüsü bir kez birleştirilir, sonra doğrudan basılır
+  if (previous) { ctx.drawImage(previous.day, 0, 0); ctx.globalAlpha = fade; }
+  ctx.drawImage(steady ? darkLayer(layer) : layer.day, 0, 0); ctx.globalAlpha = 1;
+  ctx.setTransform(cv._scale, 0, 0, cv._scale, 0, 0);
+  const lights = cityLife.draw(ctx, plan, layer.life, layer.agents, cityT, night, P, cv._scale, steady);
+  if (night > 0) {
+    if (!steady) {                                      // kararırken: önce tüm resim koyulaştırılır, sonra ışıklar yakılır
+      cityLife.darken(ctx, cv.width, cv.height, night);
+      if (previous) lamps(ctx, previous, night * (1 - fade));
+      lamps(ctx, layer, night * (previous ? fade : 1));
+      ctx.setTransform(cv._scale, 0, 0, cv._scale, 0, 0);
+    }
+    cityLife.headlights(ctx, lights, night, beam);
+  }
+  cityLife.sky(ctx, plan, cityT, night);
+}
+function lamps(c, l, alpha) {
+  if (!l.night) l.night = cityLife.nightLayer(l.w, l.h, l.life, l.scale, glow);
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'lighter';
+  c.globalAlpha = alpha; c.drawImage(l.night, 0, 0); c.restore();
+}
+function darkLayer(l) {
+  if (!l.dark) {
+    l.dark = document.createElement('canvas'); l.dark.width = l.w; l.dark.height = l.h;
+    const c = l.dark.getContext('2d');
+    c.drawImage(l.day, 0, 0); cityLife.darken(c, l.w, l.h, 1); lamps(c, l, 1);
+  }
+  return l.dark;
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (paused) { lastT = 0; return; }
+  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now; cityT += dt * P.flow;
+  draw(now);
+}
+function resize() {
+  W = innerWidth; H = innerHeight;
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  const box = cv.getBoundingClientRect();
+  cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+}
+function reseed(v) { seed = v; if (iconsSeen) commit(true); }
+
+/* ---------- Ayarlar ---------- */
+function applySettings(v) {
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);
+  if (typeof v.fps === 'number') P.fps = v.fps;
+  if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
+  let relayout = false;
+  for (const k in v) {
+    if ((!SLIDERS.includes(k) && !TOGGLES.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if (TOGGLES.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
+    P[k] = v[k];
+    if (k === 'adaptive') relayout = true;
+  }
+  if (relayout) commit(true);
+  flowersDaylight(P.time);
+}
+function drawGhosts() {
+  document.getElementById('ghosts').innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+}
+function startHostedMode() {
+  if (PREVIEW) {
+    document.body.classList.add('preview');
+    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
+  }
+  let first = true;
+  const handle = m => {
+    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
+    if (m.t === 'settings') { applySettings(m.v || {}); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
+    icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true;
+    commit(first);
+    first = false;
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  host.postMessage('ready');
+}
+
+let resizeT = 0;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 100); });
+
+resize();
+startHostedMode();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

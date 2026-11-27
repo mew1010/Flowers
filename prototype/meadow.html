@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Meadow</title>
+<!--
+  Çayır teması (kuş bakışı; saf WebGL2, 2D, her kare doğrudan hesaplanır)
+  Üslup: mürekkepli suluboya illüstrasyon — sarı-yeşil çayırda koyu yeşil kısa çizgi öbekleri, üstte iri bulutlar, bulut gölgeleri koyu yeşil lekeler
+  - Simgeler bulutların içinde: bulutlar deniz temalarıyla aynı alanı ve aynı daire takımını kullanır; çayırın üstünde rüzgârla süzülen tek tük bulutlar da var
+  - Çayır: geniş suluboya geçişleri + kâğıt greni; yer yer paralel kısa çizgilerle ot (sıklık bölgeye göre değişir); arazi dalgalanmasını andıran soluk uzun çizgiler
+  - Bulut gölgesi: aynı bulut biçimi sağ alta kaydırılıp çayır koyu yeşile boyanır
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a6c46e; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  /* Gerçek simge ve görev çubuğunu Windows çizer; önizlemede (?preview=1) simgeler yarı saydam karelerle gösterilir */
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px;
+    background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(40,60,90,.28); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<div id="nogl">This browser does not support WebGL2.</div>
+
+<script>
+'use strict';
+
+/* ======================================================================
+   Ayarlar
+   ====================================================================== */
+const TASKBAR = 48;
+const STEP = 5;
+const MORPH_MS = 1800;
+
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçük canlı görüntü (iframe), iletiler üst sayfadan gelir
+// Varsayılanlar themes.json'daki çayır temasının default değerleriyle aynı kalmalı; grain ve quality ayarlara açılmaz
+const P = {
+  time: 1,
+  sigma: 72, warp: 40, edge: 10, cover: 0.5, flow: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
+  cap30: true, fps: 30,
+  showCat: 1, showDecor: 1, showFauna: 1, adaptive: 1,
+};
+const DEFAULTS = Object.assign({}, P);
+const DISPLAY_KEYS = ['showCat', 'showDecor', 'showFauna', 'adaptive'];
+const SLIDERS = ['time', 'sigma', 'cover', 'flow'];
+
+/* ======================================================================
+   CPU gürültüsü + döşenebilir gürültü dokusu
+   ====================================================================== */
+let seed = (Math.random() * 1e6) | 0;
+function hash2(x, y, k = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, k = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, k), b = hash2(ix + 1, iy, k), c = hash2(ix, iy + 1, k), d = hash2(ix + 1, iy + 1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, k = 0) {
+  let a = 0.5, s = 0;
+  for (let i = 0; i < 4; i++) { s += a * vnoise(x, y, k + i * 7); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+function tileNoise(x, y, px, py, k) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const m = (v, p) => ((v % p) + p) % p;
+  const x0 = m(ix, px), x1 = m(ix + 1, px), y0 = m(iy, py), y1 = m(iy + 1, py);
+  const a = hash2(x0, y0, k), b = hash2(x1, y0, k), c = hash2(x0, y1, k), d = hash2(x1, y1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tileFbm(u, v, periods, k) {
+  let s = 0, w = 0.5, tw = 0;
+  for (let i = 0; i < periods.length; i++) { s += w * tileNoise(u * periods[i], v * periods[i], periods[i], periods[i], k + i * 13); tw += w; w *= 0.5; }
+  return s / tw;
+}
+function makeNoiseImage() {
+  const S = 256, d = new Uint8Array(S * S * 4);
+  const chans = [[8, 16, 32, 64], [8, 16, 32, 64], [8, 16, 32], [16, 32, 64, 128]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      let n = tileFbm(u, v, chans[c], 100 + c * 50);
+      d[i + c] = Math.min(Math.max((n - 0.5) * 1.9 + 0.5, 0), 1) * 255;
+    }
+  }
+  return { S, d };
+}
+
+/* ======================================================================
+   Arazi alanı (CPU): s = kıyıya işaretli uzaklık (<0 kara)
+   ====================================================================== */
+let W = innerWidth, H = innerHeight, Gw = 1, Gh = 1, NZ = null;
+function buildNoise() {
+  const N = Gw * Gh;
+  NZ = { wx: new Float32Array(N), wy: new Float32Array(N) };
+  for (let gy = 0; gy < Gh; gy++) for (let gx = 0; gx < Gw; gx++) {
+    const i = gy * Gw + gx, x = gx * STEP, y = gy * STEP;
+    NZ.wx[i] = fbm(x * 0.0028, y * 0.0028, 1) - 0.47;
+    NZ.wy[i] = fbm(x * 0.0028, y * 0.0028, 2) - 0.47;
+  }
+}
+function computeField(rects) {
+  const N = Gw * Gh, f1 = new Float32Array(N);
+  const sig = P.sigma, is1 = 1 / (sig * sig);
+  const wa = P.warp * 2.2, wmax = wa * 0.5;
+  for (const r of rects) {
+    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
+    const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
+    const chw = r.hw * 0.5, chh = r.hh * 0.5;
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const i = gy * Gw + gx;
+      const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
+      let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
+      if (dx < 0) dx = 0; if (dy < 0) dy = 0;
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+    }
+  }
+  // Alt sınır = hesap alanının kenarındaki katkı: alanın içi ve dışı aynı "kıyıdan uzaklık" değerini verir, açık denizde kare dikiş oluşmaz
+  const c0 = Math.sqrt(-Math.log(0.35)), s = new Float32Array(N), fMin = Math.exp(-30);
+  for (let i = 0; i < N; i++) {
+    const g = Math.log(Math.max(f1[i], fMin));
+    s[i] = sig * (Math.sqrt(Math.max(-g, 0)) - c0) - sig * 0.6 * Math.max(g, 0);
+  }
+  return { s };
+}
+function sampleArr(a, x, y) {
+  const fx = Math.min(Math.max(x / STEP, 0), Gw - 1.001), fy = Math.min(Math.max(y / STEP, 0), Gh - 1.001);
+  const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * Gw + ix;
+  return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + Gw] * (1 - tx) + a[i + Gw + 1] * tx) * ty;
+}
+
+/* ======================================================================
+   Gölgelendiriciler
+   ====================================================================== */
+const VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+// Görüntü üç adımda çizilir (güç tasarrufu):
+// A çayır zemini (renk + kısa ot çizgileri): tam boy, yalnız boyut / tohum değişince bir kez
+// B bulutlar ve gölgeleri: yarım çözünürlük, her karede (bulut kenarı zaten yumuşak, fark görünmez)
+// C birleştirme: tam boy, her karede; zemin, manzara, küçük hayvanlar, gölgeler, bulutlar, gece rengi
+const GLSL_HEAD = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise;
+uniform float uScale, uSeed, uTime;
+uniform vec2 uPix;               // hedefin bir pikseli kaç mantıksal piksel
+uniform float uTargetH;          // hedef yüksekliği (piksel)
+float hash2(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+// Gürültünün örnekleme düzeyi doğrudan ölçekten hesaplanır: dal ve döngü içinde güvenle kullanılabilir
+vec4 N(vec2 p, float scale) { return textureLod(uNoise, p / scale + uSeed * 0.013, max(0.0, log2(256.0 / (scale * uScale)))); }
+// bu pikselin sayfadaki yeri (mantıksal piksel, köken sol üst)
+vec2 point() { return vec2(gl_FragCoord.x, uTargetH - gl_FragCoord.y) * uPix; }
+// bir doğru parçasına uzaklık
+float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+`;
+
+const FS_BASE = GLSL_HEAD + `
+uniform vec2 uRes;
+out vec4 o;
+const vec3 G_LIGHT = vec3(0.76, 0.83, 0.52), G_MID = vec3(0.62, 0.75, 0.42);  // çayır: açık sarı-yeşil / yeşil (geniş suluboya lekeleri)
+const vec3 G_DEEP = vec3(0.52, 0.68, 0.36);                                   // çayırdaki birkaç koyu alan
+// Kısa ot çizgileri: her 12×6'lık hücrede en çok bir çizgi; yön büyük bölgeye uyar (öbek öbek koşut tarama), sıklık da bölgeye göre değişir
+// Yalnız kendi hücresine ve üst-alt iki hücreye bakar (çizgi sağ-sol hücreye taşmaz)
+float grassInk(vec2 p) {
+  const vec2 G = vec2(12.0, 6.0);
+  vec2 c0 = floor(p / G);
+  float ink = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    vec2 c = c0 + vec2(0.0, float(j));
+    vec2 cp = (c + 0.5) * G;
+    float h = hash2(c + 3.1);
+    float dens = 0.75 * ss(0.42, 0.72, N(cp, 900.0).r) * ss(0.35, 0.6, N(cp + 50.0, 380.0).g) + 0.02;   // öbek öbek, küme küme çizilir, arası boş kalır
+    if (h > dens) continue;
+    float ang = (N(cp, 1400.0).g - 0.5) * 0.7 + (hash2(c + 7.7) - 0.5) * 0.3;    // çoğunlukla yataya yakın, bir öbekteki çizgiler yaklaşık koşut
+    float len = 2.5 + 3.0 * hash2(c + 1.9);                                      // yarı boy 2.5-5.5 px
+    vec2 ctr = cp + (vec2(hash2(c + 4.3), hash2(c + 5.9)) - 0.5) * vec2(2.0, 3.0);
+    vec2 dir = vec2(cos(ang), sin(ang)) * len;
+    float d = segD(p, ctr - dir, ctr + dir);
+    ink = max(ink, (1.0 - ss(0.2, 0.9, d)) * (0.35 + 0.45 * hash2(c + 9.1)));
+  }
+  return ink;
+}
+void main() {
+  vec2 p = point();
+  // Sarı-yeşil ve yeşil geniş suluboya lekeleri, birkaç koyu alan, sol üst (güneş yönü) biraz aydınlık; kâğıt dokusu
+  float w1 = N(p, 1900.0).b, w2 = N(p + 311.0, 650.0).g;
+  vec3 col = mix(G_MID, G_LIGHT, ss(0.3, 0.75, w1 * 0.7 + w2 * 0.3));
+  col = mix(col, G_DEEP, ss(0.45, 0.85, N(p + 977.0, 1300.0).r) * 0.4);       // eşik geniş: gürültü çok büyütüldüğü için dar eşikte basamaklı kareler çıkar
+  col *= 1.0 + 0.05 * (0.5 - (p.x + p.y) / (uRes.x + uRes.y));
+  col *= 1.0 + (hash2(floor(p * (0.8 * max(uScale, 1.0)))) - 0.5) * 0.035;   // tanecik ekranın gerçek piksellerine göre
+  o = vec4(col, grassInk(p));                                                 // kısa çizgiler ayrı olarak alfada tutulur: rüzgârda kaydırılarak okunabilir
+}`;
+
+const FS_CLOUD = GLSL_HEAD + `
+uniform sampler2D uFA, uFB;
+uniform vec2 uGrid;
+uniform float uStep, uMix, uEdge;
+uniform highp sampler2D uCirc, uCircHi;  // bulut daireleri (işlemcide hesaplanıp hücrelere dağıtılır; alçak / yüksek katman için ayrı): hücre başına en çok CIRC_K, (x, y, yarıçap, ton), yarıçap 0 = liste bitti
+uniform vec2 uCGrid;             // hücre sayısı
+uniform float uCellG;            // hücre boyu (px)
+uniform vec2 uDrift;             // bulut içi ayrıntı gürültüsü rüzgârla gider: alçak / yüksek katmanın kaydığı yol (px)
+uniform vec4 uWisp[6];           // ince bulut telleri: (merkez x, y, yarı boy, yarı en)
+uniform int uWispN;
+layout(location = 0) out vec4 oCloud;   // üç bulut türü üst üste (alfa önceden çarpılmış)
+layout(location = 1) out vec4 oShade;   // r alçak bulut gölgesi, g yüksek bulut gölgesi, b alçak bulutun saydamsızlığı, a hata ayıklama dış hattı
+
+const vec3 CLOUD_HI = vec3(1.0, 0.995, 0.975);                                // bulut: ışığa bakan kenarın parlak beyazı
+const vec3 CLOUD_LIT = vec3(0.955, 0.958, 0.957), CLOUD_BODY = vec3(0.875, 0.905, 0.945), CLOUD_SH = vec3(0.725, 0.782, 0.872);  // ışık alan yüz / gövde / gölgeli yüz (gövde fazla beyaz olmaz, beyaz simge yazısı okunmalı)
+const vec3 SUN = vec3(-0.50, -0.66, 0.56);                                    // güneş sol üstte
+const vec2 SHADOW_OFF = vec2(115.0, 156.0);                                    // gölge sağ alta düşer, buluttan uzak → bulut yüksekte görünür
+const vec2 SHADOW_OFF_HI = vec2(196.0, 262.0);                                 // yüksek katman daha yukarıda: gölge daha uzak, soluk ve yumuşak
+const int CIRC_K = 52;
+const int PAD = 6;                                                            // ızgara ekrandan sola ve yukarı 6 hücre fazla (sağ alttaki gölgeler ekran dışındaki bulutları da kullanır)
+
+float fieldS(sampler2D t, vec2 p) { return textureLod(t, (p / uStep + 0.5) / uGrid, 0.0).r; }
+float smin(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
+// simge çevresindeki bulutun gövdesi (daireler arasındaki boşluğu doldurur)
+float massDist(vec2 q) { return mix(fieldS(uFA, q), fieldS(uFB, q), uMix) - uEdge + 0.6 * 95.0; }
+
+// Buluta uzaklık (<0 bulutun içi): d'den başlar, kendi hücresindeki daireleri birleştirir.
+// Aynı döngüde her daire yarım küre sayılır, yüksekliğe göre yumuşak karışımla o noktanın "yüzey normali" nrm bulunur (xyz toplam, w ağırlık); ışık için ikinci tarama gerekmez
+float cloudDist(highp sampler2D circ, vec2 q, float d, bool lit, inout vec4 nrm) {
+  ivec2 cell = ivec2(floor(q / uCellG)) + PAD;
+  if (cell.x < 0 || cell.y < 0 || float(cell.x) >= uCGrid.x || float(cell.y) >= uCGrid.y) return d;
+  for (int k = 0; k < CIRC_K; k++) {
+    vec4 c = texelFetch(circ, ivec2(cell.x * CIRC_K + k, cell.y), 0);
+    if (c.z <= 0.0) break;
+    vec2 v = q - c.xy;
+    float len = length(v);
+    d = smin(d, len - c.z, 9.0);
+    if (lit && len < c.z) {
+      float h = sqrt(c.z * c.z - len * len);
+      float t = 1.0 + h * 0.03, w = t * t * t * t * ss(6.0, 46.0, c.z) * (0.85 + 0.3 * c.w);   // küçük kabartılar hafifçe dalgalanır, açık-koyuyu büyük kütle belirler
+      nrm += vec4(vec3(v, h) / c.z * w, w);
+    }
+  }
+  return d;
+}
+
+// Bir bulut katmanının rengi: (rgb, saydamsızlık) döndürür. drift: bu katmanın ayrıntıları rüzgârla ne kadar kaydı
+vec4 cloudLayer(highp sampler2D circ, vec2 p, float mass, float drift, out float dist) {
+  vec2 w = p - vec2(drift, 0.0);
+  vec2 q = p + (vec2(N(w, 300.0).r, N(w + 91.0, 300.0).g) - 0.5) * 14.0;       // dış hat biraz buruşturulur: tek tek tam daire görünmez
+  vec4 nrm = vec4(0.0, 0.0, 0.6, 0.6);                                         // alta yukarı bakan bir düzlem konur (gövde)
+  float d = cloudDist(circ, q, mass < 500.0 ? massDist(q) : mass, true, nrm);
+  dist = d;
+  if (d > 20.0) return vec4(0.0);
+  float fine = N(w + 17.0, 120.0).r, mid = N(w, 420.0).r;
+  float e = d + (fine - 0.5) * 9.0;
+  float alpha = ss(5.0, -8.0, e);
+  alpha = max(alpha, ss(9.0, -3.0, e) * ss(0.48, 0.90, N(w * vec2(0.8, 1.8) + 5.0, 260.0).g) * 0.58);   // kenardan çekilmiş pamuksu saçaklar
+  if (alpha <= 0.004) return vec4(0.0);
+  vec3 n = normalize(nrm.xyz / nrm.w);
+  float toward = N(w + SUN.xy * 26.0, 420.0).r - mid;                          // güneş tarafı daha yoğun → burası gölgede
+  float s = clamp(dot(n, SUN) * 0.58 + 0.48 + (mid - 0.5) * 0.22 + (fine - 0.5) * 0.05 - toward * 0.55, 0.0, 1.0);
+  float rim = ss(-48.0, -5.0, d);                                              // dış kenara doğru parlaklaşır, bulutun ortası yumuşak kalır (simge yazısı okunur)
+  vec3 cc = mix(CLOUD_SH, CLOUD_BODY, ss(0.18, 0.66, s));
+  cc = mix(cc, CLOUD_LIT, ss(0.62, 0.98, s) * (0.25 + 0.75 * rim));
+  cc = mix(cc, CLOUD_HI, ss(-24.0, -4.0, d) * ss(0.05, 0.6, dot(n.xy, normalize(SUN.xy))) * 0.9);   // ışığa bakan kenarda gümüşi çizgi
+  cc = mix(CLOUD_SH, cc, 0.35 + 0.65 * ss(0.0, 0.9, alpha));                   // seyrek yerler mavi-griye çalar
+  return vec4(cc, alpha);
+}
+
+void main() {
+  vec2 p = point();
+  // Bulutlar: alçak katman (simge çevresindeki kümeler ve iri bulutlar) → yüksek küçük bulutlar → ince teller
+  float d, dHi;
+  vec4 low = cloudLayer(uCirc, p, 0.0, uDrift.x, d);
+  vec4 cloud = vec4(low.rgb * low.a, low.a);
+  vec4 high = cloudLayer(uCircHi, p, 1e4, uDrift.y, dHi);
+  float ha = high.a * 0.82;
+  cloud = cloud * (1.0 - ha) + vec4(mix(high.rgb, vec3(0.96, 0.97, 0.99), 0.2) * ha, ha);
+  for (int i = 0; i < uWispN; i++) {
+    vec2 v = p - uWisp[i].xy, e = v / uWisp[i].zw;
+    float r2 = dot(e, e);
+    if (r2 >= 1.0) continue;
+    float f = N(v * vec2(0.42, 1.7) + float(i) * 57.0, 280.0).r * 0.75 + N(v * vec2(0.8, 2.4) + float(i) * 31.0, 150.0).g * 0.25;
+    float a = (1.0 - r2) * (1.0 - r2) * ss(0.40, 0.74, f) * 0.62;
+    cloud = cloud * (1.0 - a) + vec4(vec3(0.95, 0.965, 0.985) * a, a);
+  }
+  oCloud = cloud;
+  // Bulutların çayıra düşen gölgesi (sağ alta): alçak katman tek parça koyu yeşil, yüksek katman soluk ve yumuşak
+  vec4 unused = vec4(0.0);
+  vec2 sp = p - SHADOW_OFF;
+  vec2 swarp = (vec2(N(sp - vec2(uDrift.x, 0.0), 300.0).r, N(sp - vec2(uDrift.x, 0.0) + 91.0, 300.0).g) - 0.5) * 14.0;
+  float sd = cloudDist(uCirc, sp + swarp, massDist(sp + swarp), false, unused);
+  sd += (N(sp - vec2(uDrift.x, 0.0) + 17.0, 120.0).r - 0.5) * 8.0;
+  float s1 = ss(9.0, -11.0, sd);
+  float sdHi = cloudDist(uCircHi, p - SHADOW_OFF_HI + swarp, 1e4, false, unused);
+  oShade = vec4(s1, ss(18.0, -22.0, sdHi) * (1.0 - s1), low.a, 1.0 - ss(0.0, 2.0, abs(d)));
+}`;
+
+const FS_COMPOSE = GLSL_HEAD + `
+uniform vec2 uRes;                  // sayfa boyutu (mantıksal piksel)
+uniform vec2 uFull;                 // tuval boyutu (piksel)
+uniform sampler2D uBase, uCloud, uShade;
+uniform sampler2D uCat;
+uniform vec4 uCatRect;
+uniform vec2 uCatShadow;
+uniform float uCatTail, uCatLod;
+uniform int uCatOn;
+// Çevre ayrıntıları (meadow-decor.js)
+uniform sampler2D uGround, uFlora;  // durağan dokular (alfa önceden çarpılmış): patika, gölet, taşlar, ağaçlar / çiçek öbekleri (ayrı doku, rüzgârda hafif sallanır)
+uniform vec2 uDecorSize;
+uniform float uDecorScale;          // dokuda mantıksal piksel başına kaç teksel
+uniform vec4 uPond;                 // (merkez x, y, yarı boy, yarı en)
+uniform vec4 uFly[6];               // kelebek: (x, y, yön, kanat açıklığı)
+uniform vec3 uFlyColor[6];
+uniform vec4 uBird[5];              // geçen kuş gölgeleri: (x, y, yön, kanat çırpışı)
+uniform vec3 uGlow[32];             // ateş böcekleri: (x, y, parlaklık)
+uniform int uFlyN, uBirdN, uGlowN;
+uniform float uNight;               // gece 0..1 (geceyi gölgelendirici boyar, ateş böcekleri böyle yanabilir)
+out vec4 o;
+
+const vec3 INK = vec3(0.24, 0.38, 0.18);                                      // ot çizen koyu yeşil kısa çizgi
+const vec3 SHADOW = vec3(0.56, 0.66, 0.52);                                   // bulut gölgesi: çayırı koyu yeşile bastırır
+
+float catTailMask(vec2 uv) {
+  return smoothstep(.635,.665,uv.x)*smoothstep(.715,.75,uv.y);
+}
+vec4 catColor(vec2 uv) {
+  vec2 pivot=vec2(.68,.73),delta=uv-pivot;
+  // Kuyruk kökü sabit, uca gittikçe salınım büyür; yalnız kuyruk eğilir, gövde ve ayaklar yerinde kalır.
+  float angle=-uCatTail*smoothstep(.025,.16,length(delta));
+  float c=cos(angle),s=sin(angle);
+  vec2 source=pivot+vec2(c*delta.x-s*delta.y,s*delta.x+c*delta.y);
+  vec4 body=textureLod(uCat,uv,uCatLod),tail=textureLod(uCat,source,uCatLod);
+  body.a*=1.-catTailMask(uv);tail.a*=catTailMask(source);
+  float alpha=body.a+tail.a;
+  return vec4((body.rgb*body.a+tail.rgb*tail.a)/max(alpha,.001),min(alpha,1.));
+}
+float inUnit(vec2 uv) { return step(0.,uv.x)*step(0.,uv.y)*step(uv.x,1.)*step(uv.y,1.); }
+
+// vektörü küçük nesnenin kendi eksenlerine döndürür (yön a, baş -y)
+vec2 turn(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x + s * v.y, -s * v.x + c * v.y); }
+float ellipseD(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
+// kelebeğin iki çift kanadı (sol-sağ simetrik; flap küçüldükçe kanatlar kapanır)
+float wingD(vec2 v, float flap) {
+  vec2 u = vec2(abs(v.x) / flap, v.y);
+  return min(ellipseD(u - vec2(5.2, -2.4), vec2(5.6, 4.4)), ellipseD(u - vec2(3.8, 3.4), vec2(4.0, 3.5))) * mix(flap, 1.0, 0.5);
+}
+// daylight.js'teki gece filtresiyle aynı: brightness(.46) saturate(.72) hue-rotate(14deg)
+vec3 nightColor(vec3 c) {
+  c *= 0.46;
+  c = mix(vec3(dot(c, vec3(0.213, 0.715, 0.072))), c, 0.72);
+  const float k = 0.970296, s = 0.241922;
+  return clamp(vec3(
+    dot(c, vec3(0.213 + k * 0.787 - s * 0.213, 0.715 - k * 0.715 - s * 0.715, 0.072 - k * 0.072 + s * 0.928)),
+    dot(c, vec3(0.213 - k * 0.213 + s * 0.143, 0.715 + k * 0.285 + s * 0.140, 0.072 - k * 0.072 - s * 0.283)),
+    dot(c, vec3(0.213 - k * 0.213 - s * 0.787, 0.715 - k * 0.715 + s * 0.715, 0.072 + k * 0.928 + s * 0.072))), 0.0, 1.0);
+}
+
+void main() {
+  vec2 p = point();
+  vec2 screen = gl_FragCoord.xy / uFull;
+  vec4 cloud = textureLod(uCloud, screen, 0.0), shade = textureLod(uShade, screen, 0.0);
+  vec3 col = vec3(0.0);
+  // alçak bulutun tamamen örttüğü yerde (simge çevresindeki geniş kümeler) alttaki çayır ve gölge hesaplanmaz
+  if (shade.b < 0.996) {
+    // Rüzgâr dalgası: açık renk şeritler soldan geçer, değdiği ot ve çiçekler eğilir
+    float gust = ss(0.54, 0.80, N((p - vec2(uTime * 74.0, uTime * 19.0)) * vec2(1.0, 2.3), 1150.0).r);
+    vec2 sway = vec2(gust * (2.4 + 1.2 * sin(uTime * 4.2 + p.x * 0.045 + p.y * 0.07)), 0.0);
+    col = texelFetch(uBase, ivec2(gl_FragCoord.xy), 0).rgb * (1.0 + 0.085 * gust);
+    col = mix(col, INK, textureLod(uBase, screen - sway / uRes, 0.0).a * 0.75);     // ot çizen koyu yeşil kısa çizgi
+
+    // patika, gölet, taşlar, ağaçlar
+    vec2 uv = p / uDecorSize;
+    float lod = max(0.0, log2(uDecorScale / max(uScale, 0.01)));
+    vec4 ground = textureLod(uGround, uv, lod);
+    col = col * (1.0 - ground.a) + ground.rgb;
+    // gölet: iki yerde yayılan halkalar ve küçük parıltılar
+    vec2 pe = (p - uPond.xy) / uPond.zw;
+    float inPond = ss(0.80, 0.60, length(pe));
+    if (inPond > 0.0) {
+      for (int i = 0; i < 2; i++) {
+        float cycle = uTime * 0.17 + float(i) * 0.53, k = fract(cycle);
+        vec2 c = uPond.xy + (vec2(hash2(vec2(floor(cycle), float(i))), hash2(vec2(floor(cycle), float(i) + 9.0))) - 0.5) * uPond.zw * 0.9;
+        float dist = length((p - c) * vec2(1.0, 1.35)), ring = dist - k * 46.0;
+        col += vec3(0.20, 0.24, 0.22) * (1.0 - ss(0.4, 2.2, abs(ring))) * (1.0 - k) * inPond;
+        col += vec3(0.13, 0.16, 0.15) * (1.0 - ss(0.4, 2.0, abs(ring + 11.0))) * (1.0 - k) * inPond * step(11.0, k * 46.0);
+      }
+      float glint = N(p * vec2(1.0, 2.6) + vec2(uTime * 9.0, 0.0), 120.0).g * N(p - vec2(uTime * 6.0, uTime * 3.0), 70.0).a;
+      col += vec3(0.20, 0.24, 0.23) * ss(0.42, 0.58, glint) * inPond;
+    }
+    vec4 flora = textureLod(uFlora, uv - sway * 0.8 / uDecorSize, lod);
+    col = col * (1.0 - flora.a) + flora.rgb;
+
+    // kedi ve yere yakın gölgesi (bulutların altında)
+    if (uCatOn == 1) {
+      vec2 catUV = (p - uCatRect.xy) / uCatRect.zw, shadowUV = (p - uCatShadow - uCatRect.xy) / uCatRect.zw;
+      if (inUnit(shadowUV) > 0.0) col = mix(col, col * SHADOW, catColor(shadowUV).a * .78);
+      if (inUnit(catUV) > 0.0) { vec4 cat = catColor(catUV); col = mix(col, cat.rgb, cat.a); }
+    }
+    // çayırdan geçen kuş gölgeleri
+    for (int i = 0; i < uBirdN; i++) {
+      vec2 v = p - uBird[i].xy;
+      if (dot(v, v) > 900.0) continue;
+      v = turn(v, uBird[i].z);
+      float flap = uBird[i].w;
+      vec2 u = vec2(abs(v.x), v.y);
+      vec2 elbow = vec2(8.0, -2.5 - 2.0 * flap), tip = vec2(17.0 - 4.0 * abs(flap), 2.0 + 5.0 * flap);
+      float bd = min(segD(u, vec2(0.0), elbow) - 2.3, segD(u, elbow, tip) - 1.4);
+      bd = min(bd, ellipseD(v - vec2(0.0, 1.0), vec2(2.4, 8.0)));
+      col = mix(col, col * SHADOW * 0.9, ss(2.5, -2.0, bd) * 0.75 * (1.0 - uNight));
+    }
+    // kelebekler (ve küçük gölgeleri)
+    for (int i = 0; i < uFlyN; i++) {
+      vec2 v = p - uFly[i].xy;
+      if (dot(v, v) > 1100.0) continue;
+      float flap = uFly[i].w;
+      float day = 1.0 - uNight;                                     // hava kararınca kelebekler yavaşça kaybolur
+      col = mix(col, col * SHADOW, ss(1.5, -1.0, wingD(turn(v - vec2(11.0, 15.0), uFly[i].z), flap)) * 0.6 * day);
+      vec2 u = turn(v, uFly[i].z);
+      float wd = wingD(u, flap);
+      vec3 wing = mix(uFlyColor[i], vec3(0.20, 0.16, 0.12), ss(-1.8, -0.2, wd) * 0.75);
+      col = mix(col, wing, ss(0.8, -0.5, wd) * day);
+      col = mix(col, vec3(0.17, 0.13, 0.10), ss(0.9, -0.2, segD(u, vec2(0.0, -3.6), vec2(0.0, 4.6)) - 1.0) * day);
+    }
+    // bulut gölgeleri
+    col = mix(col, col * SHADOW, shade.r * 0.83);
+    col = mix(col, col * SHADOW, shade.g * 0.42);
+  }
+  col = col * (1.0 - cloud.a) + cloud.rgb;
+
+  // gece rengi ve ateş böcekleri (bulut altındakiler görünmez)
+  if (uNight > 0.0) {
+    col = mix(col, nightColor(col), uNight);
+    for (int i = 0; i < uGlowN; i++) {
+      vec2 v = p - uGlow[i].xy;
+      float r2 = dot(v, v);
+      if (r2 > 520.0) continue;
+      col += vec3(1.0, 0.90, 0.38) * uGlow[i].z * (exp(-r2 / 4.5) * 0.95 + exp(-r2 / 70.0) * 0.34) * (1.0 - cloud.a);
+    }
+  }
+  o = vec4(col, 1.0);
+}`;
+
+/* ======================================================================
+   WebGL
+   ====================================================================== */
+const cv = document.getElementById('art');
+const gl = cv.getContext('webgl2', { antialias: false });
+if (!gl) document.getElementById('nogl').style.display = 'grid';
+function program(fs) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+const PR_BASE = program(FS_BASE), PR_CLOUD = program(FS_CLOUD), PR_COMPOSE = program(FS_COMPOSE);
+gl.bindVertexArray(gl.createVertexArray());
+
+// çayır zemini (tam boy) ve bulutların (yarım boy, iki doku: renk, gölge) çizildiği ekran dışı hedefler
+let targets = null;
+function makeTarget(unit, w, h, count) {
+  const textures = [], fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  for (let i = 0; i < count; i++) {
+    const t = gl.createTexture();
+    gl.activeTexture(unit + i); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
+    textures.push(t);
+  }
+  gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { fb, textures, w, h };
+}
+// tuval boyutu değişince (çözünürlük değişimi) yeniden kurulur
+function ensureTargets() {
+  if (targets && targets.w === cv.width && targets.h === cv.height) return targets;
+  if (targets) for (const t of [targets.base, targets.cloud]) { gl.deleteFramebuffer(t.fb); t.textures.forEach(x => gl.deleteTexture(x)); }
+  targets = {
+    w: cv.width, h: cv.height, key: '',
+    base: makeTarget(gl.TEXTURE4, cv.width, cv.height, 1),
+    cloud: makeTarget(gl.TEXTURE5, Math.ceil(cv.width / 2), Math.ceil(cv.height / 2), 2),
+  };
+  return targets;
+}
+
+let noiseTex = null;
+function buildNoiseTex() {
+  const { S, d } = makeNoiseImage();
+  noiseTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+}
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+function toHalf(v) {
+  f32[0] = v; const x = u32[0];
+  const sign = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) return sign;
+  if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | (m >>> 13);
+}
+// İki arazi alanı dokusu: from → to arasında geçiş
+const ftex = [null, null];
+let fromI = 0, toI = 0, morphT0 = -1e9, morphDur = MORPH_MS, FA = null, FB = null;
+function allocField() {
+  for (let i = 0; i < 2; i++) {
+    if (ftex[i]) gl.deleteTexture(ftex[i]);
+    ftex[i] = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, Gw, Gh, 0, gl.RED, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+}
+function uploadField(i, Fd) {
+  const d = new Uint16Array(Gw * Gh);
+  for (let k = 0; k < d.length; k++) d[k] = toHalf(Fd.s[k]);
+  gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); // R16F: tek sayılı satırlar da sıkışık veri olarak yüklenir
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
+}
+
+const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }));
+function commit(fromEmpty = false) {
+  const nf = computeField(P.adaptive ? iconRects() : []);
+  const target = 1 - toI;
+  if (fromEmpty) decorEpoch++;
+  if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
+  else FA = FB;
+  FB = nf;
+  uploadField(target, FB);
+  fromI = toI; toI = target;
+  morphT0 = performance.now();
+  morphDur = fromEmpty ? 2600 : MORPH_MS;
+}
+function refresh() {
+  FA = FB = computeField(P.adaptive ? iconRects() : []);
+  uploadField(toI, FB);
+  fromI = toI; morphT0 = -1e9;
+}
+
+/* ======================================================================
+   geçerli alan (simge taşınırken eski ve yeni arasında geçiş)
+   ====================================================================== */
+let curMix = 1;
+const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
+
+/* ======================================================================
+   Bulut daireleri: her karede işlemcide tüm daireler (birkaç yüz) hesaplanır, hücrelere dağıtılıp küçük bir dokuya yüklenir; gölgelendirici yalnız kendi hücresindekileri okur
+   - Simge çevresindeki kümeler: sabit hücrelere birer daire (rastgele yer ve boy); merkez kümenin içinde olmalı, kenara yaklaştıkça daire küçülür
+     → kenar hep yaydır; daireler ayrı ayrı yavaşça nefes alır; simge taşınınca alanla birlikte yumuşakça büyür / küçülür
+   - Gökteki küçük bulutlar: farklı boy dairelerden tam bulutlar (altta bir sıra, üstte birkaç yığın, tabanı düzce), bütün olarak rüzgârla gider
+   ====================================================================== */
+const CELL_G = 48, CIRC_K = 52, PAD = 6;                    // CIRC_K ve PAD gölgelendiricidekilerle aynı olmalı
+// daireler fazladan hesaplanır (alçak, yüksek): saçak ve gölge dairenin dışına bu kadar piksel uzanır; az olursa hücre kenarında düz kesik oluşur
+const BIN_MARGIN = [13, 18];
+const CIRC_UNITS = [gl.TEXTURE3, gl.TEXTURE11];
+const circTex = [null, null];
+let circStats = null, circBuf = null, cgW = 0, cgH = 0;
+let binCount = new Uint8Array(0);
+const binOrder = [];
+const rnd1 = (x, y, k) => hash2(x, y, k);                  // sabit rastgele sayı (tohumla birlikte değişir)
+const skyClouds = [];
+let flowT = 0;
+function makeSkyCloud(x, hi) {
+  const rnd = Math.random, R = 95 * 1.2;                 // dış hat biraz büyük (büyük daire sığsın diye bulut kalın); daire boyu yine 95'e göre
+  // 1) Kaba dış hat: altta bir sıra büyük daire (ortada iri, yanlarda küçük), üstte birkaç yığın → altı geniş üstü dar küme
+  const n = 3 + Math.floor(rnd() * 3), w = R * (1.0 + n * 0.5);
+  const body = [];
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0 : i / (n - 1) - 0.5, r = R * (0.6 - Math.abs(t) * 0.45 + rnd() * 0.12);
+    body.push([t * w, -r * 0.55, r]);
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const t = n === 2 ? 0 : i / (n - 2) - 0.5, r = R * (0.55 + rnd() * 0.25);
+    body.push([t * w * 0.6 + (rnd() - 0.5) * R * 0.4, -R * (0.5 + rnd() * 0.35), r]);
+  }
+  if (rnd() < 0.6) body.push([(rnd() - 0.5) * w * 0.3, -R * 1.05, R * (0.4 + rnd() * 0.15)]);
+  // dış hat kenarına uzaklık (<0 içeride)
+  const ciOf = (px, py) => { let d = 1e9; for (const [cx, cy, r] of body) d = Math.min(d, Math.hypot(px - cx, py - cy) - r); return d; };
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const [cx, cy, r] of body) { x0 = Math.min(x0, cx - r); x1 = Math.max(x1, cx + r); y0 = Math.min(y0, cy - r); y1 = Math.max(y1, cy + r); }
+  // 2) Simge altındaki bulut gibi: her katmanda ızgara, hücreye rastgele bir daire; merkez dış hattın içinde, kenara doğru küçülür;
+  // küçük ve minik daireler yalnız kenar halkasında çıkar ve kendinden büyük bir daireye binmelidir (dışarıda uçuşan nokta olmaz)
+  const circles = [];
+  const S = 0.62 / 1.2;                                     // orta dairenin hücresi eskisiyle aynı boyda (59 px)
+  const layer = (G, size, band, bandFn, attach) => {
+    for (let gy = Math.floor((y0 - G) / G); gy <= Math.ceil((y1 + G) / G); gy++) for (let gx = Math.floor((x0 - G) / G); gx <= Math.ceil((x1 + G) / G); gx++) {
+      const px = (gx + 0.1 + rnd() * 0.8) * G, py = (gy + 0.1 + rnd() * 0.8) * G;
+      const ci = ciOf(px, py);
+      if (ci > 0 || ci < band) continue;
+      let r = G * (size[0] + (size[1] - size[0]) * rnd()) * bandFn(ci);
+      if (attach) {
+        let att = 0;
+        for (const [cx, cy, cr] of circles) att = Math.max(att, sstep(0.2 * r, 0.6 * r, cr + r - Math.hypot(cx - px, cy - py)));
+        r *= att;
+      }
+      r *= sstep(5, 11, r);
+      if (r > 0.5) circles.push([px, py, r, rnd()]);
+    }
+  };
+  const Rm = R * S;
+  // büyük daire: yalnız bulutun kalın yerinde (merkez yeterince içeride), içeride birkaç büyük yay oluşur
+  const Gb = 90;
+  layer(Gb, [0.55, 0.85], -1e9, ci => sstep(-0.2 * Gb, -0.65 * Gb, ci), false);
+  layer(Rm, [0.6, 0.95], -1e9, ci => sstep(-0.1 * Rm, -0.7 * Rm, ci), false);
+  // bulutun derininde boşluk kalmasın: dış hattın büyük daireleri biraz küçültülüp alta serilir
+  for (const [cx, cy, r] of body) if (r > 0.75 * Rm) circles.push([cx, cy, r - 0.75 * Rm, rnd()]);
+  layer(34 * 0.85, [0.5, 0.9], -1.0 * Rm, ci => sstep(-0.05 * Rm, -0.35 * Rm, ci) * (1 - sstep(-0.7 * Rm, -1.0 * Rm, ci)), true);
+  layer(24 * 0.85, [0.45, 0.8], -0.6 * Rm, ci => sstep(0, -0.2 * Rm, ci) * (1 - sstep(-0.4 * Rm, -0.6 * Rm, ci)), true);
+  // farklı boylar: alçak katmanda küçük, orta, büyük; yüksek katman (hi) hep küçük bulut, yavaş süzülür
+  const roll = rnd();
+  const scale = hi ? 0.44 + rnd() * 0.24 : roll < 0.35 ? 0.55 + rnd() * 0.17 : roll < 0.75 ? 0.78 + rnd() * 0.22 : 1.05 + rnd() * 0.2;
+  for (const c of circles) { c[0] *= scale; c[1] *= scale; c[2] *= scale; }
+  // küçülünce fazla ufalan daireler atılır, dış hattın büyük daireleri bir kat daha serilir; küçük bulut nokta yığını değil bütün küme olur
+  const fill = hi ? 0.96 : 0.82;
+  const puffs = scale < 0.8 ? circles.filter(c => c[2] >= 11).concat(body.map(([cx, cy, r]) => [cx * scale, cy * scale, r * scale * fill, rnd()])) : circles.filter(c => c[2] >= 9);
+  const y = 80 + rnd() * (H - TASKBAR - 120);
+  return { x, y, circles: puffs, hi, v: (0.75 + rnd() * 0.5) * (hi ? 0.45 : 1.15), grow: 0, hw: Math.max(-x0, x1) * scale + 20 };
+}
+const drift = [0, 0];                                       // iki katmanda ayrıntı gürültüsünün kaydığı yol
+const wisps = [];
+const wispData = new Float32Array(6 * 4);
+function stepSkyClouds(dt) {
+  flowT += dt * P.flow;                                     // bulutların kendi saati: akış hızlandıkça kabartılar da hızlı nefes alır
+  drift[0] += P.flow * 11 * dt; drift[1] += P.flow * 4.5 * dt;
+  for (const hi of [false, true]) {
+    const want = Math.round(P.cover * (hi ? 6 : 7));
+    // sayı azalınca fazlalar yavaşça küçülüp kaybolur; artınca ekranda belirir (aynı katmanda kalabalık olmayan bir yer aranır)
+    const alive = skyClouds.filter(c => c.hi === hi && !c.dying);
+    for (let i = want; i < alive.length; i++) alive[i].dying = true;
+    for (let n = alive.length; n < want; n++) {
+      let best = null, bestD = -1;
+      for (let k = 0; k < 20; k++) {
+        const c = makeSkyCloud(Math.random() * W, hi);
+        const dmin = Math.min(1e9, ...skyClouds.filter(o => o.hi === hi).map(o => Math.hypot((o.x - c.x) / 1.6, o.y - c.y)));
+        if (dmin > bestD) { bestD = dmin; best = c; }
+      }
+      skyClouds.push(best);
+    }
+  }
+  for (let i = skyClouds.length - 1; i >= 0; i--) {
+    const c = skyClouds[i];
+    c.x += P.flow * 10 * c.v * dt;                          // akış hızı ×1 iken alçak katman yaklaşık 11 px/s, yüksek katman 4.5 px/s
+    c.grow = c.dying ? c.grow - dt * 0.5 : Math.min(1, c.grow + dt * 0.5);
+    if (c.grow <= 0) { skyClouds.splice(i, 1); continue; }
+    // ekrandan çıkan, rüzgâr tarafındaki ekran dışından yeniden girer
+    if (c.x - c.hw > W + 50) { const n = makeSkyCloud(-c.hw - 50, c.hi); n.grow = 1; skyClouds[i] = n; }
+  }
+  // ince bulut telleri: birkaç uzun soluk bulut ağır ağır geçer
+  const wantWisps = Math.round(P.cover * 8);
+  while (wisps.length < Math.min(6, wantWisps)) wisps.push(makeWisp(Math.random() * W));
+  wisps.length = Math.min(wisps.length, wantWisps);
+  wisps.forEach((w, i) => {
+    w.x += P.flow * 7 * w.v * dt;
+    if (w.x - w.rx > W) wisps[i] = w = makeWisp(-w.rx);
+    wispData.set([w.x, w.y, w.rx, w.ry], i * 4);
+  });
+}
+function makeWisp(x) {
+  const rx = 130 + Math.random() * 190;
+  return { x, y: Math.random() * (H - TASKBAR), rx, ry: rx * (0.14 + Math.random() * 0.1), v: 0.7 + Math.random() * 0.7 };
+}
+const sstep = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+let massList = null, massT = -1e9;
+function buildMassCircles() {
+  const list = [];
+  // Simge çevresindeki küme: üç katman daire (büyük / küçük / minik), her katman sabit ızgara, hücreye rastgele bir daire.
+  // Temel boy yalnız merkezin kümenin ne kadar içinde olduğuna bağlıdır, simge oynamazsa değişmez; görünürlük de temel boya göre belirlenir,
+  // en son çok hafif (±%4), çok yavaş (tur 50-70 s) bir "nefes" çarpılır → daireler birden büyüyüp küçülmez
+  const R = 95;
+  // big: büyük daireler hücreye göre saklanır (nefessiz temel boy); küçük daireler bitişik büyüğü bulabilmeli
+  const big = new Map();
+  const layer = (G, k0, size, band, isBig) => {
+    if (!FB) return;
+    for (let cy = -Math.ceil(2 * R / G); cy <= Math.ceil((H + 2 * R) / G); cy++) for (let cx = -Math.ceil(2 * R / G); cx <= Math.ceil((W + 2 * R) / G); cx++) {
+      const ox = rnd1(cx, cy, k0), oy = rnd1(cx, cy, k0 + 1), rr = rnd1(cx, cy, k0 + 2), ph = rnd1(cx, cy, k0 + 3);
+      const x = (cx + 0.1 + ox * 0.8) * G, y = (cy + 0.1 + oy * 0.8) * G;
+      const ci = curS(x, y) - P.edge;                        // merkezin küme kenarına uzaklığı (<0 kümenin içi)
+      if (ci > 0 || ci < band[1] - 10) continue;
+      let r = G * (size[0] + (size[1] - size[0]) * rr) * band[2](ci);
+      // kümeye bağlı olmalı: gövdeye değmeli (gövde kenarı ci = -0.6R) ya da (küçük daire) bir büyük daireye binmeli
+      const gap = ci + 0.6 * R;
+      let att = sstep(gap - 4, gap + 12, r);
+      if (!isBig) {
+        const bx = Math.floor(x / R), by = Math.floor(y / R);
+        for (let j = by - 1; j <= by + 1; j++) for (let i = bx - 1; i <= bx + 1; i++) {
+          const o = big.get(i + ',' + j);
+          if (!o) continue;
+          const ov = o[2] + r - Math.hypot(o[0] - x, o[1] - y);        // ne kadar bindiği
+          att = Math.max(att, sstep(0.2 * r, 0.6 * r, ov));
+        }
+      }
+      r *= att;
+      r *= sstep(5, 11, r);                                   // fazla küçük daire yavaşça sıfırlanır, ufak nokta kalmaz
+      if (r < 0.5) continue;
+      if (isBig) big.set(cx + ',' + cy, [x, y, r]);
+      list.push(x, y, r * (1 + 0.04 * Math.sin(flowT * (0.09 + 0.035 * ph) + ph * 6.283)), ph);
+    }
+  };
+  // büyük daireler: merkez kümenin içinde, kenara doğru küçülür
+  layer(R, 1, [0.55, 0.9], [0, -1e9, ci => sstep(-0.15 * R, -0.8 * R, ci)], true);
+  // küçük daireler: kenar halkası (daha içerisi büyüklerin altında görünmez)
+  layer(34, 11, [0.5, 0.9], [0, -1.0 * R, ci => sstep(-0.05 * R, -0.3 * R, ci) * (1 - sstep(-0.7 * R, -1.0 * R, ci))], false);
+  // minik daireler: kenarı izler, dış hattaki kabartıları çoğaltır
+  layer(24, 21, [0.45, 0.8], [0, -0.6 * R, ci => sstep(0, -0.15 * R, ci) * (1 - sstep(-0.4 * R, -0.6 * R, ci))], false);
+  return list;
+}
+// Daireler kıpırdar: her biri yerinde küçük bir halka çizer (yaklaşık 6-15 px, büyükler daha çok, tur 20-30 s).
+// Komşular yaklaşık aynı yöne gider (küme hafifçe kabarır), her dairenin küçük bir kendi hareketi de vardır. Yalnız yer değişir, boy değişmez
+const wobX = (x, y, r, ph) => (4.5 + 0.12 * r) * (0.85 * Math.sin(flowT * 0.24 + x * 0.011 + y * 0.004) + 0.3 * Math.sin(flowT * 0.3 + ph * 6.283));
+const wobY = (x, y, r, ph) => (4.5 + 0.12 * r) * (0.65 * Math.sin(flowT * 0.2 + y * 0.013 - x * 0.006 + 1.7) + 0.25 * Math.cos(flowT * 0.28 + ph * 6.283));
+// only: 0 yalnız alçak, 1 yalnız yüksek katmanı günceller (sırayla güncelleme işlemciyi yarıya indirir; bulut yavaş olduğundan fark edilmez); verilmezse ikisi de
+function uploadCircles(t, only) {
+  const gw = Math.ceil(W / CELL_G) + PAD + 3, gh = Math.ceil(H / CELL_G) + PAD + 3;   // sola ve yukarı 6 hücre fazla (sağ alttaki gölgeler ekran dışındaki bulutları kullanır), sağa ve aşağı 3 hücre
+  if (!circTex[0] || gw !== cgW || gh !== cgH) {
+    only = undefined;                                       // yeni kurulan dokunun iki katmanı da dolmalı
+    cgW = gw; cgH = gh;
+    for (let i = 0; i < 2; i++) {
+      if (circTex[i]) gl.deleteTexture(circTex[i]);
+      gl.activeTexture(CIRC_UNITS[i]);                      // alçak ve yüksek katmanın sabit doku birimi vardır, başka dokulara dokunulmaz
+      circTex[i] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, circTex[i]);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, gw * CIRC_K, gh);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    }
+    circBuf = new Float32Array(gw * CIRC_K * gh * 4);
+  }
+  if (!circStats) circStats = { circles: 0, maxPerCell: 0, full: [0, 0] };
+  for (const layer of only === undefined ? [0, 1] : [only]) {
+    let list = [];
+    if (layer === 0) {
+      // simge çevresi daireleri: yalnız simge taşınırken (alan geçişte) her seferinde, normalde 0.5 saniyede bir hesaplanır (nefes yavaş, sıçrama görünmez)
+      const morphing = curMix < 1 || !massList || massList.W !== W || massList.H !== H;
+      if (morphing || t - massT > 0.5) { massList = buildMassCircles(); massList.W = W; massList.H = H; massT = t; }
+      list = massList.slice();
+      for (let i = 0; i < list.length; i += 4) {
+        const x = list[i], y = list[i + 1], r = list[i + 2], ph = list[i + 3];
+        list[i] = x + wobX(x, y, r, ph); list[i + 1] = y + wobY(x, y, r, ph);
+      }
+    }
+    // gökteki bulutlar: alçaklar simge kümeleriyle aynı dokuda, yüksekler ayrı
+    for (const c of skyClouds) {
+      if (c.hi !== (layer === 1)) continue;
+      const g = c.grow * c.grow * (3 - 2 * c.grow);
+      c.circles.forEach(([dx, dy, r, ph], i) => {
+        const rb = r * g * (1 + 0.04 * Math.sin(flowT * (0.09 + 0.035 * ph) + ph * 6.283 + i));
+        // belirirken konum da boyla birlikte ölçeklenir (bulut bütün olarak büyür, noktalara dağılmaz); gökteki bulut kendi koordinatında hesaplanır, kayarken de hafifçe kabarır
+        if (rb > 0.5) list.push(c.x + (dx + wobX(dx, dy, r, ph)) * g, c.y + (dy + wobY(dx, dy, r, ph)) * g, rb, ph);
+      });
+    }
+    circStats.full[layer] = binCircles(list, layer, gw, gh);
+    circStats.circles = list.length / 4;
+  }
+  circStats.maxPerCell = Math.max(...circStats.full);
+}
+// Hücrelere dağıt (dairenin değdiği her hücreye bir kopya; hücre dolarsa büyükler kalır), en dolu hücredeki sayıyı döndürür
+function binCircles(list, layerIndex, gw, gh) {
+  circBuf.fill(0);
+  if (binCount.length !== gw * gh) binCount = new Uint8Array(gw * gh); else binCount.fill(0);   // tampon yeniden kullanılır, çöp toplayıcıya iş çıkmaz
+  const cnt = binCount, order = binOrder;
+  order.length = 0;
+  for (let i = 0; i < list.length; i += 4) order.push(i);
+  order.sort((a, b) => list[b + 2] - list[a + 2]);
+  for (const i of order) {
+    const x = list[i], y = list[i + 1], r = list[i + 2] + BIN_MARGIN[layerIndex];
+    const x0 = Math.max(0, Math.floor((x - r) / CELL_G) + PAD), x1 = Math.min(gw - 1, Math.floor((x + r) / CELL_G) + PAD);
+    const y0 = Math.max(0, Math.floor((y - r) / CELL_G) + PAD), y1 = Math.min(gh - 1, Math.floor((y + r) / CELL_G) + PAD);
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+      const ci = gy * gw + gx;
+      const nx = Math.max((gx - PAD) * CELL_G, Math.min(x, (gx - PAD + 1) * CELL_G)), ny = Math.max((gy - PAD) * CELL_G, Math.min(y, (gy - PAD + 1) * CELL_G));
+      if ((nx - x) * (nx - x) + (ny - y) * (ny - y) > r * r) continue;   // daire bu hücreye değmiyor
+      if (cnt[ci] >= CIRC_K) continue;
+      const o = ((gy * gw + gx) * CIRC_K + cnt[ci]++) * 4;
+      circBuf[o] = x; circBuf[o + 1] = y; circBuf[o + 2] = list[i + 2]; circBuf[o + 3] = list[i + 3];
+    }
+  }
+  gl.activeTexture(CIRC_UNITS[layerIndex]);
+  gl.bindTexture(gl.TEXTURE_2D, circTex[layerIndex]);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gw * CIRC_K, gh, gl.RGBA, gl.FLOAT, circBuf);
+  return Math.max(...cnt);
+}
+
+/* ======================================================================
+   Simgeler
+   ====================================================================== */
+let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
+
+/* ======================================================================
+   Boyut / ana döngü
+   ====================================================================== */
+function resize() {
+  W = innerWidth; H = innerHeight;
+  // Önizleme: sayfa tüm masaüstü boyutunda dizilip küçültülür, tuvale çok düşük çözünürlük yeter
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  // Tuvalin gerçek kapladığı boyuta göre (küsuratlı: 2560 genişlik %150 ölçekte 1706.67 olur, innerWidth 1707'ye yuvarlar),
+  // yoksa tuval ekrandan bir piksel büyük kalır, tarayıcı tüm resmi ölçekler ve bulanıklaşır
+  const box = cv.getBoundingClientRect();
+  cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+  Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
+  buildNoise();
+  allocField();
+}
+
+const T0 = performance.now();
+let decorEpoch = 0;                                    // yeni görüntüde (açılış, yeni tohum) bir artar: çevre ayrıntıları yeniden yerleşir
+let night = 0, nightTarget = 0, nightLast = 0;
+window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, rengi burada ayarlanır
+let lastT = 0, frameN = 0;
+let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (paused) { lastT = 0; return; }
+  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now;
+  const e = Math.min((now - morphT0) / morphDur, 1);
+  curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
+  stepSkyClouds(dt);
+  draw(now);
+  frameN++;
+}
+function draw(now) {
+  if (typeof meadowDecor === 'undefined') return;       // sonraki betikler henüz yüklenmedi
+  // gece rengi iki saniyede yumuşakça değişir; çevre ayrıntıları (doku eskidiyse burada çizilir) ve hareketliler. Kedi manzaradan kaçındığı için önce manzara
+  const dtNight = nightLast ? Math.min((now - nightLast) / 2000, 1) : 1;
+  nightLast = now;
+  night = nightTarget > night ? Math.min(nightTarget, night + dtNight) : Math.max(nightTarget, night - dtNight);
+  const decorScale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, P.quality);
+  const decor = meadowDecor.prepare((now - T0) / 1000, night, decorScale);
+  const cat = P.showCat === 1 && typeof prepareMeadowCat === 'function' ? prepareMeadowCat(now) : null;
+  const target = ensureTargets();
+  // 30 / 60 karede iki bulut katmanı sırayla güncellenir; 15 karede her karede ikisi birden, yoksa bulut takılır
+  uploadCircles((now - T0) / 1000, P.fps === 15 || !frameN ? undefined : frameN & 1);
+  const cssW = cv.width / cv._scale, cssH = cv.height / cv._scale;      // tuvalin gerçek pikselleriyle hizalı (innerWidth, innerHeight yuvarlanmıştır)
+  // bir hedefe geçip bir programla çizer; width, height hedefin piksel boyutu
+  const use = (renderer, fb, width, height) => {
+    const { p, U } = renderer;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.useProgram(p);
+    gl.viewport(0, 0, width, height);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.uniform1i(U.uNoise, 0);
+    gl.uniform1f(U.uScale, width / cssW);
+    gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
+    gl.uniform1f(U.uTime, (now - T0) / 1000);
+    gl.uniform2f(U.uPix, cssW / width, cssH / height);
+    gl.uniform1f(U.uTargetH, height);
+    gl.uniform2f(U.uRes, cssW, cssH);
+    return U;
+  };
+  // A. Çayır zemini: yalnız boyut ya da tohum değişince
+  const baseKey = [seed, cv._scale].join(',');
+  if (target.key !== baseKey) {
+    target.key = baseKey;
+    use(PR_BASE, target.base.fb, cv.width, cv.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // B. Bulutlar ve gölgeleri (yarım boy)
+  let U = use(PR_CLOUD, target.cloud.fb, target.cloud.w, target.cloud.h);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex[fromI]);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ftex[toI]);
+  gl.uniform1i(U.uFA, 1); gl.uniform1i(U.uFB, 2);
+  gl.uniform2f(U.uGrid, Gw, Gh);
+  gl.uniform1f(U.uStep, STEP);
+  gl.uniform1f(U.uMix, curMix);
+  gl.activeTexture(CIRC_UNITS[0]); gl.bindTexture(gl.TEXTURE_2D, circTex[0]); gl.uniform1i(U.uCirc, 3);
+  gl.activeTexture(CIRC_UNITS[1]); gl.bindTexture(gl.TEXTURE_2D, circTex[1]); gl.uniform1i(U.uCircHi, 11);
+  gl.uniform2f(U.uCGrid, cgW, cgH); gl.uniform1f(U.uCellG, CELL_G);
+  gl.uniform1f(U.uEdge, P.edge);
+  gl.uniform2f(U.uDrift, drift[0], drift[1]);
+  gl.uniform4fv(U.uWisp, wispData); gl.uniform1i(U.uWispN, wisps.length);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  // C. Tuvalde birleştir
+  U = use(PR_COMPOSE, null, cv.width, cv.height);
+  gl.uniform2f(U.uFull, cv.width, cv.height);
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, target.base.textures[0]); gl.uniform1i(U.uBase, 4);
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, target.cloud.textures[0]); gl.uniform1i(U.uCloud, 5);
+  gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, target.cloud.textures[1]); gl.uniform1i(U.uShade, 6);
+  gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, decor.textures[0]); gl.uniform1i(U.uGround, 9);
+  gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, decor.textures[1]); gl.uniform1i(U.uFlora, 10);
+  gl.uniform2f(U.uDecorSize, W, H); gl.uniform1f(U.uDecorScale, decorScale); gl.uniform4f(U.uPond, ...decor.pond);
+  gl.uniform4fv(U.uFly, decor.flies); gl.uniform3fv(U.uFlyColor, decor.flyColors); gl.uniform1i(U.uFlyN, decor.flyN);
+  gl.uniform4fv(U.uBird, decor.birds); gl.uniform1i(U.uBirdN, decor.birdN);
+  gl.uniform3fv(U.uGlow, decor.glows); gl.uniform1i(U.uGlowN, decor.glowN);
+  gl.uniform1f(U.uNight, night);
+  gl.uniform1i(U.uCat, 8); gl.uniform1i(U.uCatOn, cat ? 1 : 0);
+  if (cat) {
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, cat.texture);
+    gl.uniform4f(U.uCatRect, ...cat.rect); gl.uniform2f(U.uCatShadow, ...cat.shadow);
+    gl.uniform1f(U.uCatTail, cat.tail);
+    gl.uniform1f(U.uCatLod, Math.max(0, Math.log2(384 / (cat.rect[2] * cv._scale))));
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// Yeni görüntü: yeni tohum (ayar penceresindeki yenileme). Simge yerleri biliniyorsa açılış baştan oynar;
+// duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
+let iconsSeen = false;
+function reseed(v) {
+  seed = v; buildNoise();
+  if (!iconsSeen) return;
+  commit(true);
+}
+let resizeT = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { resize(); refresh(); skyClouds.length = 0; }, 100);
+});
+
+/* ---------- Başlatma ---------- */
+resize();
+buildNoiseTex();
+startHostedMode();
+requestAnimationFrame(frame);
+
+/* ======================================================================
+   Barındırılan mod: görüntüyü dışarıdan yönetirler
+   - duvar kâğıdı modu (?wallpaper=1): ana program host/Flowers.exe WebView2 ile ileti yollar
+   - önizleme modu (?preview=1): ayar penceresi (settings.html) iframe postMessage ile ileti yollar
+   iletiler: icons (gerçek simge dikdörtgenleri, fiziksel piksel) / settings (ayarlar, kısmi) / reset (varsayılan) / pause
+   ====================================================================== */
+// Ayarları uygula: yalnız panelde olanlar; küme boyu değişince alan yeniden hesaplanır
+function applySettings(v) {
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // ayar penceresindeki yenileme: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
+  if (typeof v.fps === 'number') P.fps = v.fps;
+  if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
+  let field = false, adaptiveChanged = false;
+  for (const k in v) {
+    if ((!SLIDERS.includes(k) && !DISPLAY_KEYS.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if (DISPLAY_KEYS.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
+    P[k] = v[k];
+    if (k === 'adaptive') adaptiveChanged = true;
+    if (k === 'sigma') field = true;
+  }
+  if (adaptiveChanged && FB) commit();
+  else if (field && FB) refresh();
+  flowersDaylight(P.time);
+}
+
+function drawGhosts() {
+  const box = document.getElementById('ghosts');
+  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+}
+
+function startHostedMode() {
+  if (PREVIEW) {
+    document.body.classList.add('preview');
+    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
+  }
+  icons = [];
+  commit(true);                                   // önce boş çayır (simge yerleri henüz bilinmiyor)
+  let first = true;
+  const handle = m => {
+    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
+    if (m.t === 'settings') { applySettings(m.v || {}); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
+    icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true;
+    commit(first);                                // ilk seferde bulutlar yavaşça büyür; sonrakilerde simgeleri yumuşakça izler
+    first = false;
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  host.postMessage('ready');
+}
+</script>
+<script src="meadow-cat.js"></script>
+<script src="meadow-decor.js"></script>
+</body>
+</html>
