@@ -6,11 +6,10 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
-  const BREEZE = { sea: 0.05, lagoon: 0.04, meadow: 0.05, forest: 0.06, town: 0.04 };       // trim ile çarpılır; temalarda aynı duyulsun
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, lagoon: 1, meadow: 1, forest: 1, town: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, lagoon: 1.4, meadow: 1.8, forest: 1.8, town: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 180; hp.Q.value = 0.6;
@@ -34,10 +33,11 @@
     }
     // Sürekli katman: gürültü → süzgeç → ses düzeyi. night: gece düzeyi çarpanı
     function bed(buf, type, freq, q, level, night = 1, pan = 0) {
-      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), mix = ac.createGain();
+      const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), mix = ac.createGain(), soft = ac.createBiquadFilter();
+      soft.type = 'lowpass'; soft.frequency.value = 2000; soft.Q.value = 0.5;   // tiz hışırtı yumuşatılır
       src.buffer = buf; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = level;
       const p = panned(master, pan);
-      src.connect(f).connect(g).connect(mix).connect(p);
+      src.connect(f).connect(soft).connect(g).connect(mix).connect(p);
       src.start(0, rand(0, 4));
       const b = { f, g, mix, p, level, night };
       beds.push(b);
@@ -69,8 +69,6 @@
     const beds = [], events = [];
     // when: 'day' / 'night' / 'any'; ilk olay [0, first] sn sonra, sonrakiler every aralığıyla
     const every = (min, max, when, play, first = max) => events.push({ min, max, when, play, next: ac.currentTime + rand(0.2, first) });
-    // Her temada hafif meltem uğultusu: sağda ve solda ayrı ayrı, yavaşça kabarıp diner
-    const breeze = level => [-0.6, 0.6].forEach(pan => every(3.5, 8, 'any', gust(bed(white, 'bandpass', 1100, 0.4, level, 0.75, pan), 800, 1600), 1));
 
     // ---- Sesler ----
     function gull(t) {                                            // martı: burunsu, inip çıkan 2-5 çığlık
@@ -107,12 +105,9 @@
 
     if (theme === 'sea' || theme === 'lagoon') {
       const lagoon = theme === 'lagoon', K = lagoon ? 0.55 : 1;
-      breeze(BREEZE[theme]);
-      bed(white, 'bandpass', 1300, 0.3, 0.012 * K, 0.9, 0);       // uzaktan sürekli kıyı uğultusu
       const surge = bed(white, 'bandpass', 500, 0.35, 0.0005, 0.9);   // dalganın yükselip kırılması
-      const foam = bed(white, 'highpass', 2600, 0.5, 0.0005, 0.85);   // köpük hışırtısı
+      const foam = bed(white, 'bandpass', 1500, 0.5, 0.0005, 0.85);   // köpük hışırtısı
       const wash = bed(white, 'bandpass', 1800, 0.45, 0.0005, 0.85);  // dalga çekilirken
-      const fizz = panned(master, 0);
       every(lagoon ? 8 : 6.5, lagoon ? 13 : 10.5, 'any', t => {
         const k = rand(0.7, 1.25) * K, side = Math.random() < 0.5 ? -1 : 1, tc = t + rand(2.1, 2.6);
         // yaklaşma ve kırılma: ses yükselirken tonu açılır, kırılınca hızla söner
@@ -122,19 +117,13 @@
         wash.g.gain.setTargetAtTime(0.03 * k, tc + 0.7, 0.9);   wash.g.gain.setTargetAtTime(0.0005, tc + 2.2, 1.5);
         wash.f.frequency.setValueAtTime(2600, tc + 0.7);        wash.f.frequency.setTargetAtTime(1000, tc + 1.2, 1.6);
         for (const x of [surge, foam, wash]) { x.p.pan.setValueAtTime(side * -0.4, t); x.p.pan.linearRampToValueAtTime(side * 0.4, t + 6); }
-        for (let i = 0, n = Math.round(14 * k); i < n; i++)      // çekilen köpüğün çıtırtısı
-          hit(tc + 0.4 + rand(0, 3.5), rand(0.02, 0.05), rand(4500, 7500), 4, rand(0.005, 0.016), fizz);
       }, 2);
-      if (lagoon) every(1.2, 3.5, 'any', t => hit(t, rand(0.08, 0.22), rand(2200, 4200), 3, rand(0.012, 0.03), panned(master, rand(-0.8, 0.8))), 1);   // lagünde su şapırtısı
+      if (lagoon) every(1.2, 3.5, 'any', t => hit(t, rand(0.08, 0.22), rand(1500, 2800), 3, rand(0.008, 0.02), panned(master, rand(-0.8, 0.8))), 1);   // lagünde su şapırtısı
       every(lagoon ? 25 : 9, lagoon ? 60 : 24, 'day', gull, 7);
     } else if (theme === 'meadow') {
-      breeze(BREEZE.meadow);
-      every(3, 7, 'any', gust(bed(white, 'bandpass', 4200, 0.7, 0.002, 0.6, 0.2), 3200, 5200), 2);   // otların hışırtısı
       every(1.2, 5, 'day', t => songbird(t, master), 2);
       crickets();
     } else if (theme === 'forest') {
-      breeze(BREEZE.forest);
-      every(2.5, 6, 'any', gust(bed(white, 'bandpass', 2600, 0.5, 0.0035, 0.6, 0.25), 1900, 3600), 2);   // yaprak hışırtısı
       // Orman yankısı: kuş sesleri sönerek tekrarlar
       const send = ac.createGain(), delay = ac.createDelay(1), fb = ac.createGain();
       delay.delayTime.value = 0.23; fb.gain.value = 0.3;
@@ -150,10 +139,8 @@
         tone(t, 0.35, [390, 370], 0.07, out, 'sine', 0.08);
         tone(t + 0.55, 0.7, [380, 400, 345], 0.08, out, 'sine', 0.12);
       }, 8);
-    } else {                                                      // kasaba: meltem, kıyıya vuran su, serçe, çan
-      breeze(BREEZE.town);
-      every(3, 7, 'any', gust(bed(white, 'bandpass', 2000, 0.5, 0.006, 0.8, -0.3), 1500, 2800), 1);   // nehrin akış sesi
-      every(0.6, 2.2, 'any', t => hit(t, rand(0.05, 0.14), rand(2200, 4600), 3, rand(0.006, 0.02), panned(master, rand(-0.7, 0.7))), 1);   // su damlacıkları
+    } else {                                                      // kasaba: su damlacıkları, serçe, martı, çan
+      every(0.6, 2.2, 'any', t => hit(t, rand(0.05, 0.14), rand(1500, 2800), 3, rand(0.004, 0.012), panned(master, rand(-0.7, 0.7))), 1);   // su damlacıkları
       every(3, 11, 'day', t => songbird(t, master), 4);
       every(8, 22, 'day', gull, 12);
       every(60, 120, 'day', t => {                                // kilise çanı: uyumsuz üst sesler, uzun sönüş
