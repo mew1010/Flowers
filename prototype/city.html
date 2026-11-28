@@ -7,6 +7,7 @@
 <!--
   İtalyan kasabası teması (kuş bakışı; 2D tuval)
   - Evler simgelerin altında kurulur (küçük ev, apartman, avluyu saran halka binalar); nehir ve sokaklar çevrelerinden kıvrılır, boşluklar koru, bağ, meydan ve kilise olur
+  - city-base.js: ilk görünümün nehir, cadde ve meydan koordinatları
   - city-plan.js: planlama ve durağan görüntü (simgeler değişince bir kez çizilir, eskisiyle yenisi yumuşakça geçer); city-life.js: her karede hareket edenler
 -->
 <style>
@@ -27,6 +28,7 @@
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
+<script src="city-base.js"></script>
 <script src="city-plan.js"></script>
 <script src="city-life.js"></script>
 <script>
@@ -41,7 +43,7 @@ const SLIDERS = ['time', 'life', 'vehicles', 'boats'];
 
 const cv = document.getElementById('art');
 const ctx = cv.getContext('2d');
-const seed = 736904;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
+const seed = 736904;   // sahnenin tek görüntüsü; ilk yerleşim city-base.js'ten, simgeler gerektirirse değişir
 let W = innerWidth, H = innerHeight, icons = [];
 let epoch = 0, planKey = '', base = null, layer = null, previous = null, fadeFrom = 0, dirtyAt = Infinity;
 let night = 0, nightTarget = 0, nightLast = 0, cityT = 0, tLast = 0, paused = false, lastT = 0;
@@ -49,10 +51,10 @@ let iconsSeen = false;
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, burada ışıkları yanan görüntüye geçilir
 const glow = cityLife.sprite('rgba(255,196,110,0.9)'), beam = cityLife.sprite('rgba(255,236,176,0.8)', 96, 72);
 
-// Durağan görüntüyü yeniden çiz. Nehrin, caddelerin ve meydanların yeri yalnız boyut değişince ve açılışta yenilenir
+// Durağan görüntüyü yeniden çiz. Nehir, cadde ve meydan iskeleti yalnız boyut değişince ve açılışta kayıtlı haline döner
 function build() {
   const want = [W, H, epoch].join(',');
-  if (want !== planKey) { planKey = want; base = null; }
+  if (want !== planKey) { planKey = want; base = cityPlan.fit(cityBase, W, H); }
   const plan = cityPlan.plan(seed, W, H, icons, base);
   base = plan.base;
   const canvas = document.createElement('canvas');

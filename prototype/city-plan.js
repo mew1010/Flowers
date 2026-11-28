@@ -105,11 +105,21 @@ const cityPlan = (() => {
     return [...spots.values()];
   }
 
+  const unitOf = (W, H) => clamp(Math.min(W / 1920, H / 1080), 0.7, 1.25);
+  // Kayıtlı iskeleti ekran boyutuna uyarlar; her çağrıda taze kopya (plan() üstüne yazar)
+  function fit(saved, W, H) {
+    const at = q => ({ ...q, x: q.x * W / saved.W, y: q.y * H / saved.H }), k = unitOf(W, H) / unitOf(saved.W, saved.H);
+    return {
+      river: { across: saved.river.across, pts: saved.river.pts.map(at) }, mains: saved.mains.map(m => m.map(at)),
+      places: saved.places.map(q => ({ ...at(q), r: q.r * k, R: q.R * k })), second: saved.second,
+    };
+  }
+
   // base: önceki planın sabit iskeleti (nehir, ana caddeler, meydanlar); yoksa yeniden kurulur
   function plan(seed, W, H, icons, base) {
     const bare = !icons.length;
     if (bare) icons = hamlets(seed, W, H);
-    const rnd = rng((seed | 0) ^ 0x2c1b3c6d), unit = clamp(Math.min(W / 1920, H / 1080), 0.7, 1.25);
+    const rnd = rng((seed | 0) ^ 0x2c1b3c6d), unit = unitOf(W, H);
     const wind = noise(seed ^ 11), meander = noise(seed ^ 29);
     // Evin kapladığı yer simgeden büyüktür (çatı yukarı taşar): sokak, nehir ve ağaç bunun dışında kalır
     const lots = icons.map(r => ({ x: r.x - 6, y: r.y - 30, w: r.w + 12, h: r.h + 36 }));
@@ -434,8 +444,8 @@ const cityPlan = (() => {
 
     /* Meydanlar ve kilise: en geniş boşluklar */
     const places = [];
-    const widest = (need, nearRoad) => {
-      let best = null, top = need;
+    const widest = (need, nearRoad, home) => {             // home: en geniş yer yerine o noktaya en yakın yeterli yer
+      let best = null, top = -Infinity;
       for (let i = 0; i < N; i++) {
         const x = px(i), y = py(i);
         if (x < 80 || y < 80 || x > W - 80 || y > H - 120) continue;
@@ -443,7 +453,8 @@ const cityPlan = (() => {
         for (const q of places) room = Math.min(room, Math.hypot(q.x - x, q.y - y) - q.r - 130);
         if (nearRoad && roadGap[i] > 40) continue;
         room = Math.min(room, 120 * unit) + wind(x / 60, y / 60) * 6;
-        if (room > top) { top = room; best = { x, y, r: Math.min(room, 112 * unit) }; }
+        const score = home ? -Math.hypot(x - home.x, y - home.y) : room;
+        if (room > need && score > top) { top = score; best = { x, y, r: Math.min(room, 112 * unit) }; }
       }
       if (best) places.push(best);
       return best;
@@ -452,9 +463,17 @@ const cityPlan = (() => {
       const church = widest(70 * unit, false); if (church) church.kind = 'church';
       for (let k = 0; k < 2; k++) { const q = widest(52 * unit, true); if (q) { q.kind = 'piazza'; q.r *= 0.85; } }
       for (const q of places) q.R = q.r;
-    } else for (const q of base.places) {                     // simge ya da nehir yaklaşınca küçülür, çok sıkışırsa kalkar
-      const i = (Math.round(q.y / G) + M) * cols + Math.round(q.x / G) + M, r = Math.min(q.R, dist[i] - 14, riverGap[i] - 18);   // widest'in 6 px'lik gürültü payı
-      if (r >= q.R * (q.kind === 'church' ? 0.8 : 0.6)) places.push({ ...q, r });
+    } else {
+      const lost = [];
+      for (const q of base.places) {                          // simge ya da nehir yaklaşınca küçülür, çok sıkışırsa taşınır
+        const i = (Math.round(q.y / G) + M) * cols + Math.round(q.x / G) + M, r = Math.min(q.R, dist[i] - 14, riverGap[i] - 18);   // widest'in 6 px'lik gürültü payı
+        if (r >= q.R * (q.kind === 'church' ? 0.8 : 0.6)) places.push({ ...q, r }); else lost.push(q);
+      }
+      for (const old of lost) {                               // base değişmez: yer açılınca eski noktasına döner
+        const church = old.kind === 'church', need = (church ? 70 : 52) * unit;
+        const q = widest(Math.max(need, old.R * 0.8), !church, old) || widest(need, !church, old);
+        if (q) { q.kind = old.kind; if (!church) q.r *= 0.85; q.R = q.r; }
+      }
     }
 
     const p = { seed, W, H, unit, icons, bare, river, roads, places, dist: sample(dist), riverGap: sample(riverGap), roadGap: sample(roadGap), iconDist, townDist };
@@ -1148,5 +1167,5 @@ const cityPlan = (() => {
     return Object.assign(scene, { bad: bad + covered + blocked + homeless.length });
   }
 
-  return { plan, draw, rng, lineDist, boat };
+  return { plan, fit, draw, rng, lineDist, boat };
 })();
