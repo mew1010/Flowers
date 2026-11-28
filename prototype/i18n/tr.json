@@ -1,7 +1,10 @@
 {
   "name": "Türkçe",
   "ui": {
-    "adaptive": "Uyarlanır",
+    "settings": "Ayarlar",
+    "autostart": "Windows ile başlat",
+    "shade": "Simgeleri gölgelendir",
+    "shadeTitle": "Simgelerin ve adlarının arkasına yumuşak bir gölge koyar; okumak kolaylaşır",
     "themes": "Temalar",
     "collectionTitle": "Manzaranızı bulun.",
     "collectionSubtitle": "Simgeleriniz manzaranın bir parçası olsun.",
@@ -14,8 +17,10 @@
     "qualityLow": "Düşük",
     "pauseNote": "Tam ekran oyun, video ya da uygulama açıkken ve masaüstü görünmüyorken tüm animasyonlar durur.",
     "language": "Dil",
-    "langAuto": "Sistem varsayılanı",
-    "langAutoWith": "Sistem varsayılanı ({name})",
+    "checkUpdates": "Güncellemeleri denetle",
+    "versionLabel": "Sürüm {version}",
+    "pause": "Animasyonu duraklat",
+    "pauseTitle": "Yalnız masaüstü duvar kâğıdı durur, önizleme oynamaya devam eder. Flowers yeniden açılınca duraklatma kalkar",
     "autostartBlocked": "Windows ile başlatma engellenmiş olabilir",
     "autostartWarnSw": "Flowers bu kez otomatik başlamadı; {sw} engellemiş olabilir. {sw} uygulamasını açın, başlangıç yöneticisinde Flowers'ı bulun ve izin verin.",
     "autostartWarnGeneric": "Flowers bu kez otomatik başlamadı; güvenlik yazılımınız veya Windows başlangıç uygulamaları ayarı engellemiş olabilir. Flowers'ı güvenlik yazılımınızın başlangıç yöneticisinden ya da Windows Ayarlar → Uygulamalar → Başlangıç bölümünden etkinleştirin.",
@@ -27,8 +32,10 @@
     "updateWorking": "Güncelleniyor…",
     "updateInstalling": "Güncelleme kuruluyor…",
     "updateFailed": "Güncelleme başarısız oldu. İnternet bağlantınızı kontrol edip tekrar deneyin.",
-    "updateCheckingTitle": "Güncellemeler denetleniyor",
-    "updateChecking": "Güncelleme sunucusuna bağlanılıyor ve yeni sürüm aranıyor…",
+    "duck": "Başka ses çalarken sus",
+    "duckTitle": "Video, müzik ya da arama sesi duyulunca tema sesi susar, ortalık sessizleşince geri gelir",
+    "close": "Kapat",
+    "updateLatest": "Flowers {version} güncel.",
     "updateFailedTitle": "Güncelleme tamamlanamadı",
     "updateCheckFailedTitle": "Güncellemeler denetlenemedi",
     "livePreview": "Canlı önizleme",
@@ -44,9 +51,8 @@
     "badgeSoon": "Yakında",
     "dblclickReset": "Sıfırlamak için çift tıklayın ({v})",
     "statsTitle": "Flowers'ın şu an kullandığı kaynaklar (duvar kâğıdı dahil). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
-    "statsNoGpu": "Ekran kartı verisi bu bilgisayarda alınamıyor",
-    "updateLatestTitle": "En son sürümü kullanıyorsunuz",
-    "updateLatest": "Flowers {version} güncel."
+    "statsHigh": "Kullanım yüksek: akıcılığı, kaliteyi ya da canlılığı düşürün",
+    "statsNoGpu": "Ekran kartı verisi bu bilgisayarda alınamıyor"
   },
   "host": {
     "traySettings": "Ayarlar…",
@@ -66,7 +72,6 @@
     "trayUpdate": "Güncellemeleri denetle",
     "trayVersion": "sürüm {version}",
     "updateTitle": "Flowers güncelleme",
-    "updateChecking": "Güncellemeler denetleniyor…",
     "updateNone": "En son sürümü kullanıyorsunuz ({version}).",
     "updateFound": "Yeni sürüm {version} bulundu. Güncelleniyor; program birkaç saniye içinde yeniden açılacak.",
     "updateManual": "Yeni sürüm {version} var. Bu kopya git ile alınmadığı için otomatik güncellenemiyor; GitHub sayfası açılıyor.",
@@ -89,17 +94,18 @@
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
+        "season": {"label": "Mevsim", "hint": "Deniz, kum ve kıyı canlıları mevsime göre değişir. Otomatik takvime uyar", "options": ["İlkbahar", "Yaz", "Sonbahar", "Kış", "Otomatik"]},
         "lively": {"label": "Canlılık", "hint": "Palmiye, balık, yunus, yengeç ve martı sayısı", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "meadow": {
       "name": "Çayır",
       "desc": "Mürekkep ve suluboya bir çayır; simgeleriniz koyu yeşil gölgeler düşüren beyaz bulutların içinde saklanır",
-      "groups": ["Görünüm", "Simgelerin çevresi", "Karakterler", "Doğa"],
+      "groups": ["Görünüm", "Karakterler", "Doğa"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "sigma": { "label": "Bulut boyutu", "hint": "Simgelerinizin çevresindeki bulutların ne kadar yayılacağı" },
-        "showCat": { "label": "Kedi", "hint": "Çimende dinlenen küçük kara kedi", "options": ["Gizle", "Göster"] },
+        "season": {"label": "Mevsim", "hint": "Çimen, ağaçlar ve çiçekler mevsime göre değişir; kışın çayır karla kaplanır. Otomatik takvime uyar", "options": ["İlkbahar", "Yaz", "Sonbahar", "Kış", "Otomatik"]},
+        "showCat": { "label": "Kediler", "hint": "Küçük kara kedi ve çimende uyuyan, gezinen, yuvarlanan arkadaşları", "options": ["Gizle", "Göster"] },
         "showDecor": { "label": "Doğa", "hint": "Patika, gölet, ağaçlar, taşlar ve çiçekler", "options": ["Gizle", "Göster"] },
         "showFauna": { "label": "Canlılar", "hint": "Kelebekler, kuş gölgeleri ve gece ateş böcekleri", "options": ["Gizle", "Göster"] }
       }

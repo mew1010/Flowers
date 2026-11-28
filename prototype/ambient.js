@@ -1,5 +1,5 @@
 /* Tema sesleri: ses dosyası ve internet yok, hepsi WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
-   Ana programın ayar iletisindeki vol (0-100; ses kapalıyken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
+   Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
   const THEME = { flat: 'sea', maldives: 'lagoon', meadow: 'meadow', forest: 'forest', city: 'town' }[PAGE];

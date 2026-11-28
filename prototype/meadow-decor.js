@@ -1,6 +1,6 @@
 // Çayırın çevre ayrıntıları: patika, gölet, ağaçlar, taşlar ve çiçek öbekleri iki dokuya çizilir (yalnız tohum ya da boyut değişince ve simgeler ilk kez gelince yeniden çizilir);
 // kelebek, kuş gölgesi ve ateş böceklerinin yeri her karede hesaplanıp gölgelendiriciye verilir.
-// Tema sayfasından kullandıkları: gl, W, H, TASKBAR, icons, seed, P, decorEpoch.
+// Tema sayfasından kullandıkları: gl, W, H, TASKBAR, icons, seed, P, decorEpoch (ve daylight.js'ten flowersSeason).
 const meadowDecor = (() => {
   const TAU = Math.PI * 2;
   const rng = a => () => {
@@ -14,6 +14,32 @@ const meadowDecor = (() => {
     const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(px - a.x - dx * t, py - a.y - dy * t);
   };
+  // Mevsim renkleri: 0 ilkbahar, 1 yaz (asıl görünüm), 2 sonbahar, 3 kış. ground: orta, açık, koyu çayır; trees: koyudan açığa taç katmanları
+  const rgb = (r, g, b) => [r / 255, g / 255, b / 255];
+  const LEAF = ['#3f6a2c', '#56853a', '#74a447', '#9cc35c'];
+  const GREEN = {
+    ink: rgb(61, 97, 46), shadow: rgb(143, 168, 133), tuft: ['rgba(62,98,40,0.80)', 'rgba(95,134,54,0.85)'], trees: [LEAF],
+    speck: ['rgba(190,220,110,0.65)', 'rgba(36,66,26,0.50)'], treeShadow: 'rgba(46,80,38,0.30)',
+    path: ['rgba(116,128,60,0.20)', 'rgba(163,145,92,0.55)', '#cbb983', 'rgba(226,210,163,0.65)'],
+    bank: ['rgba(94,116,52,0.35)', '#a99a6c', '#7d7650'], water: ['#3f7c8c', '#5a9ba2', '#86bdb4'], reed: ['#4f7430', '#759642'],
+    flowers: 1, flowerSize: 1,
+  };
+  const SEASONS = [
+    { ...GREEN, ground: [rgb(145, 194, 107), rgb(189, 224, 140), rgb(117, 173, 92)], flowerSize: 1.6, blossom: ['#f7c6d8', '#fdeaf1'] },
+    { ...GREEN, ground: [rgb(158, 191, 107), rgb(194, 212, 133), rgb(133, 173, 92)] },
+    { ...GREEN, ground: [rgb(186, 168, 96), rgb(214, 194, 117), rgb(166, 134, 76)], ink: rgb(115, 84, 41), shadow: rgb(168, 148, 120),
+      tuft: ['rgba(122,92,40,0.80)', 'rgba(160,124,56,0.85)'], speck: ['rgba(255,214,110,0.65)', 'rgba(96,44,18,0.45)'], treeShadow: 'rgba(96,70,32,0.30)',
+      trees: [['#8a4a1e', '#b8641f', '#d98a2b', '#efb643'], ['#6f2a1c', '#98391f', '#c0532a', '#de7d3a'], ['#8a6a1e', '#b48d22', '#d6af2f', '#efd058']],
+      reed: ['#8a6c30', '#a98c44'], flowers: 3, leaves: ['#c4561f', '#e09a2c', '#8f3a1d', '#e8c34a'] },
+    { ground: [rgb(219, 227, 237), rgb(242, 245, 247), rgb(196, 212, 230)], ink: rgb(140, 148, 152), shadow: rgb(170, 186, 220),
+      tuft: ['rgba(132,122,100,0.70)', 'rgba(168,158,132,0.70)'], trees: [['#4d5f52', '#7d9086', '#c9d6dc', '#f6f9fb']],
+      speck: ['rgba(255,255,255,0.90)', 'rgba(60,76,66,0.40)'], treeShadow: 'rgba(96,118,150,0.30)',
+      path: ['rgba(150,166,190,0.22)', 'rgba(158,156,156,0.45)', '#cfccc4', 'rgba(236,238,242,0.70)'],
+      bank: ['rgba(150,170,195,0.35)', '#e9eef3', '#b9c8d6'], water: ['#9dbdd2', '#bdd6e4', '#e0edf3'], reed: ['#8d7c58', '#ab9a74'],
+      flowers: 0, flowerSize: 1, snow: true },
+  ];
+  const seasonNow = () => P.season === 4 ? flowersSeason() : P.season;      // 4 = takvime uyar
+  let look = SEASONS[1];
   let textures = null, signature = '', scene = null;
 
   /* ---------- Yerleşim ---------- */
@@ -122,10 +148,10 @@ const meadowDecor = (() => {
       path.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](p.x + (rnd() - 0.5) * jitter, p.y + (rnd() - 0.5) * jitter));
       ctx.stroke();
     };
-    stroke(38, 'rgba(116,128,60,0.20)', 5);
-    stroke(29, 'rgba(163,145,92,0.55)', 3);
-    stroke(24, '#cbb983', 2);
-    stroke(14, 'rgba(226,210,163,0.65)', 5);
+    stroke(38, look.path[0], 5);
+    stroke(29, look.path[1], 3);
+    stroke(24, look.path[2], 2);
+    stroke(14, look.path[3], 5);
     for (let k = 1; k < path.length; k++) {
       const a = path[k - 1], b = path[k], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
       for (let i = 0; i < len / 7; i++) {
@@ -142,7 +168,7 @@ const meadowDecor = (() => {
     ctx.lineCap = 'round';
     for (let i = 0; i < 6; i++) {
       const dx = (i - 2.5) * 2.1 * k, len = (6 + rnd() * 7) * k;
-      ctx.strokeStyle = i % 2 ? 'rgba(62,98,40,0.80)' : 'rgba(95,134,54,0.85)';
+      ctx.strokeStyle = look.tuft[i % 2];
       ctx.lineWidth = 1.25;
       ctx.beginPath(); ctx.moveTo(x + dx * 0.4, y);
       ctx.quadraticCurveTo(x + dx, y - len * 0.65, x + dx * 1.8, y - len * (0.7 + rnd() * 0.3));
@@ -157,6 +183,7 @@ const meadowDecor = (() => {
     ctx.fillStyle = g; blob(ctx, x, y, r, ry, 0.22, rng(state), 11); ctx.fill();
     ctx.strokeStyle = 'rgba(70,70,55,0.50)'; ctx.lineWidth = 0.9; ctx.stroke();
     dot(ctx, x - r * 0.28, y - ry * 0.3, r * 0.28, ry * 0.18, 'rgba(255,253,240,0.55)', -0.4);
+    if (look.snow) dot(ctx, x - r * 0.08, y - ry * 0.34, r * 0.74, ry * 0.5, 'rgba(250,252,255,0.94)', -0.15);
   }
   function clover(ctx, x, y, rnd) {
     for (let i = 0; i < 16; i++) {
@@ -174,7 +201,7 @@ const meadowDecor = (() => {
   ];
   function flowerCluster(ctx, x, y, rnd) {
     const type = FLOWER_TYPES[Math.floor(rnd() * FLOWER_TYPES.length)];
-    const count = 7 + Math.floor(rnd() * 18), spread = 18 + rnd() * 26;
+    const count = Math.round((7 + Math.floor(rnd() * 18)) * look.flowerSize), spread = (18 + rnd() * 26) * Math.sqrt(look.flowerSize);
     for (let i = 0; i < count; i++) {
       const a = rnd() * TAU, d = Math.sqrt(rnd()) * spread, fx = x + Math.cos(a) * d * 1.3, fy = y + Math.sin(a) * d * 0.85;
       const r = type.r * (0.65 + rnd() * 0.55), turn = rnd() * TAU;
@@ -191,11 +218,9 @@ const meadowDecor = (() => {
   function drawPond(ctx, s) {
     const { pond: p, rnd } = s;
     const state = (rnd() * 1e9) | 0, shape = (grow) => blob(ctx, p.x, p.y, p.rx + grow, p.ry + grow, 0.2, rng(state));
-    ctx.fillStyle = 'rgba(94,116,52,0.35)'; shape(15); ctx.fill();
-    ctx.fillStyle = '#a99a6c'; shape(7); ctx.fill();
-    ctx.fillStyle = '#7d7650'; shape(2); ctx.fill();
+    [15, 7, 2].forEach((grow, i) => { ctx.fillStyle = look.bank[i]; shape(grow); ctx.fill(); });
     const g = ctx.createRadialGradient(p.x + p.rx * 0.12, p.y + p.ry * 0.12, p.ry * 0.1, p.x, p.y, p.rx);
-    g.addColorStop(0, '#3f7c8c'); g.addColorStop(0.6, '#5a9ba2'); g.addColorStop(1, '#86bdb4');
+    g.addColorStop(0, look.water[0]); g.addColorStop(0.6, look.water[1]); g.addColorStop(1, look.water[2]);
     ctx.fillStyle = g; shape(-2); ctx.fill();
     ctx.save(); shape(-2); ctx.clip();
     ctx.filter = 'blur(7px)';
@@ -204,15 +229,25 @@ const meadowDecor = (() => {
     ctx.ellipse(p.x, p.y + 6, p.rx * 0.96, p.ry * 0.96, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
     ctx.filter = 'none'; ctx.restore();
     ctx.strokeStyle = 'rgba(42,74,56,0.55)'; ctx.lineWidth = 1.2; shape(-2); ctx.stroke();
+    if (look.snow) {                                       // buz üstünde ince çatlaklar
+      ctx.save(); shape(-2); ctx.clip(); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 7; i++) {
+        let x = p.x + (rnd() - 0.5) * p.rx * 1.4, y = p.y + (rnd() - 0.5) * p.ry * 1.4, a = rnd() * TAU;
+        ctx.beginPath(); ctx.moveTo(x, y);
+        for (let k = 0; k < 4; k++) { a += (rnd() - 0.5) * 1.2; x += Math.cos(a) * p.rx * 0.13; y += Math.sin(a) * p.ry * 0.13; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     // nilüfer
-    const pads = 6 + Math.floor(rnd() * 4), side = rnd() * TAU;
+    const pads = look.snow ? 0 : 6 + Math.floor(rnd() * 4), side = rnd() * TAU;
     for (let i = 0; i < pads; i++) {
       const a = side + (rnd() - 0.5) * 2.2, d = 0.35 + rnd() * 0.45;
       const x = p.x + Math.cos(a) * p.rx * d, y = p.y + Math.sin(a) * p.ry * d, r = 6 + rnd() * 6, cut = rnd() * TAU;
       const pad = (ox, oy, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x + ox, y + oy); ctx.ellipse(x + ox, y + oy, r, r * 0.8, 0, cut + 0.35, cut + TAU - 0.15); ctx.closePath(); ctx.fill(); };
       pad(2.5, 3.5, 'rgba(20,50,45,0.35)'); pad(0, 0, rnd() < 0.5 ? '#628f40' : '#77a44a');
       ctx.strokeStyle = 'rgba(200,225,150,0.45)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(cut + Math.PI) * r * 0.75, y + Math.sin(cut + Math.PI) * r * 0.6); ctx.stroke();
-      if (i % 3 === 0) {
+      if (i % 3 === 0 && !look.leaves) {
         for (let k = 0; k < 7; k++) { const t = k * TAU / 7; dot(ctx, x + Math.cos(t) * 3, y - 1 + Math.sin(t) * 2.4, 3.2, 1.5, '#f6cbd8', t); }
         dot(ctx, x, y - 1, 1.8, 1.5, '#f4c531');
       }
@@ -222,7 +257,7 @@ const meadowDecor = (() => {
       const a = rnd() * TAU, bx = p.x + Math.cos(a) * (p.rx + 1), by = p.y + Math.sin(a) * (p.ry + 1);
       for (let i = 0; i < 13; i++) {
         const x = bx + (rnd() - 0.5) * 30, y = by + (rnd() - 0.5) * 13, len = 14 + rnd() * 20, lean = (rnd() - 0.35) * 12;
-        ctx.strokeStyle = i % 2 ? '#4f7430' : '#759642'; ctx.lineWidth = 1.5;
+        ctx.strokeStyle = look.reed[i % 2]; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.3, y - len * 0.6, x + lean, y - len); ctx.stroke();
         if (i % 4 === 0) dot(ctx, x + lean, y - len, 1.9, 4.6, '#7a4e2c', lean * 0.03);
       }
@@ -232,18 +267,19 @@ const meadowDecor = (() => {
       stone(ctx, p.x + Math.cos(a) * (p.rx + grow), p.y + Math.sin(a) * (p.ry + grow), 4 + rnd() * 7, rnd);
     }
   }
-  function drawTree(ctx, t, rnd) {
+  function drawTree(ctx, t, rnd, index) {
     const { x, y, r } = t;
     ctx.save(); ctx.filter = 'blur(5px)';
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * TAU;
-      dot(ctx, x + r * 0.5 + Math.cos(a) * r * 0.55, y + r * 0.66 + Math.sin(a) * r * 0.46, r * 0.44, r * 0.38, 'rgba(46,80,38,0.30)');
+      dot(ctx, x + r * 0.5 + Math.cos(a) * r * 0.55, y + r * 0.66 + Math.sin(a) * r * 0.46, r * 0.44, r * 0.38, look.treeShadow);
     }
-    dot(ctx, x + r * 0.5, y + r * 0.66, r * 0.8, r * 0.66, 'rgba(46,80,38,0.30)');
+    dot(ctx, x + r * 0.5, y + r * 0.66, r * 0.8, r * 0.66, look.treeShadow);
     ctx.restore();
     const clump = (cx, cy, cr, color) => { ctx.fillStyle = color; blob(ctx, cx, cy, cr, cr * 0.93, 0.26, rnd, 15); ctx.fill(); };
-    const layers = [['#3f6a2c', 0.74, 0.44, 0], ['#56853a', 0.55, 0.38, 0.1], ['#74a447', 0.36, 0.29, 0.22], ['#9cc35c', 0.2, 0.19, 0.34]];
-    clump(x, y, r * 0.8, '#3f6a2c');
+    const leaf = look.trees[index % look.trees.length];
+    const layers = [[leaf[0], 0.74, 0.44, 0], [leaf[1], 0.55, 0.38, 0.1], [leaf[2], 0.36, 0.29, 0.22], [leaf[3], 0.2, 0.19, 0.34]];
+    clump(x, y, r * 0.8, leaf[0]);
     for (const [color, spread, size, lift] of layers) {
       const n = Math.round(6 + spread * 12);
       for (let i = 0; i < n; i++) {
@@ -255,7 +291,11 @@ const meadowDecor = (() => {
     }
     for (let i = 0; i < r * 3.2; i++) {
       const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.95, light = Math.cos(a) * -0.6 + Math.sin(a) * -0.8;
-      dot(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.9, 2.4, 1.2, light + rnd() * 0.8 > 0.45 ? 'rgba(190,220,110,0.65)' : 'rgba(36,66,26,0.50)', rnd() * 3);
+      dot(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.9, 2.4, 1.2, look.speck[light + rnd() * 0.8 > 0.45 ? 0 : 1], rnd() * 3);
+    }
+    if (look.blossom) for (let i = 0; i < r * 1.6; i++) {  // ilkbahar çiçekleri tacın ışık alan yanında
+      const a = rnd() * TAU, d = Math.sqrt(rnd()) * r * 0.8;
+      dot(ctx, x - r * 0.12 + Math.cos(a) * d, y - r * 0.14 + Math.sin(a) * d * 0.9, 2.1, 1.9, look.blossom[i % 2]);
     }
   }
 
@@ -284,15 +324,21 @@ const meadowDecor = (() => {
     if (P.showDecor === 1) {
       const rnd = scene.rnd;
       drawPath(g, scene);
-      for (const c of scene.clovers) clover(g, c.x, c.y, rnd);
+      if (!look.leaves && !look.snow) for (const c of scene.clovers) clover(g, c.x, c.y, rnd);
+      if (look.leaves) for (const c of scene.clovers.concat(scene.trees, scene.trees, scene.trees)) {   // dökülen yapraklar
+        for (let i = 0; i < 26; i++) {
+          const a = rnd() * TAU, d = (c.r || 4) * 0.7 + rnd() * (c.r ? c.r * 0.9 : 26);
+          dot(g, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d * 0.8, 3, 1.7, look.leaves[Math.floor(rnd() * 4)], rnd() * 3);
+        }
+      }
       for (const t of scene.tufts) tuft(g, t.x, t.y, 0.8 + rnd() * 0.5, rnd);
       for (const p of scene.stones) {
         const n = 1 + Math.floor(rnd() * 4);
         for (let i = 0; i < n; i++) stone(g, p.x + (rnd() - 0.5) * 30, p.y + (rnd() - 0.5) * 18, (i ? 3 : 7) + rnd() * 6, rnd);
       }
       if (scene.pond) drawPond(g, scene);
-      for (const t of scene.trees) drawTree(g, t, rnd);
-      for (const p of scene.flowers) flowerCluster(f, p.x, p.y, rnd);
+      scene.trees.forEach((t, i) => drawTree(g, t, rnd, i));
+      if (look.flowers) scene.flowers.forEach((p, i) => { if (i % look.flowers === 0) flowerCluster(f, p.x, p.y, rnd); });
     }
     upload(0, groundCanvas); upload(1, floraCanvas);
   }
@@ -305,7 +351,7 @@ const meadowDecor = (() => {
     let flyN = 0, birdN = 0, glowN = 0;
     if (P.showFauna === 1) {
       const ground = H - TASKBAR, flowerHomes = scene.flowers;   // manzara gizliyken de bu noktalar kelebek ve ateş böceklerinin "yuvası" olur
-      if (night < 1 && flowerHomes.length) for (let i = 0; i < 6; i++) {
+      if (night < 1 && !look.snow && flowerHomes.length) for (let i = 0; i < 6; i++) {
         const home = flowerHomes[Math.floor(hash(i, 1) * flowerHomes.length)];
         const at = time => [
           home.x + 85 * Math.sin(time * (0.21 + 0.09 * hash(i, 2)) + i * 2.1) + 28 * Math.sin(time * 1.13 + i),
@@ -329,7 +375,7 @@ const meadowDecor = (() => {
           birds.set([x, y, Math.atan2(dx, -dy), Math.sin(t * 6.5 + i * 1.7)], birdN * 4); birdN++;
         }
       }
-      if (night > 0.01) {
+      if (night > 0.01 && !look.snow) {
         const homes = P.showDecor === 1 ? scene.flowers.concat(scene.trees, scene.pond ? [scene.pond, scene.pond, scene.pond] : []) : scene.tufts;
         for (let i = 0; i < 32 && homes.length; i++) {
           const home = homes[Math.floor(hash(i, 21) * homes.length)], spread = 40 + (home.r || 20);
@@ -346,10 +392,11 @@ const meadowDecor = (() => {
   return {
     // Bu karede gölgelendiriciye verilecekleri döndürür; doku eskidiyse önce yeniden çizer
     prepare(t, night, k) {
-      const next = [W, H, seed, P.showDecor, decorEpoch, k].join(',');
-      if (next !== signature) { signature = next; build(k); }
-      const p = P.showDecor === 1 && scene.pond;
-      return Object.assign({ textures, pond: p ? [p.x, p.y, p.rx, p.ry] : [-1e4, -1e4, 1, 1], signature }, animate(t, night));
+      const season = seasonNow();
+      const next = [W, H, seed, P.showDecor, decorEpoch, k, season].join(',');
+      if (next !== signature) { signature = next; look = SEASONS[season] || SEASONS[1]; build(k); }
+      const p = P.showDecor === 1 && !look.snow && scene.pond;        // buzda halka ve parıltı olmaz
+      return Object.assign({ textures, look, season, pond: p ? [p.x, p.y, p.rx, p.ry] : [-1e4, -1e4, 1, 1], signature }, animate(t, night));
     },
     // Kedinin yatacağı yer sudan ve ağaçlardan uzak olmalı
     obstacles() {

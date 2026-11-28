@@ -26,6 +26,7 @@
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
 <script src="city-plan.js"></script>
 <script src="city-life.js"></script>
 <script>
@@ -33,26 +34,26 @@
 const QS = new URLSearchParams(location.search);
 const PREVIEW = QS.has('preview');
 // Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
-const P = { time: 1, life: 0.4, flow: 1, vehicles: 1, boats: 1, adaptive: 1, cap30: true, fps: 30, quality: 2 };
+const P = { time: 1, life: 0.4, flow: 1, vehicles: 1, boats: 1, cap30: true, fps: 30, quality: 2 };
 const DEFAULTS = Object.assign({}, P);
-const TOGGLES = ['vehicles', 'boats', 'adaptive'];
+const TOGGLES = ['vehicles', 'boats'];
 const SLIDERS = ['time', 'life', 'vehicles', 'boats'];
 
 const cv = document.getElementById('art');
 const ctx = cv.getContext('2d');
-let W = innerWidth, H = innerHeight, icons = [], seed = (Math.random() * 1e6) | 0;
+const seed = 736904;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
+let W = innerWidth, H = innerHeight, icons = [];
 let epoch = 0, planKey = '', base = null, layer = null, previous = null, fadeFrom = 0, dirtyAt = Infinity;
 let night = 0, nightTarget = 0, nightLast = 0, cityT = 0, tLast = 0, paused = false, lastT = 0;
 let iconsSeen = false;
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, burada ışıkları yanan görüntüye geçilir
 const glow = cityLife.sprite('rgba(255,196,110,0.9)'), beam = cityLife.sprite('rgba(255,236,176,0.8)', 96, 72);
 
-const visibleIcons = () => P.adaptive === 1 ? icons : [];
-// Durağan görüntüyü yeniden çiz. Nehrin, caddelerin ve meydanların yeri yalnız tohum ya da boyut değişince ve açılışta yenilenir
+// Durağan görüntüyü yeniden çiz. Nehrin, caddelerin ve meydanların yeri yalnız boyut değişince ve açılışta yenilenir
 function build() {
-  const want = [W, H, seed, epoch].join(',');
+  const want = [W, H, epoch].join(',');
   if (want !== planKey) { planKey = want; base = null; }
-  const plan = cityPlan.plan(seed, W, H, visibleIcons(), base);
+  const plan = cityPlan.plan(seed, W, H, icons, base);
   base = plan.base;
   const canvas = document.createElement('canvas');
   canvas.width = cv.width; canvas.height = cv.height;
@@ -73,7 +74,7 @@ function draw(now) {
     dirtyAt = Infinity; build();
     previous = old; fadeFrom = now = performance.now();
   }
-  const dn = nightLast ? Math.min((now - nightLast) / 2000, 1) : 1;
+  const dn = nightLast ? Math.max(0, Math.min((now - nightLast) / 2000, 1)) : 1;   // kare zamanı önceki ölçümden eski olabilir; gündüz kendiliğinden kararmasın
   nightLast = now;
   night = nightTarget > night ? Math.min(nightTarget, night + dn) : Math.max(nightTarget, night - dn);
   const fade = previous ? Math.min(Math.max(now - fadeFrom, 0) / 1500, 1) : 1;
@@ -129,23 +130,18 @@ function resize() {
   W = innerWidth; H = innerHeight;
   sizeCanvas();
 }
-function reseed(v) { seed = v; if (iconsSeen) commit(true); }
 
 /* ---------- Ayarlar ---------- */
 function applySettings(v) {
   flowersSun(v.sun);
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
-  let relayout = false;
   for (const k in v) {
     if ((!SLIDERS.includes(k) && !TOGGLES.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     if (TOGGLES.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
     P[k] = v[k];
-    if (k === 'adaptive') relayout = true;
   }
-  if (relayout) commit(true);
   flowersDaylight(P.time);
 }
 function drawGhosts() {

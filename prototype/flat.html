@@ -32,6 +32,8 @@
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="surprises.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script src="beach-palms.js"></script>
@@ -52,25 +54,39 @@ const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçü
 // Canlılık düzeyleri (Yok, Az, Normal, Çok): palmiye, martı, balık sürüsü, yunus grubu, yengeç sayısı
 const LIVELY = [
   { palms: 0, birds: 0, schools: 0, pods: 0, crabs: 0 },
-  { palms: 3, birds: 1, schools: 1, pods: 0, crabs: 1 },
-  { palms: 9, birds: 3, schools: 4, pods: 1, crabs: 4 },
+  { palms: 3, birds: 2, schools: 1, pods: 0, crabs: 1 },
+  { palms: 9, birds: 5, schools: 4, pods: 1, crabs: 4 },
   { palms: 20, birds: 8, schools: 10, pods: 3, crabs: 14 },
 ];
 const P = {
   time: 1,
   sigma: 85, warp: 34, shallow: 260, shoal: 110,
   speed: 22, runup: 120, wave: 1.6, spacing: 70, waves: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
-  lively: 2, cap30: true,
+  season: 4, lively: 2, cap30: true,
 };
-const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
+// Mevsim (ilkbahar, yaz, sonbahar, kış): deniz ve kum tonu, dalga boyu, kıyı canlıları, kum zambağının çiçeği. Yaz = temel görünüm
+const SEASONS = [
+  { sea: [0.96, 1.05, 1.0],  sand: [1.0, 1.01, 0.97],  sat: 1.06, wave: 1,    crabs: 1,   schools: 1,   turtle: true,  bloom: [0.97, 0.60, 0.74, 1] },
+  { sea: [1, 1, 1],          sand: [1, 1, 1],          sat: 1,    wave: 1,    crabs: 1,   schools: 1,   turtle: true,  bloom: [0.99, 0.98, 0.93, 1] },
+  { sea: [0.91, 0.93, 0.94], sand: [1.02, 0.93, 0.83], sat: 0.88, wave: 1.18, crabs: 0.6, schools: 1,   turtle: true,  bloom: [0.99, 0.98, 0.93, 0] },
+  { sea: [0.82, 0.90, 0.98], sand: [0.94, 0.97, 1.02], sat: 0.64, wave: 1.38, crabs: 0.3, schools: 0.6, turtle: false, bloom: [0.99, 0.98, 0.93, 0] },
+];
+const seasonNow = () => P.season === 4 ? flowersSeason() : P.season;      // 4 = takvime uyar
+let season = 1;
+const seasonLook = () => SEASONS[season] || SEASONS[1];
+function applyLively() {
+  season = seasonNow();
+  const L = LIVELY[P.lively] || LIVELY[2], S = seasonLook();
+  Object.assign(P, L, { crabs: Math.round(L.crabs * S.crabs), schools: Math.round(L.schools * S.schools) });
+}
 applyLively();
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'lively'];
+const SLIDERS = ['time', 'season', 'lively'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
    ====================================================================== */
-let seed = (Math.random() * 1e6) | 0;
+const seed = 934252;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
 function hash2(x, y, k = 0) {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -174,6 +190,10 @@ uniform float uScale, uSeed, uStep, uMix, uTime, uSpeed, uRunup, uShallow, uShoa
 uniform float uFishN, uDolN, uCrabN;
 uniform vec4 uFish[10];        // balık sürüsü: x, y, yön, kuyruk evresi
 uniform vec4 uFishK[10];       // tür (0 sardalya, 1 sarı balık, 2 vatoz), uzama, kıvrılma, yayılma
+uniform vec4 uFishS[10];       // sürüye özgü: genişlik, balık boyu, en-boy oranı, renk tonu
+uniform float uStrayN;
+uniform vec4 uStray[8];        // sürüden ayrılan balık: x, y, yön, kuyruk evresi
+uniform vec4 uStrayK[8];       // tür, boy, görünürlük, renk tonu
 uniform vec4 uDol[8];          // yunus: x, y, yön, sıçrama evresi (<0 su altı, 0-1 havada, 1-1.6 dalış köpüğü)
 uniform vec4 uCrab[14];        // yengeç: x, y, yön, bacak evresi
 uniform float uCrabA[14];      // yengecin görünürlüğü (kuma gömülürken söner)
@@ -185,6 +205,9 @@ uniform vec4 uTrack[24];       // yengeç izi: başlangıç x, y, bitiş x, y
 uniform float uTrackA[24];     // izin silinme durumu
 uniform vec4 uTurtle;          // yüzeye çıkan kaplumbağa: x, y, yön, kulaç evresi
 uniform vec2 uTurtleK;         // görünürlük, yüzeyde olma
+uniform vec3 uSea, uSand;      // mevsim tonu
+uniform float uSat;            // mevsim doygunluğu
+uniform vec4 uBloom;           // kum zambağının çiçek rengi ve görünürlüğü
 out vec4 o;
 
 // ---- Renk paleti (sRGB) ----
@@ -236,6 +259,24 @@ vec2 worley(vec2 p) {
   return vec2(sqrt(d1), sqrt(d2));
 }
 float segSD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+// Küçük balık (üstten, x ileri): gövde + çatal kuyruk
+float fishSD(vec2 e) {
+  float body = (length((e - vec2(1.0, 0.0)) / vec2(3.2, 1.3)) - 1.0) * 1.3;
+  float tail = max(abs(e.y) - (-e.x - 1.6) * 0.6, max(-e.x - 4.6, e.x + 1.6));
+  return min(body, tail);
+}
+// Balık rengi: iri ve küçük balıkta üçer ton; glint = yan dönen balığın gümüş parıltısı
+vec3 fishColor(vec3 col, float s, bool big, vec2 e, float tone, float glint) {
+  if (big) {
+    vec3 top = tone < 0.5 ? vec3(0.99, 0.78, 0.18) : tone < 0.75 ? vec3(0.98, 0.50, 0.24) : vec3(0.55, 0.80, 0.95);
+    vec3 fc = mix(top, vec3(0.86, 0.90, 0.80), ss(0.35, 1.0, abs(e.y)));
+    return mix(fc, vec3(0.12, 0.20, 0.24), 1.0 - ss(0.3, 0.8, length(e - vec2(3.0, 0.0))));
+  }
+  vec3 dim = tone < 0.4 ? vec3(0.18, 0.28, 0.36) : tone < 0.7 ? vec3(0.34, 0.36, 0.18) : vec3(0.12, 0.14, 0.34);
+  vec3 far = tone < 0.4 ? vec3(0.24, 0.50, 0.60) : tone < 0.7 ? vec3(0.42, 0.56, 0.36) : vec3(0.34, 0.44, 0.70);
+  vec3 back = mix(col * dim, far, ss(190.0, 330.0, s));                // koyu açık denizde koyu balık seçilmez, açık görünür
+  return mix(back, vec3(0.78, 0.90, 0.92), glint);
+}
 // Vatoz (üstten, x ileri): kanatları dalgalanan yayvan gövde + ince kuyruk
 float raySD(vec2 q, float ph) {
   float y = abs(q.y), u = clamp(y / 19.0, 0.0, 1.0);
@@ -394,6 +435,24 @@ void main() {
       spark = max(spark, (1.0 - ss(r * 0.5, r * 1.5, length((f - c) * cs))) * tw);
     }
     col = mix(col, vec3(0.95, 1.0, 1.0), spark * 0.85);
+    // Akıntı çizgileri: ters yönlere kayan iki gürültünün eşitlendiği ince, kıvrılan açık şeritler; öbek öbek görünür
+    vec2 cp = p * vec2(1.0, 2.2);
+    vec4 flowN = N(cp + vec2(t * 11.0, t * 3.0), 760.0);
+    float stream = 1.0 - ss(0.008, 0.045, abs(flowN.r - N(cp - vec2(t * 7.0, -t * 4.0), 540.0).g));
+    stream *= ss(0.46, 0.7, flowN.b) * ss(uShoal * 0.4, uShoal + 70.0, s);
+    col = mix(col, col * 1.12 + vec3(0.07, 0.13, 0.14), stream * 0.5);
+    // Minik dalgacıklar: seyrek hücrelerde yay biçiminde belirip biraz ilerleyerek söner
+    {
+      vec2 wq = rot(0.35) * p, wc = vec2(54.0, 34.0), cell = floor(wq / wc), sd = cell + uSeed * 0.07 + 211.0;
+      if (hash2(sd) < 0.24) {
+        float life = fract(t * (0.14 + 0.1 * hash2(sd + 1.0)) + hash2(sd + 2.0)), half_ = 4.0 + 5.0 * hash2(sd + 5.0);
+        vec2 e = wq - (cell + vec2(0.3, 0.32) + vec2(0.4, 0.36) * vec2(hash2(sd + 3.0), hash2(sd + 4.0))) * wc;
+        e.y += (life - 0.5) * 8.0 + e.x * e.x * 0.035;
+        float line_ = (1.0 - ss(0.4, 1.5, abs(e.y))) * (1.0 - ss(half_ * 0.5, half_, abs(e.x)));
+        float a = sin(3.14159 * life);
+        col = mix(col, vec3(0.82, 0.94, 0.95), line_ * a * a * 0.45 * ss(uShoal * 0.4, uShoal + 40.0, s));
+      }
+    }
 
     // Saydam sığlık: dibin göründüğü kadar sığ su; açığa gittikçe turkuaz örter (geçiş de tanecikle püskürtülür)
     float shoal = uShoal;
@@ -414,9 +473,10 @@ void main() {
     float under = ss(30.0, 55.0, s);
     for (int i = 0; i < 10; i++) {
       if (float(i) >= uFishN) break;
-      vec4 f = uFish[i], kd = uFishK[i];
+      vec4 f = uFish[i], kd = uFishK[i], sv = uFishS[i];
       vec2 d = p - f.xy;
-      if (dot(d, d) > 26000.0) continue;
+      float ext = max(1.0, sv.x * max(sv.z, 1.0 / sv.z));
+      if (dot(d, d) > 26000.0 * ext * ext) continue;
       vec2 q = rot(-f.z) * d;
       if (kd.x > 1.5) {
         float sh = raySD(rot(-f.z) * (d - vec2(9.0, 14.0)), f.w);
@@ -430,31 +490,34 @@ void main() {
       bool big = kd.x > 0.5;
       q.y -= kd.z * q.x * q.x;                          // dönerken sürü kıvrılır
       q /= vec2(kd.y, 1.0 / kd.y) * kd.w;               // hızlanınca uzar, ürkünce yayılır
-      vec2 cs = big ? vec2(22.0, 14.0) : vec2(11.0, 7.0);
-      vec2 hs = big ? vec2(68.0, 36.0) : vec2(66.0, 32.0);
+      vec2 cs = (big ? vec2(22.0, 14.0) : vec2(11.0, 7.0)) * sv.y;
+      vec2 hs = (big ? vec2(68.0, 36.0) : vec2(66.0, 32.0)) * sv.x * vec2(sv.z, 1.0 / sv.z);
       vec2 id = floor(q / cs);
       float spread = length((id + 0.5) * cs / hs);      // hücre merkezine göre karar verilir, balık yarım kesilmez
       if (spread >= 1.0) continue;
       vec2 key = id + float(i) * 37.0 + 0.5;
-      if (hash2(key) > (big ? 0.75 : 0.9) * (1.0 - spread * spread)) continue;
+      if (hash2(key) > (big ? 0.78 : 0.95) * (0.65 + 0.35 * fract(sv.w * 7.31)) * (1.0 - spread * spread)) continue;
       float beat = f.w + hash2(key + 3.1) * 6.28;
       vec2 e = q - (id + 0.5) * cs;
       e.x += (hash2(key + 1.7) - 0.5) * 2.0 + sin(beat * 0.5) * 0.5;
       e.y += (hash2(key + 5.3) - 0.5) * 2.0 + sin(beat) * 0.7 * clamp(-e.x / 4.0, 0.0, 1.0);
-      float size = big ? 1.7 : 0.85;
+      float size = (big ? 1.7 : 0.85) * sv.y;
       e /= size;
-      float body = (length((e - vec2(1.0, 0.0)) / vec2(3.2, 1.3)) - 1.0) * 1.3;
-      float tail = max(abs(e.y) - (-e.x - 1.6) * 0.6, max(-e.x - 4.6, e.x + 1.6));
-      float fm = ss(0.6, -0.6, min(body, tail) * size) * under;
-      if (big) {
-        vec3 fc = mix(vec3(0.99, 0.78, 0.18), vec3(0.86, 0.90, 0.80), ss(0.35, 1.0, abs(e.y)));
-        fc = mix(fc, vec3(0.12, 0.20, 0.24), 1.0 - ss(0.3, 0.8, length(e - vec2(3.0, 0.0))));
-        col = mix(col, fc, fm * 0.88);
-      } else {
-        float glint = step(0.9, fract(f.w / 12.566 + hash2(key + 9.2)));   // ara sıra yan dönen balık gümüşi parlar
-        vec3 back = mix(col * vec3(0.18, 0.28, 0.36), vec3(0.24, 0.50, 0.60), ss(190.0, 330.0, s));   // koyu açık denizde koyu balık seçilmez, açık görünür
-        col = mix(col, mix(back, vec3(0.78, 0.90, 0.92), glint), fm * 0.85);
-      }
+      float fm = ss(0.8, -0.8, fishSD(e) * size) * under;
+      float roll = fract(f.w / 12.566 + hash2(key + 9.2));
+      float glint = ss(0.76, 0.9, roll) * (1.0 - ss(0.9, 1.0, roll));      // ara sıra yan dönen balık gümüşi parlar; yumuşak açılıp söner
+      col = mix(col, fishColor(col, s, big, e, sv.w, glint), fm * (big ? 0.88 : 0.85));
+    }
+    for (int i = 0; i < 8; i++) {                       // sürüden anlık ayrılanlar
+      if (float(i) >= uStrayN) break;
+      vec4 f = uStray[i], k = uStrayK[i];
+      vec2 d = p - f.xy;
+      if (dot(d, d) > 144.0) continue;
+      bool big = k.x > 0.5;
+      float size = (big ? 1.7 : 0.85) * k.y;
+      vec2 e = rot(-f.z) * d / size;
+      e.y += sin(f.w) * 0.7 * clamp(-e.x / 4.0, 0.0, 1.0);
+      col = mix(col, fishColor(col, s, big, e, k.w, 0.0), ss(0.8, -0.8, fishSD(e) * size) * under * k.z * 0.88);
     }
 
     // ---------- Deniz kaplumbağası: derinde gölge olarak belirir, yüzeye çıkınca renkleri netleşir, çevresine halka yayar ----------
@@ -590,6 +653,59 @@ void main() {
         col = mix(col, dc, ss(0.6, -0.6, decoSD(q, kind, R)) * show);
       }
     }
+    // İç kumluk: seyrek küçük çakıl öbekleri, kabuklar ve kum zambakları
+    vec2 lc = floor(p / 40.0);
+    float lp = hash2(lc + 143.7);
+    if (lp < 0.4) {
+      vec2 c = (lc + 0.32 + 0.36 * vec2(hash2(lc + 21.1), hash2(lc + 27.3))) * 40.0, d = p - c;
+      if (dot(d, d) < 150.0) {
+        float cs = mix(fieldS(uFA, c), fieldS(uFB, c), uMix);
+        float show = 1.0 - ss(-uSigma * 0.72, -uSigma * 0.55, cs);
+        float turn = hash2(lc + 33.9) * 6.2832;
+        if (lp < 0.11 && N(c, 620.0).g > 0.42) {          // kum zambağı: gri yeşil şerit yapraklar, beyaz yıldız çiçekler
+          float leaf = 99.0, bloom = 99.0, heart = 99.0;
+          for (int j = 0; j < 5; j++) {
+            float a = turn + float(j) * 1.2566 + hash2(lc + float(j)) * 0.7;
+            vec2 dir = vec2(cos(a), sin(a)), tip = dir * (7.0 + 4.0 * hash2(lc + float(j) + 8.0));
+            float h = clamp(dot(d, tip) / dot(tip, tip), 0.0, 1.0);
+            leaf = min(leaf, length(d - tip * h - vec2(-dir.y, dir.x) * h * h * 2.2) - 1.15 * (1.0 - 0.75 * h));
+          }
+          int blooms = 1 + int(hash2(lc + 61.0) * 2.6);
+          for (int j = 0; j < 3; j++) {
+            if (j >= blooms) break;
+            vec2 q = rot(turn + float(j) * 2.3) * (d - rot(turn) * (j == 0 ? vec2(0.0) : vec2(j == 1 ? 5.5 : -3.0, j == 1 ? 1.5 : 5.0)));
+            float a = mod(atan(q.y, q.x) + 0.5236, 1.0472) - 0.5236, k;
+            vec2 f = length(q) * vec2(cos(a), sin(a));
+            k = clamp(f.x / 4.2, 0.0, 1.0);
+            bloom = min(bloom, length(f - vec2(k * 4.2, 0.0)) - mix(1.5, 0.35, k));
+            heart = min(heart, length(q) - 1.1);
+          }
+          col *= 1.0 - 0.2 * (1.0 - ss(-0.5, 2.5, length(d - vec2(1.5, 2.5)) - 5.0)) * show;
+          col = mix(col, mix(vec3(0.34, 0.43, 0.27), vec3(0.56, 0.64, 0.45), ss(-1.0, 0.0, leaf)), ss(0.6, -0.6, leaf) * show);
+          col = mix(col, uBloom.rgb, ss(0.6, -0.6, bloom) * show * uBloom.a);
+          col = mix(col, vec3(0.90, 0.78, 0.22), ss(0.5, -0.5, heart) * show * uBloom.a);
+        } else if (lp < 0.3) {                            // üç taşlık çakıl öbeği
+          for (int j = 0; j < 3; j++) {
+            float fj = float(j), r = 1.3 + 2.0 * hash2(lc + fj * 3.7 + 2.0);
+            vec2 at = rot(turn + fj * 2.2) * vec2(fj == 0.0 ? 0.0 : 3.5 + 3.5 * hash2(lc + fj + 12.0), 0.0);
+            vec2 q = rot(turn + fj) * (d - at);
+            float st = length(q * vec2(0.85, 1.2)) - r;
+            col *= 1.0 - 0.27 * ss(1.0, -0.8, length(d - at - vec2(1.1, 1.5)) - r) * ss(-0.5, 0.5, st) * show;
+            float v = hash2(lc + fj * 5.1 + 4.0);
+            vec3 stone = v < 0.4 ? vec3(0.47, 0.42, 0.37) : v < 0.75 ? vec3(0.62, 0.54, 0.44) : vec3(0.87, 0.82, 0.73);
+            stone *= 1.0 + 0.16 * clamp(-(q.x + q.y) / r, -1.0, 1.0);
+            col = mix(col, stone, ss(0.6, -0.6, st) * show);
+          }
+        } else {                                          // küçük kabuk
+          float R = 3.0 + 1.4 * hash2(lc + 17.0);
+          int kind = lp < 0.35 ? 1 : 2;
+          vec2 q = rot(turn) * d;
+          col *= 1.0 - 0.24 * ss(1.2, -0.8, decoSD(rot(turn) * (d - vec2(1.0, 1.4)), kind, R)) * show;
+          vec3 dc = kind == 1 ? vec3(0.97, 0.88, 0.80) : mix(vec3(0.66, 0.48, 0.34), vec3(0.95, 0.87, 0.72), ss(-0.35, 0.35, sin(atan(q.y, q.x) + length(q) * 2.6)));
+          col = mix(col, dc, ss(0.6, -0.6, decoSD(q, kind, R)) * show);
+        }
+      }
+    }
     // Yengeç izleri: ıslak kumda iki sıra küçük çentik, birkaç saniyede silinir; tırmanan su üstlerini örter
     float wetK = ss(-52.0, -34.0, s);
     if (wetK > 0.0) for (int i = 0; i < 24; i++) {
@@ -680,6 +796,7 @@ void main() {
       }
     }
   }
+  col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, uSat) * mix(uSand, uSea, ss(-20.0, 30.0, s));   // mevsim tonu
   col = mix(nightShade(col), vec3(0.30, 0.92, 0.98), clamp(glow, 0.0, 1.0) * 0.85 * uNight);
 
   // ---------- Deniz kuşları: beyaz gövdeli, açık gri kanatlı, kanat ucu siyah martılar; yüksekten uçar, gölgeleri uzağa düşer ----------
@@ -816,19 +933,28 @@ function findSpot(ok) {
   return null;
 }
 const apart = (list, x, y, d) => list.every(o => Math.hypot(o.x - x, o.y - y) > d);
-// Açık suda yön: kendi derinlik kuşağından ya da ekrandan çıkacaksa geri döner, tehditten kaçar, yoksa gezinir
+// Açık suda yön: kendi derinlik kuşağından ya da ekrandan çıkacaksa geri döner, tehditten kaçar, yoksa gezinir.
+// Dönüş hızı (o.w) yumuşak değişir ve kaçış kısa süre kilitlenir: eşikte kare kare git-gel yaparsa sürünün ucu titrer
 function swimHeading(o, dt, lo, hi, threat, turn) {
-  const ax = o.x + Math.cos(o.h) * 70, ay = o.y + Math.sin(o.h) * 70;
-  const margin = ax < 20 || ay < 20 || ax > W - 20 || ay > H - TASKBAR - 20, ahead = curS(ax, ay);
-  if (margin || ahead < lo || ahead > hi) {
-    const dir = !margin && ahead > hi ? -1 : 1;
-    let gx = (curS(o.x + 10, o.y) - curS(o.x - 10, o.y)) * dir, gy = (curS(o.x, o.y + 10) - curS(o.x, o.y - 10)) * dir;
-    if (margin) { gx += (W / 2 - o.x) * 0.02; gy += ((H - TASKBAR) / 2 - o.y) * 0.02; }
-    return turnToward(o.h, Math.atan2(gy, gx), turn * dt);
+  const ax = o.x + Math.cos(o.h) * 70, ay = o.y + Math.sin(o.h) * 70, held = o.steerT > 0;
+  const edge = held ? 45 : 20;
+  const margin = ax < edge || ay < edge || ax > W - edge || ay > H - TASKBAR - edge, ahead = curS(ax, ay);
+  const far = ahead > hi * (held ? 0.9 : 1), near = ahead < lo * (held ? 1.12 : 1);
+  if (margin || near || far) { o.steerT = 1; o.away = !margin && far ? -1 : 1; o.edge = margin; }
+  else if (held) o.steerT -= dt;
+  let want;
+  if (o.steerT > 0) {
+    let gx = (curS(o.x + 10, o.y) - curS(o.x - 10, o.y)) * o.away, gy = (curS(o.x, o.y + 10) - curS(o.x, o.y - 10)) * o.away;
+    if (o.edge) { gx += (W / 2 - o.x) * 0.02; gy += ((H - TASKBAR) / 2 - o.y) * 0.02; }
+    want = Math.max(-turn, Math.min(turn, angleDiff(Math.atan2(gy, gx), o.h) * 2));
+  } else if (threat) {
+    want = Math.max(-1.6, Math.min(1.6, angleDiff(Math.atan2(o.y - threat.y, o.x - threat.x), o.h) * 2));
+  } else {
+    o.wander += dt * 0.3;
+    want = (vnoise(o.wander, o.slot * 13 + 3) - 0.5) * turn;
   }
-  if (threat) return turnToward(o.h, Math.atan2(o.y - threat.y, o.x - threat.x), 3 * dt);
-  o.wander += dt * 0.3;
-  return o.h + (vnoise(o.wander, o.slot * 13 + 3) - 0.5) * turn * dt;
+  o.w = (o.w || 0) + (want - (o.w || 0)) * Math.min(1, dt * 2.5);
+  return o.h + o.w * dt;
 }
 
 // Balık türleri: 0 sardalya, 1 sarı balık (sığlıkta), 2 vatoz. [en az, en çok] kıyı uzaklığı, hız, kuyruk hızı
@@ -839,22 +965,52 @@ function spawnFish(slot) {
   // sardalyaların dörtte üçü görünür olsun diye kıyıya yakın dolaşır; yer yoksa (ya da simge yoksa) açık denize açılır
   let hi = kind === 0 && slot % 4 ? 420 : c.hi, at = spot(hi);
   if (!at) { hi = c.hi; at = spot(hi); }
-  return at && { ...at, slot, kind, hi, h: Math.random() * Math.PI * 2, v: c.v * (0.8 + 0.4 * Math.random()), ph: Math.random() * 6, wander: Math.random() * 100, stretch: 1, bend: 0, size: 1 };
+  return at && { ...at, slot, kind, hi, h: Math.random() * Math.PI * 2, v: c.v * (0.8 + 0.4 * Math.random()), ph: Math.random() * 6, wander: Math.random() * 100, stretch: 1, bend: 0, size: 1, rush: 1,
+    ext: 0.55 + Math.random() * 0.85, fsize: 0.75 + Math.random() * 0.5, aspect: 0.75 + Math.random() * 0.6, tone: Math.random() };
 }
 function stepFish(dt) {
   for (let i = fish.length - 1; i >= 0; i--) {
-    const o = fish[i], c = FISH[o.kind];
-    // sürüler yakından geçen yunustan ürker, vatoz ürkmez
-    const threat = o.kind < 2 ? pods.find(q => Math.hypot(q.x - o.x, q.y - o.y) < 110) : null;
-    const h = swimHeading(o, dt, c.lo, o.hi, threat, 0.9), rate = angleDiff(h, o.h) / dt, ease = Math.min(1, dt * 2);
-    o.h = h;
-    const rush = threat ? 2.6 : 1;
-    o.stretch += (1 + 0.2 * Math.sin(o.wander * 2.3 + o.slot) + (threat ? 0.15 : 0) - o.stretch) * ease;
-    o.bend += (Math.max(-0.005, Math.min(0.005, rate * 0.006)) - o.bend) * ease;
-    o.size += ((threat ? 1.4 : 1) - o.size) * ease;
-    o.ph = (o.ph + dt * c.beat * rush) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
-    o.x += Math.cos(o.h) * o.v * rush * dt; o.y += Math.sin(o.h) * o.v * rush * dt;
+    const o = fish[i], c = FISH[o.kind], ease = Math.min(1, dt * 2);
+    // sürüler yakından geçen yunustan ürker (110 px'de ürker, 150 px'de yatışır), vatoz ürkmez
+    const reach = o.scared ? 150 : 110;
+    const threat = o.kind < 2 ? pods.find(q => Math.hypot(q.x - o.x, q.y - o.y) < reach) : null;
+    o.scared = !!threat;
+    o.h = swimHeading(o, dt, c.lo, o.hi, threat, 0.6);
+    o.rush += ((threat ? 2.2 : 1) - o.rush) * ease;
+    o.stretch += (1 + 0.12 * Math.sin(o.wander * 2.3 + o.slot) + (threat ? 0.12 : 0) - o.stretch) * ease;
+    o.bend += (Math.max(-0.0025, Math.min(0.0025, o.w * 0.004)) - o.bend) * Math.min(1, dt * 1.2);
+    o.size += ((threat ? 1.25 : 1) - o.size) * Math.min(1, dt * 1.2);
+    // kare başına en çok 0.9 radyan: 15 karede hızlı kuyruk titreşim gibi görünmesin. 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
+    o.ph = (o.ph + Math.min(0.9, dt * c.beat * o.rush)) % (Math.PI * 4);
+    o.x += Math.cos(o.h) * o.v * o.rush * dt; o.y += Math.sin(o.h) * o.v * o.rush * dt;
     if (curS(o.x, o.y) < c.lo * 0.4) fish.splice(i, 1);
+  }
+}
+
+// Sürüden anlık ayrılan balıklar: birkaç saniye kendi yönünde hızlıca yüzer, sonra sürüye döner (en çok 8, gölgelendiricideki diziyle uyumlu)
+const strays = [];
+let strayWait = 1;
+function stepStrays(dt) {
+  if ((strayWait -= dt) <= 0) {
+    strayWait = 0.6 + Math.random() * 1.8;
+    const schools = fish.filter(o => o.kind < 2), o = schools[Math.floor(Math.random() * schools.length)];
+    if (o) for (let n = 1 + Math.floor(Math.random() * 3); n > 0 && strays.length < 8; n--) {
+      const ox = (Math.random() - 0.5) * 50 * o.ext, oy = (Math.random() - 0.5) * 24 * o.ext;
+      const side = (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.8);
+      strays.push({ o, ox, oy, x: o.x + ox, y: o.y + oy, h: o.h + side, v: o.v * (2 + Math.random()), ph: Math.random() * 6, t: 0, life: 2.5 + Math.random() * 2, a: 0 });
+    }
+  }
+  for (let i = strays.length - 1; i >= 0; i--) {
+    const m = strays[i], c = FISH[m.o.kind], back = (m.t += dt) > m.life * 0.45;
+    if (back) {
+      const tx = m.o.x + m.ox, ty = m.o.y + m.oy;
+      m.h += Math.max(-3.5 * dt, Math.min(3.5 * dt, angleDiff(Math.atan2(ty - m.y, tx - m.x), m.h)));
+      if (Math.hypot(tx - m.x, ty - m.y) < 14) m.life = Math.min(m.life, m.t + 0.4);
+    }
+    m.x += Math.cos(m.h) * m.v * dt; m.y += Math.sin(m.h) * m.v * dt;
+    m.ph = (m.ph + Math.min(0.9, dt * c.beat * 1.6)) % (Math.PI * 4);
+    m.a = Math.max(0, Math.min(1, m.t * 3, (m.life - m.t) * 2));
+    if (m.t >= m.life || !fish.includes(m.o) || curS(m.x, m.y) < c.lo * 0.5) strays.splice(i, 1);
   }
 }
 
@@ -931,7 +1087,7 @@ function stepTracks(dt) {
 const TURTLE_S = 14;
 let turtle = null, turtleWait = 8 + Math.random() * 15;
 function stepTurtle(dt) {
-  if (!P.lively) { turtle = null; return; }                    // Canlılık "Yok": kaplumbağa da yok
+  if (!P.lively || !seasonLook().turtle) { turtle = null; return; }   // Canlılık "Yok" ya da kış: kaplumbağa yok
   const o = turtle;
   if (!o) {
     if ((turtleWait -= dt) > 0) return;
@@ -951,7 +1107,7 @@ const ss01 = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2
 console.assert(turtleLook(0)[0] === 0 && turtleLook(7).join() === '1,1' && turtleLook(TURTLE_S)[0] === 0, 'turtle surfacing');
 function syncLife() { syncSlots(fish, P.schools, spawnFish); syncSlots(pods, P.pods, spawnPod); syncSlots(crabs, P.crabs, spawnCrab); }
 // Kıyı tümden değişince canlılar yeni denize ve kuma göre yeniden yerleşir
-function respawnLife() { fish.length = pods.length = crabs.length = tracks.length = 0; turtle = null; syncLife(); }
+function respawnLife() { fish.length = strays.length = pods.length = crabs.length = tracks.length = 0; turtle = null; syncLife(); }
 
 /* ======================================================================
    Deniz kuşları: ekranın üstünde süzülür, kâh döner kâh kanat çırpar; ekrandan çıkınca geri döner
@@ -1023,6 +1179,7 @@ const T0 = performance.now();
 let lastT = 0;
 const birdBuf = new Float32Array(32), fishBuf = new Float32Array(40), fishKBuf = new Float32Array(40), dolBuf = new Float32Array(32);   // boyutlar gölgelendiricideki dizilerle ve LIVELY üst sınırıyla uyumlu
 const crabBuf = new Float32Array(56), crabABuf = new Float32Array(14);
+const fishSBuf = new Float32Array(40), strayBuf = new Float32Array(32), strayKBuf = new Float32Array(32);
 const trackBuf = new Float32Array(96), trackABuf = new Float32Array(24);
 let nightK = 0, nightOn = false;
 window.flowersNight = on => { nightOn = on; };    // daylight.js: bu tema geceyi kendisi boyar
@@ -1037,14 +1194,16 @@ function frame(now) {
   const e = Math.min((now - morphT0) / morphDur, 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   if (++frameN % 60 === 0) syncLife();              // kaybolan canlılar birkaç saniye sonra geri gelir
-  stepFish(dt); stepPods(dt); stepCrabs(dt); stepTracks(dt); stepTurtle(dt);
+  if (seasonNow() !== season) { applyLively(); syncLife(); }   // takvim ya da yarımküre değişti
+  stepFish(dt); stepStrays(dt); stepPods(dt); stepCrabs(dt); stepTracks(dt); stepTurtle(dt);
   nightK = Math.max(0, Math.min(1, nightK + (nightOn ? dt : -dt) / 2));   // gündüz filtresine geçişle aynı hızda (2 sn)
   stepBirds(dt);
   draw(now);
 }
 function draw(now) {
   if (paused) nightK = +nightOn;                 // duraklamışken tek kare çizilir, geçiş beklenmez
-  fish.forEach((o, i) => { fishBuf.set([o.x, o.y, o.h, o.ph], i * 4); fishKBuf.set([o.kind, o.stretch, o.bend, o.size], i * 4); });
+  fish.forEach((o, i) => { fishBuf.set([o.x, o.y, o.h, o.ph], i * 4); fishKBuf.set([o.kind, o.stretch, o.bend, o.size], i * 4); fishSBuf.set([o.ext, o.fsize, o.aspect, o.tone], i * 4); });
+  strays.forEach((m, i) => { strayBuf.set([m.x, m.y, m.h, m.ph], i * 4); strayKBuf.set([m.o.kind, m.o.fsize, m.a, m.o.tone], i * 4); });
   dolN = fillDolphins(dolBuf);
   crabs.forEach((o, i) => { crabBuf.set([o.x, o.y, o.h, o.ph], i * 4); crabABuf[i] = o.a; });
   tracks.forEach((k, i) => { trackBuf.set([k.ax, k.ay, k.bx, k.by], i * 4); trackABuf[i] = Math.max(0, Math.min(1, k.a * 1.6)); });
@@ -1072,9 +1231,12 @@ function configureBeachPass(now, pass) {
   gl.uniform1f(U.uTime, (now - T0) / 1000);
   gl.uniform1f(U.uSpeed, P.speed); gl.uniform1f(U.uRunup, P.runup);
   gl.uniform1f(U.uShallow, P.shallow); gl.uniform1f(U.uShoal, P.shoal); gl.uniform1f(U.uGrain, P.grain);
-  gl.uniform1f(U.uWave, P.wave); gl.uniform1f(U.uSigma, P.sigma);
+  const S = seasonLook();
+  gl.uniform3fv(U.uSea, S.sea); gl.uniform3fv(U.uSand, S.sand); gl.uniform1f(U.uSat, S.sat); gl.uniform4fv(U.uBloom, S.bloom);
+  gl.uniform1f(U.uWave, P.wave * S.wave); gl.uniform1f(U.uSigma, P.sigma);
   gl.uniform1f(U.uSpacing, P.spacing); gl.uniform1f(U.uWaves, P.waves);
   gl.uniform1f(U.uFishN, fish.length); gl.uniform4fv(U.uFish, fishBuf); gl.uniform4fv(U.uFishK, fishKBuf);
+  gl.uniform4fv(U.uFishS, fishSBuf); gl.uniform1f(U.uStrayN, strays.length); gl.uniform4fv(U.uStray, strayBuf); gl.uniform4fv(U.uStrayK, strayKBuf);
   gl.uniform1f(U.uDolN, dolN); gl.uniform4fv(U.uDol, dolBuf);
   gl.uniform1f(U.uCrabN, crabs.length); gl.uniform4fv(U.uCrab, crabBuf); gl.uniform1fv(U.uCrabA, crabABuf);
   gl.uniform1f(U.uBirdN, birds.length); gl.uniform4fv(U.uBird, birdBuf);
@@ -1084,15 +1246,7 @@ function configureBeachPass(now, pass) {
   gl.uniform2f(U.uTurtleK, ...(turtle ? turtleLook(turtle.t) : [0, 0]));
 }
 
-// Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
-// duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
 let iconsSeen = false;
-function reseed(v) {
-  seed = v; buildNoise();
-  if (!iconsSeen) return;
-  commit(true);
-  curMix = 1; respawnLife(); curMix = 0;
-}
 let resizeT = 0;
 addEventListener('resize', () => {
   clearTimeout(resizeT);
@@ -1114,7 +1268,6 @@ requestAnimationFrame(frame);
 // Ayarları uygula: yalnız bilinen anahtarlar; kıyıyla ilgili olanlar arazi alanını yeniden hesaplatır, kalite tuvali yeniden kurar, canlılık düzeyi canlı sayılarını değiştirir
 function applySettings(v) {
   flowersSun(v.sun);
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // tohum değişti: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   // Yalnız panelde olan ayarlar kabul edilir: kaldırılan seçenekler (tanecik, kalite) eski ayar dosyasında kalsa da etkisizdir
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
@@ -1123,9 +1276,9 @@ function applySettings(v) {
   for (const k in v) {
     if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     P[k] = v[k];
-    if (k === 'lively') life = true;
+    if (k === 'lively' || k === 'season') life = true;
   }
-  if (life) { applyLively(); syncBirds(); syncLife(); }
+  if (life) { applyLively(); syncBirds(); syncLife(); if (paused && iconsSeen) draw(performance.now()); }
   flowersDaylight(P.time);
 }
 

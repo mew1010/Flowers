@@ -30,6 +30,8 @@
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="surprises.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script>
@@ -46,19 +48,19 @@ const QS = new URLSearchParams(location.search);
 const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçük canlı görüntü (iframe), iletiler üst sayfadan gelir
 // Varsayılanlar themes.json'daki çayır temasının default değerleriyle aynı kalmalı; grain ve quality ayarlara açılmaz
 const P = {
-  time: 1,
-  sigma: 72, warp: 40, edge: 10, cover: 0.5, flow: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
+  time: 1, season: 4,
+  sigma: 88, warp: 40, edge: 10, cover: 0.5, flow: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
   cap30: true, fps: 30,
-  showCat: 1, showDecor: 1, showFauna: 1, adaptive: 1,
+  showCat: 1, showDecor: 1, showFauna: 1,
 };
 const DEFAULTS = Object.assign({}, P);
-const DISPLAY_KEYS = ['showCat', 'showDecor', 'showFauna', 'adaptive'];
-const SLIDERS = ['time', 'sigma'];
+const DISPLAY_KEYS = ['showCat', 'showDecor', 'showFauna'];
+const SLIDERS = ['time', 'season'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
    ====================================================================== */
-let seed = (Math.random() * 1e6) | 0;
+const seed = 805585;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
 function hash2(x, y, k = 0) {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -181,8 +183,7 @@ float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(
 const FS_BASE = GLSL_HEAD + `
 uniform vec2 uRes;
 out vec4 o;
-const vec3 G_LIGHT = vec3(0.76, 0.83, 0.52), G_MID = vec3(0.62, 0.75, 0.42);  // çayır: açık sarı-yeşil / yeşil (geniş suluboya lekeleri)
-const vec3 G_DEEP = vec3(0.52, 0.68, 0.36);                                   // çayırdaki birkaç koyu alan
+uniform vec3 uGrass[3];             // mevsime göre çayır: orta, açık (geniş suluboya lekeleri), birkaç koyu alan
 // Kısa ot çizgileri: her 12×6'lık hücrede en çok bir çizgi; yön büyük bölgeye uyar (öbek öbek koşut tarama), sıklık da bölgeye göre değişir
 // Yalnız kendi hücresine ve üst-alt iki hücreye bakar (çizgi sağ-sol hücreye taşmaz)
 float grassInk(vec2 p) {
@@ -208,8 +209,8 @@ void main() {
   vec2 p = point();
   // Sarı-yeşil ve yeşil geniş suluboya lekeleri, birkaç koyu alan, sol üst (güneş yönü) biraz aydınlık; kâğıt dokusu
   float w1 = N(p, 1900.0).b, w2 = N(p + 311.0, 650.0).g;
-  vec3 col = mix(G_MID, G_LIGHT, ss(0.3, 0.75, w1 * 0.7 + w2 * 0.3));
-  col = mix(col, G_DEEP, ss(0.45, 0.85, N(p + 977.0, 1300.0).r) * 0.4);       // eşik geniş: gürültü çok büyütüldüğü için dar eşikte basamaklı kareler çıkar
+  vec3 col = mix(uGrass[0], uGrass[1], ss(0.3, 0.75, w1 * 0.7 + w2 * 0.3));
+  col = mix(col, uGrass[2], ss(0.45, 0.85, N(p + 977.0, 1300.0).r) * 0.4);       // eşik geniş: gürültü çok büyütüldüğü için dar eşikte basamaklı kareler çıkar
   col *= 1.0 + 0.05 * (0.5 - (p.x + p.y) / (uRes.x + uRes.y));
   col *= 1.0 + (hash2(floor(p * (0.8 * max(uScale, 1.0)))) - 0.5) * 0.035;   // tanecik ekranın gerçek piksellerine göre
   o = vec4(col, grassInk(p));                                                 // kısa çizgiler ayrı olarak alfada tutulur: rüzgârda kaydırılarak okunabilir
@@ -323,6 +324,11 @@ uniform vec4 uCatRect;
 uniform vec2 uCatShadow;
 uniform float uCatTail, uCatLod;
 uniform int uCatOn;
+uniform sampler2D uPals;            // renkli kedilerin atlası (alfa önceden çarpılmış), 6 sütun x 4 satır
+uniform vec4 uPal[4];               // (x, y, yön, yan ölçek: yuvarlanma)
+uniform vec2 uPalPose[4];           // (kare, renk)
+uniform int uPalN;
+uniform float uPalSize, uPalLod;
 // Çevre ayrıntıları (meadow-decor.js)
 uniform sampler2D uGround, uFlora;  // durağan dokular (alfa önceden çarpılmış): patika, gölet, taşlar, ağaçlar / çiçek öbekleri (ayrı doku, rüzgârda hafif sallanır)
 uniform vec2 uDecorSize;
@@ -336,8 +342,7 @@ uniform int uFlyN, uBirdN, uGlowN;
 uniform float uNight;               // gece 0..1 (geceyi gölgelendirici boyar, ateş böcekleri böyle yanabilir)
 out vec4 o;
 
-const vec3 INK = vec3(0.24, 0.38, 0.18);                                      // ot çizen koyu yeşil kısa çizgi
-const vec3 SHADOW = vec3(0.56, 0.66, 0.52);                                   // bulut gölgesi: çayırı koyu yeşile bastırır
+uniform vec3 uInk, uShadow;           // mevsime göre: ot çizen koyu kısa çizgi; bulut gölgesinin çayırı bastırdığı renk
 
 float catTailMask(vec2 uv) {
   return smoothstep(.635,.665,uv.x)*smoothstep(.715,.75,uv.y);
@@ -354,6 +359,10 @@ vec4 catColor(vec2 uv) {
   return vec4((body.rgb*body.a+tail.rgb*tail.a)/max(alpha,.001),min(alpha,1.));
 }
 float inUnit(vec2 uv) { return step(0.,uv.x)*step(0.,uv.y)*step(uv.x,1.)*step(uv.y,1.); }
+vec4 palColor(vec2 v, float squash, vec2 pose) {
+  vec2 uv = vec2(v.x / squash, v.y) / uPalSize + 0.5;
+  return inUnit(uv) > 0.0 ? textureLod(uPals, (uv + pose) / vec2(6.0, 4.0), uPalLod) : vec4(0.0);
+}
 
 // vektörü küçük nesnenin kendi eksenlerine döndürür (yön a, baş -y)
 vec2 turn(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x + s * v.y, -s * v.x + c * v.y); }
@@ -385,7 +394,7 @@ void main() {
     float gust = ss(0.54, 0.80, N((p - vec2(uTime * 74.0, uTime * 19.0)) * vec2(1.0, 2.3), 1150.0).r);
     vec2 sway = vec2(gust * (2.4 + 1.2 * sin(uTime * 4.2 + p.x * 0.045 + p.y * 0.07)), 0.0);
     col = texelFetch(uBase, ivec2(gl_FragCoord.xy), 0).rgb * (1.0 + 0.085 * gust);
-    col = mix(col, INK, textureLod(uBase, screen - sway / uRes, 0.0).a * 0.75);     // ot çizen koyu yeşil kısa çizgi
+    col = mix(col, uInk, textureLod(uBase, screen - sway / uRes, 0.0).a * 0.75);     // ot çizen koyu yeşil kısa çizgi
 
     // patika, gölet, taşlar, ağaçlar
     vec2 uv = p / uDecorSize;
@@ -412,8 +421,16 @@ void main() {
     // kedi ve yere yakın gölgesi (bulutların altında)
     if (uCatOn == 1) {
       vec2 catUV = (p - uCatRect.xy) / uCatRect.zw, shadowUV = (p - uCatShadow - uCatRect.xy) / uCatRect.zw;
-      if (inUnit(shadowUV) > 0.0) col = mix(col, col * SHADOW, catColor(shadowUV).a * .78);
+      if (inUnit(shadowUV) > 0.0) col = mix(col, col * uShadow, catColor(shadowUV).a * .78);
       if (inUnit(catUV) > 0.0) { vec4 cat = catColor(catUV); col = mix(col, cat.rgb, cat.a); }
+    }
+    for (int i = 0; i < uPalN; i++) {
+      vec2 v = p - uPal[i].xy;
+      if (dot(v, v) > uPalSize * uPalSize) continue;
+      float shade = palColor(turn(v - uCatShadow, uPal[i].z), uPal[i].w, uPalPose[i]).a;
+      col = mix(col, col * uShadow, shade * 0.7);
+      vec4 pal = palColor(turn(v, uPal[i].z), uPal[i].w, uPalPose[i]);
+      col = col * (1.0 - pal.a) + pal.rgb;
     }
     // çayırdan geçen kuş gölgeleri
     for (int i = 0; i < uBirdN; i++) {
@@ -425,7 +442,7 @@ void main() {
       vec2 elbow = vec2(8.0, -2.5 - 2.0 * flap), tip = vec2(17.0 - 4.0 * abs(flap), 2.0 + 5.0 * flap);
       float bd = min(segD(u, vec2(0.0), elbow) - 2.3, segD(u, elbow, tip) - 1.4);
       bd = min(bd, ellipseD(v - vec2(0.0, 1.0), vec2(2.4, 8.0)));
-      col = mix(col, col * SHADOW * 0.9, ss(2.5, -2.0, bd) * 0.75 * (1.0 - uNight));
+      col = mix(col, col * uShadow * 0.9, ss(2.5, -2.0, bd) * 0.75 * (1.0 - uNight));
     }
     // kelebekler (ve küçük gölgeleri)
     for (int i = 0; i < uFlyN; i++) {
@@ -433,7 +450,7 @@ void main() {
       if (dot(v, v) > 1100.0) continue;
       float flap = uFly[i].w;
       float day = 1.0 - uNight;                                     // hava kararınca kelebekler yavaşça kaybolur
-      col = mix(col, col * SHADOW, ss(1.5, -1.0, wingD(turn(v - vec2(11.0, 15.0), uFly[i].z), flap)) * 0.6 * day);
+      col = mix(col, col * uShadow, ss(1.5, -1.0, wingD(turn(v - vec2(11.0, 15.0), uFly[i].z), flap)) * 0.6 * day);
       vec2 u = turn(v, uFly[i].z);
       float wd = wingD(u, flap);
       vec3 wing = mix(uFlyColor[i], vec3(0.20, 0.16, 0.12), ss(-1.8, -0.2, wd) * 0.75);
@@ -441,8 +458,8 @@ void main() {
       col = mix(col, vec3(0.17, 0.13, 0.10), ss(0.9, -0.2, segD(u, vec2(0.0, -3.6), vec2(0.0, 4.6)) - 1.0) * day);
     }
     // bulut gölgeleri
-    col = mix(col, col * SHADOW, shade.r * 0.83);
-    col = mix(col, col * SHADOW, shade.g * 0.42);
+    col = mix(col, col * uShadow, shade.r * 0.83);
+    col = mix(col, col * uShadow, shade.g * 0.42);
   }
   col = col * (1.0 - cloud.a) + cloud.rgb;
 
@@ -562,7 +579,7 @@ function uploadField(i, Fd) {
 
 const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }));
 function commit(fromEmpty = false) {
-  const nf = computeField(P.adaptive ? iconRects() : []);
+  const nf = computeField(iconRects());
   const target = 1 - toI;
   if (fromEmpty) decorEpoch++;
   if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
@@ -574,7 +591,7 @@ function commit(fromEmpty = false) {
   morphDur = fromEmpty ? 2600 : MORPH_MS;
 }
 function refresh() {
-  FA = FB = computeField(P.adaptive ? iconRects() : []);
+  FA = FB = computeField(iconRects());
   uploadField(toI, FB);
   fromI = toI; morphT0 = -1e9;
 }
@@ -894,10 +911,11 @@ function draw(now) {
     return U;
   };
   // A. Çayır zemini: yalnız boyut ya da tohum değişince
-  const baseKey = [seed, cv._scale].join(',');
+  const baseKey = [seed, cv._scale, decor.season].join(',');
   if (target.key !== baseKey) {
     target.key = baseKey;
-    use(PR_BASE, target.base.fb, cv.width, cv.height);
+    const grass = use(PR_BASE, target.base.fb, cv.width, cv.height);
+    gl.uniform3fv(grass.uGrass, decor.look.ground.flat());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   // B. Bulutlar ve gölgeleri (yarım boy)
@@ -928,24 +946,23 @@ function draw(now) {
   gl.uniform4fv(U.uBird, decor.birds); gl.uniform1i(U.uBirdN, decor.birdN);
   gl.uniform3fv(U.uGlow, decor.glows); gl.uniform1i(U.uGlowN, decor.glowN);
   gl.uniform1f(U.uNight, night);
+  gl.uniform3fv(U.uInk, decor.look.ink); gl.uniform3fv(U.uShadow, decor.look.shadow);
   gl.uniform1i(U.uCat, 8); gl.uniform1i(U.uCatOn, cat ? 1 : 0);
+  gl.uniform1i(U.uPals, 12); gl.uniform1i(U.uPalN, cat ? cat.pals.n : 0);
   if (cat) {
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, cat.texture);
     gl.uniform4f(U.uCatRect, ...cat.rect); gl.uniform2f(U.uCatShadow, ...cat.shadow);
     gl.uniform1f(U.uCatTail, cat.tail);
     gl.uniform1f(U.uCatLod, Math.max(0, Math.log2(384 / (cat.rect[2] * cv._scale))));
+    gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, cat.pals.texture);
+    gl.uniform4fv(U.uPal, cat.pals.data); gl.uniform2fv(U.uPalPose, cat.pals.pose);
+    gl.uniform1f(U.uPalSize, cat.pals.size);
+    gl.uniform1f(U.uPalLod, Math.max(0, Math.log2(MEADOW_PAL_CELL / (cat.pals.size * cv._scale))));
   }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
-// Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
-// duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
 let iconsSeen = false;
-function reseed(v) {
-  seed = v; buildNoise();
-  if (!iconsSeen) return;
-  commit(true);
-}
 let resizeT = 0;
 addEventListener('resize', () => {
   clearTimeout(resizeT);
@@ -964,23 +981,17 @@ requestAnimationFrame(frame);
    - önizleme modu (?preview=1): ayar penceresi (settings.html) iframe postMessage ile ileti yollar
    iletiler: icons (gerçek simge dikdörtgenleri, fiziksel piksel) / settings (ayarlar, kısmi) / reset (varsayılan) / pause
    ====================================================================== */
-// Ayarları uygula: yalnız panelde olanlar; küme boyu değişince alan yeniden hesaplanır
+// Ayarları uygula: yalnız panelde olanlar
 function applySettings(v) {
   flowersSun(v.sun);
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // tohum değişti: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
-  let field = false, adaptiveChanged = false;
   for (const k in v) {
     if ((!SLIDERS.includes(k) && !DISPLAY_KEYS.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     if (DISPLAY_KEYS.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
     P[k] = v[k];
-    if (k === 'adaptive') adaptiveChanged = true;
-    if (k === 'sigma') field = true;
   }
-  if (adaptiveChanged && FB) commit();
-  else if (field && FB) refresh();
   flowersDaylight(P.time);
 }
 

@@ -30,6 +30,8 @@
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="surprises.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script>
@@ -48,7 +50,7 @@ const PREVIEW = QS.has('preview');     // önizleme: ayar penceresindeki küçü
 // warp (açıklık kenarının kıvrımı) ve quality ayarlara açılmaz
 const P = {
   time: 1, season: 1, treeSize: 1,
-  sigma: 85, wind: 1, birds: 4,
+  sigma: 85, wind: 1, birds: 6,
   warp: 30, quality: 2, cap30: true,
 };
 const DEFAULTS = Object.assign({}, P);
@@ -57,7 +59,7 @@ const SLIDERS = ['time', 'season', 'treeSize', 'sigma', 'birds'];
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
    ====================================================================== */
-let seed = (Math.random() * 1e6) | 0;
+const seed = 416617;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
 function hash2(x, y, k = 0) {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -167,6 +169,8 @@ float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 
 vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
 float fieldS(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
 float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a, q = p - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
+uniform float uNight;                                      // 0 gündüz … 1 gece; CSS gece süzgecinin gölgelendiricideki karşılığı
+vec3 night(vec3 c) { return mix(c, mix(vec3(dot(c, vec3(0.213, 0.715, 0.072))), c, 0.72) * vec3(0.40, 0.47, 0.56), uNight); }
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
   float s = mix(fieldS(uFA, p), fieldS(uFB, p), uMix);
@@ -189,7 +193,7 @@ void main() {
     float d = length(q) - 2.1 - 0.6 * cos(atan(q.y, q.x) * 5.0);
     col = mix(col, petal, ss(0.7, -0.7, d) * (1.0 - wood));
   }
-  o = vec4(col, 1.0);
+  o = vec4(night(col), 1.0);
 }`;
 
 // Ağaçlar: tek seferde örnekli çizim. Köşe gölgelendiricisi rüzgâra göre tepeyi sallar, kök oynamaz
@@ -229,10 +233,12 @@ in vec2 vUV;
 in float vA;
 in vec3 vTone;
 out vec4 o;
+uniform float uNight;                                      // 0 gündüz … 1 gece; CSS gece süzgecinin gölgelendiricideki karşılığı
+vec3 night(vec3 c) { return mix(c, mix(vec3(dot(c, vec3(0.213, 0.715, 0.072))), c, 0.72) * vec3(0.40, 0.47, 0.56), uNight); }
 void main() {
   vec4 t = texture(uAtlas, vUV);      // alfa önceden çarpılmış
   if (t.a < 0.01) discard;
-  o = vec4(min(t.rgb * vTone, vec3(t.a)), t.a) * vA;
+  o = vec4(night(min(t.rgb * vTone, vec3(t.a))), t.a) * vA;
 }`;
 
 // Küçük kuş: tünemişken yandan görünür, uçarken kanat çırpar
@@ -256,6 +262,8 @@ in vec2 q;
 out vec4 o;
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 float ell(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
+uniform float uNight;                                      // 0 gündüz … 1 gece; CSS gece süzgecinin gölgelendiricideki karşılığı
+vec3 night(vec3 c) { return mix(c, mix(vec3(dot(c, vec3(0.213, 0.715, 0.072))), c, 0.72) * vec3(0.40, 0.47, 0.56), uNight); }
 float taper(vec2 p, vec2 a, vec2 b, float ra, float rb) {
   vec2 d = b - a, v = p - a; float t = clamp(dot(v, d) / dot(d, d), 0.0, 1.0);
   return length(v - d * t) - mix(ra, rb, t);
@@ -276,6 +284,96 @@ void main() {
   col = mix(col, uColor * 0.68, ss(0.4, -0.6, wing));
   col = mix(col, vec3(0.08, 0.08, 0.08), ss(1.2, 0.4, length(p - vec2(6.3, -10.0))));
   float a = ss(0.8, -0.2, all);
+  o = vec4(night(col) * a, a);
+}`;
+
+// Mevsim canlıları ve sincaplar: hepsi tek örnekli çizim. Tür: 0 yaprak, 1 kar, 2 kelebek, 3 ateş böceği, 4 sincap
+const CRIT_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec4 aP;      // x, y, açı (sincapta yön ±1), evre
+layout(location = 1) in vec4 aC;      // renk, tür
+layout(location = 2) in vec2 aS;      // görünürlük, boy (sincapta zıplama yüksekliği)
+uniform vec2 uRes;
+out vec2 q;
+flat out vec4 vP, vC;
+flat out vec2 vS;
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  int k = int(aC.w + 0.5);
+  vec2 lo = k == 4 ? vec2(-26.0, -44.0) : vec2(k == 3 ? -12.0 : -9.0), hi = k == 4 ? vec2(26.0, 8.0) : -lo;
+  q = mix(lo, hi, c);
+  vec2 p = aP.xy + q;
+  vP = aP; vC = aC; vS = aS;
+  gl_Position = vec4(p.x / uRes.x * 2.0 - 1.0, 1.0 - p.y / uRes.y * 2.0, 0.0, 1.0);
+}`;
+const CRIT_FS = `#version 300 es
+precision highp float;
+in vec2 q;
+flat in vec4 vP, vC;
+flat in vec2 vS;
+out vec4 o;
+uniform float uNight;                                      // 0 gündüz … 1 gece; CSS gece süzgecinin gölgelendiricideki karşılığı
+vec3 night(vec3 c) { return mix(c, mix(vec3(dot(c, vec3(0.213, 0.715, 0.072))), c, 0.72) * vec3(0.40, 0.47, 0.56), uNight); }
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+float ell(vec2 p, vec2 r) { return (length(p / r) - 1.0) * min(r.x, r.y); }
+float taper(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+  vec2 d = b - a, v = p - a; float t = clamp(dot(v, d) / dot(d, d), 0.0, 1.0);
+  return length(v - d * t) - mix(ra, rb, t);
+}
+mat2 rot(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
+void main() {
+  int k = int(vC.w + 0.5);
+  vec3 col = vC.rgb;
+  float a = 0.0;
+  if (k == 0) {                                       // dönerek düşen yaprak
+    vec2 p = rot(-vP.z) * q;
+    p.y /= 0.35 + 0.65 * abs(cos(vP.w));
+    a = ss(0.7, -0.5, ell(p, vec2(4.6, 2.6) * vS.y));
+    col *= 1.0 - 0.3 * ss(0.9, 0.2, abs(p.y)) - 0.12 * step(0.0, p.y);
+    col = night(col);
+  } else if (k == 1) {                                // kar tanesi
+    float d = length(q) / vS.y;
+    a = ss(3.0, 1.9, d);
+    col = night(mix(col, vec3(0.47, 0.60, 0.80), ss(1.0, 2.2, d))) + 0.12 * uNight;   // soğuk kenar: açık zeminde seçilsin
+  } else if (k == 2) {                                // kelebek: kanatlar açılıp kapanır
+    vec2 p = rot(-vP.z) * q;
+    float open_ = 0.25 + 0.75 * abs(sin(vP.w));
+    vec2 w = vec2(p.x, abs(p.y) / open_);
+    float wing = min(ell(w - vec2(1.6, 3.4), vec2(3.4, 3.6)), ell(w - vec2(-2.4, 2.6), vec2(2.8, 2.8)));
+    float body = taper(p, vec2(-3.6, 0.0), vec2(3.6, 0.0), 0.8, 1.0);
+    a = ss(0.7, -0.3, min(wing, body));
+    col = mix(col * 0.45, col, ss(-0.2, -1.4, wing));
+    col = mix(col, vec3(0.96), ss(1.5, 0.6, length(w - vec2(2.2, 4.4))));
+    col = night(mix(col, vec3(0.16, 0.11, 0.08), ss(0.4, -0.4, body)));
+  } else if (k == 3) {                                // ateş böceği: yanıp sönen sıcak ışık
+    float d = length(q), blink = pow(max(sin(vP.w), 0.0), 1.5);
+    float core = ss(2.4, 0.6, d), halo = exp(-d * d / 26.0) * 0.55;
+    a = (core + halo * (1.0 - core)) * (0.15 + 0.85 * blink);
+    col = mix(vec3(0.82, 0.98, 0.30), vec3(1.0, 1.0, 0.82), core);
+  } else {                                            // sincap (yandan)
+    vec2 g = q / 1.35;
+    float shadow = ss(1.0, -2.0, ell(g - vec2(-1.0, 0.0), vec2(10.0, 2.6)));
+    g.y += vS.y / 1.35;                               // zıplarken gövde yükselir, gölge yerde kalır
+    g.x *= vP.z;
+    float wag = sin(vP.w) * 0.22;
+    vec2 t = rot(-wag) * (g - vec2(-5.0, -4.0)) + vec2(-5.0, -4.0);
+    float tail = min(taper(t, vec2(-5.0, -4.0), vec2(-12.0, -8.0), 2.0, 4.4), taper(t, vec2(-12.0, -8.0), vec2(-9.5, -17.0), 4.4, 3.4));
+    float body = min(ell(rot(0.5) * (g - vec2(-0.5, -6.0)), vec2(6.8, 4.6)), length(g - vec2(4.6, -11.0)) - 3.6);
+    body = min(body, taper(g, vec2(4.0, -13.5), vec2(3.4, -17.0), 1.3, 0.3));
+    float feet = min(taper(g, vec2(-3.0, -1.2), vec2(2.0, -0.8), 1.6, 1.0), taper(g, vec2(4.0, -6.5), vec2(7.0, -7.5), 1.2, 0.9));
+    float all_ = min(min(body, tail), feet);
+    vec3 fur = vC.rgb;
+    col = fur * 0.38;
+    col = mix(col, fur * 1.12 + 0.05, ss(0.1, -1.0, tail));
+    col = mix(col, fur * 0.8, ss(0.1, -0.8, feet));
+    col = mix(col, fur, ss(0.1, -0.9, body));
+    col = mix(col, vec3(0.95, 0.88, 0.74), ss(0.4, -0.8, ell(g - vec2(2.4, -5.4), vec2(2.4, 3.2))) * step(body, 0.0));
+    col = mix(col, vec3(0.07), ss(1.2, 0.4, length(g - vec2(5.6, -11.8))));
+    float fill = ss(0.8, -0.2, all_);
+    a = fill + shadow * 0.22 * (1.0 - fill);
+    col = night(col * fill / max(a, 0.001));
+  }
+  a *= vS.x;
   o = vec4(col * a, a);
 }`;
 
@@ -302,7 +400,7 @@ function program(fs, vs = VS) {
   for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
   return { p, U };
 }
-const PR = program(FS), treePR = program(TREE_FS, TREE_VS), birdPR = program(BIRD_FS, BIRD_VS);
+const PR = program(FS), treePR = program(TREE_FS, TREE_VS), birdPR = program(BIRD_FS, BIRD_VS), critPR = program(CRIT_FS, CRIT_VS);
 const baseVAO = gl.createVertexArray(), treeVAO = gl.createVertexArray();
 gl.bindVertexArray(baseVAO);
 
@@ -623,7 +721,7 @@ const swayAt = (t, time) => windNow() * (Math.sin(time * 1.15 - t.x * 0.009 - t.
    Küçük kuşlar: tepeye tüner, bir süre sonra yakındaki başka ağaca uçar; altındaki ağaç çekilirse hemen havalanır
    ====================================================================== */
 const birds = [];
-const BIRD_COLORS = [[0.89, 0.34, 0.22], [0.24, 0.47, 0.82], [0.97, 0.96, 0.91], [0.97, 0.77, 0.20]];
+const BIRD_COLORS = [[0.89, 0.34, 0.22], [0.24, 0.47, 0.82], [0.97, 0.96, 0.91], [0.97, 0.77, 0.20], [0.30, 0.68, 0.34], [0.66, 0.42, 0.26]];
 const topY = t => t.y - t.h + 4, topX = t => t.x + t.lean * t.h;
 const perchOK = t => t.want === 1 && t.grow > 0.95 && t.x > 24 && t.x < W - 24 && topY(t) > 26 && topY(t) < H - TASKBAR - 12;
 function pickTree(from, lo, hi) {
@@ -636,13 +734,13 @@ function pickTree(from, lo, hi) {
   return null;
 }
 function syncBirds() {
-  const want = Math.max(0, Math.min(8, Math.round(Number.isFinite(P.birds) ? P.birds : DEFAULTS.birds)));
+  const want = Math.max(0, Math.min(12, Math.round(Number.isFinite(P.birds) ? P.birds : DEFAULTS.birds)));
   while (birds.length > want) birds.pop();
   while (birds.length < want) {
     const t = pickTree();
     if (!t) break;
-    const used = birds.map(b => b.c), c = [0, 1, 2, 3].find(i => !used.includes(i));
-    birds.push({ at: t, x: topX(t), y: topY(t), fx: 0, fy: 0, arc: 0, u: 0, dur: 0, wait: 2 + Math.random() * 8, face: Math.random() < 0.5 ? -1 : 1, ph: 0, c: c === undefined ? birds.length % 4 : c });
+    const used = birds.map(b => b.c), c = BIRD_COLORS.findIndex((_, i) => !used.includes(i));
+    birds.push({ at: t, x: topX(t), y: topY(t), fx: 0, fy: 0, arc: 0, u: 0, dur: 0, wait: 2 + Math.random() * 8, face: Math.random() < 0.5 ? -1 : 1, ph: 0, c: c < 0 ? birds.length % BIRD_COLORS.length : c });
   }
 }
 function stepBirds(dt, time) {
@@ -664,6 +762,117 @@ function stepBirds(dt, time) {
       if (b.u >= 1) { b.dur = 0; b.wait = 3 + Math.random() * 9; }
     }
   }
+}
+
+/* ======================================================================
+   Mevsim canlıları: güzün yaprak, kışın kar, ilkbahar-yazın kelebek, geceleri ateş böceği; yıl boyu iki sincap
+   ====================================================================== */
+const bits = [], squirrels = [];
+const LEAVES = [[0.88, 0.40, 0.14], [0.93, 0.66, 0.14], [0.74, 0.22, 0.14], [0.66, 0.46, 0.18]];
+const WINGS = [[0.98, 0.62, 0.12], [0.98, 0.96, 0.90], [0.36, 0.62, 0.95], [0.96, 0.84, 0.22], [0.92, 0.45, 0.62]];
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const between = (a, b) => a + Math.random() * (b - a);
+let bitsSeason = -1;
+function spot(lo, hi) {                                     // açıklık sınırına uzaklığı [lo, hi] olan, simgesiz rastgele nokta
+  for (let i = 0; i < 200 && FB; i++) {
+    const x = between(30, W - 30), y = between(40, H - TASKBAR - 10), s = sampleArr(FB.s, x, y);
+    if (s >= lo && s <= hi && clearOfIcons(x, y)) return { x, y };
+  }
+  return null;
+}
+const clearOfIcons = (x, y) => icons.every(ic => x < ic.x - 18 || x > ic.x + ic.w + 18 || y < ic.y - 6 || y > ic.y + ic.h + 34);
+function spawnBit(kind, fresh) {
+  const ph = between(0, 6.28);
+  if (kind === 0) {                                         // yaprak: bir ağacın tepesinden dibine
+    for (let i = 0; i < 40 && trees.length; i++) {
+      const t = pick(trees);
+      if (t.want !== 1 || t.grow < 0.95) continue;
+      const top = t.y - t.h * 0.65, ground = t.y + between(4, 34);
+      return { kind, x: t.x + between(-t.half, t.half), y: fresh ? between(top, ground) : top, ground, v: between(13, 24), ang: ph, ph, c: pick(LEAVES), size: between(1.15, 1.65), a: 1, rest: between(1.5, 4) };
+    }
+    return null;
+  }
+  if (kind === 1) return { kind, x: between(0, W), y: fresh ? between(0, H) : -6, v: between(16, 36), ang: 0, ph, c: [0.98, 0.99, 1], size: between(0.7, 1.35), a: 0.95 };
+  const q = spot(-60, kind === 2 ? 20 : 70);
+  if (!q) return null;
+  if (kind === 2) return { kind, x: q.x, y: q.y, tx: q.x, ty: q.y, v: between(18, 32), ang: ph, ph, c: pick(WINGS), size: 1, a: 1 };
+  return { kind, x: q.x, y: q.y, hx: q.x, hy: q.y, v: between(1.4, 2.8), ang: 0, ph, c: [0.9, 1, 0.5], size: 1, a: 1 };
+}
+function stepBits(dt, time) {
+  const season = SEASONS.indexOf(atlasSeason);              // 0 ilkbahar 1 yaz 2 sonbahar 3 kış
+  if (season !== bitsSeason) { bits.length = 0; bitsSeason = season; }
+  if (!iconsSeen) return;
+  const area = Math.min(1.6, W * H / 2e6);
+  const want = [season === 2 ? 26 : 0, season === 3 ? Math.round(80 * area) : 0, season < 2 ? 5 : 0, season < 3 ? Math.round(24 * area) : 0];
+  want.forEach((n, kind) => {
+    let have = bits.reduce((c, b) => c + (b.kind === kind), 0);
+    for (const fresh = have === 0; have < n; have++) { const b = spawnBit(kind, fresh); if (!b) break; bits.push(b); }
+  });
+  for (let i = bits.length - 1; i >= 0; i--) {
+    const b = bits[i];
+    if (b.kind === 0) {
+      if (b.y < b.ground) { b.ph += dt * 3; b.ang += dt * 0.9; b.y += b.v * dt; b.x += (9 * windNow() + Math.sin(b.ph * 0.8) * 22) * dt; }
+      else if ((b.rest -= dt) < 1) { b.a = Math.max(0, b.rest); if (b.rest <= 0) bits.splice(i, 1); }
+    } else if (b.kind === 1) {
+      b.y += b.v * dt; b.x += (7 * windNow() + Math.sin(time * 0.9 + b.ph) * 12) * dt;
+      if (b.y > H + 6 || b.x > W + 6) bits.splice(i, 1);
+    } else if (b.kind === 2) {
+      if (Math.hypot(b.tx - b.x, b.ty - b.y) < 12) { const q = spot(-60, 20); if (q) { b.tx = q.x; b.ty = q.y; } }
+      const turn = Math.atan2(Math.sin(Math.atan2(b.ty - b.y, b.tx - b.x) - b.ang), Math.cos(Math.atan2(b.ty - b.y, b.tx - b.x) - b.ang));
+      b.ang += (Math.max(-2.4, Math.min(2.4, turn * 2)) + Math.sin(time * 5 + b.size + b.v) * 2.2) * dt;
+      b.x += Math.cos(b.ang) * b.v * dt; b.y += Math.sin(b.ang) * b.v * dt; b.ph += dt * 13;
+    } else {
+      b.ph += dt * b.v;
+      b.x = b.hx + Math.sin(time * 0.35 * b.v + b.hy) * 16; b.y = b.hy + Math.cos(time * 0.27 * b.v + b.hx) * 11;
+    }
+  }
+}
+function stepSquirrels(dt) {
+  if (!iconsSeen) return;
+  const valid = q => q && sampleArr(FB.s, q.x, q.y) < 6 && sampleArr(FB.s, q.x, q.y) > -48 && clearOfIcons(q.x, q.y) && q.x < W && q.y < H - TASKBAR;
+  while (squirrels.length < 2) {
+    const q = spot(-32, -8);
+    if (!q) break;
+    squirrels.push({ x: q.x, y: q.y, face: Math.random() < 0.5 ? -1 : 1, wait: between(2, 6), run: 0, ph: 0, up: 0, a: 0, c: squirrels.length ? [0.55, 0.45, 0.36] : [0.76, 0.38, 0.14] });
+  }
+  for (let i = squirrels.length - 1; i >= 0; i--) {
+    const m = squirrels[i];
+    m.a = Math.min(1, m.a + dt * 2); m.ph += dt * (m.run ? 14 : 3.2);
+    if (m.run) {                                            // zıplaya zıplaya hedefe
+      m.u = Math.min(1, m.u + dt / m.run);
+      m.x = m.fx + (m.tx - m.fx) * m.u; m.y = m.fy + (m.ty - m.fy) * m.u;
+      m.up = Math.abs(Math.sin(m.u * Math.PI * m.hops)) * 9;
+      if (m.u >= 1) { m.run = 0; m.up = 0; m.wait = between(3, 9); }
+    } else if (!valid(m)) squirrels.splice(i, 1);           // altına simge geldi ya da açıklık kaydı: başka yerde belirir
+    else if ((m.wait -= dt) <= 0) {
+      let to = null;
+      for (let k = 0; k < 40 && !to; k++) {
+        const q = { x: m.x + between(-150, 150), y: m.y + between(-90, 90) }, d = Math.hypot(q.x - m.x, q.y - m.y);
+        if (d > 35 && q.x > 30 && q.y > 40 && valid(q)) to = q;
+      }
+      if (!to) { m.wait = 3; continue; }
+      const d = Math.hypot(to.x - m.x, to.y - m.y);
+      Object.assign(m, { fx: m.x, fy: m.y, tx: to.x, ty: to.y, u: 0, run: d / 70, hops: Math.max(1, Math.round(d / 24)), face: to.x > m.x ? 1 : -1 });
+    }
+  }
+}
+const critBuf = new Float32Array(180 * 10), critVBO = gl.createBuffer(), critVAO = gl.createVertexArray();
+gl.bindVertexArray(critVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, critVBO); gl.bufferData(gl.ARRAY_BUFFER, critBuf.byteLength, gl.DYNAMIC_DRAW);
+[[0, 4, 0], [1, 4, 16], [2, 2, 32]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 40, off); gl.vertexAttribDivisor(loc, 1); });
+gl.bindVertexArray(baseVAO);
+function drawCritters(resW, resH) {
+  let n = 0;
+  const add = (x, y, ang, ph, c, kind, a, size) => { if (a > 0.01 && n < 180) critBuf.set([x, y, ang, ph % (Math.PI * 4), c[0], c[1], c[2], kind, a, size], n++ * 10); };
+  for (const m of squirrels) add(m.x, m.y, m.face, m.ph, m.c, 4, m.a, m.up);
+  for (const b of bits) add(b.x, b.y, b.ang, b.ph, b.c, b.kind, b.a * (b.kind === 2 ? 1 - nightK : b.kind === 3 ? nightK : 1), b.size);
+  if (!n) return;
+  gl.useProgram(critPR.p);
+  gl.uniform2f(critPR.U.uRes, resW, resH); gl.uniform1f(critPR.U.uNight, nightK);
+  gl.bindVertexArray(critVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, critVBO); gl.bufferSubData(gl.ARRAY_BUFFER, 0, critBuf, 0, n * 10);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  gl.bindVertexArray(baseVAO);
 }
 
 /* ======================================================================
@@ -699,6 +908,8 @@ const T0 = performance.now();
 let lastT = 0, frameN = 0;
 let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 let curMix = 1;
+let nightK = 0, nightOn = false;
+window.flowersNight = on => { nightOn = on; };    // daylight.js: bu tema geceyi kendisi boyar
 function frame(now) {
   if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
   requestAnimationFrame(frame);
@@ -709,11 +920,14 @@ function frame(now) {
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   stepTrees(dt);
   stepBirds(dt, (now - T0) / 1000);
+  nightK = Math.max(0, Math.min(1, nightK + (nightOn ? dt : -dt) / 2));   // gündüz süzgeciyle aynı hızda (2 sn)
+  stepBits(dt, (now - T0) / 1000); stepSquirrels(dt);
   draw(now);
   if (++frameN % 30 === 0) syncBirds();            // ağaçlar büyüyünce eksik kuşlar tamamlanır
 }
 function draw(now) {
   const time = (now - T0) / 1000, resW = cv.width / cv._scale, resH = cv.height / cv._scale;   // tuvalin gerçek pikselleriyle hizalı
+  if (paused) nightK = +nightOn;                 // duraklamışken tek kare çizilir, geçiş beklenmez
   gl.viewport(0, 0, cv.width, cv.height);
   // Zemin
   gl.useProgram(PR.p);
@@ -726,7 +940,7 @@ function draw(now) {
   gl.uniform1f(U.uScale, cv._scale); gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
   gl.uniform1f(U.uStep, STEP); gl.uniform1f(U.uMix, curMix);
   ['uC0', 'uC1', 'uF0', 'uF1', 'uInk', 'uPetalA', 'uPetalB'].forEach((n, i) => gl.uniform3fv(U[n], atlasSeason.ground[i]));
-  gl.uniform1f(U.uBloom, atlasSeason.bloom);
+  gl.uniform1f(U.uBloom, atlasSeason.bloom); gl.uniform1f(U.uNight, nightK);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   // Ağaçlar
@@ -735,46 +949,40 @@ function draw(now) {
   const T = treePR.U;
   gl.uniform1i(T.uAtlas, 3); gl.uniform2f(T.uRes, resW, resH); gl.uniform4fv(T.uBox, boxBuf);
   gl.uniform4f(T.uAtlasInfo, ATLAS_W, ATLAS_H, FOOT_X, FOOT_Y);
-  gl.uniform1f(T.uTime, time); gl.uniform1f(T.uWind, windNow());
+  gl.uniform1f(T.uTime, time); gl.uniform1f(T.uWind, windNow()); gl.uniform1f(T.uNight, nightK);
   if (growDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, growVBO); gl.bufferSubData(gl.ARRAY_BUFFER, 0, growBuf); growDirty = false; }
   gl.bindVertexArray(treeVAO);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, trees.length);
   gl.bindVertexArray(baseVAO);
   // Kuşlar
   gl.useProgram(birdPR.p);
-  gl.uniform2f(birdPR.U.uRes, resW, resH);
+  gl.uniform2f(birdPR.U.uRes, resW, resH); gl.uniform1f(birdPR.U.uNight, nightK);
   for (const b of birds) {
     gl.uniform4f(birdPR.U.uB, b.x, b.y, b.face, b.dur ? b.ph % (Math.PI * 2) : -2);
     gl.uniform3fv(birdPR.U.uColor, BIRD_COLORS[b.c]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
+  drawCritters(resW, resH);
   gl.disable(gl.BLEND);
 }
 
 // Mevsim değişince ağaç atlası yeniden çizilir; ağaç boyu değişince ağaçlar yeniden dikilir (topraktan yeniden büyür)
 function applyLook(key) {
   if (key === 'season') { gl.deleteTexture(atlasTex); atlasTex = makeTreeAtlas(); }
-  else { plantTrees(); birds.length = 0; aimTrees(); }
+  else { plantTrees(); birds.length = 0; bits.length = 0; aimTrees(); }
 }
-// Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
-// duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
 let iconsSeen = false;
-function reseed(v) {
-  seed = v; buildNoise(); plantTrees(); birds.length = 0;
-  if (!iconsSeen) return;
-  commit(true);
-}
 // Geçiş canlandırmasını atlayıp son görüntüyü çizer
 function settleNow() {
   curMix = 1; morphT0 = -1e9;
   const now = performance.now();
-  finishTrees(); syncBirds(); stepBirds(0, (now - T0) / 1000);
+  finishTrees(); syncBirds(); stepBirds(0, (now - T0) / 1000); stepBits(0, (now - T0) / 1000); stepSquirrels(0.5);
   draw(now);
 }
 let resizeT = 0;
 addEventListener('resize', () => {
   clearTimeout(resizeT);
-  resizeT = setTimeout(() => { birds.length = 0; resize(); refresh(); settleNow(); }, 100);   // resize() ağaçları yeniden diker
+  resizeT = setTimeout(() => { birds.length = bits.length = squirrels.length = 0; resize(); refresh(); settleNow(); }, 100);   // resize() ağaçları yeniden diker
 });
 
 /* ---------- Başlatma ---------- */
@@ -794,7 +1002,6 @@ requestAnimationFrame(frame);
 // Ayarları uygula: yalnız bilinen anahtarlar; açıklık boyutu arazi alanını yeniden hesaplatır, kuş sayısı artar ya da azalır
 function applySettings(v) {
   flowersSun(v.sun);                              // mevsimden önce: yarımküre bilinsin
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // tohum değişti: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;     // genel kare hızı (ana program tercihe göre yollar, tema ayarı değil)
@@ -808,8 +1015,8 @@ function applySettings(v) {
   }
   if (field && FB) refresh();
   if (bird) syncBirds();
+  flowersDaylight(P.time);                        // duraklamışken çizilen kare gece boyasını da alsın
   if (paused && iconsSeen) settleNow();
-  flowersDaylight(P.time);
 }
 
 function drawGhosts() {

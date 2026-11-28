@@ -45,6 +45,11 @@ void main() {
   o = vec4(tree.rgb * alpha, alpha);
 }`;
 
+function drawCoconut(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x - r * .35, y - r * .4, r * .1, x, y, r);
+  g.addColorStop(0, '#d9a35c');g.addColorStop(.55, '#9a5f2a');g.addColorStop(1, '#4a2a10');
+  ctx.fillStyle = g;ctx.beginPath();ctx.ellipse(x, y, r, r * .92, 0, 0, Math.PI * 2);ctx.fill();
+}
 function makeMaldivesPalmAtlas() {
   const atlas = document.createElement('canvas');atlas.width = 224 * BEACH_PALM_STYLES.length * 2;atlas.height = 256 * 2;
   const ctx = atlas.getContext('2d');ctx.scale(2, 2);
@@ -64,7 +69,8 @@ function makeMaldivesPalmAtlas() {
     ctx.save();ctx.globalAlpha = .17;ctx.fillStyle = '#516051';
     ctx.beginPath();ctx.ellipse(112, 162, 4.4, 1.6, 0, 0, Math.PI * 2);ctx.fill();ctx.restore();
     ctx.save();ctx.translate(112, 162);ctx.filter = 'saturate(.94) brightness(.98)';
-    ctx.drawImage(image, -footX, -footY, width, height);ctx.restore();ctx.restore();
+    ctx.drawImage(image, -footX, -footY, width, height);
+    ctx.restore();ctx.restore();
   }
   // Sarı ve doygunluk bir kez kısılır, griye çalan koyu yeşil kalır; kare başına renk ayarı maliyeti olmaz.
   const pixels = ctx.getImageData(0, 0, atlas.width, atlas.height), rgba = pixels.data;
@@ -79,6 +85,16 @@ function makeMaldivesPalmAtlas() {
     rgba[i + 2] = (gray + (b - gray) * .70) * .97;
   }
   ctx.putImageData(pixels, 0, 0);
+  // Hindistan cevizleri renk kısmadan sonra çizilir (yoksa grileşip kaybolur): tepede salkım, bazı türlerde dibine düşmüş birkaç tane
+  BEACH_PALM_STYLES.forEach((style, variant) => {
+    ctx.save();ctx.translate(variant * 224 + 112, 162);
+    for (const [dx, dy, r] of [[-8, 5, 7.4], [7, 6, 7.8], [-.5, 13, 7.2]]) drawCoconut(ctx, style.crown[0] + dx, style.crown[1] + dy, r);
+    if (variant % 2 === 0) for (const [dx, dy, r] of variant === 2 ? [[18, 1, 6.2]] : [[-17, 3, 6.4], [-29, -2, 5.6]]) {
+      ctx.fillStyle = 'rgba(60,45,25,.3)';ctx.beginPath();ctx.ellipse(dx + 2.5, dy + r * .8, r * 1.15, r * .5, 0, 0, Math.PI * 2);ctx.fill();
+      drawCoconut(ctx, dx, dy, r);
+    }
+    ctx.restore();
+  });
   const texture = gl.createTexture();gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);

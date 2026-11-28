@@ -23,6 +23,19 @@
                 "Night"
               ],
               "default": 1
+            },
+            {
+              "key": "season",
+              "label": "Season",
+              "hint": "Sea, sand and shore life change with the season. Auto follows the calendar",
+              "options": [
+                "Spring",
+                "Summer",
+                "Autumn",
+                "Winter",
+                "Auto"
+              ],
+              "default": 4
             }
           ]
         },
@@ -91,7 +104,6 @@
     },
     {
       "id": "meadow",
-      "adaptive": true,
       "name": "Meadow",
       "desc": "A pen-and-wash meadow where your icons hide in white clouds that cast dark green shadows",
       "page": "meadow.html",
@@ -112,21 +124,19 @@
                 "Night"
               ],
               "default": 1
-            }
-          ]
-        },
-        {
-          "name": "Around icons",
-          "params": [
+            },
             {
-              "key": "sigma",
-              "label": "Cloud size",
-              "hint": "How far the clouds around your icons spread out",
-              "min": 40,
-              "max": 200,
-              "step": 1,
-              "default": 72,
-              "unit": "px"
+              "key": "season",
+              "label": "Season",
+              "hint": "Grass, trees and flowers change with the season; in winter the meadow is covered in snow. Auto follows the calendar",
+              "options": [
+                "Spring",
+                "Summer",
+                "Autumn",
+                "Winter",
+                "Auto"
+              ],
+              "default": 4
             }
           ]
         },
@@ -135,8 +145,8 @@
           "params": [
             {
               "key": "showCat",
-              "label": "Show kitten",
-              "hint": "The little black kitten resting on the grass",
+              "label": "Cats",
+              "hint": "The black kitten and its friends, who nap, stroll and roll on the grass",
               "options": [
                 "Hide",
                 "Show"
@@ -244,9 +254,9 @@
               "label": "Birds",
               "hint": "Mostly perched on treetops, now and then flying to a nearby tree — they stay in the woods",
               "min": 0,
-              "max": 8,
+              "max": 12,
               "step": 1,
-              "default": 4
+              "default": 6
             }
           ]
         }
@@ -254,7 +264,6 @@
     },
     {
       "id": "italy",
-      "adaptive": true,
       "name": "Italian Town",
       "desc": "Houses gather under your icons, from small homes to wide curved buildings; winding streets and a river flow around them, past groves, piazzas and a church",
       "page": "city.html",

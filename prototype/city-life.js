@@ -59,12 +59,26 @@ const cityLife = (() => {
     const vehicles = wide.length ? Array.from({ length: 6 }, () => ({ road: road(r, wide), s: r(), v: (30 + r() * 24) * (r() < 0.5 ? -1 : 1), car: r() < 0.45, color: CARS[(r() * CARS.length) | 0] })) : [];
     r = seeded(3);
     const water = measure(p.river.pts);
-    const ripples = Array.from({ length: Math.round(water.length / 48) }, () => ({ s: r(), off: (r() - 0.5) * 0.78, v: 7 + r() * 10, len: 6 + r() * 12, ph: r() * TAU }));
+    // Dar yerde su hızlanır: yol, genişliğe göre ölçeklenmiş "akış mesafesi"nde eşit adımla gidilir
+    const warp = [0];
+    for (let i = 1; i < water.pts.length; i++) warp.push(warp[i - 1] + (water.at[i] - water.at[i - 1]) * Math.max(0.55, Math.min(1.8, p.river.half[i] / 32)));
+    const flow = { pts: water.pts, at: warp, length: warp[warp.length - 1] };
+    // Akıntı çizgileri: nehir boyunca üç ince şerit; köprü ve ev altında kesilir
+    const currents = new Path2D();
+    for (const [off, wave] of [[-0.42, 0], [0.04, 2.1], [0.46, 4.2]]) {
+      let pen = false;
+      water.pts.forEach((v, i) => {
+        const q = along(water, water.at[i]), side = (off + Math.sin(water.at[i] / 90 + wave) * 0.09) * p.river.half[i], x = v.x - q.dy * side, y = v.y + q.dx * side;
+        if (onBridge(p, x, y, 3) || p.homes.taken(x, y)) pen = false;
+        else { currents[pen ? 'lineTo' : 'moveTo'](x, y); pen = true; }
+      });
+    }
+    const ripples = Array.from({ length: Math.round(water.length / 22) }, () => ({ s: r(), off: (r() - 0.5) * 0.78, v: 9 + r() * 8, len: 5 + r() * 12, ph: r() * TAU }));
     const boats = Array.from({ length: 2 }, (_, i) => ({ s: (i + r() * 0.6) / 2, v: (11 + r() * 7) * (i % 2 ? -1 : 1), off: (i % 2 ? -0.2 : 0.2), color: CARS[(r() * CARS.length) | 0], length: (36 + r() * 12) * p.unit }));
     r = seeded(4);
     const flock = life.piazzas.filter(a => a.clear > 25).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     const pigeons = flock ? Array.from({ length: 10 }, () => ({ ph: r() * TAU, r: r(), a: r() * TAU, tone: r() })) : [];
-    return { walkers, strollers, vehicles, water, ripples, boats, flock, pigeons };
+    return { walkers, strollers, vehicles, water, flow, currents, ripples, boats, flock, pigeons };
   }
 
   /* ---------- İnsan ve araç görselleri (+x yönüne bakar) ---------- */
@@ -117,15 +131,20 @@ const cityLife = (() => {
     // Su dalgaları
     c.lineCap = 'round'; c.lineWidth = 1.2;
     const ripple = night > 0.5 ? '#ffd696' : '#e1faec';
-    c.strokeStyle = tint(ripple) + (night > 0.5 ? '8c' : '66');
-    c.beginPath();
+    c.strokeStyle = tint(ripple) + '30';
+    c.setLineDash([26, 17, 11, 31]); c.lineDashOffset = -mod(t * 13, 85); c.stroke(a.currents); c.setLineDash([]);
+    // Her dalga yumuşakça belirip söner: parlaklık üç kademede toplanır, kademe başına tek çizim
+    const bands = [new Path2D(), new Path2D(), new Path2D()];
     for (const w of a.ripples) {
-      if (Math.sin(t * 0.9 + w.ph) <= 0.2) continue;
-      const q = along(a.water, mod(w.s * a.water.length + w.v * t, a.water.length)), span = 2 * p.river.half[q.i], x = q.x - q.dy * w.off * span, y = q.y + q.dx * w.off * span;
+      const glow = Math.sin(t * 0.9 + w.ph);
+      if (glow <= 0) continue;
+      const q = along(a.flow, mod(w.s * a.flow.length + w.v * t, a.flow.length)), n = Math.hypot(q.dx, q.dy) || 1, dx = q.dx / n, dy = q.dy / n;
+      const span = 2 * p.river.half[q.i], x = q.x - dy * w.off * span, y = q.y + dx * w.off * span;
       if (onBridge(p, x, y, 3) || p.homes.taken(x, y)) continue;
-      c.moveTo(x - q.dx * w.len / 2, y - q.dy * w.len / 2); c.quadraticCurveTo(x - q.dy * 1.6, y + q.dx * 1.6, x + q.dx * w.len / 2, y + q.dy * w.len / 2);
+      const path = bands[Math.min(2, glow * 3 | 0)];
+      path.moveTo(x - dx * w.len / 2, y - dy * w.len / 2); path.quadraticCurveTo(x - dy * 1.6, y + dx * 1.6, x + dx * w.len / 2, y + dy * w.len / 2);
     }
-    c.stroke();
+    bands.forEach((path, i) => { c.strokeStyle = tint(ripple) + (night > 0.5 ? ['3c', '66', '90'] : ['2c', '4c', '72'])[i]; c.stroke(path); });
     // Tekneler (köprünün altından geçer)
     if (opts.boats) for (const b of a.boats) {
       const q = along(a.water, mod(b.s * a.water.length + b.v * t, a.water.length)), half = p.river.half[q.i], x = q.x - q.dy * b.off * 2 * half, y = q.y + q.dx * b.off * 2 * half;

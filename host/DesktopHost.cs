@@ -205,6 +205,9 @@ static class Settings
 
     public static int Vol = 20;                        // genel tercih: ortam sesi düzeyi (0-100)
     public static bool Mute;
+    public static bool Shade;                          // genel tercih: simge ve etiketlerin arkasına yumuşak gölge
+    public static bool Duck = true;                    // genel tercih: başka ses çalarken tema sesi sussun
+    public static bool Ducked;                         // şu an susturuluyor (kaydedilmez, kullanıcının ses ayarı kalır)
 
     // Kare hızını 15'e indiren neden (yoksa null). Unknown (masaüstü PC) prizde sayılır
     // shortcut: oyun kolu girdisi boşta süresini sıfırlamaz; gerekirse XInput sorgulanır
@@ -218,7 +221,7 @@ static class Settings
     }
     // Duvar kâğıdının o anki kare hızı (kaydedilmez, kullanıcının seçimi kalır)
     public static int WallFps { get { return SlowBy != null ? 15 : Fps; } }
-    public static Dictionary<string, object> PrefObj() { int f = WallFps; return Json.Obj("cap30", f != 60, "fps", f, "res", Res, "vol", Mute ? 0 : Vol); }
+    public static Dictionary<string, object> PrefObj() { int f = WallFps; return Json.Obj("cap30", f != 60, "fps", f, "res", Res, "vol", Mute || Ducked ? 0 : Vol, "shade", Shade ? 1 : 0); }
 
     // Genel tercihler yalnız sabit değerleri kabul eder
     public static bool SetPref(string key, object v)
@@ -230,6 +233,8 @@ static class Settings
         if (key == "res" && (n == 100 || n == 75 || n == 50)) { Res = n; return true; }
         if (key == "vol" && n >= 0 && n <= 100) { Vol = n; return true; }
         if (key == "mute" && (n == 0 || n == 1)) { Mute = n == 1; return true; }
+        if (key == "shade" && (n == 0 || n == 1)) { Shade = n == 1; return true; }
+        if (key == "duck" && (n == 0 || n == 1)) { Duck = n == 1; return true; }
         return false;
     }
 
@@ -247,6 +252,8 @@ static class Settings
             if (root.TryGetValue("res", out v)) SetPref("res", v);
             if (root.TryGetValue("vol", out v)) SetPref("vol", v);
             if (root.TryGetValue("mute", out v)) SetPref("mute", v);
+            if (root.TryGetValue("shade", out v)) SetPref("shade", v);
+            if (root.TryGetValue("duck", out v)) SetPref("duck", v);
             if (root.TryGetValue("params", out v) && v is Dictionary<string, object>)
                 foreach (var kv in (Dictionary<string, object>)v)
                 {
@@ -263,7 +270,7 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "params", Params)), new UTF8Encoding(false));
+            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0, "params", Params)), new UTF8Encoding(false));
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
     }
@@ -335,6 +342,8 @@ class HostContext : ApplicationContext
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem pauseItem, muteItem, autoStartItem, settingsItem, updateItem, exitItem;
     readonly ResourceMonitor monitor = new ResourceMonitor();
+    readonly AudioWatch audio = new AudioWatch();
+    readonly AudioGate audioGate = new AudioGate();
     readonly System.Windows.Forms.Timer watch;
     readonly EventWaitHandle exitEvent, menuEvent, settingsEvent;
     readonly HotkeyWindow hotkey = new HotkeyWindow();
@@ -345,6 +354,8 @@ class HostContext : ApplicationContext
     bool manualPause, exiting;
     string autoStartSw;                                 // otomatik başlatma çalışmadıysa güvenlik yazılımının adı ("" = tanınmadı); sorun yoksa null
     string updateVersion, updateStatus = "", updateError = "";
+    bool updateQuiet;                       // ayar penceresinden başlatılan denetim: sonucu sayfa söyler, kurulum için düğme beklenir
+    Process updateProc;                                 // çalışan güncelleme betiği
     const string VersionUrl = "https://raw.githubusercontent.com/mew1010/Flowers/main/tools/version.json";
     bool updateBusy;                                    // denetleniyor / güncelleniyor
     volatile bool checkReady;                           // arka plan denetimi bitti: sonucu Watch() arayüz iş parçacığında alır
@@ -369,11 +380,7 @@ class HostContext : ApplicationContext
         hotkey.Pressed += delegate { ShowMenu(); };
         Log.Write(hotkeyOk ? "Ctrl+Alt+H kısayolu kaydedildi" : "Ctrl+Alt+H kısayolu kaydedilemedi (başka program kullanıyor olabilir)");
 
-        pauseItem = new ToolStripMenuItem(I18n.T("trayPause"), null, delegate
-        {
-            manualPause = !manualPause;
-            pauseItem.Checked = manualPause;
-        });
+        pauseItem = new ToolStripMenuItem(I18n.T("trayPause"), null, delegate { SetPause(!manualPause); });
         muteItem = new ToolStripMenuItem(I18n.T("trayMute"), null, delegate { ToggleMute(); });
         autoStartItem = new ToolStripMenuItem(I18n.T("trayAutostart"), null, delegate { SetAutoStart(!autoStartItem.Checked); });
         autoStartItem.Checked = IsAutoStart();
@@ -394,7 +401,7 @@ class HostContext : ApplicationContext
         }
         // Kalın: güncelle (yeşil oklu, sürümü yazar) ve ayarlar
         var bold = new Font(SystemFonts.MenuFont, FontStyle.Bold);
-        updateItem = new ToolStripMenuItem(UpdateItemText(), UpdateArrow(), delegate { CheckForUpdates(); }) { Font = bold };
+        updateItem = new ToolStripMenuItem(UpdateItemText(), UpdateArrow(), delegate { CheckForUpdates(false); }) { Font = bold };
         settingsItem = new ToolStripMenuItem(I18n.T("traySettings"), null, delegate { OpenSettings(); }) { Font = bold };
         exitItem = new ToolStripMenuItem(I18n.T("trayExit"), null, delegate { Exit(); });
 
@@ -454,6 +461,14 @@ class HostContext : ApplicationContext
             g.FillPolygon(Brushes.White, new[] { new PointF(7.5f, 3f), new PointF(12f, 8f), new PointF(9f, 8f), new PointF(9f, 12f), new PointF(6f, 12f), new PointF(6f, 8f), new PointF(3f, 8f) });
         }
         return image;
+    }
+
+    // Elle duraklatma (tepsi ve ayar penceresi); kaydedilmez
+    void SetPause(bool on)
+    {
+        manualPause = on;
+        pauseItem.Checked = on;
+        if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "paused", "v", on)));
     }
 
     void ToggleMute()
@@ -533,15 +548,15 @@ class HostContext : ApplicationContext
         try { tray.ShowBalloonTip(6000, I18n.T("updateTitle"), text, ToolTipIcon.Info); } catch { }
     }
 
-    void CheckForUpdates()
+    void CheckForUpdates(bool quiet)
     {
-        if (updateBusy || exiting) return;
+        if (updateBusy || exiting || updateProc != null) return;
         updateBusy = true;
+        updateQuiet = quiet;
         updateItem.Enabled = false;
         updateStatus = "checking";
         updateError = "";
         PostUpdateState();
-        Balloon(I18n.T("updateChecking"));
         ThreadPool.QueueUserWorkItem(delegate
         {
             string latest = null, err = null;
@@ -577,7 +592,7 @@ class HostContext : ApplicationContext
             Log.Write("Güncelleme denetlenemedi: " + err);
             updateStatus = "error"; updateVersion = null; updateError = "check";
             PostUpdateState();
-            Balloon(I18n.T("updateCheckFail", "msg", err ?? ""));
+            if (!updateQuiet) Balloon(I18n.T("updateCheckFail", "msg", err ?? ""));
             return;
         }
         if (!IsNewer(latest, current))
@@ -585,32 +600,40 @@ class HostContext : ApplicationContext
             Log.Write("Sürüm güncel: " + current);
             updateStatus = "latest"; updateVersion = current; updateError = "";
             PostUpdateState();
-            Balloon(I18n.T("updateNone", "version", current));
+            if (!updateQuiet) Balloon(I18n.T("updateNone", "version", current));
             return;
         }
         Log.Write("Yeni sürüm: " + latest + " (şu anki " + current + ")");
-        updateVersion = latest; updateError = "";
+        updateVersion = latest; updateStatus = "available"; updateError = "";
+        if (updateQuiet) PostUpdateState();             // ayar penceresi: popup'taki düğme beklenir
+        else StartUpdate(false);                        // tepsi menüsü: hemen kurulur
+    }
+
+    // Bulunan yeni sürümü kurar: git kopyasında güncelleme betiği, değilse GitHub sayfası. quiet: ayar penceresinden
+    void StartUpdate(bool quiet)
+    {
+        if (updateBusy || exiting || updateProc != null || (updateStatus != "available" && updateStatus != "error") || updateVersion == null) return;
         string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), @"..\.."));
         string script = Path.Combine(Path.Combine(root, "tools"), "update.ps1");
         bool canSelfUpdate = File.Exists(script) && (Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git")));
         if (!canSelfUpdate)
         {
-            updateStatus = "available";
+            updateStatus = "available"; updateError = "";
             PostUpdateState();
-            Balloon(I18n.T("updateManual", "version", latest));
+            Balloon(I18n.T("updateManual", "version", updateVersion));
             try { Process.Start("https://github.com/mew1010/Flowers"); } catch { }
             return;
         }
         try
         {
-            updateStatus = "installing";
+            updateStatus = "installing"; updateError = "";
             PostUpdateState();
-            Balloon(I18n.T("updateFound", "version", latest));
+            if (!quiet) Balloon(I18n.T("updateFound", "version", updateVersion));
             var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + "\" -Silent");
             psi.WorkingDirectory = root;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
-            Process.Start(psi);     // betik önce bu programı kapatır, derler ve yeniden açar
+            updateProc = Process.Start(psi);     // betik önce bu programı kapatır, derler ve yeniden açar
         }
         catch (Exception ex)
         {
@@ -641,9 +664,21 @@ class HostContext : ApplicationContext
         });
     }
 
+    // Başka ses çalarken duvar kâğıdı sesi susar; ses zaten kapalıysa ya da ayar kapalıysa hiç dinlenmez
+    void PollAudio()
+    {
+        bool listen = Settings.Duck && !Settings.Mute && Settings.Vol > 0;
+        if (!listen) audioGate.Reset();
+        bool duck = listen && audioGate.Step(audio.OtherPlaying(), DateTime.UtcNow);
+        if (duck == Settings.Ducked) return;
+        Settings.Ducked = duck;
+        if (form != null) form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
+        Log.Write(duck ? "Başka ses çalıyor: tema sesi susturuldu" : "Tema sesi geri açıldı");
+    }
+
     void SaveSoon() { saveDue = DateTime.Now.AddMilliseconds(600); }
 
-    // Ayar sayfasından gelen iletiler: hello / set / reset / theme / pref / autostartWarnSeen / lang / updateCheck / updateProgram
+    // Ayar sayfasından gelen iletiler: hello / set / reset / theme / pref / pause / autostartWarnSeen / lang / updateCheck / updateProgram
     public void OnSettingsMessage(string s)
     {
         var m = Json.Parse(s) as Dictionary<string, object>;
@@ -657,9 +692,11 @@ class HostContext : ApplicationContext
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "params", Settings.Params,
                     "screen", Json.Obj("w", scr.Width, "h", scr.Height),
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
-                    "lang", Settings.Lang, "langEff", I18n.Code, "langSys", I18n.Sys,
-                    "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun)));
-                if (updateVersion != null) PostUpdateState();
+                    "langEff", I18n.Code, "langSys", I18n.Sys,
+                    "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun,
+                    "shade", Settings.Shade, "duck", Settings.Duck, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
+                    "paused", manualPause, "version", CurrentVersion())));
+                if (updateStatus != "") PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
                 break;
             case "set":
@@ -676,10 +713,7 @@ class HostContext : ApplicationContext
             {
                 string theme = m["theme"] as string;
                 if (theme == null) return;
-                object seed;
-                bool hasSeed = Settings.For(theme).TryGetValue("seed", out seed);
                 Settings.Params.Remove(theme);
-                if (hasSeed) Settings.For(theme)["seed"] = seed;   // görüntü aynı kalsın, yalnız parametreler sıfırlansın
                 if (theme == Settings.Theme && form != null)
                     form.Post(Json.Stringify(Json.Obj("t", "reset", "v", Settings.PrefObj())));
                 SaveSoon();
@@ -698,15 +732,27 @@ class HostContext : ApplicationContext
                 SwitchTheme(id);
                 break;
             }
-            case "pref":                                    // genel tercih: kare hızı, görüntü kalitesi, ses
+            case "pref":                                    // genel tercih: kare hızı, görüntü kalitesi, ses, simge gölgesi, otomatik başlatma
             {
                 string key = m.ContainsKey("key") ? m["key"] as string : null;
                 object v;
-                if (key == null || !m.TryGetValue("v", out v) || !Settings.SetPref(key, v)) return;
+                if (key == null || !m.TryGetValue("v", out v)) return;
+                if (key == "autostart")                       // Windows kaydıdır, settings.json'a yazılmaz
+                {
+                    if (v is int && ((int)v == 0 || (int)v == 1)) SetAutoStart((int)v == 1);
+                    return;
+                }
+                if (!Settings.SetPref(key, v)) return;
                 SaveSoon();
                 if (form != null)
                     form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
                 if (key != "vol") Log.Write("Tercih: " + key + " = " + v);   // sürgü sürüklenirken günlük dolmasın
+                break;
+            }
+            case "pause":
+            {
+                object v;
+                if (m.TryGetValue("v", out v) && v is int) SetPause((int)v == 1);
                 break;
             }
             case "autostartWarnSeen":
@@ -720,12 +766,14 @@ class HostContext : ApplicationContext
                 SaveSoon();
                 I18n.Load(pageDir, Settings.Lang);
                 ApplyTrayTexts();
-                settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "v", Settings.Lang, "eff", I18n.Code, "sys", I18n.Sys)));
+                settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code)));
                 break;
             }
             case "updateProgram":
+                StartUpdate(true);
+                break;
             case "updateCheck":
-                CheckForUpdates();
+                CheckForUpdates(true);
                 break;
         }
     }
@@ -835,10 +883,10 @@ class HostContext : ApplicationContext
 
     void SetAutoStart(bool on)
     {
-        if (InstallProfile.Isolated) return;
         try
         {
-            if (on)
+            if (InstallProfile.Isolated) { }          // yalıtık kurulum kayda dokunmaz; arayüze yine gerçek durum bildirilir
+            else if (on)
             {
                 bool shortcut = CreateAutoStartShortcut();
                 if (shortcut) DeleteRunAutoStart();
@@ -857,6 +905,7 @@ class HostContext : ApplicationContext
         }
         catch (Exception ex) { Log.Write("Otomatik başlatma ayarlanamadı: " + ex.Message); }
         autoStartItem.Checked = IsAutoStart();
+        if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "autostart", "v", autoStartItem.Checked)));
     }
 
     void StartForm()
@@ -907,7 +956,15 @@ class HostContext : ApplicationContext
         if (exitEvent.WaitOne(0)) { Exit(); return; }
         if (menuEvent.WaitOne(0)) ShowMenu();
         if (checkReady) { checkReady = false; FinishUpdateCheck(); }
+        if (updateProc != null && updateProc.HasExited)   // başarılı betik bu programı kapatır; açıkken bittiyse güncelleme alınamadı
+        {
+            Log.Write("Güncelleme tamamlanamadı (ayrıntı update.log içinde), çıkış kodu " + updateProc.ExitCode);
+            updateProc.Dispose(); updateProc = null;
+            updateStatus = "error"; updateError = "start";
+            PostUpdateState();
+        }
         PumpStats();
+        PollAudio();
         if (settingsEvent.WaitOne(0)) OpenSettings();
         if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; Settings.Save(); }
         if (form == null && !exiting && DateTime.Now >= nextStart) StartForm();
@@ -954,7 +1011,7 @@ class ResourceMonitor
     int gpuFails;
     bool gpuOff;
 
-    static List<int> FamilyPids()
+    internal static List<int> FamilyPids()
     {
         var parent = new Dictionary<int, int>();
         IntPtr snap = CreateToolhelp32Snapshot(2, 0);          // TH32CS_SNAPPROCESS

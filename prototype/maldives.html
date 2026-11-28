@@ -32,6 +32,8 @@
 <canvas id="art"></canvas>
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="surprises.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script src="beach-palms.js"></script>
@@ -70,7 +72,7 @@ const SLIDERS = ['time', 'lively'];
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
    ====================================================================== */
-let seed = (Math.random() * 1e6) | 0;
+const seed = 187637;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
 function hash2(x, y, k = 0) {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -782,17 +784,24 @@ function stepSwimmers(dt) {
   for (const c of Object.values(SWIM)) {
     for (let i = c.list.length - 1; i >= 0; i--) {
       const o = c.list[i], ax = o.x + Math.cos(o.h) * 70, ay = o.y + Math.sin(o.h) * 70;
-      const margin = ax < 20 || ay < 20 || ax > W - 20 || ay > H - TASKBAR - 20;
-      const shore = margin || curS(ax, ay) < c.minS;
-      if (shore) {
+      // Dönüş hızı yumuşak değişir ve kıyıdan kaçış kısa süre kilitlenir: eşikte kare kare git-gel yaparsa sürünün ucu titrer
+      const held = o.steerT > 0, edge = held ? 45 : 20;
+      const margin = ax < edge || ay < edge || ax > W - edge || ay > H - TASKBAR - edge;
+      if (margin || curS(ax, ay) < c.minS * (held ? 1.12 : 1)) { o.steerT = 1; o.edge = margin; }
+      else if (held) o.steerT -= dt;
+      let want;
+      if (o.steerT > 0) {
         let gx = curS(o.x + 10, o.y) - curS(o.x - 10, o.y), gy = curS(o.x, o.y + 10) - curS(o.x, o.y - 10);
-        if (margin) { gx += (W / 2 - o.x) * 0.02; gy += ((H - TASKBAR) / 2 - o.y) * 0.02; }
-        o.h = turnToward(o.h, Math.atan2(gy, gx), c.turn * dt);
+        if (o.edge) { gx += (W / 2 - o.x) * 0.02; gy += ((H - TASKBAR) / 2 - o.y) * 0.02; }
+        const d = Math.atan2(gy, gx) - o.h, turn = c.turn * 0.7;
+        want = Math.max(-turn, Math.min(turn, Math.atan2(Math.sin(d), Math.cos(d)) * 2));
       } else {
         o.wander += dt * 0.3;
-        o.h += (vnoise(o.wander, i * 13 + 3) - 0.5) * c.turn * dt;
+        want = (vnoise(o.wander, i * 13 + 3) - 0.5) * c.turn * 0.7;
       }
-      o.ph = (o.ph + dt * c.beat) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
+      o.w = (o.w || 0) + (want - (o.w || 0)) * Math.min(1, dt * 2.5);
+      o.h += o.w * dt;
+      o.ph = (o.ph + Math.min(0.9, dt * c.beat)) % (Math.PI * 4);   // 4π: gölgelendiricide yarı frekanslı salınım da kullanılır
       o.x += Math.cos(o.h) * o.v * dt; o.y += Math.sin(o.h) * o.v * dt;
       if (curS(o.x, o.y) < c.minS * 0.4) { const n = spawnSwimmer(c); if (n) c.list[i] = n; else c.list.splice(i, 1); }
     }
@@ -925,15 +934,7 @@ function configureBeachPass(now, pass) {
   gl.uniform1f(U.uTurtN, turtles.length); gl.uniform4fv(U.uTurt, turtBuf);
 }
 
-// Yeni görüntü: yeni tohum. Simge yerleri biliniyorsa açılış baştan oynar;
-// duvar kâğıdı / önizleme yeni açılmış ve simgeler bilinmiyorsa yalnız tohum saklanır (simgeler gelince ona göre çizilir)
 let iconsSeen = false;
-function reseed(v) {
-  seed = v; buildNoise();
-  if (!iconsSeen) return;
-  commit(true);
-  curMix = 1; respawnSwimmers(); curMix = 0;
-}
 let resizeT = 0;
 addEventListener('resize', () => {
   clearTimeout(resizeT);
@@ -955,7 +956,6 @@ requestAnimationFrame(frame);
 // Ayarları uygula: yalnız bilinen anahtarlar; kıyıyla ilgili olanlar arazi alanını yeniden hesaplatır, kalite tuvali yeniden kurar, canlılık düzeyi canlı sayılarını değiştirir
 function applySettings(v) {
   flowersSun(v.sun);
-  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // tohum değişti: yeni görüntü (masaüstü ve önizleme aynı tohumu kullanır)
   // Yalnız panelde olan ayarlar kabul edilir: kaldırılan seçenekler (tanecik, kalite) eski ayar dosyasında kalsa da etkisizdir
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }   // yalnız tuval yeniden boyutlanır; duraklamışken boş kalmasın
   if (typeof v.fps === 'number') P.fps = v.fps;
