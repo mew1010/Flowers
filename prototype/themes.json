@@ -259,7 +259,7 @@
       "desc": "Houses gather under your icons, from small homes to wide curved buildings; winding streets and a river flow around them, past groves, piazzas and a church",
       "page": "city.html",
       "status": "ready",
-      "thumb": "url(thumbs/italy.webp?v=3) center / cover no-repeat, linear-gradient(135deg, #b5603f 0 38%, #4c8577 38% 52%, #d6c7a5 52% 58%, #a8533a 58% 100%)",
+      "thumb": "url(thumbs/italy.webp?v=4) center / cover no-repeat, linear-gradient(135deg, #b5603f 0 38%, #4c8577 38% 52%, #d6c7a5 52% 58%, #a8533a 58% 100%)",
       "groups": [
         {
           "name": "Appearance",

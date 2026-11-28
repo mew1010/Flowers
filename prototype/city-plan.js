@@ -128,41 +128,58 @@ const cityPlan = (() => {
       }
     });
     // Eğriyi simgelerden en az "room" kadar uzağa iter
-    const nudge = (pts, room, only = () => true) => pts.forEach((p, k) => {
-      if (only(k)) for (let it = 0; it < 3; it++) {
-        const need = (typeof room === 'number' ? room : room(k)) - iconDist(p.x, p.y);
+    const nudge = (pts, room) => pts.forEach(p => {
+      for (let it = 0; it < 3; it++) {
+        const need = room - iconDist(p.x, p.y);
         if (need <= 0) break;
         const gx = iconDist(p.x + 3, p.y) - iconDist(p.x - 3, p.y), gy = iconDist(p.x, p.y + 3) - iconDist(p.x, p.y - 3), len = Math.hypot(gx, gy);
         if (!len) break;
         p.x += gx / len * need; p.y += gy / len * need;
       }
     });
-    // Sabit bir yolun üstüne simge gelirse: içeride kalan parça bütün olarak aynı yana alınır, sonra yumuşatılır
+    // Sabit bir yolun üstüne simge gelirse: içeride kalan parça tek geniş kavisle aynı yana alınır, sonra gerilmiş ip gibi yumuşatılır
     const pushOut = (pts, room) => {
-      const raw = pts.map(p => ({ x: p.x, y: p.y })), inner = raw.map(p => iconDist(p.x, p.y) <= 0);
-      for (let k = 0; k < pts.length; k++) {
-        if (!inner[k]) continue;
-        let end = k;
-        while (inner[end + 1]) end++;
-        const sides = [1, -1].map(side => raw.slice(k, end + 1).map((p, j) => {
-          const a = raw[Math.max(0, k + j - 3)], b = raw[Math.min(raw.length - 1, k + j + 3)], len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-          const nx = -(b.y - a.y) / len * side, ny = (b.x - a.x) / len * side;
-          let d = 6;
-          while (d < 600 && iconDist(p.x + nx * d, p.y + ny * d) <= 0) d += 6;
-          return { x: nx * d, y: ny * d, d };
-        }));
-        const [l, r] = sides, far = side => Math.max(...side.map(v => v.d));
-        (far(l) <= far(r) ? l : r).forEach((v, j) => { pts[k + j].x += v.x; pts[k + j].y += v.y; });
-        k = end;
+      const raw = pts.map(p => ({ x: p.x, y: p.y })), last = pts.length - 1, keep = room * 0.75;
+      const at = [0];
+      for (let k = 1; k <= last; k++) at.push(at[k - 1] + len2d(raw[k].x - raw[k - 1].x, raw[k].y - raw[k - 1].y));
+      for (let pass = 0; pass < 2; pass++) {
+        const from = pts.map(p => ({ x: p.x, y: p.y })), runs = [], move = from.map(() => ({ x: 0, y: 0, d: 0 }));
+        from.forEach((p, k) => {
+          if (iconDist(p.x, p.y) > 0) return;
+          const run = runs[runs.length - 1];
+          if (run && at[k] - at[run[1]] < 170) run[1] = k; else runs.push([k, k]);   // yakın parçalar tek kavis olur
+        });
+        if (!runs.length) break;
+        for (const [s, e] of runs) {
+          const a = from[Math.max(0, s - 8)], b = from[Math.min(last, e + 8)], len = len2d(b.x - a.x, b.y - a.y) || 1;
+          const sides = [1, -1].map(side => {
+            const nx = -(b.y - a.y) / len * side, ny = (b.x - a.x) / len * side;
+            let D = 0;
+            for (let k = s; k <= e; k++) {
+              if (iconDist(from[k].x, from[k].y) > 0) continue;
+              let d = 6;
+              while (d < 600 && iconDist(from[k].x + nx * d, from[k].y + ny * d) < keep) d += 6;
+              D = Math.max(D, d);
+            }
+            return { nx, ny, D };
+          });
+          const { nx, ny, D } = sides[0].D <= sides[1].D ? sides[0] : sides[1], T = clamp(D * 2.6, 90, 320);
+          for (let k = 0; k <= last; k++) {
+            const d = D * (1 - ss(0, T, Math.max(at[s] - at[k], at[k] - at[e], 0)));
+            if (d > move[k].d) move[k] = { x: nx * d, y: ny * d, d };
+          }
+        }
+        move.forEach((v, k) => { pts[k].x += v.x; pts[k].y += v.y; });
       }
       nudge(pts, room);
-      if (!inner.includes(true)) return;
-      const close = pts.map((_, k) => inner.slice(Math.max(0, k - 6), k + 7).includes(true));   // yalnız alınan parçanın çevresi
-      for (let it = 0; it < 3; it++) {
-        const d = pts.map((p, k) => ({ x: p.x - raw[k].x, y: p.y - raw[k].y }));
-        for (let k = 1; k + 1 < pts.length; k++) if (close[k]) { pts[k].x = raw[k].x + (d[k - 1].x + d[k].x + d[k + 1].x) / 3; pts[k].y = raw[k].y + (d[k - 1].y + d[k].y + d[k + 1].y) / 3; }
+      const moved = pts.map((p, k) => Math.abs(p.x - raw[k].x) + Math.abs(p.y - raw[k].y) > 0.5);
+      if (!moved.includes(true)) return;
+      const touched = [];
+      for (let k = 1; k < last; k++) if (moved.slice(Math.max(0, k - 8), k + 9).includes(true)) touched.push(k);
+      for (let it = 0; it < 40; it++) for (const k of touched) {
+        const p = pts[k], x = p.x + ((pts[k - 1].x + pts[k + 1].x) / 2 - p.x) * 0.5, y = p.y + ((pts[k - 1].y + pts[k + 1].y) / 2 - p.y) * 0.5, d = iconDist(x, y);
+        if (d >= keep || d >= iconDist(p.x, p.y)) { p.x = x; p.y = y; }
       }
-      nudge(pts, room, k => close[k]);
     };
 
     /* Nehir: karşı kenara, simgelerden uzak ve kıvrılarak. Yatay ve dikey adaylardan ucuz olanı */
@@ -193,26 +210,113 @@ const cityPlan = (() => {
     };
     const bed = base ? base.river : course(), moved = bed.pts.map(p => ({ x: p.x, y: p.y }));
     pushOut(moved, 40);
+    // Genişliğine göre dar kalan dönemeçler yayılır (iç kıyıda köşe olmaz)
+    const radius = k => {
+      const a = moved[Math.max(0, k - 4)], b = moved[k], c = moved[Math.min(moved.length - 1, k + 4)];
+      const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
+      return area < 1 ? Infinity : len2d(b.x - a.x, b.y - a.y) * len2d(c.x - b.x, c.y - b.y) * len2d(c.x - a.x, c.y - a.y) / (4 * area);
+    };
+    for (let it = 0; it < 40; it++) {
+      const sharp = moved.map((_, k) => radius(k) < 85);
+      if (!sharp.includes(true)) break;
+      for (let k = 1; k + 1 < moved.length; k++) if (sharp.slice(Math.max(0, k - 5), k + 6).includes(true)) {
+        const p = moved[k], x = p.x + ((moved[k - 1].x + moved[k + 1].x) / 2 - p.x) * 0.5, y = p.y + ((moved[k - 1].y + moved[k + 1].y) / 2 - p.y) * 0.5, d = iconDist(x, y);
+        if (d >= 30 || d >= iconDist(p.x, p.y)) { p.x = x; p.y = y; }
+      }
+    }
     // Genişlik boş yere göre değişir: açıkta koy gibi yayılır, evlerin arasında daralır
     let half = moved.map((p, k) => clamp((iconDist(p.x, p.y) - 34) * 0.7, 24, (46 + meander(k / 11, 3) * 56) * unit));
     for (let it = 0; it < 6; it++) half = half.map((w, k) => (w + (half[k - 1] ?? w) + (half[k + 1] ?? w)) / 3);
-    // Keskin dönemeçte kıyı çizgisi kendini kesip sivrilmesin: genişlik dönemecin yarıçapını aşmaz
+    // Dar yerde ve keskin dönemeçte incelir; değişim noktadan noktaya yavaştır (kıyıda boğum ve çıkıntı olmaz)
     const bend = moved.map((b, k) => {
       const a = moved[Math.max(0, k - 3)], c = moved[Math.min(moved.length - 1, k + 3)];
       const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
       return area < 1 ? Infinity : len2d(b.x - a.x, b.y - a.y) * len2d(c.x - b.x, c.y - b.y) * len2d(c.x - a.x, c.y - a.y) / (4 * area);
     });
-    half = half.map((w, k) => Math.min(w, Math.max(14, Math.min(...bend.slice(Math.max(0, k - 2), k + 3)) * 0.8 - 24)));
-    for (let it = 0; it < 2; it++) half = half.map((w, k) => (w + (half[k - 1] ?? w) + (half[k + 1] ?? w)) / 3);
-    half = half.map((w, k) => Math.max(14, Math.min(w, iconDist(moved[k].x, moved[k].y) - 12)));
+    half = half.map((w, k) => Math.max(14, Math.min(w, Math.min(...bend.slice(Math.max(0, k - 2), k + 3)) * 0.8 - 24, iconDist(moved[k].x, moved[k].y) - 12)));
+    for (let k = 1; k < half.length; k++) half[k] = Math.min(half[k], half[k - 1] + 1.6);
+    for (let k = half.length - 2; k >= 0; k--) half[k] = Math.min(half[k], half[k + 1] + 1.6);
     const river = { pts: moved, half, across: bed.across };
     stamp(riverGap, river.pts, river.half);
+
+    const sample = field => (x, y) => {                       // dört komşu hücreden ara değer
+      const gx = clamp(x / G + M, 0, cols - 1.001), gy = clamp(y / G + M, 0, rows - 1.001), i = gx | 0, j = gy | 0, u = gx - i, v = gy - j, k = j * cols + i;
+      return (field[k] * (1 - u) + field[k + 1] * u) * (1 - v) + (field[k + cols] * (1 - u) + field[k + cols + 1] * u) * v;
+    };
+    const coast = noise(seed ^ 139), townDist = (x, y) => iconDist(x, y) + (coast(x / 58, y / 58) - 0.5) * 52 + (coast(x / 23 + 31, y / 23) - 0.5) * 14 - 24;
+
+    /* Köprüler: düz ve nehre dik. Yaklaşan yol eğriyle bağlanır; yakında köprü varsa ondan geçilir */
+    const bridges = [], most = Math.max(2, Math.round(W / 640)), gapAt = sample(riverGap);
+    const nearest = q => { let best = 0, top = Infinity; river.pts.forEach((v, k) => { const d = (v.x - q.x) ** 2 + (v.y - q.y) ** 2; if (d < top) { top = d; best = k; } }); return best; };
+    const normal = k => {                                      // nehre dik birim yön
+      const a = river.pts[Math.max(0, k - 5)], b = river.pts[Math.min(river.pts.length - 1, k + 5)], len = len2d(b.x - a.x, b.y - a.y) || 1;
+      return { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+    };
+    const sideOf = q => { const k = nearest(q), n = normal(k); return (q.x - river.pts[k].x) * n.x + (q.y - river.pts[k].y) * n.y < 0 ? -1 : 1; };
+    const wet = q => { const k = nearest(q); return len2d(river.pts[k].x - q.x, river.pts[k].y - q.y) - river.half[k]; };
+    // a'dan (yönü u) b'ye (yönü v) yumuşak eğri
+    const curve = (a, u, b, v) => {
+      const d = len2d(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(d / 7)), h = d * 0.4;
+      return Array.from({ length: n + 1 }, (_, i) => {
+        const t = i / n, s = 1 - t, k0 = s * s * s, k1 = 3 * s * s * t, k2 = 3 * s * t * t, k3 = t * t * t;
+        return { x: a.x * (k0 + k1) + u.x * h * k1 + b.x * (k2 + k3) - v.x * h * k2, y: a.y * (k0 + k1) + u.y * h * k1 + b.y * (k2 + k3) - v.y * h * k2 };
+      });
+    };
+    const heading = (pts, k) => { const a = pts[Math.max(0, k - 2)], b = pts[Math.min(pts.length - 1, k + 2)], len = len2d(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / len, y: (b.y - a.y) / len }; };
+    // Yolun k noktası ile köprü ucu (end) arasındaki yaklaşım; keskin dönüyorsa, simgeye ya da suya değiyorsa daha geriden denenir
+    const approach = (pts, k, step, end, dir) => {
+      for (let j = k, n = 0; j >= 0 && j < pts.length && n < 14; j += step * 4, n++) {
+        const gap = len2d(pts[j].x - end.x, pts[j].y - end.y);
+        if (gap < 45) continue;
+        // Gidiş yönünde: yol → kiriş → köprü (ya da tersi) arasında geri dönüş olmaz
+        const h = heading(pts, j), s = step < 0 ? 1 : -1, cx = (end.x - pts[j].x) / gap * s, cy = (end.y - pts[j].y) / gap * s;
+        if (cx * h.x + cy * h.y < 0.4 || cx * dir.x + cy * dir.y < 0.25) continue;
+        const path = step < 0 ? curve(pts[j], h, end, dir) : curve(end, dir, pts[j], h);
+        if (path.every(q => len2d(q.x - end.x, q.y - end.y) < 14 || (iconDist(q.x, q.y) >= 4 && wet(q) > 6))) return { j, path };
+      }
+      return null;
+    };
+    // k yakınında simgeye değmeyen yeni köprü yeri
+    const sites = (k, width) => [0, 4, -4, 9, -9, 15, -15, 22, -22].flatMap(o => {
+      const c = river.pts[k + o];
+      if (!c || bridges.some(b => len2d(b.x - c.x, b.y - c.y) < 250)) return [];
+      const n = normal(k + o), L = river.half[k + o] + 22, ends = [-1, 1].map(s => ({ x: c.x + n.x * L * s, y: c.y + n.y * L * s })), parts = Math.ceil(L / 4);
+      const pts = Array.from({ length: parts + 1 }, (_, i) => lerp(ends[0], ends[1], i / parts));
+      return pts.every(q => iconDist(q.x, q.y) >= width / 2 + 6) ? [{ x: c.x, y: c.y, ends, pts, w: 0 }] : [];
+    });
+    // Yolun suya değen yerlerini düzenler; geçilemeyen yerde yol kıyıda biter. Dönen: yol parçaları
+    const span = (pts, width, start = 0) => {
+      let i = start;
+      while (i < pts.length && !(gapAt(pts[i].x, pts[i].y) < 17)) i++;
+      if (i === pts.length) return [pts];
+      let j = i, deep = false;
+      for (; j < pts.length && gapAt(pts[j].x, pts[j].y) < 17; j++) if (wet(pts[j]) < -2) deep = true;
+      if (!deep) return span(pts, width, j);                                // yalnız rıhtıma yanaşıyor
+      const cut = () => (i > 1 ? [pts.slice(0, i)] : []).concat(j < pts.length - 1 ? span(pts.slice(j), width) : []);
+      if (i === 0 || j === pts.length) return cut();                        // suda başlayan ya da biten uç atılır
+      if (sideOf(pts[i - 1]) === sideOf(pts[j])) return cut();
+      const k = nearest(pts[(i + j) >> 1]), mid = river.pts[k], from = sideOf(pts[i - 1]);
+      const far = b => len2d(b.x - mid.x, b.y - mid.y);
+      let near = bridges.filter(b => far(b) < 250).sort((a, b) => far(a) - far(b));
+      if (!near.length && bridges.length < most) near = sites(k, width);
+      for (const b of near) {
+        const [A, B] = from === sideOf(b.ends[0]) ? b.ends : [b.ends[1], b.ends[0]], len = len2d(B.x - A.x, B.y - A.y) || 1, dir = { x: (B.x - A.x) / len, y: (B.y - A.y) / len };
+        const into = approach(pts, i - 1, -1, A, dir), out = into && approach(pts, j, 1, B, dir);
+        if (!out) continue;
+        if (!bridges.includes(b)) bridges.push(b);
+        b.w = Math.max(b.w, width + 6);
+        const parts = Math.ceil(len / 7), deck = Array.from({ length: parts - 1 }, (_, t) => lerp(A, B, (t + 1) / parts));
+        const done = pts.slice(0, into.j).concat(into.path, deck, out.path);
+        return span(done.concat(pts.slice(out.j + 1)), width, done.length);   // aynı yol nehri bir daha geçebilir
+      }
+      return cut();
+    };
 
     /* Sokaklar */
     const roads = [], rough = new Float64Array(N).fill(-1);
     const roadCost = i => {
       const d = dist[i];
-      if (rough[i] < 0) rough[i] = wind(px(i) / 95 + 40, py(i) / 95) ** 2 * 5;
+      if (rough[i] < 0) rough[i] = wind(px(i) / 95 + 40, py(i) / 95) ** 2 * 1.2;
       return (0.35 + rough[i] + (d < 12 ? 600 : d < 26 ? 0.8 : 0) + (riverGap[i] < 16 ? 7 : riverGap[i] < 34 ? 1.5 : 0)) * (roadGap[i] < 2 ? 0.28 : 1);
     };
     const lay = (raw, width, kind) => {
@@ -222,13 +326,13 @@ const cityPlan = (() => {
       let run = [];
       for (const q of [...pts, null]) {
         if (q && (q.x < 0 || q.y < 0 || q.x > W || q.y > H || iconDist(q.x, q.y) >= 4)) { run.push(q); continue; }
-        if (run.length > 1) { roads.push({ pts: run, w: width, kind }); stamp(roadGap, run, width / 2, 60); }
+        if (run.length > 1) for (const part of span(run, width)) if (part.length > 1) { roads.push({ pts: part, w: width, kind }); stamp(roadGap, part, width / 2, 60); }
         run = [];
       }
     };
     const addRoad = (cells, width, kind) => {
       if (cells.length < 3) return null;
-      const raw = smooth(cells.map(i => ({ x: px(i), y: py(i) })), kind === 'alley' ? 3 : 5);
+      const raw = smooth(cells.map(i => ({ x: px(i), y: py(i) })), kind === 'alley' ? 4 : 5);
       lay(raw, width, kind);
       return raw;
     };
@@ -254,7 +358,8 @@ const cityPlan = (() => {
     // Hedeften en yakın sokağa bağlan
     const connect = (start, width, kind) => {
       if (start < 0 || roadGap[start] < 14) return;
-      addRoad(route(cols, rows, [[start, 0]], roadCost, i => roadGap[i] < -2).path, width, kind);
+      const cost = i => roadCost(i) + (riverGap[i] < 0 && roadGap[i] >= 2 ? 25 : 0);   // sokaklar yeni köprü istemez
+      addRoad(route(cols, rows, [[start, 0]], cost, i => roadGap[i] < -2).path, width, kind);
     };
     // Ev kümeleri: birbirine yakın simgeler bir mahalle
     const group = icons.map((_, i) => i), root = i => group[i] === i ? i : (group[i] = root(group[i]));
@@ -271,10 +376,25 @@ const cityPlan = (() => {
     for (let gy = 0; gy * S < H; gy++) for (let gx = 0; gx * S < W; gx++) {
       const salt = hash(seed ^ 0x51, gx, gy), r = rng(salt);
       const x = (gx + 0.1 + r() * 0.8) * S, y = (gy + 0.1 + r() * 0.8) * S, i = (Math.round(y / G) + M) * cols + Math.round(x / G) + M;
-      if (x > W || y > H || dist[i] < 26 || riverGap[i] < 40 || roadGap[i] < 70) continue;
+      if (x > W || y > H || dist[i] < 26 || riverGap[i] < 40 || roadGap[i] < 70 || townDist(x, y) > 50) continue;
       const wide = r() < 0.25;
       connect(i, (wide ? 20 : 12) * unit, wide ? 'street' : 'alley');
     }
+
+    // Boşlukta biten sokak ucu: ekran kenarına, kasabaya ya da başka yola vardığı yere kadar kısaltılır
+    const arrives = (q, self) => q.x < 14 || q.y < 14 || q.x > W - 14 || q.y > H - 14 || townDist(q.x, q.y) < 22 || roads.some(o => o !== self && lineDist(q.x, q.y, o.pts) < o.w / 2 + 6);
+    for (let pass = 0; pass < 2; pass++) for (let n = roads.length - 1; n >= 0; n--) {
+      const r = roads[n];
+      if (r.kind === 'main') continue;
+      let a = 0, b = r.pts.length - 1;
+      while (a < b && !arrives(r.pts[a], r)) a++;
+      while (b > a && !arrives(r.pts[b], r)) b--;
+      r.pts = r.pts.slice(a, b + 1);
+      r.loose = [r.pts[0], r.pts[r.pts.length - 1]].map(q => !(q.x < 14 || q.y < 14 || q.x > W - 14 || q.y > H - 14 || roads.some(o => o !== r && lineDist(q.x, q.y, o.pts) < o.w / 2 + 6)));
+      if (r.pts.length < (r.loose[0] || r.loose[1] ? 16 : 4)) roads.splice(n, 1);      // boşta biten parça en az ~110 px
+    }
+    roadGap.fill(999);
+    for (const r of roads) stamp(roadGap, r.pts, r.w / 2, 60);
 
     /* Meydanlar ve kilise: en geniş boşluklar */
     const places = [];
@@ -301,31 +421,12 @@ const cityPlan = (() => {
       if (r >= q.R * (q.kind === 'church' ? 0.8 : 0.6)) places.push({ ...q, r });
     }
 
-    const sample = field => (x, y) => {                       // dört komşu hücreden ara değer
-      const gx = clamp(x / G + M, 0, cols - 1.001), gy = clamp(y / G + M, 0, rows - 1.001), i = gx | 0, j = gy | 0, u = gx - i, v = gy - j, k = j * cols + i;
-      return (field[k] * (1 - u) + field[k + 1] * u) * (1 - v) + (field[k + cols] * (1 - u) + field[k + cols + 1] * u) * v;
-    };
-    const coast = noise(seed ^ 139), townDist = (x, y) => iconDist(x, y) + (coast(x / 58, y / 58) - 0.5) * 52 + (coast(x / 23 + 31, y / 23) - 0.5) * 14 - 24;
     const p = { seed, W, H, unit, icons, bare, river, roads, places, dist: sample(dist), riverGap: sample(riverGap), roadGap: sample(roadGap), iconDist, townDist };
     p.base = base || { river: bed, mains, places: places.map(q => ({ ...q })) };
-    p.bridges = spans(p);
+    p.bridges = bridges.filter(b => { const m = b.pts[b.pts.length >> 1]; return roads.some(r => lineDist(m.x, m.y, r.pts) < 5); });
     p.homes = town(p);
     return p;
   }
-  // Sokağın nehri aştığı parçalar
-  function spans(p) {
-    const out = [];
-    for (const r of p.roads) {
-      let run = [];
-      for (const q of [...r.pts, null]) {
-        if (q && p.riverGap(q.x, q.y) < 17) { run.push(q); continue; }
-        if (run.length > 2 && run.some(v => p.riverGap(v.x, v.y) < -4)) out.push({ pts: run, w: r.w + 6 });
-        run = [];
-      }
-    }
-    return out;
-  }
-
   /* ======================================================================
      Fırçalar
      ====================================================================== */
@@ -340,20 +441,21 @@ const cityPlan = (() => {
     return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`;
   };
 
-  /* ---------- Zemin: taş avlu ile yeşillik arasında yumuşak geçişler ---------- */
+  /* ---------- Zemin: evlerin dibi taşlık, çevresi toprak, sonra yeşil; hepsi yumuşak geçişle ---------- */
   function ground(c, p) {
     const S = 4, w = Math.ceil(p.W / S), h = Math.ceil(p.H / S), img = new ImageData(w, h);
-    const big = noise(p.seed ^ 61), mid = noise(p.seed ^ 67), fine = noise(p.seed ^ 71);
-    const PAVE = [214, 190, 152], EARTH = [188, 160, 112], GRASS = [132, 160, 82], DEEP = [88, 128, 66], WALL = [238, 223, 188], FACE = [156, 126, 92], SHADE = [92, 84, 52];
+    const big = noise(p.seed ^ 61), mid = noise(p.seed ^ 67), fine = noise(p.seed ^ 71), edge = noise(p.seed ^ 139);
+    const PAVE = [212, 188, 150], EARTH = [188, 160, 112], GRASS = [132, 160, 82], DEEP = [88, 128, 66];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const X = x * S, Y = y * S, d = p.dist(X, Y) > 100 ? 99 : p.townDist(X, Y);   // 99: hiçbir ev dibi karışımı etki etmez
+      const X = x * S, Y = y * S, built = p.homes.density(X, Y - 8);          // taşlık ev dibinin biraz önüne taşar
+      const wavy = built ? (edge(X / 31, Y / 31) - 0.5) * 0.34 + (edge(X / 11 + 31, Y / 11) - 0.5) * 0.16 : 0;
       const green = big(X / 210, Y / 210) * 0.72 + mid(X / 55, Y / 55) * 0.28;
-      const grass = ss(0.30, 0.46, green), deep = ss(0.55, 0.72, green), dim = (1 - ss(11, 22, d)) * 0.6;
-      const face = 1 - ss(10, 12.5, d), top = 1 - ss(5.5, 7.5, d), pave = 1 - ss(1, 3, d);   // kıvrılan taş duvarın yan yüzü, üst taşı, ev dibi
+      const grass = ss(0.30, 0.46, green), deep = ss(0.55, 0.72, green);
+      const soil = built ? ss(0.02, 0.34, built + wavy * 0.6) : 0, pave = built ? ss(0.26, 0.66, built + wavy) : 0;
       const grain = (fine(X / 9, Y / 9) - 0.5) * 22 + (fine(X / 3.5 + 90, Y / 3.5) - 0.5) * 14, o = (y * w + x) * 4;
       for (let k = 0; k < 3; k++) {
         let v = EARTH[k] + (GRASS[k] - EARTH[k]) * grass;
-        v += (DEEP[k] - v) * deep; v += (SHADE[k] - v) * dim; v += (FACE[k] - v) * face; v += (WALL[k] - v) * top; v += (PAVE[k] - v) * pave;
+        v += (DEEP[k] - v) * deep; v += (EARTH[k] - v) * soil; v += (PAVE[k] - v) * pave;
         img.data[o + k] = v + grain * (k === 2 ? 0.7 : 1);
       }
       img.data[o + 3] = 255;
@@ -367,27 +469,34 @@ const cityPlan = (() => {
   /* ---------- Sokaklar ---------- */
   function streets(c, p) {
     const order = [...p.roads].sort((a, b) => a.w - b.w);
-    for (const r of order) line(c, r.pts, r.w + (r.kind === 'main' ? 11 : 5), '#a88f6d');
-    for (const r of order) line(c, r.pts, r.w, r.kind === 'main' ? '#e8d9b8' : r.kind === 'street' ? '#e2d0aa' : '#d6c096');
-    for (const r of order) for (let i = 1; i < r.pts.length; i++) {   // parke taşları
-      const a = r.pts[i - 1], b = r.pts[i], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, rnd = rng(hash(p.seed ^ 83, a.x, a.y));
-      for (let k = 0; k < r.w / 5; k++) {
-        const t = rnd(), off = (rnd() - 0.5) * (r.w - 4);
+    // Boşta biten uç son 60 px'de incelir: sokak birden kesilmez, patikaya döner
+    const thin = order.map(r => {
+      const at = [0];
+      for (let i = 1; i < r.pts.length; i++) at.push(at[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y));
+      return at.map(d => 0.3 + 0.7 * Math.min(r.loose?.[0] ? ss(0, 60, d) : 1, r.loose?.[1] ? ss(0, 60, at[at.length - 1] - d) : 1));
+    });
+    const paint = (extra, color) => order.forEach((r, n) => {
+      const k = thin[n], width = r.w + extra(r);
+      if (!r.loose?.includes(true)) return line(c, r.pts, width, color(r));
+      for (let i = 1; i < r.pts.length; i++) line(c, [r.pts[i - 1], r.pts[i]], width * (k[i - 1] + k[i]) / 2, color(r));
+    });
+    paint(r => r.kind === 'main' ? 11 : 5, () => '#a88f6d');
+    paint(() => 0, r => r.kind === 'main' ? '#e8d9b8' : r.kind === 'street' ? '#e2d0aa' : '#d6c096');
+    order.forEach((r, n) => { for (let i = 1; i < r.pts.length; i++) {   // parke taşları
+      const a = r.pts[i - 1], b = r.pts[i], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, rnd = rng(hash(p.seed ^ 83, a.x, a.y)), w = r.w * thin[n][i];
+      for (let k = 0; k < w / 5; k++) {
+        const t = rnd(), off = (rnd() - 0.5) * Math.max(0, w - 4);
         disc(c, a.x + (b.x - a.x) * t - (b.y - a.y) / len * off, a.y + (b.y - a.y) * t + (b.x - a.x) / len * off, 1 + rnd() * 1.6, rnd() < 0.5 ? 'rgba(140,108,72,0.26)' : 'rgba(255,246,222,0.35)');
       }
-    }
+    } });
     for (const r of order) if (r.kind === 'main') { c.setLineDash([2, 13]); line(c, r.pts, 3, 'rgba(150,116,78,0.45)'); c.setLineDash([]); }
   }
 
   /* ---------- Nehir ve köprüler ---------- */
+  // Kıyı katmanları parça parça yuvarlak uçlu kalın çizgidir: dönemeç ne kadar keskin olsa da katlanıp çıkıntı yapmaz
   function band(c, p, extra, color, scale = 1, wobble = 0) {
-    const { pts, half } = p.river, n = noise(p.seed ^ 97), L = [], R = [];
-    pts.forEach((q, k) => {
-      const a = pts[Math.max(0, k - 2)], b = pts[Math.min(pts.length - 1, k + 2)], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
-      const wl = Math.max(2, half[k] * scale + extra + (n(k / 4, 1) - 0.5) * wobble), wr = Math.max(2, half[k] * scale + extra + (n(k / 4, 9) - 0.5) * wobble);
-      L.push([q.x + nx * wl, q.y + ny * wl]); R.push([q.x - nx * wr, q.y - ny * wr]);
-    });
-    c.fillStyle = color; c.beginPath(); L.concat(R.reverse()).forEach((q, i) => c[i ? 'lineTo' : 'moveTo'](q[0], q[1])); c.closePath(); c.fill();
+    const { pts, half } = p.river, n = noise(p.seed ^ 97);
+    for (let k = 1; k < pts.length; k++) line(c, [pts[k - 1], pts[k]], 2 * Math.max(2, (half[k - 1] + half[k]) / 2 * scale + extra + (n(k / 4, 1) - 0.5) * wobble), color);
   }
   function water(c, p) {
     const rnd = rng(p.seed ^ 101), { pts, half } = p.river;
@@ -402,11 +511,33 @@ const cityPlan = (() => {
   }
   function bridges(c, p) {
     for (const { pts, w } of p.bridges) {
-      c.save(); c.translate(7, 10); line(c, pts, w, 'rgba(6,44,52,0.34)'); c.restore();
-      line(c, pts, w + 5, '#9d8466'); line(c, pts, w + 1, '#efe2c4'); line(c, pts, w - 7, '#d8c39b');
-      for (let i = 1; i < pts.length; i++) {                   // taş korkuluk babaları
-        const a = pts[i - 1], b = pts[i], len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        for (const side of [-1, 1]) disc(c, b.x - (b.y - a.y) / len * side * (w / 2 - 1), b.y + (b.x - a.x) / len * side * (w / 2 - 1), 2.8, '#8c7358');
+      const A = pts[0], B = pts[pts.length - 1], len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+      let nx = -(B.y - A.y) / len, ny = (B.x - A.x) / len;
+      if (ny < 0) { nx = -nx; ny = -ny; }                                    // n: bize bakan (alttaki) yan
+      const at = (t, off = 0, drop = 0) => ({ x: A.x + (B.x - A.x) * t + nx * off, y: A.y + (B.y - A.y) * t + ny * off + drop });
+      const arches = clamp(Math.round((len - 44) / 48), 1, 3), edge = 20 / len, step = (1 - edge * 2) / arches, half = w / 2;
+      c.strokeStyle = 'rgba(6,44,52,0.32)'; c.lineWidth = w; c.lineCap = 'butt'; c.beginPath(); c.moveTo(A.x + 10, A.y + 19); c.lineTo(B.x + 10, B.y + 19); c.stroke();
+      for (let i = 1; i < arches; i++) for (const s of [-1, 1]) {            // suyu yaran sivri ayaklar
+        const t = edge + step * i, d = 9 / len;
+        poly(c, [at(t - d, s * (half - 2), 5), at(t, s * (half + 11), 7), at(t + d, s * (half - 2), 5)], s > 0 ? '#8d7458' : '#b39a78');
+      }
+      poly(c, [at(0, half), at(1, half), at(1, half, 12), at(0, half, 12)], '#b59a76');      // yan yüz
+      for (let i = 0; i < arches; i++) {                                      // kemer boşlukları
+        const a = at(edge + step * (i + 0.08), half, 12), b = at(edge + step * (i + 0.92), half, 12), m = at(edge + step * (i + 0.5), half, -1);
+        c.fillStyle = '#0f4f60'; c.beginPath(); c.moveTo(a.x, a.y); c.quadraticCurveTo(m.x, m.y, b.x, b.y); c.fill();
+        c.strokeStyle = '#e6d6b4'; c.lineWidth = 1.6; c.stroke();
+      }
+      for (const [t, d] of [[0, 1 / len], [1, -1 / len]]) poly(c, [at(t - d * 6, half + 7), at(t + d * 10, half), at(t + d * 10, -half), at(t - d * 6, -half - 7)], '#b8a07f');   // kıyıya açılan başlıklar
+      const deck = k => [at(0, k), at(1, k), at(1, -k), at(0, -k)];
+      poly(c, deck(half + 0.5), '#d9c39c'); poly(c, deck(half - 4), '#e6d5b0');
+      c.strokeStyle = 'rgba(140,108,72,0.35)'; c.lineWidth = 1; c.beginPath();
+      for (let s = 7; s < len - 4; s += 7) { const a = at(s / len, half - 5), b = at(s / len, 5 - half); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }
+      c.stroke();
+      const posts = Math.max(1, Math.round(len / 18));
+      for (const s of [-1, 1]) {                                              // taş korkuluk
+        line(c, [at(0, s * (half - 1)), at(1, s * (half - 1))], 4.5, '#8c7358');
+        line(c, [at(0, s * (half - 1), -2), at(1, s * (half - 1), -2)], 2.6, '#f2e6c8');
+        for (let k = 0; k <= posts; k++) { const q = at(k / posts, s * (half - 1), -2); disc(c, q.x, q.y, 2.4, '#f7edd3'); }
       }
     }
   }
@@ -464,6 +595,7 @@ const cityPlan = (() => {
       if (g > 0.5 && roll < (g - 0.46) * 3) put(8 + size * 10, k < 0.36 ? 'pine' : k > 0.66 ? 'olive' : roll < 0.07 ? 'cypress' : 'round', 15);
       else if (g > 0.4 && g <= 0.5 && roll < 0.28) put(6 + size * 5, k < 0.5 ? 'lemon' : 'cypress', 13);
       else if (roll > 0.955) put(5 + size * 5, 'flower', 9);
+      else if (roll < 0.3 && p.homes.density(x, y) > 0.05 && p.homes.density(x, y) < 0.34) put(4 + size * 4, k < 0.5 ? 'round' : 'olive', 6);   // ev kenarı çalıları
       else if (roll > 0.91 && p.iconDist(x, y) < 34) put(5 + size * 4, 'flower', 8);
     }
     // Bağ / sebze sıraları: yeşilin az olduğu açık toprakta eğri sıralar
@@ -662,7 +794,24 @@ const cityPlan = (() => {
       const r = (8 + q.salt % 5) * u;
       if (q.order < 0.3 && p.townDist(q.x, q.y) < 0 && !occ[key(q.x, q.y)] && !occ[key(q.x, q.y - r)] && free(q.x, q.y - 5, r * 1.3)) trees.push({ x: q.x, y: q.y, r, salt: q.salt, tree: ['cypress', 'lemon', 'olive'][q.salt % 3] });
     }
-    return { list, trees, taken: (x, y) => occ[key(x, y)] === 1 };
+    // Binaların kapladığı yerin bulanık hali (0-1): iki geçişli kutu bulanıklığı
+    let soft = Float32Array.from(occ);
+    const R = 4;
+    for (let pass = 0; pass < 2; pass++) for (const [step, len, lines, stride] of [[1, cols, rows, cols], [cols, rows, cols, 1]]) {
+      const out = new Float32Array(soft.length);
+      for (let l = 0; l < lines; l++) for (let i = -R, sum = 0; i < len; i++) {
+        if (i + R < len) sum += soft[l * stride + (i + R) * step];
+        if (i - R > 0) sum -= soft[l * stride + (i - R - 1) * step];
+        if (i >= 0) out[l * stride + i * step] = sum / (2 * R + 1);
+      }
+      soft = out;
+    }
+    const density = (x, y) => {
+      const gx = clamp(x / CELL + M - 0.5, 0, cols - 1.001), gy = clamp(y / CELL + M - 0.5, 0, rows - 1.001), i = gx | 0, j = gy | 0, u = gx - i, v = gy - j, k = j * cols + i;
+      const d = (soft[k] * (1 - u) + soft[k + 1] * u) * (1 - v) + (soft[k + cols] * (1 - u) + soft[k + cols + 1] * u) * v;
+      return d < 0.004 ? 0 : d;
+    };
+    return { list, trees, density, taken: (x, y) => occ[key(x, y)] === 1 };
   }
 
   let scene;                                                    // çizilen görüntünün ışık ve çeşme kayıtları (draw doldurur)
@@ -888,13 +1037,15 @@ const cityPlan = (() => {
     console.assert(!bad, 'city-plan: ' + bad + ' nokta simgenin üstünde');
     const covered = built.filter(h => p.roads.some(l => l.pts.some(q => Math.abs(q.x - h.x) < h.w && Math.abs(q.y - h.y) < h.H + h.w && [0, 0.25, 0.5, 0.75, 1].some(t => inside(h.base, q.x, q.y + h.H * t))))).length;
     console.assert(!covered, 'city-plan: ' + covered + ' ev sokağın üstünde');
+    const blocked = p.bridges.filter(b => b.pts.some(q => p.iconDist(q.x, q.y) < 4)).length;
+    console.assert(!blocked, 'city-plan: ' + blocked + ' köprü simgenin üstünde');
     const homeless = (p.bare ? [] : p.icons).filter(ic => {
       const x = ic.x + ic.w / 2, y = ic.y + ic.h * 0.74;
       // Geniş halkanın avlusundaki simge de evin içinde sayılır
       return p.riverGap(x, y) > 40 && !built.some(h => (h.n && Math.hypot((x - h.cx) / h.rx, (y - h.cy) / h.ry) < 0.75) || h.spine.some(v => Math.hypot(v.x - x, v.y - y) < 75));
     });
     console.assert(!homeless.length, 'city-plan: simgenin altında ev yok: ' + homeless.map(ic => ic.x + ',' + ic.y).join(' '));
-    return Object.assign(scene, { bad: bad + covered + homeless.length });
+    return Object.assign(scene, { bad: bad + covered + blocked + homeless.length });
   }
 
   return { plan, draw, rng, lineDist, boat };
