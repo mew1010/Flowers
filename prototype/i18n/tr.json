@@ -138,6 +138,14 @@
     "snowmountain": {"name": "Karlı Dağ", "desc": "Karlı zirveler, çam ağaçları ve donmuş bir göl"},
     "desert": {"name": "Çöl Vahası", "desc": "Kum tepeleri, palmiyeler ve berrak bir su birikintisi"},
     "nightcity": {"name": "Gece Şehri", "desc": "Yukarıdan sokaklar, ışıklı pencereler ve geçen arabalar"},
-    "space": {"name": "Uzay", "desc": "Bulutsular, gezegenler ve süzülen küçük bir uzay gemisi"}
+    "space": {
+      "name": "Uzay",
+      "desc": "Kapkara, yıldızlı gökyüzünde simgelerinizin altında gezegenler toplanır; çevrelerinde uydular döner, uzay araçları ve kuyruklu yıldızlar süzülür",
+      "groups": ["Görünüm", "Canlılık"],
+      "params": {
+        "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
+        "lively": {"label": "Canlılık", "hint": "Hareket eden uydu, uzay aracı, kuyruklu yıldız ve pırıldayan yıldız sayısı; Yok seçilince gökyüzü durur", "options": ["Yok", "Az", "Normal", "Çok"]}
+      }
+    }
   }
 }

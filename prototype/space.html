@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Space</title>
+<!--
+  Uzay teması, "Yörünge bahçesi" (üstten bakış; 2D tuval + WebGL2 gezegenler)
+  - Kapkara gökyüzü, yıldızlar, soluk bulutsular, güneş ve ay. Her simge kümesinin altında bir gök cismi: blok → büyük gezegen, kısa sıra → halkalı gezegen,
+    uzun sıra → yan yana gezegenler, tek simge → kayalık ay. Boşlukta soluk asteroit kuşağı, küçük uzak gezegenler,
+    istasyon, uzay araçları, kuyruklu yıldız, kayan yıldızlar, ara sıra geçen UFO
+  - Durağan görüntü yalnız simgeler (ya da gece) değişince yeni bir tuvale çizilir, eskisinin üstünde yumuşakça belirir
+  - Hareketliler (uydular, istasyon, araçlar, pırıltı, kuyruklu ve kayan yıldız, UFO) en üstteki saydam tuvalde; her karede yalnız çizdikleri yer silinir
+  - Tarayıcıda deneme: space.html?demo=1 (0: boş masaüstü, 1 ve 2: örnek simge düzenleri)
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; }                /* daylight.js akşam filtresini buraya uygular */
+  #art canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .plate { transition: opacity 1.5s; }
+  /* Gerçek simge ve görev çubuğunu Windows çizer; önizlemede (?preview=1) ve denemede örnek simgeler gösterilir */
+  #ghosts { position: fixed; inset: 0; pointer-events: none; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px; background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(0,0,0,.35); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  .ghost span { position: absolute; left: 0; right: 0; top: 57px; text-align: center; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px rgba(0,0,0,.8); }
+</style>
+</head>
+<body>
+<div id="art"><canvas id="live"></canvas></div>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script>
+'use strict';
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview'), DEMO = QS.get('demo');
+const art = document.getElementById('art'), live = document.getElementById('live');
+const lctx = live.getContext('2d');
+const seed = 482913;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
+// Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
+const P = { time: 1, lively: 2, cap30: true, fps: 30 };
+const DEFAULTS = Object.assign({}, P);
+// Canlılık (Yok, Az, Normal, Çok): kaç uydu, araç, pırıldayan yıldız; comet, meteor, ufo: görünme aralığı (sn). "Yok"ta aynı sahne donuk durur
+const LIVELY = [{ moons: 3, ships: 1, stars: 0 }, { moons: 1, ships: 1, stars: 5, comet: 75, meteor: 13, ufo: 110 },
+  { moons: 3, ships: 1, stars: 10, comet: 45, meteor: 7, ufo: 70 }, { moons: 5, ships: 2, stars: 12, comet: 25, meteor: 4, ufo: 45 }];
+let W = innerWidth, H = innerHeight, icons = [], RES = 1, SCALE = 1, timer = 0;
+let scene = null, night = false, paused = false, T = 0, lastT = 0, fadeFrom = 0, redraw = true, dirty = [];
+window.flowersNight = on => { if (on !== night) { night = on; if (scene) commit(0); } };   // daylight.js: gecede CSS filtresi yerine cisimler loş çizilir, ışıklar yanar
+
+const TAU = Math.PI * 2;
+const rng = a => () => {
+  a |= 0; a = a + 0x6D2B79F5 | 0;
+  let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+};
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const rectDist = (x, y, r) => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
+function glow(c, x, y, r, color, a) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(color, a)); g.addColorStop(1, rgba(color, 0));
+  c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+/* ---------- Gökyüzü: kapkara boşluk ve yıldızlar ---------- */
+const STAR_COLORS = [[170, 191, 255], [214, 224, 255], [255, 255, 255], [255, 255, 255], [255, 244, 224], [255, 214, 165], [255, 189, 140]];
+function sky(c) {
+  c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+  const r = rng(seed ^ 0x57);
+  const dot = (x, y, size, a) => { c.fillStyle = rgba(STAR_COLORS[r() * STAR_COLORS.length | 0], a); c.beginPath(); c.arc(x, y, size, 0, TAU); c.fill(); };
+  // Samanyolu: ışık lekesi değil, yalnızca çapraz bir şeritte sıklaşan çok sönük yıldızlar
+  for (let i = W * H / 450; i > 0; i--) {
+    const t = r(), off = (r() + r() + r() - 1.5) * H * 0.26;
+    dot(t * W * 1.2 - W * 0.1, H * (0.92 - t * 0.78) + off, 0.25 + r() * 0.35, 0.06 + r() ** 2 * 0.32);
+  }
+  for (let i = W * H / 750; i > 0; i--) dot(r() * W, r() * H, 0.4 + r() ** 5 * 1.1, 0.24 + r() ** 2.5 * 0.74);
+  const bright = [];
+  for (let i = W * H / 70000; i > 0; i--) {               // parlak yıldızlar: hafif hale, birkaçında ince kırınım ışını
+    const x = r() * W, y = r() * H, s = 0.9 + r() ** 2 * 0.9, color = STAR_COLORS[r() * STAR_COLORS.length | 0];
+    bright.push({ x, y, color });
+    glow(c, x, y, s * 6, color, 0.22);
+    if (s > 1.4) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const g = c.createLinearGradient(x - dx * s * 9, y - dy * s * 9, x + dx * s * 9, y + dy * s * 9);
+      g.addColorStop(0, rgba(color, 0)); g.addColorStop(0.5, rgba(color, 0.5)); g.addColorStop(1, rgba(color, 0));
+      c.strokeStyle = g; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x - dx * s * 9, y - dy * s * 9); c.lineTo(x + dx * s * 9, y + dy * s * 9); c.stroke();
+    }
+    c.fillStyle = rgba(color, 0.95); c.beginPath(); c.arc(x, y, s, 0, TAU); c.fill();
+  }
+  return bright;                                          // aralarından bazıları pırıldar
+}
+
+/* ---------- Gezegenler: ekran dışı WebGL2 tuvalinde, soldan üstten güneş ışığı ---------- */
+const VERT = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID << 1 & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }`;
+const FRAG = `#version 300 es
+precision highp float; precision highp int;
+uniform float uD, uPr, uType, uLumps, uTurb, uTilt, uPitch, uDim;
+uniform vec3 uSeed, uA, uB, uC, uRing;   // uRing: yarıçap (gezegen = 1), basıklık, var mı
+out vec4 o;
+const vec3 L = normalize(vec3(-0.64, -0.50, 0.58));
+
+float hash(ivec3 p) { uvec3 q = uvec3(p) * uvec3(1597334673u, 3812015801u, 2798796415u); uint n = (q.x ^ q.y ^ q.z) * 1597334673u; return float(n) * (1.0 / 4294967295.0); }
+float noise(vec3 x) {
+  ivec3 p = ivec3(floor(x)); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(p), hash(p + ivec3(1,0,0)), f.x), mix(hash(p + ivec3(0,1,0)), hash(p + ivec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(p + ivec3(0,0,1)), hash(p + ivec3(1,0,1)), f.x), mix(hash(p + ivec3(0,1,1)), hash(p + ivec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p, int n) { float s = 0.0, a = 0.5, t = 0.0; for (int k = 0; k < n; k++) { s += a * noise(p); t += a; p = p * 2.03 + vec3(17.1, 9.4, 5.7); a *= 0.52; } return s / t; }
+// Krater yüksekliği: çanak + kalkık kenar; hücre başına en çok bir krater
+float craters(vec3 p) {
+  ivec3 base = ivec3(floor(p - 0.5)); float h = 0.0;
+  for (int k = 0; k < 8; k++) {
+    ivec3 c = base + ivec3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+    if (hash(c + 311) > 0.7) continue;
+    vec3 mid = vec3(c) + 0.5 + (vec3(hash(c), hash(c + 71), hash(c + 139)) - 0.5) * 0.5;
+    float r = 0.1 + 0.36 * pow(hash(c + 211), 2.0), d = length(p - mid) / r;
+    if (d < 1.5) h += r * (min(d * d - 1.0, 0.0) * 0.6 + 0.22 * exp(-18.0 * (d - 1.0) * (d - 1.0))) * smoothstep(1.5, 1.15, d);
+  }
+  return h;
+}
+float height(vec3 q) {
+  vec3 s = q + uSeed;
+  return (fbm(s * 2.6, 6) - 0.5) * 0.2 + craters(s * 2.3) * 0.24 + craters(s * 6.1) * 0.09 + craters(s * 15.0) * 0.032;
+}
+float ringDensity(float rr) {
+  if (rr < 0.6 || rr > 1.0) return 0.0;
+  float bands = noise(vec3(rr * 34.0, uSeed.x, 0.5)) * 0.62 + noise(vec3(rr * 120.0, uSeed.y, 0.5)) * 0.38;
+  return smoothstep(0.6, 0.69, rr) * smoothstep(1.0, 0.975, rr) * clamp(bands * 1.5 - 0.2, 0.0, 1.0) * (1.0 - 0.9 * exp(-pow((rr - 0.85) / 0.012, 2.0)));
+}
+
+void main() {
+  vec2 p = (gl_FragCoord.xy - uD * 0.5) / uPr; p.y = -p.y;       // gezegen yarıçapı = 1, y aşağı
+  float d = length(p); vec2 dir = p / max(d, 1e-4);
+  float edge = 1.0 + (uLumps > 0.0 ? (fbm(vec3(dir * 1.7, 0.0) + uSeed, 4) - 0.5) * 2.0 * uLumps : 0.0);
+  float alpha = clamp((edge - d) * uPr + 0.5, 0.0, 1.0);
+  float ct = cos(uTilt), st = sin(uTilt);
+  mat2 turn = mat2(ct, -st, st, ct);                               // eksen eğikliği: bantlar halkayla aynı yönde
+  vec3 Lr = vec3(turn * L.xy, L.z);
+  float k = uRing.y, lean = sqrt(max(0.0, 1.0 - k * k));
+  int type = int(uType + 0.5);
+  vec3 atm = type == 2 ? vec3(0.30, 0.56, 1.0) : type == 1 ? vec3(0.45, 0.75, 0.95) : type == 3 ? vec3(0.95, 0.55, 0.38) : type == 0 ? mix(uB, vec3(1.0), 0.2) : vec3(0.0);
+  float air = type == 2 ? 1.0 : type == 1 ? 0.6 : type == 3 ? 0.4 : type == 0 ? 0.28 : 0.0;
+  o = vec4(0.0);
+
+  if (type == 6) {                                                 // bulutsu: kıvrımlı, kenarı eriyen renkli gaz ve koyu toz
+    vec3 sd = vec3(p * 1.6, 0.0) + uSeed;
+    vec2 w = vec2(fbm(sd, 5), fbm(sd + 11.0, 5)) - 0.5;
+    float gas = fbm(sd * 1.4 + vec3(w * 3.2, 0.0), 7);
+    float a = smoothstep(0.38, 0.76, gas) * smoothstep(1.1, 0.1, length(turn * p * vec2(1.0, 1.5)) + w.x * 0.9) * 0.55;
+    vec3 col = mix(uA, uB, smoothstep(-0.12, 0.14, w.y));
+    col += uC * pow(smoothstep(0.52, 0.78, fbm(sd * 4.0 + vec3(w * 5.0, 0.0), 6)), 2.0);
+    col *= 1.0 - 0.6 * smoothstep(0.48, 0.68, fbm(sd * 2.6 + 23.0, 5));
+    o = vec4(col * a * uDim, a);
+    return;
+  }
+  if (air > 0.0 && d > edge - 0.01) {                              // aydınlık kenarın dışında ince hava tabakası
+    float halo = exp(-max(d - edge, 0.0) / 0.022) * air * 0.6 * smoothstep(-0.35, 0.75, dot(dir, L.xy));
+    o = vec4(atm * halo, halo);
+  }
+  if (alpha > 0.0) {
+    vec2 s = p / edge; if (dot(s, s) > 1.0) s = normalize(s);
+    float nz = sqrt(max(0.0, 1.0 - dot(s, s)));
+    float cp = cos(uPitch), sp = sin(uPitch);
+    vec3 n = vec3(turn * s, nz);
+    mat3 pitch = mat3(1.0, 0.0, 0.0, 0.0, cp, -sp, 0.0, sp, cp);
+    vec3 q = pitch * n;                                            // yüzey dokusu koordinatı
+    float sun = dot(n, Lr), mu = max(sun, 0.0);
+    vec3 col;
+    if (type <= 1) {                                               // gaz ve buz devleri: kıvrılan bantlar
+      float w = fbm(q * vec3(2.2, 6.0, 2.2) + uSeed, 5) - 0.5;
+      float w2 = fbm(q * vec3(7.0, 18.0, 7.0) + uSeed + w * 3.0, 5) - 0.5;
+      float t = q.y * 3.1 + (w * 0.65 + w2 * 0.24) * uTurb;
+      col = mix(uA, uB, smoothstep(0.32, 0.68, noise(vec3(t * 2.2, uSeed.x, uSeed.y))));
+      col = mix(col, uC, smoothstep(0.45, 0.78, noise(vec3(t * 5.4, uSeed.y, uSeed.z))));
+      col *= 0.9 + 0.2 * noise(vec3(t * 16.0, uSeed.z, 0.5)) + w2 * 0.22 * uTurb;
+      if (type == 0 && uRing.z < 0.5) {                            // dönen fırtına gözü
+        vec3 e = (q - normalize(vec3(0.25, 0.34, 0.9))) * vec3(1.0, 1.9, 1.0);
+        float f = length(e) / 0.2 + w2 * 1.3;
+        col = mix(col, mix(uC, vec3(0.72, 0.36, 0.24), 0.65) * (0.85 + 0.3 * noise(vec3(f * 7.0, w * 9.0, 0.5))), smoothstep(1.05, 0.55, f));
+      }
+      col *= pow(mu, 0.78) * (0.42 + 0.58 * pow(nz, 0.42)) * 1.22;
+    } else if (type == 2) {                                        // okyanuslu, bulutlu gezegen
+      vec3 sd = q + uSeed;
+      vec3 warp = vec3(fbm(sd * 3.0, 4), fbm(sd * 3.0 + 5.0, 4), fbm(sd * 3.0 + 9.0, 4)) - 0.5;
+      float h = fbm(sd * 2.0 + warp * 1.5, 8);
+      float land = smoothstep(0.515, 0.527, h);
+      vec3 sea = mix(vec3(0.015, 0.055, 0.16), vec3(0.03, 0.17, 0.30), smoothstep(0.45, 0.52, h));
+      vec3 soil = mix(vec3(0.07, 0.15, 0.06), vec3(0.40, 0.31, 0.17), smoothstep(0.42, 0.62, fbm(sd * 4.5 + 20.0, 6)));
+      soil = mix(soil, vec3(0.27, 0.23, 0.20), smoothstep(0.57, 0.68, h)) * (0.8 + 0.4 * fbm(sd * 22.0, 4));
+      float ice = smoothstep(0.80, 0.87, abs(q.y) + (fbm(sd * 9.0, 5) - 0.5) * 0.24);
+      float cloud = smoothstep(0.50, 0.76, fbm(q * vec3(2.6, 4.6, 2.6) + uSeed + 31.0 + warp * 2.4, 8));
+      col = mix(mix(mix(sea, soil, land), vec3(0.84, 0.88, 0.93), ice), vec3(0.93, 0.94, 0.96), cloud * 0.92);
+      float spec = pow(max(dot(reflect(-Lr, n), vec3(0.0, 0.0, 1.0)), 0.0), 34.0) * 0.42 * (1.0 - land) * (1.0 - cloud);
+      col = col * pow(mu, 0.9) * 1.25 + vec3(0.8, 0.82, 0.8) * spec;
+    } else if (type == 5) {                                        // güneş: kendi ışığı, taneli yüzey, lekeler, koyu kenar
+      vec3 sd = q + uSeed;
+      float grain = fbm(sd * 12.0, 5), flow = fbm(sd * 3.0 + grain, 6);
+      col = mix(uA, uB, smoothstep(0.36, 0.66, flow));
+      col = mix(col, uC, smoothstep(0.48, 0.70, grain) * 0.85);
+      col *= 1.0 - 0.5 * smoothstep(0.64, 0.73, fbm(sd * 2.4 + 40.0, 5));
+      col = mix(uA * 0.92, col * 1.12, pow(nz, 0.4));
+    } else {                                                       // kayalık: yükseklikten kabartma, kraterler
+      float e = max(1.2 / uPr, 0.003), h0 = height(q);
+      vec3 grad = vec3(height(q + vec3(e, 0.0, 0.0)), height(q + vec3(0.0, e, 0.0)), height(q + vec3(0.0, 0.0, e))) - h0;
+      grad /= e; grad -= q * dot(grad, q);
+      vec3 nb = normalize(q - grad * (type == 3 ? 0.55 : 0.95));
+      vec3 sd = q + uSeed;
+      float tone = fbm(sd * 3.2, 7);
+      if (type == 3) {
+        col = mix(uA, uB, smoothstep(0.36, 0.66, tone));
+        col = mix(col, uC, smoothstep(0.50, 0.66, fbm(sd * 2.1 + 8.0 + tone, 7)));
+        col = mix(col, vec3(0.88, 0.86, 0.84), smoothstep(0.88, 0.93, abs(q.y) + (tone - 0.5) * 0.2));
+      } else col = uA * (0.44 + (tone - 0.5) * 0.5 - 0.17 * smoothstep(0.49, 0.62, fbm(sd * 1.5 + 4.0, 5)));
+      col *= 0.9 + 0.2 * noise(sd * 40.0) + h0 * 0.8;
+      float lit = max(dot(nb, pitch * Lr), 0.0) * smoothstep(-0.05, 0.2, sun);
+      col *= lit * 1.45 + 0.012;
+    }
+    col += vec3(0.002, 0.002, 0.003);                              // gece yüzü kapkaranlığa karışır
+    if (uRing.z > 0.5) {                                           // halkanın gezegene düşen gölgesi
+      vec3 at = vec3(turn * s, nz), m = vec3(0.0, -lean, k);
+      float t = -dot(at, m) / dot(Lr, m);
+      if (t > 0.0) col *= 1.0 - 0.75 * ringDensity(length(at + Lr * t) / uRing.x);
+    }
+    col += atm * air * pow(1.0 - nz, 2.6) * smoothstep(-0.2, 0.55, sun) * 0.85;
+    o = vec4(clamp(col, 0.0, 1.0) * alpha, alpha) + o * (1.0 - alpha);
+  }
+  if (uRing.z > 0.5) {
+    vec2 uv = turn * p;
+    float rr = length(vec2(uv.x, uv.y / k)) / uRing.x, dens = ringDensity(rr);
+    if (dens > 0.0) {
+      vec3 at = vec3(uv, uv.y * lean / k);
+      float b = dot(at, Lr), disc = b * b - dot(at, at) + 1.0;     // gezegenin halkaya düşen gölgesi
+      float shade = disc > 0.0 && sqrt(disc) > b ? 1.0 - 0.92 * smoothstep(0.0, 0.08, disc) : 1.0;
+      vec3 col = mix(uA, uB, noise(vec3(rr * 19.0, uSeed.z, 0.5))) * (0.55 + 0.55 * noise(vec3(rr * 63.0, uSeed.x, 3.5))) * shade;
+      vec4 ring = vec4(col * dens * 0.92, dens * 0.92);
+      o = uv.y > 0.0 ? ring + o * (1.0 - ring.a) : o + ring * (1.0 - o.a);
+    }
+  }
+  o.rgb *= uDim;                                                   // gece: cisimler loş, yıldızlar olduğu gibi
+}`;
+const KINDS = {
+  jupiter: { type: 0, turb: 1, A: [0.60, 0.43, 0.29], B: [0.84, 0.75, 0.61], C: [0.40, 0.22, 0.15] },
+  saturn: { type: 0, turb: 0.4, A: [0.68, 0.55, 0.36], B: [0.86, 0.77, 0.56], C: [0.50, 0.39, 0.28] },
+  violet: { type: 0, turb: 1.15, A: [0.32, 0.25, 0.42], B: [0.62, 0.53, 0.65], C: [0.18, 0.13, 0.28] },
+  ice: { type: 1, turb: 0.3, A: [0.14, 0.34, 0.60], B: [0.28, 0.55, 0.74], C: [0.08, 0.20, 0.45] },
+  earth: { type: 2 },
+  mars: { type: 3, A: [0.60, 0.28, 0.14], B: [0.76, 0.47, 0.26], C: [0.26, 0.14, 0.11] },
+  moon: { type: 4, A: [0.96, 0.93, 0.89] },
+  stone: { type: 4, A: [0.80, 0.66, 0.54] },
+  luna: { type: 4, A: [1.34, 1.31, 1.24] },
+  sun: { type: 5, A: [1.0, 0.52, 0.07], B: [1.0, 0.80, 0.30], C: [1.0, 0.96, 0.76] },
+  nebulaViolet: { type: 6, A: [0.46, 0.15, 0.58], B: [0.13, 0.27, 0.66], C: [0.50, 0.20, 0.34] },
+  nebulaTeal: { type: 6, A: [0.04, 0.36, 0.44], B: [0.15, 0.19, 0.55], C: [0.20, 0.48, 0.36] },
+  nebulaRed: { type: 6, A: [0.56, 0.13, 0.13], B: [0.44, 0.17, 0.42], C: [0.55, 0.32, 0.10] }
+};
+let G = null;
+function gpu() {
+  if (G === false) return null;                    // bu çizimde bir kez denenir (bağlam sınırı dolmasın)
+  if (G && !G.gl.isContextLost()) return G;
+  G = false;
+  const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { antialias: false });
+  if (!gl) return null;
+  const program = gl.createProgram();
+  for (const [kind, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const s = gl.createShader(kind); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); return null; }
+    gl.attachShader(program, s);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+  const at = {}, u = name => at[name] || (at[name] = gl.getUniformLocation(program, name));
+  return G = { canvas, gl, u };
+}
+// Gök cismini çizip hedef bağlama basar; ring: { a: halka yarıçapı (px), flat: basıklık }
+function planet(c, x, y, R, kind, salt, { lumps = 0, tilt, ring } = {}) {
+  const g = gpu(); if (!g) return;
+  const { gl, canvas, u } = g, k = KINDS[kind], r = rng(salt);
+  const px = k.type === 6 ? SCALE / 2 : SCALE;     // bulutsu yumuşaktır: yarım çözünürlük, zayıf ekran kartını zorlamaz
+  const half = Math.max(R * (1.15 + lumps), ring ? ring.a + 4 : 0), D = Math.ceil(half * 2 * px);
+  canvas.width = canvas.height = D; gl.viewport(0, 0, D, D);
+  const lean = tilt === undefined ? (r() - 0.5) * 0.9 : tilt;
+  gl.uniform1f(u('uD'), D); gl.uniform1f(u('uPr'), R * px); gl.uniform1f(u('uType'), k.type);
+  gl.uniform1f(u('uLumps'), lumps); gl.uniform1f(u('uTurb'), k.turb || 0); gl.uniform1f(u('uDim'), night ? 0.55 : 1);
+  gl.uniform1f(u('uTilt'), lean); gl.uniform1f(u('uPitch'), ring ? Math.asin(ring.flat) : (r() - 0.5) * 0.7);
+  gl.uniform3f(u('uSeed'), r() * 40, r() * 40, r() * 40);
+  for (const n of ['A', 'B', 'C']) gl.uniform3fv(u('u' + n), k[n] || [0, 0, 0]);
+  gl.uniform3f(u('uRing'), ring ? ring.a / R : 0, ring ? ring.flat : 1, ring ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  c.drawImage(canvas, x - D / px / 2, y - D / px / 2, D / px, D / px);
+}
+
+/* ---------- Asteroit kuşağı ---------- */
+// Arka planda, boş gökyüzünü çaprazlayan soluk ve küçük taşlar; simgelerin çevresine taş düşmez
+function belt(c) {
+  const r = rng(seed + 23);
+  // Birkaç kaya biçimi bir kez çizilir, çakıllar bunların küçültülmüşüdür (ışık yönü bozulmasın diye döndürülmez)
+  const sprites = Array.from({ length: 10 }, (_, i) => {
+    return sprite(100, 100, 50, 50, sc => planet(sc, 0, 0, 31, i % 3 ? 'moon' : 'stone', seed + 40 + i, { lumps: 0.42 })).img;
+  });
+  for (let i = W / 2.4; i > 0; i--) {
+    const t = r(), spread = (r() + r() + r() - 1.5) * H * 0.075;
+    const x = W * (0.1 + t * 0.95), y = H * (0.97 - t * 0.7 + Math.sin(t * Math.PI) * 0.09) + spread;
+    const size = (0.8 + r() ** 4 * 7) * 100 / 31, alpha = 0.22 + r() * 0.33;
+    if (icons.some(ic => rectDist(x, y, ic) < 40)) continue;
+    c.globalAlpha = alpha;
+    c.drawImage(sprites[r() * sprites.length | 0], x - size / 2, y - size / 2, size, size);
+  }
+  c.globalAlpha = 1;
+}
+
+/* ---------- Küçük araçlar ---------- */
+// Güneşin üstten vurduğu silindir gövde
+function tube(c, x, y, w, h, light = '#e9ecf0') {
+  const g = c.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#8d939c'); g.addColorStop(0.22, light); g.addColorStop(0.6, '#5b616b'); g.addColorStop(1, '#14171c');
+  c.fillStyle = g; c.beginPath(); c.roundRect(x, y, w, h, Math.min(w, h) * 0.28); c.fill();
+}
+function panel(c, x, y, w, h) {
+  const g = c.createLinearGradient(x, y, x + w, y + h);
+  g.addColorStop(0, '#3d4f82'); g.addColorStop(0.45, '#16213f'); g.addColorStop(1, '#0a0f20');
+  c.fillStyle = g; c.fillRect(x, y, w, h);
+  c.strokeStyle = 'rgba(150,170,215,.35)'; c.lineWidth = 0.4; c.beginPath();
+  for (let i = x + 2.6; i < x + w; i += 2.6) { c.moveTo(i, y); c.lineTo(i, y + h); }
+  for (let j = y + h / 3; j < y + h; j += h / 3) { c.moveTo(x, j); c.lineTo(x + w, j); }
+  c.stroke();
+  c.strokeStyle = '#a58a55'; c.lineWidth = 0.6; c.strokeRect(x, y, w, h);
+}
+function station(c, x, y, s) {
+  c.save(); c.translate(x, y); c.rotate(-0.38); c.scale(s, s);
+  tube(c, -66, -1.4, 132, 2.8, '#b9bec6');
+  for (const px of [-64, -48, 34, 50]) for (const py of [-33, 5]) { panel(c, px, py, 14, 28); tube(c, px + 6.2, py < 0 ? -6 : 0, 1.6, 6, '#c8ccd2'); }
+  for (const px of [-24, 17]) { c.fillStyle = '#c9ccd0'; c.fillRect(px, 4, 7, 17); }
+  c.save(); c.rotate(Math.PI / 2); tube(c, -26, -5, 52, 10); c.restore();
+  tube(c, -13, -6, 26, 12); tube(c, -20, -3.5, 8, 7, '#d9c9a4'); tube(c, 12, -3.5, 9, 7);
+  c.fillStyle = '#ffe3b0'; for (const px of [-7, 0, 7]) c.fillRect(px, -1, 1.4, 1.4);
+  c.restore();
+}
+function ship(c, x, y, angle, s) {
+  c.save(); c.translate(x, y); c.rotate(angle); c.scale(s, s);
+  const g = c.createLinearGradient(-74, 0, -24, 0);
+  g.addColorStop(0, 'rgba(70,140,255,0)'); g.addColorStop(1, 'rgba(150,205,255,.65)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(-74, 0); c.lineTo(-25, -3.2); c.lineTo(-25, 3.2); c.fill();
+  glow(c, -25, 0, 7, [190, 225, 255], 0.85);
+  c.fillStyle = '#3a3e46'; c.beginPath(); c.moveTo(-25, -4.5); c.lineTo(-19, -2.5); c.lineTo(-19, 2.5); c.lineTo(-25, 4.5); c.fill();
+  for (const py of [-27, 11]) { panel(c, -8, py, 11, 16); tube(c, -3.4, py < 0 ? -11 : 5, 1.6, 6, '#c8ccd2'); }
+  tube(c, -20, -6, 32, 12); tube(c, -5, -6.6, 3, 13.2, '#c7a76a'); tube(c, 11, -4.4, 11, 8.8);
+  c.fillStyle = '#101a2c'; c.fillRect(15, -2.6, 3.5, 2.4);
+  c.restore();
+}
+// Baş (0, 0)'da, kuyruk +x yönünde; çizerken döndürülür
+function comet(c, len, salt) {
+  const r = rng(salt);
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  const tail = (spread, bend, color, a, reach) => {
+    const g = c.createLinearGradient(0, 0, reach, 0);
+    g.addColorStop(0, rgba(color, a)); g.addColorStop(1, rgba(color, 0));
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, -2.4); c.quadraticCurveTo(reach * 0.5, bend - spread * 0.4, reach, bend * 2 - spread); c.lineTo(reach, bend * 2 + spread); c.quadraticCurveTo(reach * 0.5, bend + spread * 0.4, 0, 2.4); c.fill();
+  };
+  tail(len * 0.09, len * 0.07, [210, 190, 160], 0.12, len * 0.8); tail(len * 0.05, len * 0.05, [225, 210, 185], 0.16, len * 0.65);
+  tail(len * 0.022, 0, [120, 170, 255], 0.38, len);
+  for (let i = 0; i < 90; i++) { const t = r() ** 1.6; c.fillStyle = rgba([225, 215, 200], 0.5 * (1 - t)); c.fillRect(t * len * 0.75, t * t * len * 0.12 + (r() - 0.5) * (3 + t * len * 0.13), 0.9, 0.9); }
+  c.restore();
+  glow(c, 0, 0, 17, [150, 230, 210], 0.45); glow(c, 0, 0, 6, [255, 255, 255], 0.95);
+}
+// Uçan daire: cam kubbe, metal gövde, altında yeşil ışık
+function ufo(c) {
+  glow(c, 0, 13, 36, [90, 255, 170], 0.38);
+  const dome = c.createRadialGradient(-8, -17, 1, 0, -8, 25);
+  dome.addColorStop(0, '#eafcff'); dome.addColorStop(0.45, '#63b9cc'); dome.addColorStop(1, '#12394a');
+  c.fillStyle = dome; c.beginPath(); c.ellipse(0, -6, 19, 18, 0, Math.PI, TAU); c.fill();
+  c.fillStyle = '#1b2028'; c.beginPath(); c.ellipse(0, 5, 27, 10, 0, 0, Math.PI); c.fill();
+  const hull = c.createLinearGradient(0, -11, 0, 11);
+  hull.addColorStop(0, '#eef1f5'); hull.addColorStop(0.45, '#8f96a2'); hull.addColorStop(1, '#282d36');
+  c.fillStyle = hull; c.beginPath(); c.ellipse(0, 0, 52, 11, 0, 0, TAU); c.fill();
+  c.fillStyle = '#10141b'; for (const x of [-36, -18, 0, 18, 36]) { c.beginPath(); c.arc(x, 3 - Math.abs(x) / 18, 2.2, 0, TAU); c.fill(); }
+}
+// Kayan yıldız: baş (0, 0)'da, iz -x yönünde
+function meteor(c, len) {
+  const g = c.createLinearGradient(-len, 0, 0, 0);
+  g.addColorStop(0, 'rgba(170,200,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.95)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(-len, 0); c.lineTo(0, -1.4); c.lineTo(0, 1.4); c.fill();
+  glow(c, 0, 0, 7, [215, 232, 255], 0.9);
+}
+// Güneş: geniş sıcak hale, taneli disk, kenarda ince parıltı
+function sunAt(c, x, y, R) {
+  const k = night ? 0.55 : 1;
+  glow(c, x, y, R * 6, [255, 140, 35], 0.17 * k); glow(c, x, y, R * 2.6, [255, 175, 55], 0.5 * k); glow(c, x, y, R * 1.5, [255, 225, 150], 0.8 * k);
+  planet(c, x, y, R, 'sun', seed + 3);
+  const rim = c.createRadialGradient(x, y, R * 0.82, x, y, R * 1.3);
+  rim.addColorStop(0, rgba([255, 190, 80], 0)); rim.addColorStop(0.4, rgba([255, 200, 90], 0.5 * k)); rim.addColorStop(1, rgba([255, 190, 80], 0));
+  c.save(); c.globalCompositeOperation = 'screen'; c.fillStyle = rim; c.beginPath(); c.arc(x, y, R * 1.3, 0, TAU); c.fill(); c.restore();
+}
+// Ayrı tuvale bir kez çizilen küçük resim; (ax, ay) çizimin dayanak noktası
+function sprite(w, h, ax, ay, paintIt, shade = 0) {
+  const img = Object.assign(document.createElement('canvas'), { width: Math.ceil(w * SCALE), height: Math.ceil(h * SCALE) });
+  const c = img.getContext('2d'); c.scale(SCALE, SCALE); c.translate(ax, ay);
+  paintIt(c);
+  if (shade) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = rgba([0, 0, 0], shade); c.fillRect(-ax, -ay, w, h); }
+  return { img, w, h, ax, ay };
+}
+const lightSprite = (color, r) => sprite(r * 2, r * 2, r, r, c => { glow(c, 0, 0, r, color, 0.75); c.fillStyle = rgba(color, 1); c.beginPath(); c.arc(0, 0, 1.2, 0, TAU); c.fill(); });
+
+/* ---------- Yerleşim ---------- */
+function clusters() {
+  if (!W || !H) return [];
+  const group = icons.map((_, i) => i), root = i => group[i] === i ? i : (group[i] = root(group[i]));
+  icons.forEach((a, i) => icons.forEach((b, j) => { if (j > i && Math.max(b.x - a.x - a.w, a.x - b.x - b.w) < 52 && Math.max(b.y - a.y - a.h, a.y - b.y - b.h) < 52) group[root(i)] = root(j); }));
+  const map = new Map();
+  icons.forEach((ic, i) => { const k = root(i); if (!map.has(k)) map.set(k, []); map.get(k).push(ic); });
+  const parts = [];
+  for (const list of map.values()) split(list, parts);
+  return spread(parts.map((list, n) => {
+    const { x0, y0, w, h } = bounds(list), long = Math.max(w, h), wide = w >= h * 2.1 && list.length > 2;
+    const type = list.length === 1 ? 'moon' : wide && long < 520 ? 'ringed' : 'planet';
+    // komşular aynı boyda olmasın
+    const vary = [1, 0.76, 0.92, 0.84][n % 4];
+    const R = type === 'moon' ? 58 : type === 'ringed' ? clamp(h * 1.15, 80, 130) : clamp(Math.min(Math.hypot(w, h) * 0.52, Math.min(w, h) * 1.15), 100, H * 0.16) * vary;   // ince sıra: simgelerden taşan dev olmasın
+    // tohum kaba konumdan: bir simge oynayınca öteki gezegenler değişmesin
+    return { x: x0 + w / 2, y: y0 + h / 2, w, h, R, type, salt: seed + Math.round(x0 / 120) * 7919 + Math.round(y0 / 120) * 104729 };
+  }).sort((a, b) => b.R - a.R));
+}
+function bounds(list) {
+  const x0 = Math.min(...list.map(r => r.x)), x1 = Math.max(...list.map(r => r.x + r.w)), y0 = Math.min(...list.map(r => r.y)), y1 = Math.max(...list.map(r => r.y + r.h));
+  return { x0, y0, w: x1 - x0, h: y1 - y0 };
+}
+// Büyük küme parçalanır, her parçaya ayrı gök cismi düşer
+function split(list, out) {
+  const b = bounds(list), max = H * 0.34, area = l => { const q = bounds(l); return q.w * q.h; };
+  if (Math.max(b.w, b.h) > max && list.reduce((sum, r) => sum + r.w * r.h, 0) < b.w * b.h * 0.65) {
+    // L gibi seyrek biçim: iki parçanın çerçeve alanı toplamını en küçük yapan çizgiden bölünür
+    let best = null;
+    for (const k of ['x', 'y']) for (const v of new Set(list.map(r => r[k]))) {
+      const a = list.filter(r => r[k] < v), z = list.filter(r => r[k] >= v);
+      if (!a.length) continue;
+      const cost = area(a) + area(z);
+      if (!best || cost < best.cost) best = { a, z, cost };
+    }
+    if (best) { split(best.a, out); split(best.z, out); return; }
+  }
+  const k = b.h > b.w ? 'y' : 'x', len = Math.max(b.w, b.h), n = Math.ceil(len / max - 0.15);   // uzun sütun ya da sıra eşit dilimlere
+  if (n < 2) { out.push(list); return; }
+  for (let i = 0; i < n; i++) {
+    const part = list.filter(r => Math.min(n - 1, Math.floor((k === 'y' ? r.y + r.h / 2 - b.y0 : r.x + r.w / 2 - b.x0) / len * n)) === i);
+    if (part.length) out.push(part);
+  }
+}
+// Gezegen (ve halkasının dış çizgisi) daire listesi olarak: aralık denetimi bunların arasında yapılır
+function circles(o) {
+  const out = [{ x: o.x, y: o.y, r: o.R }];
+  if (o.a) for (let k = 0; k < TAU; k += TAU / 48) for (const t of [0.17, -0.17]) {   // iki eğim yönü de sayılır
+    const u = Math.cos(k) * o.a, v = Math.sin(k) * o.a * 0.27;
+    out.push({ x: o.x + u * Math.cos(t) - v * Math.sin(t), y: o.y + u * Math.sin(t) + v * Math.cos(t), r: 0 });
+  }
+  return out;
+}
+const GAP = 36;                     // iki gök cismi arasında kalan en az boşluk (px)
+const touches = (o, p) => {
+  const reach = q => Math.max(q.R, q.a || 0);
+  if (Math.hypot(o.x - p.x, o.y - p.y) >= reach(o) + reach(p) + GAP) return false;   // uzaktakiler için nokta taraması yok
+  const q = circles(p);
+  return circles(o).some(a => q.some(b => Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + GAP));
+};
+// Her gökcismi simgelerinin üstünde, ekranın içinde durur; birbirine yaklaşanlar arada boşluk kalana dek küçülür
+function spread(list) {
+  const size = o => o.a ? o.a * 0.6 : o.R;
+  for (const o of list) {
+    if (o.type === 'ringed') o.a = Math.min(Math.max(o.w / 2 + 66, o.R * 2.05), W / 2 - 8);
+    o.hx = o.x; o.hy = o.y;
+  }
+  for (;;) {
+    for (const o of list) {
+      const side = (o.a || o.R) + 12;
+      o.x = clamp(o.hx, side, Math.max(side, W - side));
+      const half = Math.max(o.R, (o.a || 0) * 0.32);                       // eğik halkanın dikey yarısı
+      o.y = clamp(o.hy, half + 12, Math.max(half + 12, H - 56 - half));
+    }
+    const shrink = new Set(), gone = new Set();
+    list.forEach((o, i) => list.slice(i + 1).forEach(p => {
+      if (gone.has(o) || gone.has(p) || !touches(o, p)) return;
+      const [small, big] = size(o) < size(p) ? [o, p] : [p, o];
+      // tek simgenin ayı için dev küçültülmez; iki aydan en az biri kalır
+      if (small.type === 'moon' && (big.type !== 'moon' || big.R < 46)) { gone.add(small); return; }
+      shrink.add(big);
+      if (size(small) > size(big) * 0.85) shrink.add(small);
+    }));
+    if (!shrink.size && !gone.size) return list;
+    for (const o of shrink) { o.R *= 0.96; if (o.a) o.a *= 0.96; }
+    list = list.filter(o => !gone.has(o) && o.R >= 45);
+  }
+}
+function paint() {
+  if (!W || !H) return;                          // pencere henüz boyutsuz: resize gelince çizilir
+  if (G === false) G = null;                     // her yeni çizimde WebGL yeniden denenir
+  const plate = Object.assign(document.createElement('canvas'), { className: 'plate', width: live.width, height: live.height });
+  const c = plate.getContext('2d'), r = rng(seed ^ 0x99);
+  c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  const bright = sky(c), moons = [[], []];
+  // Uydu: eğik elips yörünge; başlangıç noktası simgelerden en uzak yer (canlılık "Yok" iken orada durur)
+  const orbit = (o, n) => {
+    const a = o.R * (n ? 1.75 : 1.42), b = o.R * (n ? 0.62 : 0.5), tilt = (o.salt + n) % 2 ? 0.35 : -0.35;
+    const m = { x: o.x, y: o.y, R: o.R, a, b, tilt, phase: o.salt % 628 / 100 + n * 2.5, speed: 0.07 + (o.salt + n * 31) % 70 / 1000 };
+    let far = -1;
+    for (let k = 0; k < TAU; k += 0.2) {
+      const [x, y] = moonAt(m, k);
+      if (x < 20 || y < 20 || x > W - 20 || y > H - 60 || Math.hypot(x - o.x, y - o.y) < o.R * 1.15) continue;
+      const d = Math.min(9999, ...icons.map(ic => rectDist(x, y, ic)));
+      if (d > far) { far = d; m.phase = k + n * 0.8; }
+    }
+    const size = clamp(o.R * 0.09, 9, 22) * (n ? 0.65 : 1);
+    m.sprite = sprite(size * 2.8, size * 2.8, size * 1.4, size * 1.4, sc => planet(sc, 0, 0, size, 'moon', o.salt + 3 + n, { lumps: 0.03 }));
+    moons[n].push(m);
+  };
+  const list = clusters(), taken = list.map(o => ({ x: o.x, y: o.y, r: o.type === 'ringed' ? o.a + 8 : o.R * 1.1 }));
+  // Simgelerden ve öteki nesnelerden uzak boş yer (near verilirse ona en yakını, yoksa en ferahı); yer yoksa null
+  const spot = (need, near) => {
+    let best = null, score = -Infinity;
+    for (let i = 0; i < 500; i++) {
+      const x = 50 + r() * (W - 100), y = 50 + r() * (H - 130);
+      let d = Math.min(x, y, W - x, H - 60 - y) + need * 0.5;
+      for (const ic of icons) d = Math.min(d, rectDist(x, y, ic));
+      for (const t of taken) d = Math.min(d, Math.hypot(x - t.x, y - t.y) - t.r);
+      const rank = near ? -Math.hypot(x - near[0] * W, y - near[1] * H) : d;
+      if (d > need && rank > score) { score = rank; best = { x, y, d }; }
+    }
+    if (best) taken.push({ x: best.x, y: best.y, r: need });
+    return best;
+  };
+
+  if (!list.length) {
+    planet(c, W * 0.68, H * 0.4, H * 0.17, 'saturn', seed, { tilt: -0.3, ring: { a: H * 0.39, flat: 0.28 } });
+    planet(c, W * 0.2, H * 0.72, H * 0.16, 'earth', seed + 5);
+    for (const n of [0, 1]) orbit({ x: W * 0.2, y: H * 0.72, R: H * 0.16, salt: seed + 9 }, n);
+    taken.push({ x: W * 0.68, y: H * 0.4, r: H * 0.41 }, { x: W * 0.2, y: H * 0.72, r: H * 0.24 });
+  }
+  c.globalCompositeOperation = 'screen';                      // bulutsular yıldızları örtmez, ışık ekler
+  for (const [fx, fy, fr, kind, tilt] of [[0.6, 0.2, 0.42, 'nebulaViolet', 0.5], [0.3, 0.74, 0.36, 'nebulaTeal', -0.35], [0.86, 0.72, 0.3, 'nebulaRed', 0.9]])
+    planet(c, W * fx, H * fy, H * fr, kind, seed + Math.round(fx * 100), { tilt, lumps: 0.4 });  // lumps burada yalnız tuvali büyütür: kenar kesilmez
+  c.globalCompositeOperation = 'source-over';
+  belt(c);
+  // Güneş ve ay her düzende bulunur: önce istenen yere yakın ferah nokta, yoksa en boş köşe
+  const must = (need, near) => spot(need, near) || spot(0) || { x: W * near[0], y: H * near[1] };
+  const sunR = clamp(H * 0.0238, 10, 50), moonR = clamp(H * 0.031, 13, 62);
+  const sun = must(sunR * 2.6, [0.34, 0.2]);
+  sunAt(c, sun.x, sun.y, sunR); taken.push({ x: sun.x, y: sun.y, r: sunR * 2.6 });
+  const luna = must(moonR + 40, [0.74, 0.34]);
+  planet(c, luna.x, luna.y, moonR, 'luna', seed + 61, { tilt: 0.2 }); taken.push({ x: luna.x, y: luna.y, r: moonR + 20 });
+  const far = [[34, 'jupiter'], [28, 'ice'], [24, 'saturn'], [20, 'violet'], [17, 'earth'], [15, 'mars'], [13, 'ice'], [11, 'jupiter'], [9, 'moon'], [8, 'mars'], [7, 'violet']];
+  far.forEach(([size, kind], i) => {                          // uzak gezegenler
+    if (!list.length && (kind === 'earth' || kind === 'saturn')) return;   // boş masaüstünde büyükleri zaten var
+    const ring = kind === 'saturn' ? { a: size * 2, flat: 0.3 } : undefined, s = spot((ring ? ring.a : size) + 34);
+    if (s) { planet(c, s.x, s.y, size * H / 1440, kind, seed + i * 17, ring ? { tilt: -0.25, ring: { a: ring.a * H / 1440, flat: ring.flat } } : {}); taken.push({ x: s.x, y: s.y, r: size + 50 }); }
+  });
+
+  const big = ['jupiter', 'violet', 'mars', 'ice'], ringed = ['saturn', 'jupiter', 'violet'];
+  let nBig = seed % big.length, nRing = 0;                    // büyük gezegenler sırayla tür alır: komşular aynı olmaz
+  list.forEach((o, n) => {
+    if (o.type === 'moon') { planet(c, o.x, o.y, o.R, o.salt % 4 ? 'moon' : 'mars', o.salt, { lumps: o.salt % 3 ? 0.02 : 0.09 }); return; }
+    if (o.type === 'ringed') {
+      planet(c, o.x, o.y, o.R, ringed[nRing++ % ringed.length], o.salt, { tilt: o.salt % 2 ? 0.17 : -0.17, ring: { a: o.a, flat: 0.27 } });
+      return;
+    }
+    planet(c, o.x, o.y, o.R, big[nBig++ % big.length], o.salt);
+    if (n < 3) for (const k of [0, 1]) orbit(o, k);        // büyük gezegenlerin uyduları
+  });
+
+  const shade = night ? 0.45 : 0, free = s => !taken.some(t => Math.hypot(s.x - t.x, s.y - t.y) < t.r) && !icons.some(ic => rectDist(s.x, s.y, ic) < 14);
+  const stars = bright.filter(free).sort(() => r() - 0.5);   // yalnız açık gökyüzündekiler pırıldar: parıltı gezegenin üstüne binmesin
+  const station0 = spot(85);
+  const ships = [[-0.12, 14, 1], [0.07, 22, 0.7]].map(([angle, speed, size]) => {
+    const s = spot(70) || { x: r() * W, y: H * (0.15 + r() * 0.6) };   // yer yoksa da uçup geçer
+    return { x: s.x, y: s.y, angle, speed, size };
+  });
+  const comet0 = spot(75), len = 190;
+  scene = {
+    moons: [...moons[0], ...moons[1]], stars, ships, station: station0, comet: comet0,
+    stationImg: sprite(164, 164, 82, 82, sc => station(sc, 0, 0, 1), shade),
+    shipImg: sprite(164, 164, 82, 82, sc => ship(sc, 0, 0, 0, 1), shade),
+    cometImg: sprite(len + 24, 100, 20, 40, sc => comet(sc, len, seed + 7)),
+    ufoImg: sprite(60, 42, 30, 17, sc => { sc.save(); sc.scale(0.5, 0.5); ufo(sc); sc.restore(); }, shade),
+    ufoLamps: [[255, 80, 70], [255, 205, 130], [90, 255, 150]].map(color => lightSprite(color, 4)),
+    meteorImg: sprite(170, 18, 160, 9, sc => meteor(sc, 150), shade),
+    twinkle: new Map(STAR_COLORS.map(color => [color, lightSprite(color, 11)])),
+    red: lightSprite([255, 80, 70], 8), green: lightSprite([90, 255, 150], 8), white: lightSprite([255, 255, 255], 10), warm: lightSprite([255, 205, 130], 9)
+  };
+  for (const ic of icons) {                                 // adların arkasına hafif koyuluk
+    c.save(); c.translate(ic.x + ic.w / 2, ic.y + ic.h * 0.76); c.scale(ic.w * 0.58, ic.h * 0.28);
+    glow(c, 0, 0, 1, [0, 0, 0], 0.42); c.restore();
+  }
+  show(plate);
+}
+// Yeni durağan görüntü eskisinin üstünde belirir; ilk görüntü ve boyut değişimi anında
+function show(plate) {
+  const old = live.previousElementSibling, soft = old && old.width === plate.width && old.height === plate.height;
+  if (soft) plate.style.opacity = 0;
+  art.insertBefore(plate, live);
+  const free = el => { el.width = 0; el.remove(); };   // bellek çöp toplayıcıyı beklemeden bırakılır
+  while (art.children.length > 4) free(art.children[1]);   // görünmezken biriken ara görüntüler; alttaki görünen kalır
+  const drop = () => { while (plate.previousElementSibling) free(plate.previousElementSibling); };
+  // eskisi geçiş bitince kalkar (süreyle değil: pencere görünmüyorken geçiş de durur, ekran kararmasın)
+  if (soft) { plate.addEventListener('transitionend', drop, { once: true }); plate.offsetWidth; plate.style.opacity = 1; fadeFrom = performance.now(); } else drop();
+  redraw = true;
+}
+
+/* ---------- Hareketliler ---------- */
+function moonAt(m, k) {
+  const ex = Math.cos(k) * m.a, ey = Math.sin(k) * m.b, c = Math.cos(m.tilt), s = Math.sin(m.tilt);
+  return [m.x + ex * c - ey * s, m.y + ex * s + ey * c];
+}
+// Arada bir görünenlerin zamanlaması: ilki `first` saniyede, sonra her `period` saniyede bir, `dur` sn sürer
+function passAt(t, period, first, dur) {
+  const u = t + period - first, local = u % period;
+  return local < dur ? { n: Math.floor(u / period), q: local / dur } : null;
+}
+console.assert(!passAt(0, 45, 8, 9) && passAt(8, 45, 8, 9).q === 0 && passAt(57.5, 45, 8, 9).n === 2 && !passAt(20, 25, 8, 9) && !passAt(0, 4, 3, 0.9), 'space: geçiş zamanlaması');
+// Dayanak noktası (x, y)'ye basar ve silinecek alanı not eder (cihaz pikseli)
+function put(s, x, y, angle, alpha) {
+  if (alpha <= 0.01) return;
+  const k = SCALE, reach = Math.hypot(Math.max(s.ax, s.w - s.ax), Math.max(s.ay, s.h - s.ay));
+  dirty.push([Math.floor((x - reach) * k) - 1, Math.floor((y - reach) * k) - 1, Math.ceil(reach * 2 * k) + 3, Math.ceil(reach * 2 * k) + 3]);
+  lctx.setTransform(k, 0, 0, k, x * k, y * k); lctx.rotate(angle); lctx.globalAlpha = alpha;
+  lctx.drawImage(s.img, -s.ax, -s.ay, s.w, s.h);
+}
+function draw(now) {
+  lctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const d of dirty) lctx.clearRect(...d);
+  dirty = [];
+  const L = LIVELY[P.lively], t = P.lively ? T : 0, fade = clamp((now - fadeFrom) / 1500, 0, 1), s = scene;
+  redraw = fade < 1;
+  for (let i = 0; i < Math.min(L.stars, s.stars.length); i++) {
+    const star = s.stars[i], wave = 0.5 + 0.5 * Math.sin(t * (1.1 + i % 5 * 0.23) + i * 2.4);
+    put(s.twinkle.get(star.color), star.x, star.y, 0, wave ** 3 * 0.85 * fade);
+  }
+  for (const m of s.moons.slice(0, L.moons)) {
+    const k = m.phase + t * m.speed, [x, y] = moonAt(m, k), behind = Math.sin(k) < 0;
+    lctx.save();
+    if (behind) {                                          // arka yarıda gezegenin diskine giren kısım görünmez
+      const h = m.sprite.w;
+      lctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); lctx.beginPath(); lctx.rect(x - h, y - h, h * 2, h * 2); lctx.arc(m.x, m.y, m.R, 0, TAU); lctx.clip('evenodd');
+    }
+    put(m.sprite, x, y, 0, fade);
+    lctx.restore();
+  }
+  const lamp = night ? 1 : 0.35, strobe = P.lively && t % 1.8 < 0.16 ? lamp : 0;
+  const lights = (x, y, angle, size, list) => {
+    const c = Math.cos(angle) * size, sn = Math.sin(angle) * size;
+    for (const [img, lx, ly, a] of list) put(img, x + lx * c - ly * sn, y + lx * sn + ly * c, 0, a * fade);
+  };
+  if (s.station) {
+    const x = s.station.x + (Math.cos(t * 0.037) - 1) * 26, y = s.station.y + Math.sin(t * 0.05) * 16, a = Math.sin(t * 0.03) * 0.06;
+    put(s.stationImg, x, y, a, fade);
+    lights(x, y, a - 0.38, 1, [[s.red, -66, 0, lamp], [s.green, 66, 0, lamp], [s.white, 0, -26, strobe], [s.warm, -7, 0, night ? 0.8 : 0], [s.warm, 7, 0, night ? 0.8 : 0]]);
+  }
+  for (const v of s.ships.slice(0, L.ships)) {
+    const span = W + 200, x = (v.x + 100 + t * v.speed) % span - 100, y = v.y + (x - v.x) * Math.tan(v.angle), k = v.size;
+    const img = s.shipImg;
+    put({ img: img.img, w: img.w * k, h: img.h * k, ax: img.ax * k, ay: img.ay * k }, x, y, v.angle, fade);
+    lights(x, y, v.angle, k, [[s.red, -2.5, -27, lamp], [s.green, -2.5, 27, lamp], [s.white, 21, 0, strobe]]);
+  }
+  if (!P.lively) { if (s.comet) put(s.cometImg, s.comet.x, s.comet.y, -0.42, fade); }
+  else {
+    const go = passAt(t, L.comet, 8, 9);
+    if (go) {                                              // sağ üstten sol alta süzülür, belirip söner
+      const r = rng(seed + go.n * 131), way = W * 0.3 * go.q;
+      put(s.cometImg, W * (0.45 + r() * 0.5) - Math.cos(0.42) * way, H * (0.05 + r() * 0.35) + Math.sin(0.42) * way, -0.42, Math.sin(Math.PI * go.q) * fade);
+    }
+    const shot = passAt(t, L.meteor, 3, 0.9);
+    if (shot) {                                            // kayan yıldız: her seferinde başka yerde, sağa ya da sola doğru aşağı
+      const r = rng(seed + shot.n * 977), x = W * (0.2 + r() * 0.7), y = H * (0.04 + r() * 0.45), tip = 0.35 + r() * 0.45;
+      const a = r() < 0.5 ? tip : Math.PI - tip, way = H * 0.34 * shot.q;
+      put(s.meteorImg, x + Math.cos(a) * way, y + Math.sin(a) * way, a, Math.sin(Math.PI * shot.q) * fade);
+    }
+    const visit = passAt(t, L.ufo, 15, 14);
+    if (visit) {                                           // UFO bir kenardan girip salınarak ötekinden çıkar
+      const r = rng(seed + visit.n * 541), q = visit.q, dir = visit.n % 2 ? -1 : 1;
+      const x = W / 2 + dir * (q - 0.5 + 0.06 * Math.sin(q * TAU * 2)) * (W + 260);
+      const y = H * (0.2 + r() * 0.5) + Math.sin(q * 19) * 16 + Math.sin(q * 6) * 45, a = Math.sin(q * 23) * 0.09;
+      put(s.ufoImg, x, y, a, fade);
+      lights(x, y, a, 0.5, [-36, -18, 0, 18, 36].map((lx, i) => [s.ufoLamps[i % 3], lx, 3 - Math.abs(lx) / 18, (Math.floor(t * 6) + i) % 5 < 2 ? 1 : 0.2]));
+    }
+  }
+  lctx.globalAlpha = 1;
+}
+function frame(now) {
+  if (paused || (!P.lively && !redraw)) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken ya da kıpırdayan yokken her ekran yenilemesinde uyanmasın
+  requestAnimationFrame(frame);
+  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now; if (P.lively) T += dt;
+  if (scene) draw(now);
+}
+
+/* ---------- Ana program ---------- */
+function commit(delay = 250) { clearTimeout(timer); timer = setTimeout(paint, delay); }   // sürekli sürüklemede bir kez çizilsin
+function resize() {
+  W = innerWidth; H = innerHeight;
+  SCALE = (PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, 2)) * RES;
+  live.width = Math.round(W * SCALE); live.height = Math.round(H * SCALE); dirty = []; redraw = true;
+}
+function drawGhosts(names) {
+  document.getElementById('ghosts').innerHTML = icons.map((ic, i) => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px">` +
+    (names ? `<i style="background:hsl(${i * 47 % 360} 55% 66%)"></i><span>${names[i % names.length]}</span>` : '<i></i><b></b>') + '</div>').join('');
+}
+function applySettings(v) {
+  flowersSun(v.sun);
+  if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; resize(); if (scene) commit(0); }
+  if (typeof v.fps === 'number') P.fps = v.fps;
+  if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
+  if (LIVELY[v.lively] && Number.isInteger(v.lively) && v.lively !== P.lively) { P.lively = v.lively; redraw = true; }
+  if (typeof v.time === 'number') P.time = v.time;
+  flowersDaylight(P.time);
+}
+function handle(m) {
+  if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
+  if (m.t === 'settings') { applySettings(m.v || {}); return; }
+  if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+  if (m.t !== 'icons') return;
+  const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
+  icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+  if (PREVIEW) drawGhosts();
+  commit();
+}
+// Örnek düzenler: [sütun, satır], 76 × 100 px ızgara
+function demo(n) {
+  const block = (c, r, w, h) => Array.from({ length: w * h }, (_, i) => [c + i % w, r + (i / w | 0)]);
+  const col = Math.floor((W - 8) / 76) - 1, row = Math.floor((H - 70) / 100) - 1;
+  const cells = n === 0 ? [] : n === 3
+    ? [...block(0, 0, 13, 1), ...block(0, 1, 6, 1), ...block(0, 2, 4, 2), ...block(0, 4, 3, row - 3), [col - 9, 0], [col - 8, 0], [col, 0], [col, 1], [col, 2]]
+    : n === 2
+    ? [...block(0, 0, 1, 7), ...block(5, 1, 4, 3), ...block(12, row - 1, 5, 1), [col - 1, 0], [col, 0], [col, 1], [11, 2], ...block(14, 0, 8, 1), [col - 4, 4], ...block(col - 2, row - 2, 3, 3)]
+    : [...block(0, 0, 3, 4), [6, 0], [6, 1], [8, 4], [9, 4], [9, 5], ...block(12, 1, 3, 2), [col - 1, 0], [col, 0], ...block(col - 2, row - 2, 2, 2), [5, row - 1]];
+  icons = cells.map(([c, r]) => ({ x: 4 + c * 76, y: 6 + r * 100, w: 76, h: 92 }));
+  drawGhosts(['Belgeler', 'Oyunlar', 'Notlar.txt', 'Fotoğraflar', 'Müzik', 'Projeler', 'Tarayıcı', 'Rapor.pdf']);
+  const all = clusters();
+  console.assert(all.every((o, i) => all.slice(i + 1).every(p => !touches(o, p))), 'space: gezegen aralığı');
+  const pair = [0, 100].map(dx => ({ x: 300 + dx, y: 300, w: 76, h: 92, R: 58, type: 'moon' }));
+  if (W > 600 && H > 400) console.assert(spread(pair).length === 1, 'space: sık iki ay');
+  if (n === 2 && W > 1500 && H > 900) console.assert(['moon', 'planet', 'ringed'].every(t => clusters().some(o => o.type === t)), 'space: küme türleri');
+  commit(0);
+}
+
+addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); if (DEMO === null) paint(); else demo(+DEMO); }, 100); });
+if (PREVIEW || DEMO !== null) document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ghosts' }));
+resize();
+commit(1500);                                   // simge iletisi gelmezse boş masaüstü görünümü
+if (PREVIEW) {
+  addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+  parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+} else if (DEMO !== null) demo(+DEMO);
+else if (window.chrome && window.chrome.webview) {
+  window.chrome.webview.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  window.chrome.webview.postMessage('ready');
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

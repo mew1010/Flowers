@@ -2,14 +2,14 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 180; hp.Q.value = 0.6;
@@ -126,6 +126,17 @@
         tone(t, 0.35, [390, 370], 0.07, out, 'sine', 0.08);
         tone(t + 0.55, 0.7, [380, 400, 345], 0.08, out, 'sine', 0.12);
       }, 8);
+    } else if (theme === 'space') {
+      // Uğultu: kabarıp sönen yumuşak akor, arada sessizlik (sürekli ve boğuk katman yok)
+      every(15, 24, 'any', t => {
+        const dur = rand(11, 14), root = pick([196, 220, 247]), out = panned(master, rand(-0.4, 0.4));
+        for (const [ratio, level] of [[1, 0.012], [1.006, 0.008], [1.5, 0.006], [2, 0.003]]) tone(t, dur, [root * ratio, root * ratio], level, out, 'sine', dur * 0.45);
+      }, 1);
+      every(25, 55, 'any', t => {                                 // uzaktan gelen yumuşak sinyal: iki-üç nota, her biri sönük yankısıyla
+        const out = panned(master, rand(-0.8, 0.8)), base = pick([880, 988, 1175]);
+        for (let i = 0, n = pick([2, 3]); i < n; i++) for (const [late, level] of [[0, 0.014], [0.42, 0.005]])
+          tone(t + i * 0.28 + late, 0.5, [base * [1, 1.5, 1.25][i], base * [1, 1.5, 1.25][i]], level, out, 'sine', 0.04);
+      }, 12);
     } else {                                                      // kasaba: su damlacıkları, serçe, martı, çan
       every(0.6, 2.2, 'any', t => hit(t, rand(0.05, 0.14), rand(1500, 2800), 3, rand(0.004, 0.012), panned(master, rand(-0.7, 0.7))), 1);   // su damlacıkları
       every(3, 11, 'day', t => songbird(t, master), 4);

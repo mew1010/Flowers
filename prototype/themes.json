@@ -353,9 +353,46 @@
     {
       "id": "space",
       "name": "Space",
-      "desc": "Nebulae, planets and a small ship drifting by",
-      "status": "soon",
-      "thumb": "radial-gradient(circle at 68% 42%, #c9a4ff 0 18%, transparent 19%), radial-gradient(circle at 22% 30%, #ffffff 0 2%, transparent 3%), radial-gradient(circle at 40% 72%, #ffffff 0 2%, transparent 3%), linear-gradient(160deg, #2a1d63, #06040f)"
+      "desc": "Planets gather under your icons in a black, starry sky, while moons circle them and ships and comets drift by",
+      "page": "space.html",
+      "status": "ready",
+      "thumb": "url(thumbs/space.webp?v=a17560c960) center / cover no-repeat, radial-gradient(circle at 68% 42%, #c9a86f 0 18%, transparent 19%), linear-gradient(160deg, #0b0b14, #000)",
+      "groups": [
+        {
+          "name": "Appearance",
+          "params": [
+            {
+              "key": "time",
+              "label": "Time of day",
+              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
+              "options": [
+                "Auto",
+                "Day",
+                "Evening",
+                "Night"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "Life",
+          "params": [
+            {
+              "key": "lively",
+              "label": "Liveliness",
+              "hint": "How many moons, ships, comets and twinkling stars are on the move; None keeps the sky still",
+              "options": [
+                "None",
+                "Few",
+                "Normal",
+                "Many"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
     }
   ]
 }
