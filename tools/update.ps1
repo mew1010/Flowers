@@ -55,6 +55,7 @@ try {
 
     $before = git rev-parse HEAD
     $tries = if ($Logon) { 6 } else { 1 }   # açılışta ağ geç gelebilir
+    $env:LC_ALL = 'C'   # git iletileri İngilizce kalsın: aşağıdaki neden eşleştirmesi buna bakar
     for ($i = 1; $i -le $tries; $i++) {
         # git hata satırlarını stderr'e yazar; PowerShell 5.1 bunu 'Stop' ile istisnaya çevirmesin
         $ErrorActionPreference = 'Continue'
@@ -64,7 +65,12 @@ try {
         if ($code -eq 0) { break }
         if ($i -lt $tries) { Start-Sleep -Seconds 10 }
     }
-    if ($code -ne 0) { Write-Step "Güncelleme alınamadı, eldeki sürümle devam: $($out.Trim())" }
+    $env:LC_ALL = $null   # yeniden açılan programa geçmesin
+    $pullFail = 0   # -Silent çıkış kodu, programdaki hata yazısını seçer: 2 yerel değişiklik, 3 indirilemedi
+    if ($code -ne 0) {
+        $pullFail = if ($out -match 'would be overwritten|Not possible to fast-forward|unmerged files|not concluded your merge') { 2 } else { 3 }
+        Write-Step "Güncelleme alınamadı, eldeki sürümle devam: $($out.Trim())"
+    }
     $changed = $before -ne (git rev-parse HEAD)
 
     # Çekilen değişiklik ya da daha önce yarım kalan derleme: kaynak exe'den yeniyse derle.
@@ -94,8 +100,9 @@ try {
     finally {
         if ((Test-Path -LiteralPath $exe) -and (-not $Logon -or ($running -and ($changed -or $needBuild)))) { Start-Flowers }
     }
-    Write-Step $(if ($changed) { 'Güncellendi.' } else { 'Yeni sürüm yok.' })
+    if ($changed) { Write-Step 'Güncellendi.' } elseif (-not $pullFail) { Write-Step 'Yeni sürüm yok.' }
     if (-not $Logon -and -not $Silent) { Start-Sleep -Seconds 3 }   # pencere kapanmadan sonuç okunsun
+    if ($Silent) { exit $pullFail }
 }
 catch {
     Write-Step "HATA: $_"

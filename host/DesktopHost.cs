@@ -958,9 +958,11 @@ class HostContext : ApplicationContext
         if (checkReady) { checkReady = false; FinishUpdateCheck(); }
         if (updateProc != null && updateProc.HasExited)   // başarılı betik bu programı kapatır; açıkken bittiyse güncelleme alınamadı
         {
-            Log.Write("Güncelleme tamamlanamadı (ayrıntı update.log içinde), çıkış kodu " + updateProc.ExitCode);
+            int exitCode = updateProc.ExitCode;
+            Log.Write("Güncelleme tamamlanamadı (ayrıntı update.log içinde), çıkış kodu " + exitCode);
             updateProc.Dispose(); updateProc = null;
-            updateStatus = "error"; updateError = "start";
+            updateStatus = "error";
+            updateError = exitCode == 2 ? "local" : exitCode == 3 ? "net" : "start";
             PostUpdateState();
         }
         PumpStats();

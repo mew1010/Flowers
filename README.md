@@ -25,7 +25,7 @@ host\bin\Flowers.exe --exit
 ## Özellikler
 
 - **Görüntü kalitesi:** Yüksek, Orta ya da Düşük; düşük kalite ekran kartını daha az yorar.
-- **Ortam sesi:** her temanın hafif bir sesi var (dalga ve martı, kuş, orman, kasaba). Dosya indirilmez, ses uygulamada üretilir. Ayar penceresindeki hoparlör düğmesinden ya da tepsi menüsünden kapatılır; duvar kâğıdı örtülüyken de çalar. Video, müzik gibi başka bir ses duyulunca susar, birkaç saniyelik sessizlikten sonra geri gelir (dişli menüsünden **Başka ses çalarken sus** ile kapatılır).
+- **Ortam sesi:** her temanın hafif bir sesi var (dalga ve martı, kuş, orman, kasaba). Sesler uygulamada üretilir; yalnız sahil ve Maldivler’deki dalga sesi programla gelen bir kayıttır (“Small Waves, Froth and Beach”, Joseph SARDIN, [BigSoundBank](https://bigsoundbank.com/small-waves-froth-and-beach-s1447.html), CC0). Düzeyi dişli menüsündeki ya da hoparlör düğmesindeki sürgüyle ayarlanır; hoparlör düğmesinden ya da tepsi menüsünden kapatılır; duvar kâğıdı örtülüyken de çalar. Video, müzik gibi başka bir ses duyulunca susar, birkaç saniyelik sessizlikten sonra geri gelir (dişli menüsünden **Başka ses çalarken sus** ile kapatılır).
 - **Akıllı duraklatma:** masaüstü görünmüyorken (pencerelerle örtülü, tam ekran, kilitli oturum, kapalı ekran) animasyon durur.
 - **Pil ve boşta:** fiş çekiliyken ya da 5 dakika klavye ve fare kullanılmayınca duvar kâğıdı 15 fps'e iner.
 - **Otomatik mevsim** (Orman): ağaçlar takvime uyar; güney yarımkürede mevsimler ters.

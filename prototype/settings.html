@@ -46,6 +46,7 @@
   .menu { position: fixed; inset: auto; margin: 0; padding: 6px 14px; min-width: 250px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
   .menu > label, .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 8px 0; }
   .menu-row { color: var(--muted); }
+  .menu input[type=range] { width: 130px; margin: 0; }
   .menu-update { display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 2px; padding: 8px 0 12px; border: 0; border-bottom: 1px solid var(--line);
     background: transparent; color: var(--text); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
   .menu-update b { flex: 1; margin-right: 9px; font-weight: 700; }
@@ -276,7 +277,7 @@
         <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
       </span></div>
       <label class="switch-row" data-i18n-title="pauseTitle"><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
-      <label class="switch-row"><span data-i18n="soundMute">Mute sound</span><input type="checkbox" id="muteSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <label class="menu-row"><span data-i18n="soundVolume">Sound volume</span><input type="range" id="menuVol" min="0" max="100" step="1" value="20"></label>
       <label class="switch-row" data-i18n-title="duckTitle"><span data-i18n="duck">Mute while other audio plays</span><input type="checkbox" id="duck" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row"><span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="shadeTitle"><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
@@ -437,7 +438,6 @@ $('shade').addEventListener('change', e => {
 $('duck').addEventListener('change', e => { state.duck = e.target.checked; send({ t: 'pref', key: 'duck', v: +state.duck }); flashSaved(); });
 $('menuUpdate').addEventListener('click', () => { $('menu').hidePopover(); send({ t: 'updateCheck' }); });   // sonucu küçük bildirim ya da güncelleme bildirimi söyler
 $('pauseSw').addEventListener('change', e => { state.paused = e.target.checked; send({ t: 'pause', v: +state.paused }); });   // kaydedilmez (tepsideki gibi)
-$('muteSw').addEventListener('change', e => setSound(state.vol || 20, e.target.checked));
 
 /* ---------- Tema listesi ---------- */
 const themeById = id => state.registry.themes.find(t => t.id === id);
@@ -576,10 +576,9 @@ $('res').addEventListener('change', e => { state.res = +e.target.value; send({ t
 /* ---------- Ses ---------- */
 function showSound() {
   const v = state.mute ? 0 : state.vol, label = t(v ? 'soundMute' : 'soundOn');
-  $('vol').value = v; fill($('vol'));
+  for (const el of [$('vol'), $('menuVol')]) { el.value = v; fill(el); }
   $('vol').setAttribute('aria-label', t('soundVolume'));
   $('mute').classList.toggle('off', !v);
-  $('muteSw').checked = !v;
   $('mute').title = label; $('mute').setAttribute('aria-label', label);
 }
 function setSound(vol, mute) {
@@ -590,7 +589,7 @@ function setSound(vol, mute) {
 }
 // Ses açıksa kapatır; kapalıysa (ya da düzey sıfırsa) açar
 $('mute').addEventListener('click', () => { const on = !state.mute && state.vol > 0; setSound(state.vol || 20, on); });
-$('vol').addEventListener('input', e => setSound(+e.target.value, false));   // sürgüyü oynatmak sesi açar
+for (const id of ['vol', 'menuVol']) $(id).addEventListener('input', e => setSound(+e.target.value, false));   // sürgüyü oynatmak sesi açar
 $('autostartWarnOk').addEventListener('click', () => { state.autostartWarn = false; showAutostartWarn(); send({ t: 'autostartWarnSeen' }); });
 // Otomatik başlatma uyarısı: ana program yalnız güvenlik yazılımının adını verir, cümle arayüz dilinde kurulur
 function showAutostartWarn() {
@@ -604,7 +603,7 @@ function showUpdate() {
   const status = state.updateStatus, busy = status === 'installing', failed = status === 'error';
   $('menuUpdate').disabled = busy || status === 'checking';
   $('updateTitle').textContent = t(failed ? 'updateFailedTitle' : 'updateAvailable');
-  $('updateDetail').textContent = busy ? t('updateInstalling') : failed ? t('updateFailed') : t('updateVersion', { version: state.updateVersion });
+  $('updateDetail').textContent = busy ? t('updateInstalling') : failed ? t({ local: 'updateFailedLocal', net: 'updateFailedNet' }[state.updateError] || 'updateFailed') : t('updateVersion', { version: state.updateVersion });
   $('updateProgram').disabled = busy;
   $('updateProgram').textContent = t(busy ? 'updateWorking' : failed ? 'updateRetry' : 'updateProgram');
 }
