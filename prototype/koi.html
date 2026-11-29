@@ -656,6 +656,10 @@ function updateEntities(dt, time) {
       const [gx, gy] = sampleSDFGradient(aheadX, aheadY);
       const escapeAng = Math.atan2(-gy, -gx);
       k.targetAng = escapeAng + (Math.sin(time + k.seed) * 0.35);
+    } else if (ptr.on && baits.length === 0 && performance.now() - ptr.seen < 1500 && Math.hypot(k.x - ptr.x, k.y - ptr.y) < 120) {
+      // İmleç yaklaşınca koi ürker ve uzaklaşır
+      k.targetAng = Math.atan2(k.y - ptr.y, k.x - ptr.x) + Math.sin(time * 2 + k.seed) * 0.25;
+      k.scared = 1;
     } else if (baits.length > 0) {
       // Swim toward nearest bait
       let nearest = null, bestD = 320;
@@ -687,7 +691,8 @@ function updateEntities(dt, time) {
 
     const wiggle = Math.sin(k.swimPhase) * 0.14;
     const moveAng = k.ang + wiggle;
-    const curSpeed = baits.length > 0 ? k.speed * 1.45 : k.speed;
+    const curSpeed = baits.length > 0 ? k.speed * 1.45 : k.scared ? k.speed * 1.5 : k.speed;
+    k.scared = 0;
 
     k.x += Math.cos(moveAng) * curSpeed * dt;
     k.y += Math.sin(moveAng) * curSpeed * dt;
@@ -1113,9 +1118,8 @@ function loop(now) {
 /* ============================================================================
  * 9. INTERACTION (Click to drop Koi bait & ripples)
  * ============================================================================ */
-window.addEventListener("pointerdown", (e) => {
-  if (e.target.closest("#ctrl-bar") || e.target.closest(".demo-icon")) return;
-  const x = e.clientX, y = e.clientY;
+// Yem at: suya tıklanınca halka ve üç yem; koi balıkları yeme gelir
+function dropBait(x, y) {
   addRipple(x, y, 52, 0.75);
   if (sampleSDF(x, y) < -5) {
     for (let i = 0; i < 3; i++) {
@@ -1126,7 +1130,20 @@ window.addEventListener("pointerdown", (e) => {
       });
     }
   }
+}
+window.addEventListener("pointerdown", (e) => {
+  if (e.target.closest("#ctrl-bar") || e.target.closest(".demo-icon")) return;
+  dropBait(e.clientX, e.clientY);
 });
+// Duvar kâğıdında fare olayı sayfaya ulaşmaz; ana program imleci okuyup {t:"ptr",x,y,on,d} gönderir (fiziksel piksel; on: imleç masaüstünde, d: bu karede tıklandı)
+const ptr = { x: 0, y: 0, on: false, seen: 0, rip: 0 };
+function onPointer(m) {
+  const k = window.devicePixelRatio || 1;
+  ptr.x = m.x / k; ptr.y = m.y / k; ptr.on = !!m.on; ptr.seen = performance.now();
+  if (!ptr.on) return;
+  if (m.d) dropBait(ptr.x, ptr.y);
+  else if (ptr.seen - ptr.rip > 260 && sampleSDF(ptr.x, ptr.y) < -5) { ptr.rip = ptr.seen; addRipple(ptr.x, ptr.y, 26, 0.3); }
+}
 
 /* ============================================================================
  * 10. DESKLAND HOST, WEBVIEW2, SETTINGS PREVIEW & SHARE.JS BRIDGE
@@ -1219,6 +1236,7 @@ function handleHostMessage(msg) {
     }
     return;
   }
+  if (msg.t === "ptr") { onPointer(msg); return; }
   if (msg.t === "icons") {
     const k = window.devicePixelRatio || 1;
     const raw = msg.vis ? (msg.r || []).map((b, i) => ({
@@ -1304,6 +1322,7 @@ function initBrowserPreview() {
     document.getElementById("ui-layer").innerHTML = "";
     if (window.chrome && window.chrome.webview) {
       window.chrome.webview.postMessage("ready");
+      window.chrome.webview.postMessage("pointer");   // imleç konumu istenir
     }
     return;
   }

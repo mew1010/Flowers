@@ -1273,8 +1273,11 @@ static class WebEnv
 class WallpaperForm : Form
 {
     readonly WebView2 web;
-    readonly System.Windows.Forms.Timer iconTimer, fgTimer;
+    readonly System.Windows.Forms.Timer iconTimer, fgTimer, pointerTimer;
     readonly string pageDir;
+    bool pointerOn, lastDown;                           // sayfa imleç konumu istedi ("pointer"); sol tuş önceki durumu
+    int lastPx = int.MinValue, lastPy, lastPOn = -1;
+    static readonly uint OwnPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
     readonly IconReader reader = new IconReader();
     Rectangle screen;
     IntPtr parentHwnd, insertAfter;
@@ -1314,6 +1317,36 @@ class WallpaperForm : Form
         fgTimer = new System.Windows.Forms.Timer();
         fgTimer.Interval = 500;
         fgTimer.Tick += delegate { PollForeground(); };
+        pointerTimer = new System.Windows.Forms.Timer();
+        pointerTimer.Interval = 33;                     // ~30 Hz; yalnız sayfa isteyince çalışır
+        pointerTimer.Tick += delegate { PollPointer(); };
+    }
+
+    // İmleç konumu ve sol tık: duvar kâğıdı simgelerin arkasında olduğundan sayfa fare olayı almaz, imleç buradan okunup iletilir.
+    // on: imleç masaüstünün üstünde (başka pencerenin üstünde değil); d: sol tuş bu karede basıldı
+    void PollPointer()
+    {
+        if (!pointerOn || web.CoreWebView2 == null || lastPause == 1) return;
+        Native.POINT pt;
+        if (!Native.GetCursorPos(out pt)) return;
+        bool inside = screen.Contains(pt.X, pt.Y), on = false;
+        if (inside)
+        {
+            IntPtr h = Native.WindowFromPoint(pt);
+            if (h != IntPtr.Zero)
+            {
+                uint pid; Native.GetWindowThreadProcessId(h, out pid);
+                string c = Native.ClassOf(h);
+                on = pid == OwnPid || c == "SysListView32" || c == "SHELLDLL_DefView" || c == "Progman" || c == "WorkerW";
+            }
+        }
+        bool down = on && (Native.GetAsyncKeyState(0x01) & 0x8000) != 0;
+        bool click = down && !lastDown;
+        lastDown = down;
+        int px = pt.X - screen.X, py = pt.Y - screen.Y, o = on ? 1 : 0;
+        if (!click && o == lastPOn && (!on || (Math.Abs(px - lastPx) < 2 && Math.Abs(py - lastPy) < 2))) return;
+        lastPx = px; lastPy = py; lastPOn = o;
+        Post("{\"t\":\"ptr\",\"x\":" + px + ",\"y\":" + py + ",\"on\":" + o + ",\"d\":" + (click ? 1 : 0) + "}");
     }
 
     public void Post(string json)
@@ -1338,6 +1371,7 @@ class WallpaperForm : Form
     public void LoadPage(string newPage)
     {
         page = newPage;
+        pointerOn = false; pointerTimer.Stop();         // yeni sayfa isterse yeniden ister
         if (web.CoreWebView2 == null) return;
         try { web.CoreWebView2.Navigate(PageUrl); }
         catch (InvalidOperationException ex) { WebDead(ex); }
@@ -1367,8 +1401,11 @@ class WallpaperForm : Form
             core.Settings.AreDevToolsEnabled = true;
             core.Settings.IsStatusBarEnabled = false;
             // Sayfa hazır olunca ("ready") önce ayarlar, sonra simgeler ve duraklatma durumu gönderilir (kıyı çizgisi ayardaki uzaklığa göre hesaplanır)
-            core.WebMessageReceived += delegate
+            core.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs args)
             {
+                string msg = null;
+                try { msg = args.TryGetWebMessageAsString(); } catch { }
+                if (msg == "pointer") { pointerOn = true; lastPOn = -1; pointerTimer.Start(); return; }   // sayfa imleç konumu ister
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
                 lastIcons = ""; lastPause = -1; lastFps = -1; PollIcons(); PollForeground();
             };
@@ -1605,7 +1642,7 @@ class WallpaperForm : Form
     {
         if (shuttingDown) return;
         shuttingDown = true;
-        iconTimer.Stop(); fgTimer.Stop();
+        iconTimer.Stop(); fgTimer.Stop(); pointerTimer.Stop();
         reader.Dispose();
         IntPtr parent = parentHwnd;
         try { web.Dispose(); } catch { }
@@ -1619,7 +1656,7 @@ class WallpaperForm : Form
     protected override void OnHandleDestroyed(EventArgs e)
     {
         if (winEventHook != IntPtr.Zero) { Native.UnhookWinEvent(winEventHook); winEventHook = IntPtr.Zero; }
-        iconTimer.Stop(); fgTimer.Stop();
+        iconTimer.Stop(); fgTimer.Stop(); pointerTimer.Stop();
         reader.Dispose();
         base.OnHandleDestroyed(e);
     }
@@ -1810,6 +1847,9 @@ static class Native
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
