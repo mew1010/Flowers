@@ -37,6 +37,8 @@
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script src="beach-palms.js"></script>
+<script src="ocean-life.js"></script>
+<script src="ocean-life.js"></script>
 <script>
 'use strict';
 
@@ -72,7 +74,7 @@ const SEASONS = [
   { sea: [0.91, 0.93, 0.94], sand: [1.02, 0.93, 0.83], sat: 0.88, wave: 1.18, crabs: 0.6, schools: 1,   turtle: true,  bloom: [0.99, 0.98, 0.93, 0] },
   { sea: [0.82, 0.90, 0.98], sand: [0.94, 0.97, 1.02], sat: 0.64, wave: 1.38, crabs: 0.3, schools: 0.6, turtle: false, bloom: [0.99, 0.98, 0.93, 0] },
 ];
-const seasonNow = () => P.season === 4 ? flowersSeason() : P.season;      // 4 = takvime uyar
+const seasonNow = () => 1;                                                // mevsim ayarı kaldırıldı: hep yaz görünümü
 let season = 1;
 const seasonLook = () => SEASONS[season] || SEASONS[1];
 function applyLively() {
@@ -82,7 +84,7 @@ function applyLively() {
 }
 applyLively();
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'season', 'lively'];
+const SLIDERS = ['time', 'lively'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -1108,7 +1110,7 @@ const ss01 = x => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2
 console.assert(turtleLook(0)[0] === 0 && turtleLook(7).join() === '1,1' && turtleLook(TURTLE_S)[0] === 0, 'turtle surfacing');
 function syncLife() { syncSlots(fish, P.schools, spawnFish); syncSlots(pods, P.pods, spawnPod); syncSlots(crabs, P.crabs, spawnCrab); }
 // Kıyı tümden değişince canlılar yeni denize ve kuma göre yeniden yerleşir
-function respawnLife() { fish.length = strays.length = pods.length = crabs.length = tracks.length = 0; turtle = null; syncLife(); }
+function respawnLife() { fish.length = strays.length = pods.length = crabs.length = tracks.length = 0; turtle = null; syncLife(); OceanLife.reset(); }
 
 /* ======================================================================
    Deniz kuşları: ekranın üstünde süzülür, kâh döner kâh kanat çırpar; ekrandan çıkınca geri döner
@@ -1172,6 +1174,7 @@ function resize() {
   W = innerWidth; H = innerHeight;
   sizeCanvas();
   Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
+  OceanLife.resize();
   buildNoise();
   allocField();
 }
@@ -1200,6 +1203,7 @@ function frame(now) {
   nightK = Math.max(0, Math.min(1, nightK + (nightOn ? dt : -dt) / 2));   // gündüz filtresine geçişle aynı hızda (2 sn)
   stepBirds(dt);
   draw(now);
+  OceanLife.frame(dt, nightK, false);
 }
 function draw(now) {
   if (paused) nightK = +nightOn;                 // duraklamışken tek kare çizilir, geçiş beklenmez
@@ -1258,6 +1262,9 @@ addEventListener('resize', () => {
 resize();
 buildNoiseTex();
 startHostedMode();
+OceanLife.init({ theme: 'beach', depth: (x, y) => curS(x, y), taskbar: TASKBAR,
+  size: () => [W, H, PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, 1.25) * RES] });
+OceanLife.setLively(P.lively);
 requestAnimationFrame(frame);
 
 /* ======================================================================
@@ -1279,7 +1286,7 @@ function applySettings(v) {
     P[k] = v[k];
     if (k === 'lively' || k === 'season') life = true;
   }
-  if (life) { applyLively(); syncBirds(); syncLife(); if (paused && iconsSeen) draw(performance.now()); }
+  if (life) { applyLively(); syncBirds(); syncLife(); OceanLife.setLively(P.lively); if (paused && iconsSeen) draw(performance.now()); }
   flowersDaylight(P.time);
 }
 
@@ -1300,7 +1307,7 @@ function startHostedMode() {
   const settlePaused = () => {
     if (!paused || !iconsSeen) return;
     curMix = 1; morphT0 = -1e9;                  // duraklatma yalnız canlandırmayı dondurur; ilk arazi ve simge yerleşimi yine tamamlanır
-    draw(performance.now());
+    draw(performance.now()); OceanLife.frame(0, nightK, true);
   };
   const handle = m => {
     if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }

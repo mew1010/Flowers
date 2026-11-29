@@ -23,19 +23,6 @@
                 "Night"
               ],
               "default": 1
-            },
-            {
-              "key": "season",
-              "label": "Season",
-              "hint": "Sea, sand and shore life change with the season. Auto follows the calendar",
-              "options": [
-                "Spring",
-                "Summer",
-                "Autumn",
-                "Winter",
-                "Auto"
-              ],
-              "default": 4
             }
           ]
         },
