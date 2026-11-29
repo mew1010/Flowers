@@ -105,13 +105,17 @@
   .surprise:hover { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
   .collection-head p { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
   .theme-list { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
+  .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
+  .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
+  .theme-list.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
   .theme-list::-webkit-scrollbar { height: 8px; }
   .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 4px; }
   .theme {
     position: relative; display: flex; flex: 0 0 150px; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 0;
     border-radius: 14px; border: 1px solid transparent; background: var(--panel); text-align: left; color: inherit; font: inherit; cursor: pointer;
-    transition: box-shadow .12s, border-color .12s, background .12s;
+    transition: box-shadow .12s, border-color .12s, background .12s, transform .15s;
   }
+  .theme:hover:not(:disabled) { transform: translateY(-2px); }
   .theme:hover:not(:disabled) { background: var(--panel-2); }
   .theme.on { border-color: var(--accent); box-shadow: var(--selection-shadow); }
   .theme:disabled { cursor: default; }
@@ -173,14 +177,17 @@
   .side .menu-update small { color: var(--muted); font-size: 12px; }
   .side .menu-update:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
   .side .menu-update:disabled { opacity: .6; cursor: default; }
+  .side-group { margin: 12px 2px 2px; color: var(--muted); font-size: 12px; font-weight: 650; }
+  .side-head + .side-group { margin-top: 4px; }
   .side-note { margin-top: auto; padding: 10px 2px 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
   .side-more { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 9px 10px; border: 1px dashed var(--line); border-radius: 12px; color: var(--faint); font-size: 12px; }
   .side-more svg { width: 15px; height: 15px; flex: none; }
 
   /* renkli simge rozeti: her ayar ve seçenek kendi renk geçişine sahip */
-  .chip { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: #fff;
-    background: linear-gradient(145deg, var(--c1, #5aa9ff), var(--c2, #7a6cff)); box-shadow: 0 2px 6px color-mix(in srgb, var(--c2, #7a6cff) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); }
-  .chip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
+  /* tek tonlu rozet: --c1/--c2 artık kullanılmıyor (shortcut: veri duruyor, simgeler yenilenirken silinecek) */
+  .chip { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
+  .chip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
   .chip.sm { width: 28px; height: 28px; border-radius: 9px; }
   .chip.sm svg { width: 18px; height: 18px; }
   /* açılır menü */
@@ -304,6 +311,7 @@
 
 <aside class="card side" id="menu" aria-label="General settings">
     <div class="side-head"><span class="chip" style="--c1:#2ad4c4;--c2:#3f8cff" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.650 1.650 0 0 0-1.820-.33 1.650 1.650 0 0 0-1 1.510V21a2 2 0 1 1-4 0v-.09a1.650 1.650 0 0 0-1-1.510 1.650 1.650 0 0 0-1.820.33l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06a1.650 1.650 0 0 0 .33-1.820 1.650 1.650 0 0 0-1.510-1H3a2 2 0 1 1 0-4h.09a1.650 1.650 0 0 0 1.510-1 1.650 1.650 0 0 0-.33-1.820l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06a1.650 1.650 0 0 0 1.820.33h0a1.650 1.650 0 0 0 1-1.510V3a2 2 0 1 1 4 0v.09a1.650 1.650 0 0 0 1 1.510h0a1.650 1.650 0 0 0 1.820-.33l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06a1.650 1.650 0 0 0-.33 1.820v0a1.650 1.650 0 0 0 1.510 1H21a2 2 0 1 1 0 4h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg></span><h2 data-i18n="sideTitle">General settings</h2></div>
+      <h3 class="side-group" data-i18n="sideGeneral">General</h3>
       <button type="button" class="menu-update" id="menuUpdate">
         <span class="chip sm" style="--c1:#4cb8ff;--c2:#3a63ff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0L6 11m6-6 6 6"/></svg></span>
         <b data-i18n="checkUpdates">Check for updates</b><small id="menuVersion"></small>
@@ -312,10 +320,12 @@
         <button type="button" data-lang="tr" lang="tr" title="Türkçe" aria-label="Türkçe"><svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#e30a17" d="M0 0h30v20H0z"/><circle cx="10" cy="10" r="5" fill="#fff"/><circle cx="11.25" cy="10" r="4" fill="#e30a17"/><path fill="#fff" d="M13.9 10l4.52-1.47-2.79 3.85V7.62l2.79 3.85z"/></svg></button>
         <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
       </span></div>
-      <label class="switch-row" data-i18n-title="pauseTitle"><span class="chip sm" style="--c1:#ff9a4a;--c2:#f0506a" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <label class="switch-row"><span class="chip sm" style="--c1:#4cd37f;--c2:#1fa89a" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v8.500" /><path d="M7.500 7a7 7 0 1 0 9 0"/></svg></span><span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <h3 class="side-group" data-i18n="sideSound">Sound</h3>
       <label class="menu-row menu-vol"><span class="chip sm" style="--c1:#ff8ad0;--c2:#a85cff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/></svg></span><span data-i18n="soundVolume">Sound volume</span><input type="range" id="menuVol" min="0" max="100" step="1" value="20"></label>
       <label class="switch-row" data-i18n-title="duckTitle"><span class="chip sm" style="--c1:#4ce0d0;--c2:#3a8cff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M16 9.500l5 5M21 9.500l-5 5"/></svg></span><span data-i18n="duck">Mute while other audio plays</span><input type="checkbox" id="duck" role="switch"><i class="switch" aria-hidden="true"></i></label>
-      <label class="switch-row"><span class="chip sm" style="--c1:#4cd37f;--c2:#1fa89a" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v8.500" /><path d="M7.500 7a7 7 0 1 0 9 0"/></svg></span><span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <h3 class="side-group" data-i18n="sideDesktop">Desktop</h3>
+      <label class="switch-row" data-i18n-title="pauseTitle"><span class="chip sm" style="--c1:#ff9a4a;--c2:#f0506a" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" style="--c1:#9a8aff;--c2:#6a5ae0" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
     <div class="side-more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="sideMore">More options will appear here</span></div>
   </aside>
@@ -493,6 +503,7 @@ function renderThemes() {
   const all = state.registry.themes, ready = all.filter(th => th.status === 'ready'), soon = all.filter(th => th.status !== 'ready');
   $('themes').innerHTML = ready.map(th => themeCard(th, true)).join('') +
     (soon.length ? `<h2 class="upcoming-title">${t('badgeSoon')}</h2><div class="upcoming">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
+  fadeThemes();
 }
 $('surprise').addEventListener('click', () => {
   const ready = state.registry.themes.filter(th => th.status === 'ready' && th.id !== state.theme);
@@ -502,6 +513,9 @@ $('surprise').addEventListener('click', () => {
   showTheme();
 });
 // Tema şeridi yataydır: fare tekerleği sağa sola kaydırır
+// Şerit taşıyorsa kenarda solma: daha fazla tema olduğunu gösterir
+const fadeThemes = () => { const l = $('themes'); l.classList.toggle('fade-l', l.scrollLeft > 2); l.classList.toggle('fade-r', l.scrollLeft + l.clientWidth < l.scrollWidth - 2); };
+$('themes').addEventListener('scroll', fadeThemes); addEventListener('resize', fadeThemes);
 $('themes').addEventListener('wheel', e => { $('themes').scrollLeft += e.deltaY; }, { passive: true });
 $('themes').addEventListener('click', e => {
   const b = e.target.closest('.theme');
