@@ -613,7 +613,7 @@ class HostContext : ApplicationContext
         }
         if (!IsNewer(latest, current))
         {
-            Log.Write("Sürüm güncel: " + current);
+            Log.Write("Sürüm güncel: " + current + " (sunucudaki: " + latest + ")");
             updateStatus = "latest"; updateVersion = current; updateError = "";
             PostUpdateState();
             if (!updateQuiet) Balloon(I18n.T("updateNone", "version", current));
