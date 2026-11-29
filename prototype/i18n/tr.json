@@ -108,13 +108,11 @@
     "meadow": {
       "name": "Çayır",
       "desc": "Mürekkep ve suluboya bir çayır; simgeleriniz koyu yeşil gölgeler düşüren beyaz bulutların içinde saklanır",
-      "groups": ["Görünüm", "Karakterler", "Doğa"],
+      "groups": ["Görünüm", "Yaşam"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
         "season": {"label": "Mevsim", "hint": "Çimen, ağaçlar ve çiçekler mevsime göre değişir; kışın çayır karla kaplanır. Otomatik takvime uyar", "options": ["İlkbahar", "Yaz", "Sonbahar", "Kış", "Otomatik"]},
-        "showCat": { "label": "Kediler", "hint": "Küçük kara kedi ve çimende uyuyan, gezinen, yuvarlanan arkadaşları", "options": ["Gizle", "Göster"] },
-        "showDecor": { "label": "Doğa", "hint": "Patika, gölet, ağaçlar, taşlar ve çiçekler", "options": ["Gizle", "Göster"] },
-        "showFauna": { "label": "Canlılar", "hint": "Kelebekler, kuş gölgeleri ve gece ateş böcekleri", "options": ["Gizle", "Göster"] }
+        "lively": {"label": "Canlılık", "hint": "Kedi ve arkadaşları, kelebekler, kuş sürüleri ve gece ateş böcekleri; Yok seçilince yalnız çayır kalır", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "forest": {

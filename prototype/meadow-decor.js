@@ -350,8 +350,9 @@ const meadowDecor = (() => {
   function animate(t, night) {
     let flyN = 0, birdN = 0, glowN = 0;
     if (P.showFauna === 1) {
+      const L = P.lively === undefined ? 2 : P.lively, flyMax = [0, 3, 6, 6][L], glowMax = [0, 12, 32, 32][L], period = [38, 80, 38, 20][L];   // canlılık: kelebek, ateş böceği ve kuş sürüsü sıklığı
       const ground = H - TASKBAR, flowerHomes = scene.flowers;   // manzara gizliyken de bu noktalar kelebek ve ateş böceklerinin "yuvası" olur
-      if (night < 1 && !look.snow && flowerHomes.length) for (let i = 0; i < 6; i++) {
+      if (night < 1 && !look.snow && flowerHomes.length) for (let i = 0; i < flyMax; i++) {
         const home = flowerHomes[Math.floor(hash(i, 1) * flowerHomes.length)];
         const at = time => [
           home.x + 85 * Math.sin(time * (0.21 + 0.09 * hash(i, 2)) + i * 2.1) + 28 * Math.sin(time * 1.13 + i),
@@ -362,7 +363,7 @@ const meadowDecor = (() => {
         flyColors.set(FLY_COLORS[i], flyN * 3); flyN++;
       }
       // Kuş sürüsü: arada bir ekranın dışından gelip geçer
-      const period = 38, cycle = Math.floor(t / period), local = t - cycle * period - 6;
+      const cycle = Math.floor(t / period), local = t - cycle * period - 6;
       if (night < 1 && local > 0) {
         const leftToRight = hash(cycle, 7) < 0.5, angle = (hash(cycle, 8) - 0.5) * 0.7, speed = 120 + 50 * hash(cycle, 9);
         const dx = (leftToRight ? 1 : -1) * Math.cos(angle), dy = Math.sin(angle);
@@ -377,7 +378,7 @@ const meadowDecor = (() => {
       }
       if (night > 0.01 && !look.snow) {
         const homes = P.showDecor === 1 ? scene.flowers.concat(scene.trees, scene.pond ? [scene.pond, scene.pond, scene.pond] : []) : scene.tufts;
-        for (let i = 0; i < 32 && homes.length; i++) {
+        for (let i = 0; i < glowMax && homes.length; i++) {
           const home = homes[Math.floor(hash(i, 21) * homes.length)], spread = 40 + (home.r || 20);
           const x = home.x + spread * (hash(i, 22) - 0.5) * 2 + 24 * Math.sin(t * 0.31 + i) + 9 * Math.sin(t * 0.93 + i * 5);
           const y = home.y + spread * (hash(i, 23) - 0.5) * 1.4 + 18 * Math.cos(t * 0.27 + i * 2) + 7 * Math.sin(t * 1.1 + i);

@@ -128,42 +128,19 @@
           ]
         },
         {
-          "name": "Characters",
+          "name": "Life",
           "params": [
             {
-              "key": "showCat",
-              "label": "Cats",
-              "hint": "The black kitten and its friends, who nap, stroll and roll on the grass",
+              "key": "lively",
+              "label": "Liveliness",
+              "hint": "The cat and its friends, butterflies, birds flocks and night fireflies; None leaves only the meadow itself",
               "options": [
-                "Hide",
-                "Show"
+                "None",
+                "Few",
+                "Normal",
+                "Many"
               ],
-              "default": 1
-            }
-          ]
-        },
-        {
-          "name": "Nature",
-          "params": [
-            {
-              "key": "showDecor",
-              "label": "Scenery",
-              "hint": "Path, pond, trees, stones and flowers",
-              "options": [
-                "Hide",
-                "Show"
-              ],
-              "default": 1
-            },
-            {
-              "key": "showFauna",
-              "label": "Wildlife",
-              "hint": "Butterflies, passing bird shadows and fireflies at night",
-              "options": [
-                "Hide",
-                "Show"
-              ],
-              "default": 1
+              "default": 2
             }
           ]
         }
