@@ -123,7 +123,8 @@ function chooseMaldivesPalms() {
       const radius = style.radius * scale, offsetX = random() * 13, offsetY = random() * 13;let best = null, candidates = 0;
       for (let y = 100 * scale + offsetY; y < H - TASKBAR - 55 * scale; y += 13) for (let x = radius + 5 + offsetX; x < W - radius - 5; x += 13) {
         const shore = sampleArr(FB.s, x, y);
-        if (shore > -25 || shore < -75) continue;
+        const band = typeof PALM_SHORE !== 'undefined' ? PALM_SHORE : [-75, -25];   // tema kendi aralığını verebilir (Miami: kuru kum)
+        if (shore > band[1] || shore < band[0]) continue;
         if (chosen.some(q => Math.hypot(q.x - x, q.y - y) < spacing)) continue;
         // Eğik gövdeli tür kökünden aynalanır, eğim kıyı çizgisine uyup suya bakar; ağacın dikey bakışı döndürülmez.
         const seaX = style.faceSea ? sampleArr(FB.s, x + 8, y) - sampleArr(FB.s, x - 8, y) : 0;

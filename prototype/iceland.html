@@ -719,15 +719,18 @@ void main() {
         float dd = length(p - a - ba * h);
         if (dd < cd) { cd = dd; cdir = ba; cp = a + ba * h; }
       }
-      if (cd < 11.0) {
-        cd += (N(p, 90.0).b - 0.5) * 1.6;                                        // kırık kenar pürüzlü
-        float wdt = mix(1.4, 6.0, 1.0 - ss(0.0, 90.0, d));
-        float core = 1.0 - ss(wdt * 0.5, wdt, cd);
-        float wallC = 1.0 - ss(wdt, wdt + 2.2, cd);
+      if (cd < 16.0) {
+        // Buz devri çatlağı: zikzaklı, derin; içi karanlık, ışık alan duvar mavi, karşı duvar gölgede, ağzında keskin beyaz dudak
+        cd += (N(p, 110.0).b - 0.5) * 1.4;
+        float wdt = mix(1.0, 8.0, pow(1.0 - ss(0.0, 110.0, d), 1.4));                // içeride kıl gibi, denize doğru açılır
+        float tq = cd / wdt;
         vec2 nrm = normalize(vec2(-cdir.y, cdir.x));
-        float side = sign(dot(p - cp, nrm) + 1e-4) * sign(dot(nrm, LDIR.xy) + 1e-4);   // ışığın vurduğu karşı duvar açık, yakın duvar gölgede
-        solid = mix(solid, side > 0.0 ? vec3(0.96, 0.98, 1.0) : vec3(0.42, 0.62, 0.80), (wallC - core) * 0.55);
-        solid = mix(solid, mix(vec3(0.22, 0.50, 0.74), vec3(0.03, 0.17, 0.32), ss(0.2, 1.0, 1.0 - cd / max(wdt, 0.01))), core * 0.92);
+        float lit = sign(dot(p - cp, nrm) + 1e-4) * sign(dot(nrm, LDIR.xy) + 1e-4);
+        vec3 wall = lit > 0.0 ? vec3(0.42, 0.72, 0.92) : vec3(0.12, 0.34, 0.58);
+        vec3 crackC = mix(vec3(0.005, 0.02, 0.06), mix(vec3(0.03, 0.14, 0.30), wall, ss(0.45, 1.0, tq)), ss(0.0, 0.45, tq));   // dipte karanlık, duvara doğru buz mavisi
+        solid = mix(solid, crackC, 1.0 - ss(0.9, 1.0, tq));
+        solid = mix(solid, vec3(0.985, 0.995, 1.0), (1.0 - ss(0.0, 1.1, abs(cd - wdt - 0.7))) * 0.8);
+        solid *= 1.0 - 0.2 * (1.0 - ss(wdt + 0.5, wdt + 6.0, cd)) * (lit > 0.0 ? 0.3 : 1.0);
       }
       solid *= 1.0 - 0.15 * (1.0 - ss(0.0, 2.5, d));          // ıslak su çizgisi
     }
@@ -958,21 +961,24 @@ function makeCracks() {
     const v = finS(x, y);
     if (v < -2 && v > -10) starts.push([x + (rnd() - 0.5) * 10, y + (rnd() - 0.5) * 10]);
   }
-  const want = Math.max(3, Math.min(8, Math.round(icons.length * 0.25))), used = [];
+  const want = Math.max(3, Math.min(6, Math.round(icons.length * 0.2))), used = [];
   for (let n = 0; n < 400 && used.length < want && starts.length; n++) {
     const [sx, sy] = starts[Math.floor(rnd() * starts.length)];
     if (used.some(([ux, uy]) => Math.hypot(ux - sx, uy - sy) < 140)) continue;
     used.push([sx, sy]);
-    const trace = (x, y, dx, dy, len) => {
-      for (let L = 0; L < len && cracks.length < 64; L += 12) {
+    const trace = (x, y, dx, dy, len, zig = 1) => {
+      for (let L = 0; L < len && cracks.length < 64; L += 10) {
         const [gx, gy] = gradS(x, y);
-        let nx = dx * 0.45 - gx * 0.55 + (rnd() - 0.5) * 0.7, ny = dy * 0.45 - gy * 0.55 + (rnd() - 0.5) * 0.7;
+        let nx = dx * 0.55 - gx * 0.45, ny = dy * 0.55 - gy * 0.45;
         const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
-        const x2 = x + nx * 12, y2 = y + ny * 12;
+        dx = nx; dy = ny;
+        zig = -zig;                                                 // her adımda yön kırılır: keskin zikzak
+        const a = zig * (0.35 + rnd() * 0.45), ca = Math.cos(a), sa = Math.sin(a), step = 7 + rnd() * 7;
+        const zx = nx * ca - ny * sa, zy = nx * sa + ny * ca, x2 = x + zx * step, y2 = y + zy * step;
         if (finS(x2, y2) > -5) break;
         cracks.push([x, y, x2, y2]);
-        if (len > 60 && L > 30 && L < 60 && rnd() < 0.06) trace(x2, y2, -ny, nx, 30 + rnd() * 25);   // yan dal
-        x = x2; y = y2; dx = nx; dy = ny;
+        if (L > 30 && rnd() < 0.05) { const sg = rnd() < 0.5 ? 1 : -1; trace(x2, y2, zx * 0.5 + zy * sg, zy * 0.5 - zx * sg, 16 + rnd() * 18, zig); }   // seyrek kısa yan dal, ana çatlaktan açıyla ayrılır
+        x = x2; y = y2;
       }
     };
     const [gx, gy] = gradS(sx, sy);

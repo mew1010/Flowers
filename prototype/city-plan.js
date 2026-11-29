@@ -561,6 +561,13 @@ const cityPlan = (() => {
     const rnd = rng(p.seed ^ 101), { pts, half } = p.river;
     band(c, p, 17, '#dcc9a2', 1, 7);                                 // kıyı yürüyüş yolu
     band(c, p, 8, '#8f7658', 1, 6); band(c, p, 5, '#cdb68c', 1, 5);  // taş rıhtım
+    for (let k = 1; k < pts.length; k++) {                           // rıhtım taşları: kıyı boyunca derzler
+      const a = pts[k - 1], b = pts[k], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len, h2 = (half[k - 1] + half[k]) / 2;
+      for (let t = 0; t < len; t += 8) for (const sd of [-1, 1]) {
+        const x = a.x + (b.x - a.x) * t / len + nx * sd * (h2 + 6.5), y = a.y + (b.y - a.y) * t / len + ny * sd * (h2 + 6.5);
+        line(c, [{ x: x - nx * 2.2, y: y - ny * 2.2 }, { x: x + nx * 2.2, y: y + ny * 2.2 }], 0.8, 'rgba(90,70,48,0.35)');
+      }
+    }
     band(c, p, 0, '#3fb8b4', 1, 7);                                  // sığ turkuaz kenar
     band(c, p, -6, '#24a3ad', 0.94, 10); band(c, p, -3, '#168c9f', 0.66, 14); band(c, p, 0, '#11788f', 0.34, 12);
     for (let i = 0; i < pts.length * 3; i++) {                       // akıntı çizgileri: suyun yönünde kısa, ince, kıvrık izler
@@ -596,6 +603,8 @@ const cityPlan = (() => {
       for (const [t, d] of [[0, 1 / len], [1, -1 / len]]) poly(c, [at(t - d * 6, half + 7), at(t + d * 10, half), at(t + d * 10, -half), at(t - d * 6, -half - 7)], '#b8a07f');   // kıyıya açılan başlıklar
       const deck = k => [at(0, k), at(1, k), at(1, -k), at(0, -k)];
       poly(c, deck(half + 0.5), '#d9c39c'); poly(c, deck(half - 4), '#e6d5b0');
+      { const rnd = rng(hash(p.seed ^ 89, Math.round(A.x), Math.round(A.y)));                 // eskimiş taş döşeme
+        for (let i = 0; i < len * w / 14; i++) { const q = at(rnd(), (rnd() - 0.5) * (w - 9)); disc(c, q.x, q.y, 0.9 + rnd() * 1.4, rnd() < 0.5 ? 'rgba(150,118,80,0.25)' : 'rgba(255,248,226,0.35)', 0.8 + rnd()); } }
       c.strokeStyle = 'rgba(140,108,72,0.35)'; c.lineWidth = 1; c.beginPath();
       for (let s = 7; s < len - 4; s += 7) { const a = at(s / len, half - 5), b = at(s / len, 5 - half); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }
       c.stroke();
@@ -699,6 +708,14 @@ const cityPlan = (() => {
     c.strokeStyle = 'rgba(150,114,76,0.32)'; c.lineWidth = 2;
     for (let k = 20; k < r * 0.85; k += 13) { c.setLineDash([9, 3]); c.beginPath(); c.ellipse(x, y, k, k * 0.85, 0, 0, TAU); c.stroke(); }
     c.setLineDash([]);
+    for (let k = 24; k < r * 0.95; k += 4.2) {                       // yelpaze döşeli taşlar: halka halka küçük taş, ton farklı
+      const n = Math.round(TAU * k / 5);
+      for (let i = 0; i < n; i++) {
+        const a = (i + (Math.round(k) % 2) * 0.5) / n * TAU, tone = rnd();
+        if (tone > 0.55) continue;
+        disc(c, x + Math.cos(a) * k, y + Math.sin(a) * k * 0.85, 1.6, tone < 0.25 ? 'rgba(150,114,76,0.18)' : 'rgba(255,248,230,0.28)', 1.2, a);
+      }
+    }
     disc(c, x + 4, y + 6, 19, 'rgba(70,45,25,0.25)', 15); disc(c, x, y, 19, '#bda884', 16); disc(c, x, y - 1, 16, '#f0e5ca', 13); disc(c, x, y - 1, 12, '#39a9ac', 10); disc(c, x - 2, y - 3, 7, '#7bd0c8', 5); disc(c, x, y - 4, 4, '#e8dcbd');
     for (let i = 0; i < 6; i++) {
       const a = i / 6 * TAU + rnd() * 0.6, ux = x + Math.cos(a) * r * 0.66, uy = y + Math.sin(a) * r * 0.52, colors = pick(rnd, [['#c4452f', '#f6ecd8'], ['#2f7a5a', '#f6ecd8'], ['#e0962f', '#fbf1da'], ['#f6ecd8', '#e8dcc0']]);
@@ -716,14 +733,19 @@ const cityPlan = (() => {
     c.fillStyle = 'rgba(50,28,20,0.28)'; c.beginPath(); c.moveTo(-34, 42); c.lineTo(40, 42); c.lineTo(66, 58); c.lineTo(-8, 58); c.fill();
     c.beginPath(); c.moveTo(36, 40); c.lineTo(58, 40); c.lineTo(86, 62); c.lineTo(66, 62); c.fill();
     // Nef (yandan) ve cephe
-    box(c, -36, -44, 62, 40, '#a9503a', 8); for (let y = -40; y < -8; y += 6) box(c, -34, y, 58, 1.2, 'rgba(60,18,8,0.2)'); box(c, -8, -46, 5, 44, '#c76a4c', 2);
+    box(c, -36, -44, 62, 40, '#a9503a', 8); tiles(c, { x: -36, y: -4 }, { x: 26, y: -4 }, { x: -36, y: -44 }, { x: 26, y: -44 }, rng(hash(p.seed, q.x, 77))); box(c, -8, -46, 5, 44, '#c76a4c', 2);
     c.fillStyle = '#ecc87e'; c.beginPath(); c.moveTo(-38, 42); c.lineTo(-38, -6); c.quadraticCurveTo(-30, -10, -24, -12); c.lineTo(-5, -30); c.lineTo(14, -12); c.quadraticCurveTo(22, -10, 28, -6); c.lineTo(28, 42); c.closePath(); c.fill();
     c.strokeStyle = '#f8ecd0'; c.lineWidth = 3; c.stroke();
+    weather(c, { x: -38, y: 42 }, { x: 28, y: 42 }, 50, hash(p.seed, q.x, 79));
     for (const x of [-30, -18, 8, 20]) box(c, x, -4, 3.5, 44, '#f8ecd0');
     disc(c, -5, -8, 8, '#f8ecd0'); disc(c, -5, -8, 5.5, '#4a5a78'); disc(c, -5, -8, 2, '#e9c46a');
     box(c, -13, 18, 16, 24, '#f8ecd0', [8, 8, 0, 0]); box(c, -11, 21, 12, 21, '#6a3f2a', [6, 6, 0, 0]);
     // Çan kulesi
-    box(c, 32, -58, 24, 100, '#d9804f', 2); box(c, 49, -58, 7, 100, 'rgba(70,24,10,0.22)');
+    box(c, 32, -58, 24, 100, '#d9804f', 2);
+    for (let y = -56; y < 42; y += 3.2) box(c, 32, y, 24, 0.6, 'rgba(110,40,18,0.22)');            // tuğla sıraları
+    for (let y = -56, r2 = 0; y < 42; y += 3.2, r2++) for (let x = 33 + (r2 % 2) * 2.5; x < 56; x += 5) box(c, x, y, 0.5, 3.2, 'rgba(110,40,18,0.16)');
+    weather(c, { x: 32, y: 42 }, { x: 56, y: 42 }, 100, hash(p.seed, q.x, 81));
+    box(c, 49, -58, 7, 100, 'rgba(70,24,10,0.22)');
     for (const y of [-44, -16, 14]) { box(c, 30, y + 15, 28, 3, '#f4dfba'); box(c, 38, y, 5, 11, '#4b362e', [3, 3, 0, 0]); box(c, 46, y, 5, 11, '#4b362e', [3, 3, 0, 0]); }
     c.fillStyle = '#8f4433'; c.beginPath(); c.moveTo(28, -58); c.lineTo(44, -84); c.lineTo(60, -58); c.fill(); c.fillStyle = '#b8604a'; c.beginPath(); c.moveTo(28, -58); c.lineTo(44, -84); c.lineTo(44, -58); c.fill(); disc(c, 44, -85, 2.4, '#e9c46a');
     c.restore();

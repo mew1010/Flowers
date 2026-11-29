@@ -61,6 +61,8 @@ const LIVELY = [
   { palms: 9, birds: 5, schools: 4, pods: 1, crabs: 4 },
   { palms: 20, birds: 8, schools: 10, pods: 3, crabs: 14 },
 ];
+// Palmiye kıyıdan bu uzaklık aralığında durur: ıslak kumun (dalga tırmanması + ıslak şerit) gerisinde, kuru kumda
+const PALM_SHORE = [-190, -84];
 const P = {
   time: 1,
   sigma: 94, warp: 34, shallow: 260, shoal: 110,   // sigma: kumsal geniş, dalga kumda uzun yol alır
@@ -611,6 +613,11 @@ void main() {
     float wet = ss(-40.0 - 22.0 * shoreE + (N(p, 260.0).g - 0.5) * 20.0, 1.0, s) * 0.6;
     float dry = 1.0 - wet / 0.6;
     col = mix(sandRamp((g1 - 0.5) * 0.1 * gAmt), WETSAND, wet);
+    // Islak kum tekdüze değil: koyu ve açık lekeler, ince su birikintileri gökyüzünü yansıtır, ince su çekilince tek tük parlar
+    float wn = N(p, 150.0).r * 0.6 + N(p + 31.0, 70.0).b * 0.4;
+    col *= 1.0 - (wn - 0.5) * 0.22 * (wet / 0.6);
+    col = mix(col, mix(col, SKY, 0.35), ss(0.66, 0.8, N(p, 230.0).g) * (wet / 0.6) * 0.6);
+    col = mix(col, vec3(1.0), step(0.988, g2) * (wet / 0.6) * 0.5);
     col *= 1.0 - 0.12 * ss(0.35, 0.8, N(p, 900.0).r) * dry;                      // kuru kumda geniş açık-koyu alanlar
     col *= 1.0 + (g2 - 0.5) * 0.16 * gAmt * (0.4 * (1.0 - ss(-6.0, 2.0, s)) + 0.6 * dry);                    // ince kum taneleri
     // Rüzgârın çizdiği ince kum dalgaları: çarpıtılmış paralel çizgiler, öbek öbek
@@ -779,19 +786,30 @@ void main() {
     // Su altındaki kum sarımsı ıslak kum rengine döner (bir bölümü çarpılır, kumun tanesi korunur; bir bölümü doğrudan o renge yaklaşır).
     // Turkuazla çarpılamaz: sıcak kum turkuazla çarpılınca griye döner, kıyı kirli görünür; su yüzeyine biraz da gök yansıması eklenir
     col = mix(col, mix(mix(col * vec3(0.98, 0.96, 0.90), FILM, 0.6), SKY, 0.16), filmA * wk);
+    col *= 1.0 + (N(p * 1.3 + vec2(t * 5.0, t * 2.0), 120.0).b - 0.5) * 0.10 * filmA * wk;          // ince suyun üstünde kayan ışık
+    vec2 tng = vec2(-nrm.y, nrm.x);
+    float rill = ss(0.6, 1.0, sin(dot(p, tng) * 0.85 + N(p, 210.0).r * 14.0));                    // çekilen suyun kuma çizdiği ince oluklar
     // İnce su katmanlarının köpüğü ve beyaz kenarı eskiden yeniye çizilir
     for (int j = 2; j >= 0; j--) {
       float front = layers[j].x, a = layers[j].y, amp = layers[j].z;
       float cov = ss(front - 1.0, front + layers[j].w, sW);
       float lace = laceNet * cov * ss(0.5, 0.75, a) * (1.0 - ss(0.9, 1.9, a)) * wk;
-      col = mix(col, FOAM, lace * 0.45);
+      col = mix(col, FOAM, lace * 0.22);
+      col = mix(col, col * 1.08 + vec3(0.02), rill * cov * ss(0.7, 1.0, a) * (1.0 - ss(1.2, 1.9, a)) * wk * 0.6);
+      // dalganın en uca ulaştığı yerde ince köpük ve döküntü izi kalır, yavaşça söner
+      float mark = (1.0 - ss(0.4, 1.6, abs(sW + amp))) * ss(0.55, 0.8, a) * (1.0 - ss(1.4, 2.9, a)) * onSand * wk;
+      col = mix(col, mix(FOAM, WETSAND * 0.82, 0.45), mark * mix(0.4, 0.9, ss(0.3, 0.7, N(p, 60.0).b)));
       float edgeK = a < 0.6 ? 1.0 : 1.0 - ss(0.6, 1.3, a);
       float d = sW - front;
       float lineE = (1.0 - ss(0.8 * wv, 1.9 * wv, abs(d - 0.9 * wv))) * edgeK * onSand;    // öndeki beyaz kenar
+      // köpüklü cephe: kenarın arkasında genişliği değişen, delik delik köpük bandı
+      float bandW = wv * (2.5 + 3.0 * N(p + vec2(t * 2.0, 0.0), 160.0).r);
+      float froth = (1.0 - ss(bandW * 0.6, bandW, d)) * ss(-0.5, 0.8, d) * mix(0.35, 1.0, ss(0.02, 0.14, wl.y - wl.x)) * edgeK * onSand;
+      lineE = max(lineE, froth * 0.8);
       float sprayE = exp(-max(d, 0.0) / (5.0 * wv)) * cov * edgeK * 0.5 * onSand;         // beyaz kenarın ardındaki serpinti
       lineE *= mix(0.35, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, 0.0), 90.0).r));  // beyaz kenar yer yer koyu, yer yer soluk
       float bubbles = (1.0 - ss(0.04, 0.16, wl.y - wl.x)) * exp(-max(d, 0.0) / (13.0 * wv)) * cov * edgeK * onSand;   // cephenin ardındaki ağ biçimli köpük
-      col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.35));
+      col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.2));
       if (nk > 0.0) {
         float tw = hash2(floor(p / 3.2) + 17.0 + float(j) * 31.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
         float wash = exp(-max(d, 0.0) / (16.0 * wv)) * cov * edgeK * onSand;          // suyun içinde kalan ışıltı
