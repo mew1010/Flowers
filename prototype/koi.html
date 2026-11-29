@@ -596,6 +596,7 @@ function createKoi(i, role) {
 }
 
 function createBubble(x, y, r) {
+  if (bubbles.length > 110) bubbles.shift();                 // toplam sınır
   return { x, y, r, ph: Math.random() * 6.28, age: 0, life: 2.5 + Math.random() * 3.5, vx: (Math.random() - 0.5) * 8, vy: -4 - Math.random() * 8 };
 }
 
@@ -1733,16 +1734,19 @@ function renderScene(time) {
     ctx.beginPath(); ctx.arc(b.x, b.y, 2.8, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Kabarcıklar
+  // Kabarcıklar: sabit renkler, saydamlık globalAlpha ile (her karede renk metni üretilmez)
+  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = "rgba(215,245,255,0.55)";
   for (const bb of bubbles) {
     const fade = Math.min(1, bb.age * 3) * Math.min(1, (bb.life - bb.age) * 2);
-    ctx.lineWidth = 0.9;
-    ctx.strokeStyle = `rgba(215,245,255,${(0.55 * fade).toFixed(3)})`;
-    ctx.fillStyle = `rgba(190,235,255,${(0.10 * fade).toFixed(3)})`;
+    if (fade <= 0) continue;
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = "rgba(190,235,255,0.10)";
     ctx.beginPath(); ctx.arc(bb.x, bb.y, bb.r * 2.2 + 0.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = `rgba(255,255,255,${(0.8 * fade).toFixed(3)})`;
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
     ctx.fillRect(bb.x - bb.r * 0.9, bb.y - bb.r * 0.9, Math.max(0.8, bb.r * 0.7), Math.max(0.8, bb.r * 0.7));
   }
+  ctx.globalAlpha = 1;
 }
 
 /* ============================================================================
@@ -1752,11 +1756,15 @@ let lastFrameTime = 0;
 let startTime = performance.now();
 window.frameN = 0;
 
+let sizeKey = "";
 function handleResize() {
   const rect = document.documentElement.getBoundingClientRect();
-  width = rect.width || window.innerWidth || 1920;
-  height = rect.height || window.innerHeight || 1080;
-  dpr = PREVIEW ? PREVIEW_SCALE : Math.min(window.devicePixelRatio || 1, 1.5) * FL.res;
+  const nw = rect.width || window.innerWidth || 1920, nh = rect.height || window.innerHeight || 1080;
+  const nd = PREVIEW ? PREVIEW_SCALE : Math.min(window.devicePixelRatio || 1, 1.5) * FL.res;
+  const key = Math.round(nw) + "x" + Math.round(nh) + "@" + nd;
+  if (key === sizeKey) return;                       // boşuna gelen boyut olayı: tuvaller ve bitki katmanı yeniden kurulmaz
+  sizeKey = key;
+  width = nw; height = nh; dpr = nd;
   mainCanvas.width = Math.round(width * dpr);
   mainCanvas.height = Math.round(height * dpr);
   const gs = Math.min(dpr, 1.25);                       // taban ve bitkiler saklandığı için her kare yalnız su ışığı hesaplanır                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
@@ -1798,7 +1806,7 @@ function loop(now) {
     return;
   }
 
-  const dt = Math.min(0.1, elapsed / 1000);
+  const dt = Math.min(0.2, elapsed / 1000);                 // tek ağır karede balıklar yavaşlamış görünmesin
   lastFrameTime = now - (elapsed % frameInterval);
 
   const time = (now - startTime) * 0.001;
@@ -1909,9 +1917,12 @@ function handleHostMessage(msg) {
   if (typeof msg === "string") {
     try { msg = JSON.parse(msg); } catch { return; }
   }
-  isHosted = true;
-  document.getElementById("ctrl-bar")?.classList.add("hidden");
-  document.getElementById("ui-layer").innerHTML = "";
+  if (msg.t === "ptr") { onPointer(msg); return; }           // fare: saniyede 30 ileti, başka iş yapılmaz
+  if (!isHosted) {
+    isHosted = true;
+    document.getElementById("ctrl-bar")?.classList.add("hidden");
+    document.getElementById("ui-layer").innerHTML = "";
+  }
 
   // Standard Deskland protocol (msg.t)
   if (msg.t === "pause") {
@@ -1936,7 +1947,6 @@ function handleHostMessage(msg) {
     }
     return;
   }
-  if (msg.t === "ptr") { onPointer(msg); return; }
   if (msg.t === "icons") {
     const k = window.devicePixelRatio || 1;
     const raw = msg.vis ? (msg.r || []).map((b, i) => ({
