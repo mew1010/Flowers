@@ -240,7 +240,7 @@
     {
       "id": "italy",
       "name": "Italian Town",
-      "desc": "Houses gather under your icons, from small homes to wide curved buildings; winding streets and a river flow around them, past groves, piazzas and a church",
+      "desc": "Little houses grow under your icons while people, cars, bicycles, boats, ducks and a hot-air balloon bring the town to life",
       "page": "city.html",
       "status": "ready",
       "thumb": "url(thumbs/italy.webp?v=4) center / cover no-repeat, linear-gradient(135deg, #b5603f 0 38%, #4c8577 38% 52%, #d6c7a5 52% 58%, #a8533a 58% 100%)",
@@ -263,42 +263,19 @@
           ]
         },
         {
-          "name": "Street life",
+          "name": "Life",
           "params": [
             {
-              "key": "life",
-              "label": "Street activity",
-              "hint": "How many people and vehicles are out in the streets and squares",
-              "min": 0,
-              "max": 1,
-              "step": 0.01,
-              "default": 0.4,
-              "format": "percent"
-            }
-          ]
-        },
-        {
-          "name": "Details",
-          "params": [
-            {
-              "key": "vehicles",
-              "label": "Vehicles",
-              "hint": "Little cars and scooters in the streets",
+              "key": "lively",
+              "label": "Liveliness",
+              "hint": "How many people, cars, scooters, bicycles, vans, buses, boats, ducks and swans fill the town; pigeons, swallows and a hot-air balloon join in. None keeps the streets empty",
               "options": [
-                "Hide",
-                "Show"
+                "None",
+                "Few",
+                "Normal",
+                "Many"
               ],
-              "default": 1
-            },
-            {
-              "key": "boats",
-              "label": "Boats",
-              "hint": "Small boats on the river",
-              "options": [
-                "Hide",
-                "Show"
-              ],
-              "default": 1
+              "default": 2
             }
           ]
         }

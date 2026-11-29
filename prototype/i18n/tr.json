@@ -129,12 +129,10 @@
     "italy": {
       "name": "İtalyan Kasabası",
       "desc": "Simgelerinizin altında küçük evler ve avluyu saran geniş binalar toplanır; kıvrımlı sokaklar ve nehir çevrelerinden dolaşır, aralarda koru, meydan ve kilise olur",
-      "groups": ["Görünüm", "Sokak hayatı", "Ayrıntılar"],
+      "groups": ["Görünüm", "Yaşam"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "life": { "label": "Kalabalık", "hint": "Sokak ve meydanlardaki insan ve araç sayısı" },
-        "vehicles": { "label": "Araçlar", "hint": "Sokaklardaki küçük arabalar ve motosikletler", "options": ["Gizle", "Göster"] },
-        "boats": { "label": "Kayıklar", "hint": "Nehirde gidip gelen küçük kayıklar", "options": ["Gizle", "Göster"] }
+        "lively": {"label": "Canlılık", "hint": "Kasabadaki insan, araba, motosiklet, bisiklet, minibüs, otobüs, tekne, ördek ve kuğu sayısı; güvercin, kırlangıç ve sıcak hava balonu da eşlik eder. Yok seçilince sokaklar boş kalır", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "snowmountain": {"name": "Karlı Dağ", "desc": "Karlı zirveler, çam ağaçları ve donmuş bir göl"},

@@ -37,10 +37,18 @@ const QS = new URLSearchParams(location.search);
 const PREVIEW = QS.has('preview');
 const PREVIEW_SCALE = Math.min(0.6, Math.max(0.2, +QS.get('ps') || 0.45));   // önizleme kutusunun ekrandaki gerçek boyutu (ayar sayfası verir)
 // Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
-const P = { time: 1, life: 0.4, flow: 1, vehicles: 1, boats: 1, cap30: true, fps: 30, quality: 2 };
+// Canlılık (Yok, Az, Normal, Çok): yaya yoğunluğu, araç sayısı (araba, motosiklet, bisiklet, minibüs, otobüs), tekne, ördek ve kuğu, güvercin, kırlangıç ve sıcak hava balonu
+const LIVELY = [
+  { life: 0, vcount: 0, boats: 0, ducks: 0, pigeons: 0, swallows: 0, balloon: 0 },
+  { life: 0.22, vcount: 4, boats: 1, ducks: 2, pigeons: 6, swallows: 2, balloon: 0 },
+  { life: 0.45, vcount: 8, boats: 1, ducks: 4, pigeons: 10, swallows: 3, balloon: 1 },
+  { life: 0.9, vcount: 12, boats: 1, ducks: 5, pigeons: 14, swallows: 5, balloon: 1 },
+];
+const P = { time: 1, lively: 2, flow: 1, life: 0.45, vcount: 8, vehicles: 1, boats: 1, ducks: 4, pigeons: 10, swallows: 3, balloon: 1, cap30: true, fps: 30, quality: 2 };
+const applyLively = () => { Object.assign(P, LIVELY[P.lively] || LIVELY[2]); P.vehicles = P.vcount > 0 ? 1 : 0; };
+applyLively();
 const DEFAULTS = Object.assign({}, P);
-const TOGGLES = ['vehicles', 'boats'];
-const SLIDERS = ['time', 'life', 'vehicles', 'boats'];
+const SLIDERS = ['time', 'lively'];
 
 const cv = document.getElementById('art');
 const ctx = cv.getContext('2d');
@@ -100,7 +108,7 @@ function draw(now) {
     }
     cityLife.headlights(ctx, lights, night, beam);
   }
-  cityLife.sky(ctx, layer.plan, cityT, night);
+  cityLife.sky(ctx, layer.plan, cityT, night, P);
 }
 function lamps(c, l, alpha) {
   if (!l.night) l.night = cityLife.nightLayer(l.w, l.h, l.life, l.scale, glow);
@@ -141,9 +149,9 @@ function applySettings(v) {
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
   for (const k in v) {
-    if ((!SLIDERS.includes(k) && !TOGGLES.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
-    if (TOGGLES.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
+    if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     P[k] = v[k];
+    if (k === 'lively') applyLively();
   }
   flowersDaylight(P.time);
 }

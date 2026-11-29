@@ -56,7 +56,8 @@ const cityLife = (() => {
     strollers.sort(() => r() - 0.5);
     strollers.length = Math.min(strollers.length, 20);
     r = seeded(2);
-    const vehicles = wide.length ? Array.from({ length: 6 }, () => ({ road: road(r, wide), s: r(), v: (30 + r() * 24) * (r() < 0.5 ? -1 : 1), car: r() < 0.45, color: CARS[(r() * CARS.length) | 0] })) : [];
+    const KINDS = ['car', 'car', 'car', 'moto', 'moto', 'bike', 'bike', 'bike', 'van', 'bus', 'car', 'bike'];   // sırayla: sayı arttıkça yeni türler eklenir
+    const vehicles = wide.length ? Array.from({ length: 12 }, (_, n) => { const kind = KINDS[n], slow = kind === 'bike' ? 0.45 : kind === 'bus' ? 0.75 : 1; return ({ road: road(r, wide), s: r(), v: (30 + r() * 24) * slow * (r() < 0.5 ? -1 : 1), kind, car: kind === 'car', color: CARS[(r() * CARS.length) | 0] }); }) : [];
     r = seeded(3);
     const water = measure(p.river.pts);
     // Dar yerde su hızlanır: yol, genişliğe göre ölçeklenmiş "akış mesafesi"nde eşit adımla gidilir
@@ -75,10 +76,12 @@ const cityLife = (() => {
     }
     const ripples = Array.from({ length: Math.round(water.length / 22) }, () => ({ s: r(), off: (r() - 0.5) * 0.78, v: 9 + r() * 8, len: 5 + r() * 12, ph: r() * TAU }));
     const boats = Array.from({ length: 2 }, (_, i) => ({ s: (i + r() * 0.6) / 2, v: (11 + r() * 7) * (i % 2 ? -1 : 1), off: (i % 2 ? -0.2 : 0.2), color: CARS[(r() * CARS.length) | 0], length: (36 + r() * 12) * p.unit }));
+    r = seeded(5);
+    const ducks = Array.from({ length: 5 }, (_, i) => ({ s: r(), v: (3.5 + r() * 3.5) * (r() < 0.5 ? -1 : 1), off: (r() - 0.5) * 0.6, n: 3 + ((r() * 3) | 0), ph: r() * TAU, kind: i % 3 === 2 ? 'swan' : 'duck' }));
     r = seeded(4);
     const flock = life.piazzas.filter(a => a.clear > 25).sort((a, b) => b.w * b.h - a.w * a.h)[0];
     const pigeons = flock ? Array.from({ length: 10 }, () => ({ ph: r() * TAU, r: r(), a: r() * TAU, tone: r() })) : [];
-    return { walkers, strollers, vehicles, water, flow, currents, ripples, boats, flock, pigeons };
+    return { walkers, strollers, vehicles, water, flow, currents, ripples, boats, flock, pigeons, ducks };
   }
 
   /* ---------- İnsan ve araç görselleri (+x yönüne bakar) ---------- */
@@ -105,19 +108,34 @@ const cityLife = (() => {
     c.fillStyle = tint(coat); c.beginPath(); c.ellipse(0, 0, 2.7, 3.9, 0, 0, TAU); c.fill();
     c.fillStyle = tint(hair); c.beginPath(); c.arc(0.6, 0, 2.15, 0, TAU); c.fill();
   });
-  const vehicleSprite = (v, k, tint) => sprite2((v.car ? 'car' : 'moto') + v.color + tint('#ffffff'), 28, 20, k, c => {
-    const box = (px, py, w, h, r, color) => { c.fillStyle = tint(color); c.beginPath(); c.roundRect(px, py, w, h, r); c.fill(); };
-    if (v.car) {
+  const VSIZE = { car: [28, 20], moto: [28, 20], bike: [20, 14], van: [34, 20], bus: [44, 20] };
+  const vehicleSprite = (v, k, tint) => { const [w, h] = VSIZE[v.kind] || VSIZE.car; return { w, h, s: sprite2(v.kind + v.color + tint('#ffffff'), w, h, k, c => {
+    const box = (px, py, bw, bh, r, color) => { c.fillStyle = tint(color); c.beginPath(); c.roundRect(px, py, bw, bh, r); c.fill(); };
+    if (v.kind === 'car') {
       for (const wx of [-6, 5]) for (const wy of [-6.6, 4.6]) box(wx - 1, wy, 5, 2, 1, '#221c1a');
       box(-10, -5.5, 20, 11, 5, v.color); box(-5, -4.3, 10, 8.6, 3, '#3a4a54'); box(-3.5, -4.3, 5.5, 8.6, 2, v.color);
       box(8.4, -4, 1.8, 2, 1, '#fff2b8'); box(8.4, 2, 1.8, 2, 1, '#fff2b8');
+    } else if (v.kind === 'van') {                                      // teslimat minibüsü: kutu kasa, ön cam
+      for (const wx of [-10, 7]) for (const wy of [-7.8, 5.8]) box(wx - 1, wy, 5, 2, 1, '#221c1a');
+      box(-15, -6.6, 30, 13.2, 3.4, v.color); box(-14, -5.6, 20, 11.2, 2.4, '#efe8d8'); box(8, -5, 5.6, 10, 2, '#3a4a54');
+      box(14, -4.6, 1.8, 2, 1, '#fff2b8'); box(14, 2.6, 1.8, 2, 1, '#fff2b8');
+    } else if (v.kind === 'bus') {                                      // küçük şehir otobüsü: uzun, çatı pencereleri
+      for (const wx of [-14, 12]) for (const wy of [-8.4, 6.4]) box(wx - 1, wy, 6, 2, 1, '#221c1a');
+      box(-20, -7.4, 40, 14.8, 4, '#d9a33a'); box(-18, -6.2, 28, 12.4, 2.6, '#efe3c2');
+      for (let n = 0; n < 6; n++) box(-16.4 + n * 4.6, -5, 3.6, 10, 1, '#587a8c');
+      box(12, -5.4, 6, 10.8, 2, '#3a4a54'); box(19, -5.2, 1.8, 2, 1, '#fff2b8'); box(19, 3.2, 1.8, 2, 1, '#fff2b8');
+    } else if (v.kind === 'bike') {                                     // bisikletli: ince tekerlekler, üstten sürücü
+      c.strokeStyle = tint('#221c1a'); c.lineWidth = 1.1; c.beginPath(); c.moveTo(-6, 0); c.lineTo(6.4, 0); c.moveTo(3.4, -3); c.lineTo(3.4, 3); c.stroke();
+      c.fillStyle = tint(v.color); c.beginPath(); c.ellipse(-0.4, 0, 3.8, 2.4, 0, 0, TAU); c.fill();
+      c.fillStyle = tint('#f0d4b0'); c.beginPath(); c.arc(1.4, 0, 1.8, 0, TAU); c.fill();
+      c.fillStyle = tint('#3b2a1e'); c.beginPath(); c.arc(1.1, 0, 1.6, 0, TAU); c.fill();
     } else {
       box(-7.5, -1.2, 3, 2.4, 1, '#221c1a'); box(4.5, -1.2, 3, 2.4, 1, '#221c1a');
       box(-5.5, -2.4, 10.5, 4.8, 2.4, v.color); box(3.6, -3.4, 1.3, 6.8, 0.6, '#3a302c');
       c.fillStyle = tint('#34495e'); c.beginPath(); c.ellipse(-1.2, 0, 2.6, 3.2, 0, 0, TAU); c.fill();
       c.fillStyle = tint('#f1ead8'); c.beginPath(); c.arc(0, 0, 2.1, 0, TAU); c.fill();
     }
-  });
+  }) }; };
   const stamp = (c, s, k, x, y, dx, dy, w, h) => {
     c.setTransform(dx * k, dy * k, -dy * k, dx * k, x * k, y * k);
     c.drawImage(s, -w / 2, -h / 2, w, h);
@@ -153,6 +171,21 @@ const cityLife = (() => {
       boat(c, x, y, angle, b.color, b.length, tint);
       c.fillStyle = tint('#ebe7da'); c.beginPath(); c.arc(x - Math.cos(angle) * b.length * 0.24, y - Math.sin(angle) * b.length * 0.24, 3, 0, TAU); c.fill();
     }
+    // Ördekler ve kuğular: akıntıyla yavaşça sürüklenir, dalgacık bırakır
+    for (const g of a.ducks.slice(0, opts.ducks || 0)) {
+      const q = along(a.water, mod(g.s * a.water.length + g.v * t, a.water.length)), half = p.river.half[q.i];
+      if (half < 20) continue;
+      const dir = Math.sign(g.v), ang = Math.atan2(q.dy * dir, q.dx * dir), swan = g.kind === 'swan';
+      for (let n = 0; n < g.n; n++) {
+        const lead = n === 0 ? 0 : -10 - n * 3.4, side = g.off * 2 * half + (n === 0 ? 0 : (n % 2 ? 1 : -1) * (3 + n * 1.5)) + Math.sin(t * 0.5 + g.ph + n) * 2;
+        const x = q.x - q.dy * side + q.dx * lead * dir, y = q.y + q.dx * side + q.dy * lead * dir;
+        if (onBridge(p, x, y, 4) || p.homes.taken(x, y)) continue;
+        c.strokeStyle = tint('#e1faec') + '44'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(x, y, 7 + Math.sin(t * 1.1 + n + g.ph) * 1.2, 4.4, ang, 0, TAU); c.stroke();
+        c.fillStyle = tint(swan ? '#f4f2ea' : n === 0 ? '#8a6a3c' : '#c7ad84'); c.beginPath(); c.ellipse(x, y, swan ? 5.4 : 3.6, swan ? 3.2 : 2.4, ang, 0, TAU); c.fill();
+        c.fillStyle = tint(swan ? '#f4f2ea' : n === 0 ? '#2f6a4a' : '#8a6a3c'); c.beginPath(); c.arc(x + Math.cos(ang) * (swan ? 5.6 : 3.2), y + Math.sin(ang) * (swan ? 5.6 : 3.2), swan ? 1.5 : 1.3, 0, TAU); c.fill();
+        c.fillStyle = tint('#e0883a'); c.beginPath(); c.arc(x + Math.cos(ang) * (swan ? 7.2 : 4.4), y + Math.sin(ang) * (swan ? 7.2 : 4.4), 0.8, 0, TAU); c.fill();
+      }
+    }
     // Çeşme
     c.lineWidth = 1.1; c.strokeStyle = tint('#e8fcfa');
     const faded = c.globalAlpha;
@@ -180,7 +213,7 @@ const cityLife = (() => {
       people.push([s, u[0], u[1], (v[0] - u[0]) / len, (v[1] - u[1]) / len, Math.sin(t * 6 + i) > 0]);
     }
     if (opts.vehicles) {
-      const count = Math.round(a.vehicles.length * Math.min(1, busy * 1.5) * (1 - 0.5 * night));
+      const count = Math.round(Math.min(a.vehicles.length, opts.vcount) * (1 - 0.5 * night));
       for (let i = 0; i < count; i++) {
         const v = a.vehicles[i], d = mod(v.s * v.road.length + v.v * t, v.road.length);
         if (!v.road.open[Math.round(d / 6)]) continue;
@@ -192,12 +225,13 @@ const cityLife = (() => {
     // Her gölge kendi elipsinin başlangıç noktasından çizilir, yoksa sivri bir uç çıkar
     const shadow = (x, y, rx, ry, rot) => { c.moveTo(x + rx * Math.cos(rot), y + rx * Math.sin(rot)); c.ellipse(x, y, rx, ry, rot, 0, TAU); };
     for (const [, x, y] of people) shadow(x + 3.5, y + 4, 4.2, 2.6, 0.6);
-    for (const [v, x, y] of cars) { const r = v.car ? 9 : 6; shadow(x + 4, y + 4, r, r * 0.55, 0.5); }
+    for (const [v, x, y] of cars) { const r = v.kind === 'bus' ? 16 : v.kind === 'van' ? 12 : v.kind === 'car' ? 9 : 6; shadow(x + 4, y + 4, r, r * (v.kind === 'bike' ? 0.4 : 0.55), 0.5); }
     c.fill();
     for (const [s, x, y, dx, dy, step] of people) stamp(c, personSprite(s.coat, s.hair, step ? 1 : 0, k, tint), k, x, y, dx, dy, 14, 14);
     for (const [v, x, y, dx, dy] of cars) {
-      stamp(c, vehicleSprite(v, k, tint), k, x, y, dx, dy, 28, 20);
-      if (night > 0.2) lights.push([x, y, Math.atan2(dy, dx)]);
+      const vs = vehicleSprite(v, k, tint);
+      stamp(c, vs.s, k, x, y, dx, dy, vs.w, vs.h);
+      if (night > 0.2 && v.kind !== 'bike') lights.push([x, y, Math.atan2(dy, dx)]);
     }
     c.setTransform(k, 0, 0, k, 0, 0);
     // Güvercinler: meydanda yem yer, arada bir hep birlikte havalanıp bir tur atar
@@ -206,7 +240,7 @@ const cityLife = (() => {
       const local = mod(t, period);
       const flying = local < 6, u = flying ? local / 6 : 0, lift = Math.sin(u * Math.PI);
       const spread = Math.min(f.w, f.h) * 0.42, cycle = Math.floor(t / period + 1e-6);
-      for (const [i, g] of a.pigeons.entries()) {
+      for (const [i, g] of a.pigeons.slice(0, opts.pigeons === undefined ? 10 : opts.pigeons).entries()) {
         const spot = n => { const ang = g.a + n * 2.4, d = f.clear + g.r * Math.max(10, spread - f.clear); return [f.cx + Math.cos(ang) * d * (f.w / Math.min(f.w, f.h)), f.cy + Math.sin(ang) * d * 0.8]; };
         const from = spot(cycle - 1), to = spot(cycle);
         let x = to[0] + Math.sin(t * 0.7 + g.ph) * 4, y = to[1] + Math.cos(t * 0.9 + g.ph) * 3, face = g.a + Math.sin(t * 0.5 + i);
@@ -239,11 +273,28 @@ const cityLife = (() => {
     }
   }
 
-  // Gökyüzü: arada bir geçen birkaç kırlangıç
-  function sky(c, p, t, night) {
+  // Gökyüzü: kırlangıçlar ve ara sıra geçen üç renkli (İtalyan bayrağı) sıcak hava balonu; balonun gölgesi kasabanın üstünden kayar
+  function sky(c, p, t, night, opts = {}) {
     if (night > 0.6) return;
     c.globalAlpha = 1 - night;
-    for (let i = 0; i < 3; i++) {
+    const balloon = opts.balloon;
+    if (balloon) {
+      const period = 150, u = mod(t, period) / period, x = -50 + (p.W + 100) * u, y = p.H * (0.3 + 0.18 * Math.sin(u * 5.5 + 1)), r = 30, bob = Math.sin(t * 0.8) * 1.5;
+      c.fillStyle = 'rgba(40,22,18,0.2)'; c.beginPath(); c.ellipse(x + 46, y + 78, r * 0.95, r * 0.8, 0, 0, TAU); c.fill();      // yere düşen gölge
+      c.save(); c.translate(x, y + bob);
+      c.fillStyle = '#5b4026'; c.fillRect(-4, r * 0.62, 8, 6);                                                                    // sepet
+      c.strokeStyle = 'rgba(70,50,30,0.8)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(-r * 0.5, r * 0.28); c.lineTo(-3.4, r * 0.62); c.moveTo(r * 0.5, r * 0.28); c.lineTo(3.4, r * 0.62); c.stroke();
+      const cols = ['#2f8a4f', '#f2eee2', '#cf3a32', '#2f8a4f', '#f2eee2', '#cf3a32'];
+      for (let i = 0; i < 6; i++) {                                                                                               // dilimler: zarf yukarıdan dar
+        const a0 = -Math.PI * 0.5 + (i / 6 - 0.5) * TAU * 0.5 - 0.0, a1 = -Math.PI * 0.5 + ((i + 1) / 6 - 0.5) * TAU * 0.5;
+        c.fillStyle = cols[i]; c.beginPath(); c.moveTo(0, r * 0.5);
+        c.bezierCurveTo(Math.cos(a0) * r * 1.5, Math.sin(a0) * r * 1.25 - r * 0.2, Math.cos(a0) * r * 1.1, -r * 1.1, 0, -r * 1.02);
+        c.bezierCurveTo(Math.cos(a1) * r * 1.1, -r * 1.1, Math.cos(a1) * r * 1.5, Math.sin(a1) * r * 1.25 - r * 0.2, 0, r * 0.5); c.fill();
+      }
+      c.fillStyle = 'rgba(255,255,255,0.18)'; c.beginPath(); c.ellipse(-r * 0.32, -r * 0.35, r * 0.2, r * 0.46, 0.5, 0, TAU); c.fill();
+      c.restore();
+    }
+    for (let i = 0; i < (opts.swallows === undefined ? 3 : opts.swallows); i++) {
       const pos = time => [
         p.W * (0.5 + 0.46 * Math.sin(time * (0.09 + i * 0.008) + i * 1.9) + 0.08 * Math.sin(time * 0.71 + i)),
         p.H * (0.45 + 0.4 * Math.sin(time * (0.12 + i * 0.006) + i * 3.1) + 0.07 * Math.cos(time * 0.83 + i * 2))];
