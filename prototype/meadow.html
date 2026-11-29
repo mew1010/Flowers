@@ -52,7 +52,7 @@ const P = {
   time: 1, season: 4,
   sigma: 88, warp: 40, edge: 10, cover: 0.5, flow: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
   cap30: true, fps: 30,
-  lively: 2, showCat: 1, showDecor: 1, showFauna: 1,   // canlılık kedi ve canlıları belirler; manzara (showDecor) hep açık
+  lively: 2, showCat: 1, showDecor: 1, showFauna: 1,   // üçü de canlılık ayarından türetilir
 };
 const DEFAULTS = Object.assign({}, P);
 const SLIDERS = ['time', 'season', 'lively'];
@@ -991,7 +991,7 @@ function applySettings(v) {
     if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     if (k === 'lively' && !(v[k] >= 0 && v[k] <= 3)) continue;
     P[k] = v[k];
-    if (k === 'lively') { P.showCat = P.lively > 0 ? 1 : 0; P.showFauna = P.lively > 0 ? 1 : 0; }
+    if (k === 'lively') { P.showCat = P.showFauna = P.showDecor = P.lively > 0 ? 1 : 0; }   // Yok: yalnız çayır; kedi, canlılar ve manzara (patika, gölet, ağaç, taş, çiçek) birlikte gizlenir
   }
   flowersDaylight(P.time);
 }
