@@ -11,7 +11,7 @@
   cv.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2';
   const ctx = cv.getContext('2d');
   let cfg = null, W = 1920, H = 1080, S = 1, lively = 2, night = 0, T = 0;
-  let sharks = [], whales = [], mantas = [], schools = [], jellies = [], boats = [], clouds = [], plane = null, planeWait = 40;
+  let sharks = [], whales = [], octopi = [], mantas = [], schools = [], jellies = [], boats = [], clouds = [], plane = null, planeWait = 40;
   const depth = (x, y) => cfg.depth(x, y);
   const maxY = () => H - (cfg.taskbar || 48);
 
@@ -97,53 +97,72 @@
   }
 
   /* ---------------- köpek balığı ---------------- */
-  const SHARK_W = [1.6, 4.2, 7, 9.4, 11, 11.2, 10.2, 8.8, 7.4, 6, 4.8, 3.8, 3, 2.4, 1.9, 1.4];
+  // Gri resif / kum köpek balığı (üstten): sivri burun, geniş göğüs yüzgeçleri (arka kenarı çentikli), iki sırt yüzgeci, yarım ay kuyruk (üst lob uzun)
+  const SHARK_W = [0.8, 3.2, 6, 8.6, 10.4, 11, 10.4, 9.2, 7.8, 6.4, 5.2, 4.2, 3.4, 2.8, 2.3, 1.9, 1.5, 1.2];
   function spawnShark() {
     const at = spot((x, y) => depth(x, y) > 190); if (!at) return null;
-    const h = rand(0, TAU), sc = rand(0.95, 1.2);
-    return { ...at, h, sc, v: 26 * sc, ph: 0, look: 110, spine: makeSpine(16, 8.6 * sc, at.x, at.y, h), hunt: 0, wait: rand(25, 55), tail: 0, a: 0 };
+    const h = rand(0, TAU), sc = rand(1.1, 1.35);
+    return { ...at, h, sc, v: 28 * sc, ph: 0, look: 120, spine: makeSpine(18, 9.4 * sc, at.x, at.y, h), hunt: 0, wait: rand(25, 55), a: 0, yaw: 0 };
   }
   function stepShark(o, dt) {
     o.a = Math.min(1, o.a + dt * 0.5);
     if (o.hunt > 0) { o.hunt -= dt; const t = nearestSchool(o, 420); o.goal = t ? { x: t.x, y: t.y } : null; if (!t) o.hunt = 0; }
     else { o.goal = null; if ((o.wait -= dt) <= 0) { o.hunt = rand(7, 12); o.wait = rand(40, 80); } }
-    steer(o, dt, 150, Infinity, o.hunt > 0 ? 0.5 : 0.28);
-    const v = o.v * (o.hunt > 0 ? 1.7 : 1) * (1 - 0.35 * Math.min(1, Math.abs(o.w) * 2));
+    steer(o, dt, 150, Infinity, o.hunt > 0 ? 0.5 : 0.26);
+    const v = o.v * (o.hunt > 0 ? 1.7 : 1) * (1 - 0.3 * Math.min(1, Math.abs(o.w) * 2));
     o.x += Math.cos(o.h) * v * dt; o.y += Math.sin(o.h) * v * dt;
-    o.ph += dt * (2.4 + v * 0.045);
-    const s = o.spine; s[0].x = o.x; s[0].y = o.y; dragSpine(s, 8.6 * o.sc);
+    o.ph += dt * (2.0 + v * 0.04);
+    const s = o.spine; s[0].x = o.x; s[0].y = o.y; dragSpine(s, 9.4 * o.sc);
   }
   function drawShark(o) {
-    const P = waved(o.spine, o.ph, 6.5 * o.sc, 0.5), sc = o.sc, N = P.length;
-    ctx.globalAlpha = o.a * 0.93;
-    shadow(P, SHARK_W, sc, 7, 7, 0.16);
-    const last = P[N - 1], ta = Math.atan2(last.y - P[N - 3].y, last.x - P[N - 3].x), sway = Math.sin(o.ph - N * 0.5) * 0.35;
-    // kuyruk: heterocercal (üst lob uzun); üstten bakınca iki lob yana açılır
-    const tb = { x: last.x, y: last.y };
+    const sc = o.sc, N = o.spine.length;
+    const P = waved(o.spine, o.ph, 5.6 * sc, 0.42);
+    // baş hafifçe kuyruğun tersine sallanır: gövde tek parça sert değil, yılan gibi değil, gerçek bir yüzme
+    ctx.globalAlpha = o.a * 0.94;
+    shadow(P, SHARK_W, sc, 8, 8, 0.17);
+    const last = P[N - 1], ta = Math.atan2(last.y - P[N - 3].y, last.x - P[N - 3].x), sway = Math.sin(o.ph - N * 0.42) * 0.32;
+    // kuyruk: yarım ay; üst lob uzun ve geriye süpürülmüş, alt lob kısa
+    const tb = last, up = ta + sway - 0.62, lo = ta + sway + 0.55;
     ctx.beginPath(); ctx.moveTo(tb.x, tb.y);
-    ctx.quadraticCurveTo(tb.x + Math.cos(ta + sway - 0.7) * 14 * sc, tb.y + Math.sin(ta + sway - 0.7) * 14 * sc, tb.x + Math.cos(ta + sway - 0.45) * 30 * sc, tb.y + Math.sin(ta + sway - 0.45) * 30 * sc);
-    ctx.quadraticCurveTo(tb.x + Math.cos(ta + sway) * 12 * sc, tb.y + Math.sin(ta + sway) * 12 * sc, tb.x + Math.cos(ta + sway + 0.5) * 17 * sc, tb.y + Math.sin(ta + sway + 0.5) * 17 * sc);
-    ctx.quadraticCurveTo(tb.x + Math.cos(ta + sway + 0.45) * 6 * sc, tb.y + Math.sin(ta + sway + 0.45) * 6 * sc, tb.x, tb.y);
-    ctx.fillStyle = col(74, 92, 108); ctx.fill();
-    // göğüs yüzgeçleri: geriye yatık, geniş
-    const pf = P[4], flap = Math.sin(o.ph * 0.5) * 0.06;
-    for (const sd of [-1, 1]) fin(pf, Math.atan2(pf.dy, pf.dx) + Math.PI + sd * 1.0, 31 * sc, 8 * sc * sd, -sd * 0.55, col(84, 102, 118), flap * sd);
-    for (const sd of [-1, 1]) fin(P[9], Math.atan2(P[9].dy, P[9].dx) + Math.PI + sd * 1.15, 12 * sc, 3.5 * sc * sd, -sd * 0.45, col(92, 108, 122));
-    // gövde: açık yanlar + koyu sırt (karşı gölgelenme)
+    ctx.quadraticCurveTo(tb.x + Math.cos(up + 0.28) * 18 * sc, tb.y + Math.sin(up + 0.28) * 18 * sc, tb.x + Math.cos(up) * 36 * sc, tb.y + Math.sin(up) * 36 * sc);
+    ctx.quadraticCurveTo(tb.x + Math.cos(ta + sway - 0.2) * 13 * sc, tb.y + Math.sin(ta + sway - 0.2) * 13 * sc, tb.x + Math.cos(ta + sway) * 9 * sc, tb.y + Math.sin(ta + sway) * 9 * sc);
+    ctx.quadraticCurveTo(tb.x + Math.cos(lo - 0.1) * 12 * sc, tb.y + Math.sin(lo - 0.1) * 12 * sc, tb.x + Math.cos(lo) * 20 * sc, tb.y + Math.sin(lo) * 20 * sc);
+    ctx.quadraticCurveTo(tb.x + Math.cos(lo - 0.3) * 6 * sc, tb.y + Math.sin(lo - 0.3) * 6 * sc, tb.x, tb.y);
+    ctx.fillStyle = col(70, 88, 104); ctx.fill();
+    // göğüs yüzgeçleri: geniş, hafif sarkık, arka kenarı çentikli
+    const pf = P[4], flap = Math.sin(o.ph * 0.5) * 0.07;
+    for (const sd of [-1, 1]) {
+      const base = pf, a0 = Math.atan2(pf.dy, pf.dx) + Math.PI + sd * 0.95 + flap * sd;
+      const tip = { x: base.x + Math.cos(a0 + sd * 0.1) * 40 * sc, y: base.y + Math.sin(a0 + sd * 0.1) * 40 * sc };
+      const inner = { x: base.x + Math.cos(a0 + sd * 0.95) * 22 * sc, y: base.y + Math.sin(a0 + sd * 0.95) * 22 * sc };
+      const lead = { x: base.x + Math.cos(a0 - sd * 0.38) * 21 * sc, y: base.y + Math.sin(a0 - sd * 0.38) * 21 * sc };
+      ctx.beginPath(); ctx.moveTo(base.x - pf.dx * 2 * sc, base.y - pf.dy * 2 * sc); ctx.quadraticCurveTo(lead.x, lead.y, tip.x, tip.y);
+      ctx.quadraticCurveTo((tip.x + inner.x) / 2 - Math.cos(a0) * 5 * sc, (tip.y + inner.y) / 2 - Math.sin(a0) * 5 * sc, inner.x, inner.y);
+      ctx.quadraticCurveTo(base.x + pf.dx * 5 * sc, base.y + pf.dy * 5 * sc, base.x, base.y);
+      ctx.fillStyle = col(86, 104, 120); ctx.fill();
+      ctx.strokeStyle = col(40, 54, 68, 0.35); ctx.lineWidth = 0.7; ctx.stroke();
+    }
+    for (const sd of [-1, 1]) fin(P[10], Math.atan2(P[10].dy, P[10].dx) + Math.PI + sd * 1.1, 13 * sc, 3.6 * sc * sd, -sd * 0.45, col(88, 106, 122));   // karın yüzgeçleri
+    // gövde: açık yan, koyu sırt (karşı gölgelenme); sırt çizgisi ve ışık bantları
     const g = ctx.createLinearGradient(P[0].x, P[0].y, last.x, last.y);
-    g.addColorStop(0, col(104, 122, 138)); g.addColorStop(1, col(84, 102, 118));
-    smoothPath(contour(P, SHARK_W, sc, 7)); ctx.fillStyle = g; ctx.fill();
-    smoothPath(contour(P, SHARK_W.map(w => w * 0.62), sc, 5)); ctx.fillStyle = col(58, 74, 90); ctx.fill();
-    smoothPath(contour(P, SHARK_W.map(w => w * 0.3), sc, 3)); ctx.fillStyle = col(46, 60, 74); ctx.fill();
-    // sırt yüzgeçleri (üstten ince koyu üçgenler) ve solungaç yarıkları
-    const d1 = P[5], d2 = P[10];
-    ctx.fillStyle = col(36, 48, 60);
-    ctx.beginPath(); ctx.moveTo(d1.x + d1.dx * 9 * sc, d1.y + d1.dy * 9 * sc); ctx.lineTo(d1.x - d1.dx * 9 * sc + d1.nx * 2.4 * sc, d1.y - d1.dy * 9 * sc + d1.ny * 2.4 * sc); ctx.lineTo(d1.x - d1.dx * 9 * sc - d1.nx * 2.4 * sc, d1.y - d1.dy * 9 * sc - d1.ny * 2.4 * sc); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(d2.x, d2.y, 3 * sc, 1.4 * sc, Math.atan2(d2.dy, d2.dx), 0, TAU); ctx.fill();
-    ctx.strokeStyle = col(40, 54, 68, 0.7); ctx.lineWidth = 0.7 * sc;
-    for (let i = 3; i < 6; i++) for (const sd of [-1, 1]) { const p = P[i]; ctx.beginPath(); ctx.moveTo(p.x + p.nx * 4.4 * sc * sd, p.y + p.ny * 4.4 * sc * sd); ctx.lineTo(p.x + p.nx * 6.6 * sc * sd - p.dx * 1.4 * sc, p.y + p.ny * 6.6 * sc * sd - p.dy * 1.4 * sc); ctx.stroke(); }
-    // gözler
-    ctx.fillStyle = '#0c1218'; for (const sd of [-1, 1]) { const p = P[1]; ctx.beginPath(); ctx.arc(p.x + p.nx * 3.7 * sc * sd + p.dx * 1.2 * sc, p.y + p.ny * 3.7 * sc * sd + p.dy * 1.2 * sc, 0.9 * sc, 0, TAU); ctx.fill(); }
+    g.addColorStop(0, col(116, 134, 150)); g.addColorStop(1, col(92, 110, 126));
+    const body = () => smoothPath(contour(P, SHARK_W, sc, 8));
+    body(); ctx.fillStyle = g; ctx.fill();
+    smoothPath(contour(P, SHARK_W.map(w => w * 0.66), sc, 6)); ctx.fillStyle = col(66, 82, 98); ctx.fill();
+    smoothPath(contour(P, SHARK_W.map(w => w * 0.34), sc, 4)); ctx.fillStyle = col(50, 64, 78); ctx.fill();
+    ctx.save(); body(); ctx.clip();                                                                // suyun kırdığı ışık bantları gövdenin üstünde kayar
+    ctx.strokeStyle = 'rgba(190,225,240,0.10)'; ctx.lineWidth = 3 * sc;
+    for (let k = 0; k < 4; k++) { ctx.beginPath(); P.forEach((p, i) => { const off = Math.sin(T * 0.8 + i * 0.5 + k * 1.7) * SHARK_W[i] * sc * 0.5; i ? ctx.lineTo(p.x + p.nx * off, p.y + p.ny * off) : ctx.moveTo(p.x + p.nx * off, p.y + p.ny * off); }); ctx.stroke(); }
+    ctx.strokeStyle = col(200, 214, 224, 0.4); ctx.lineWidth = 0.8;                                // yan çizgi
+    for (const sd of [-1, 1]) { ctx.beginPath(); P.forEach((p, i) => { if (i < 3 || i > 14) return; const q = { x: p.x + p.nx * SHARK_W[i] * sc * 0.62 * sd, y: p.y + p.ny * SHARK_W[i] * sc * 0.62 * sd }; i === 3 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y); }); ctx.stroke(); }
+    ctx.restore();
+    // sırt yüzgeçleri: üstten bakınca gövde ekseninde ince koyu üçgenler; ucu hafif yana yatar
+    const dorsal = (p, len, wid) => { ctx.fillStyle = col(44, 58, 72); ctx.beginPath(); ctx.moveTo(p.x + p.dx * len * 0.5, p.y + p.dy * len * 0.5); ctx.lineTo(p.x - p.dx * len * 0.5 + p.nx * wid, p.y - p.dy * len * 0.5 + p.ny * wid); ctx.lineTo(p.x - p.dx * len * 0.5 - p.nx * wid * 0.4, p.y - p.dy * len * 0.5 - p.ny * wid * 0.4); ctx.closePath(); ctx.fill(); };
+    dorsal(P[6], 20 * sc, 2.6 * sc); dorsal(P[12], 8 * sc, 1.6 * sc);
+    // solungaç yarıkları, ağız çizgisi, burun delikleri, gözler
+    ctx.strokeStyle = col(36, 48, 60, 0.75); ctx.lineWidth = 0.8 * sc; ctx.lineCap = 'round';
+    for (let i = 3; i < 6; i++) for (const sd of [-1, 1]) { const p = P[i]; ctx.beginPath(); ctx.moveTo(p.x + p.nx * 5 * sc * sd + p.dx * 1.2 * sc, p.y + p.ny * 5 * sc * sd + p.dy * 1.2 * sc); ctx.lineTo(p.x + p.nx * 7.2 * sc * sd - p.dx * 1.6 * sc, p.y + p.ny * 7.2 * sc * sd - p.dy * 1.6 * sc); ctx.stroke(); }
+    ctx.fillStyle = '#0a1016'; for (const sd of [-1, 1]) { const p = P[2]; ctx.beginPath(); ctx.arc(p.x + p.nx * 4.4 * sc * sd, p.y + p.ny * 4.4 * sc * sd, 1 * sc, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
   }
 
@@ -184,6 +203,56 @@
     ctx.restore();
     ctx.fillStyle = col(36, 54, 68); ctx.beginPath(); ctx.ellipse(P[7].x, P[7].y, 7 * sc, 1.6 * sc, Math.atan2(P[7].dy, P[7].dx), 0, TAU); ctx.fill();   // sırt yüzgeci
     ctx.fillStyle = '#0c1218'; for (const sd of [-1, 1]) { const p = P[0]; ctx.beginPath(); ctx.arc(p.x + p.nx * 10.5 * sc * sd + p.dx * 2 * sc, p.y + p.ny * 10.5 * sc * sd + p.dy * 2 * sc, 1.1 * sc, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------------- ahtapot (derinlerde, loş; rengi seçilmez) ---------------- */
+  function spawnOctopus() {
+    const at = spot((x, y) => depth(x, y) > 230); if (!at) return null;
+    const arms = []; for (let i = 0; i < 8; i++) arms.push({ ph: rand(0, TAU), len: rand(0.9, 1.1), curl: rand(-1, 1) });
+    return { ...at, h: rand(0, TAU), sc: rand(1.15, 1.35), v: 0, jet: rand(2, 5), ph: 0, look: 120, arms, a: 0, trail: 0 };
+  }
+  function stepOctopus(o, dt) {
+    o.a = Math.min(1, o.a + dt * 0.3);
+    o.ph += dt * 1.1;
+    o.jet -= dt;
+    if (o.jet <= 0) { o.jet = rand(5, 10); o.v = 17 * o.sc; }          // seyrek, yumuşak hamle; arası süzülür
+    o.v *= Math.exp(-dt * 0.55);
+    steer(o, dt, 210, Infinity, 0.12);
+    o.x += Math.cos(o.h) * (o.v + 2.2) * dt; o.y += Math.sin(o.h) * (o.v + 2.2) * dt;
+  }
+  function drawOctopus(o) {
+    const sc = o.sc, c = Math.cos(o.h), s = Math.sin(o.h), speed = o.v / (17 * sc);
+    const alpha = o.a * 0.58;                                         // derinde: belirsiz, koyu
+    ctx.globalAlpha = alpha;
+    const base = [58, 52, 70];
+    // kollar: kökten uca incelen, hareketin tersine akar, dalgalanır ve uçlar kıvrılır
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const armCols = [col(...base), col(base[0] + 8, base[1] + 6, base[2] + 10)];
+    o.arms.forEach((a, i) => {
+      const ang = o.h + Math.PI + (i - 3.5) * 0.36 + Math.sin(o.ph * 0.7 + a.ph) * 0.1, N = 22, L = 88 * sc * a.len * (1 - 0.18 * speed);
+      let x = o.x - c * 12 * sc + (i - 3.5) * s * -1.6 * sc, y = o.y - s * 12 * sc + (i - 3.5) * c * 1.6 * sc, dir = ang;
+      for (let k = 0; k < N; k++) {
+        const t = k / N, seg = L / N, wave = Math.sin(o.ph * 1.8 - t * 5.5 + a.ph) * (0.16 + t * 0.34) + a.curl * t * t * 1.15 * (0.6 + 0.4 * Math.sin(o.ph * 0.5 + a.ph));
+        dir = ang + wave - (speed * (t * 0.25)) * 0;
+        const nx = x + Math.cos(dir) * seg, ny = y + Math.sin(dir) * seg;
+        ctx.strokeStyle = armCols[(k >> 2) & 1 ? 1 : 0]; ctx.lineWidth = Math.max(0.9, (7.2 * (1 - t) + 1) * sc);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+        if (k % 3 === 1 && k < N - 3) { ctx.fillStyle = 'rgba(205,190,215,0.22)'; ctx.beginPath(); ctx.arc(x, y, Math.max(0.6, (1.6 - t) * sc * 0.9), 0, TAU); ctx.fill(); }   // vantuzlar
+        x = nx; y = ny;
+      }
+    });
+    // mantle (baş): önde ovalin içinde, sırtında hafif lekeler; gözler yanlarda
+    ctx.fillStyle = col(...base); ctx.beginPath(); ctx.ellipse(o.x - c * 3 * sc, o.y - s * 3 * sc, 24 * sc, 15 * sc, o.h, 0, TAU); ctx.fill();
+    ctx.fillStyle = col(70, 62, 84); ctx.beginPath(); ctx.ellipse(o.x + c * 4 * sc, o.y + s * 4 * sc, 14 * sc, 11 * sc, o.h, 0, TAU); ctx.fill();
+    ctx.fillStyle = col(48, 42, 60, 0.7);
+    for (let i = 0; i < 9; i++) { const u = (i * 37 % 13) / 13 - 0.5, v = (i * 53 % 11) / 11 - 0.5; ctx.beginPath(); ctx.arc(o.x - c * (8 + u * 26) * sc - s * v * 16 * sc, o.y - s * (8 + u * 26) * sc + c * v * 16 * sc, (1.4 + (i % 3)) * sc, 0, TAU); ctx.fill(); }
+    for (const sd of [-1, 1]) {
+      const ex = o.x + c * 8 * sc - s * 8 * sd * sc, ey = o.y + s * 8 * sc + c * 8 * sd * sc;
+      ctx.fillStyle = col(82, 74, 96); ctx.beginPath(); ctx.arc(ex, ey, 3.8 * sc, 0, TAU); ctx.fill();
+      ctx.fillStyle = col(176, 156, 120, 0.9); ctx.beginPath(); ctx.arc(ex + c * 0.6, ey + s * 0.6, 1.9 * sc, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#050608'; ctx.beginPath(); ctx.ellipse(ex + c * 0.6, ey + s * 0.6, 0.6 * sc, 1.5 * sc, o.h + Math.PI / 2, 0, TAU); ctx.fill();
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -406,9 +475,9 @@
 
   /* ---------------- sayılar ve yaşam döngüsü ---------------- */
   const PLAN = {
-    beach: { shark: [0, 0, 1, 1], whale: [0, 0, 0, 0], manta: [0, 0, 1, 1], jelly: [0, 2, 5, 8], boat: [0, 0, 0, 0], plane: [0, 0, 0, 0], cloud: [0, 1, 2, 3],
+    beach: { octopus: [0, 0, 1, 1], shark: [0, 0, 1, 1], whale: [0, 0, 0, 0], manta: [0, 0, 1, 1], jelly: [0, 2, 5, 8], boat: [0, 0, 0, 0], plane: [0, 0, 0, 0], cloud: [0, 1, 2, 3],
              schools: [[], ['sardine', 'tuna'], ['sardine', 'sardine', 'tuna', 'silver', 'sardine'], ['sardine', 'sardine', 'tuna', 'silver', 'sardine', 'tuna', 'silver', 'sardine', 'sardine']] },
-    maldives: { shark: [0, 0, 1, 2], whale: [0, 0, 1, 1], manta: [0, 1, 1, 2], jelly: [0, 1, 3, 6], boat: [0, 0, 1, 2], plane: [0, 0, 1, 1], cloud: [0, 1, 3, 4],
+    maldives: { octopus: [0, 0, 0, 0], shark: [0, 0, 0, 0], whale: [0, 0, 0, 0], manta: [0, 1, 1, 2], jelly: [0, 1, 3, 6], boat: [0, 0, 1, 2], plane: [0, 0, 1, 1], cloud: [0, 1, 3, 4],
              schools: [[], ['tang', 'anthias', 'yellow'], ['tang', 'anthias', 'yellow', 'tang', 'snapper', 'silver'], ['tang', 'anthias', 'yellow', 'tang', 'snapper', 'silver', 'anthias', 'yellow', 'tang', 'silver']] }
   };
   function syncList(list, want, spawn, step) {
@@ -418,7 +487,7 @@
   function sync() {
     if (!cfg) return;
     const p = PLAN[cfg.theme] || PLAN.beach, L = clamp(lively, 0, 3);
-    syncList(sharks, p.shark[L], spawnShark); syncList(whales, p.whale[L], spawnWhale); syncList(mantas, p.manta[L], spawnManta);
+    syncList(octopi, p.octopus[L], spawnOctopus); syncList(sharks, p.shark[L], spawnShark); syncList(whales, p.whale[L], spawnWhale); syncList(mantas, p.manta[L], spawnManta);
     syncList(jellies, p.jelly[L], spawnJelly); syncList(boats, p.boat[L], spawnBoat);
     const want = p.schools[L];
     while (schools.length > want.length) schools.pop();
@@ -430,7 +499,7 @@
   // Kıyıdan uzak ya da kıyıya girmiş canlılar silinir; eksikler birkaç saniyede başka yerde yeniden doğar
   function health() {
     const bad = (o, lo) => depth(o.x, o.y) < lo;
-    sharks = sharks.filter(o => !bad(o, 60)); whales = whales.filter(o => !bad(o, 60)); mantas = mantas.filter(o => !bad(o, 30));
+    octopi = octopi.filter(o => !bad(o, 120)); sharks = sharks.filter(o => !bad(o, 60)); whales = whales.filter(o => !bad(o, 60)); mantas = mantas.filter(o => !bad(o, 30));
     boats = boats.filter(o => !bad(o, 30)); jellies = jellies.filter(o => !bad(o, 8)); schools = schools.filter(o => !bad(o, 20));
   }
 
@@ -442,25 +511,26 @@
     },
     resize() { if (!cfg) return; const [w, h, scale] = cfg.size(); W = w; H = h; S = scale || 1; cv.width = Math.round(W * S); cv.height = Math.round(H * S); },
     setLively(n) { lively = n; sync(); },
-    reset() { sharks = []; whales = []; mantas = []; schools = []; jellies = []; boats = []; plane = null; sync(); },
+    reset() { sharks = []; octopi = []; whales = []; mantas = []; schools = []; jellies = []; boats = []; plane = null; sync(); },
     frame(dt, nightK, drawOnly) {
       if (!cfg) return;
       night = nightK || 0;
       if (!drawOnly) {
         T += dt; syncT = (syncT || 0) + dt;
         if (syncT > 4) { syncT = 0; health(); sync(); }
-        sharks.forEach(o => stepShark(o, dt)); whales.forEach(o => stepWhale(o, dt)); mantas.forEach(o => stepManta(o, dt));
+        octopi.forEach(o => stepOctopus(o, dt)); sharks.forEach(o => stepShark(o, dt)); whales.forEach(o => stepWhale(o, dt)); mantas.forEach(o => stepManta(o, dt));
         schools.forEach(o => stepSchool(o, dt)); jellies.forEach(o => stepJelly(o, dt)); boats.forEach(o => stepBoat(o, dt));
         if ((PLAN[cfg.theme] || PLAN.beach).plane[clamp(lively, 0, 3)]) stepPlane(dt);
       }
       ctx.setTransform(S, 0, 0, S, 0, 0); ctx.clearRect(0, 0, W, H);
       drawClouds(drawOnly ? 0 : dt);
       jellies.forEach(drawJelly); schools.forEach(drawSchool);
-      whales.forEach(drawWhale); sharks.forEach(drawShark); mantas.forEach(drawManta); boats.forEach(drawBoat);
+      octopi.forEach(drawOctopus); whales.forEach(drawWhale); sharks.forEach(drawShark); mantas.forEach(drawManta); boats.forEach(drawBoat);
       drawPlane();
     }
   };
   let syncT = 0;
+  window.__ol = () => ({ shark: sharks.map(o => [o.x | 0, o.y | 0]), oct: octopi.map(o => [o.x | 0, o.y | 0]) });   // deneme için
   // Tehdit listesi: köpek balığı ve yunus değil, yalnız köpek balıkları sürüleri ürkütür (balina köpekbalığı zararsız)
   window.OceanLife = api;
 })();

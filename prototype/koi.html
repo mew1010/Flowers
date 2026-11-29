@@ -206,7 +206,7 @@ function stepIconInterpolation(dt) {
       moved = true;
     } else { ic.x = ic.tx; ic.y = ic.ty; ic.cx = ic.tcx; ic.cy = ic.tcy; ic.r = ic.tr; ic.alpha = 1; }
   }
-  if (moved || terrainDirty) { rebuildTerrainCache(); terrainDirty = false; glDirty = true; decorPlanAt = performance.now() + 700; }
+  if (moved || terrainDirty) { rebuildTerrainCache(); terrainDirty = false; glDirty = true; decorPlanAt = performance.now() + (decor.length ? 700 : 150); }
 }
 
 /* ============================================================================
@@ -258,12 +258,12 @@ function computeSDF() {
 function rebuildTerrainCache() { computeSDF(); uploadSDF(); }
 
 /* ---------- WebGL2: su, akış ve yosun ---------- */
-let gl = null, progStatic = null, progFrame = null, sdfTex = null, sdfTexW = 0, sdfTexH = 0;
+let gl = null, progStatic = null, progFrame = null, progCaus = null, causFbo = null, causTex = null, causW = 0, causH = 0, sdfTex = null, sdfTexW = 0, sdfTexH = 0;
 // Durağan katman iki tampondadır: ekranda öndeki gösterilir, arkadaki şeritler hâlinde birkaç karede çizilir, bitince yer değiştirir.
 // Böylece bitki/kum yeniden çizimi ekran kartını tek karede kilitlemez (balıklar duraklamaz)
 let fbos = [], fboTexs = [], front = 0, fboW = 0, fboH = 0, staticDirty = true, stripJob = -1;
 const STRIPS = 6;
-const US = {}, UF = {};
+const US = {}, UF = {}, UC = {};
 const VS = `#version 300 es
 layout(location = 0) in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 const GLSL_COMMON = `#version 300 es
@@ -470,8 +470,8 @@ void main(){
   o = vec4(col * uLum, caus);
 }`;
 // Her kare: saklanan katman + su rengi + ışık oyunları (kostik)
-const FS_FRAME = GLSL_COMMON + `
-uniform sampler2D uStatic; uniform float uTime, uFlow, uTintA; uniform vec3 uTint, uCaus;
+const FS_CAUS = GLSL_COMMON + `
+uniform float uTime;
 out vec4 o;
 float caustic(vec2 uv, float time){
   vec2 p = mod(uv * 6.2832, 6.2832) - 250.;
@@ -486,9 +486,19 @@ float caustic(vec2 uv, float time){
 }
 void main(){
   vec2 p = css();
-  vec4 s = texture(uStatic, gl_FragCoord.xy / uRes);
   float c = caustic(p / 300. + vec2(.13, .07) * uTime * .05, uTime * .35) * .7 + caustic(p / 190. + 3.7, uTime * .27 + 9.) * .45;
-  vec3 col = s.rgb + uCaus * min(c, 1.4) * (.25 + .75 * s.a) * uFlow;
+  o = vec4(min(c, 1.4) / 1.4, 0., 0., 1.);
+}`;
+// Her kare: saklanan katman + su rengi + ışık oyunları (kostik yarı çözünürlükte hesaplanır, burada yalnız okunur)
+const FS_FRAME = GLSL_COMMON + `
+uniform sampler2D uStatic, uCausTex; uniform float uTime, uFlow, uTintA; uniform vec3 uTint, uCaus;
+out vec4 o;
+void main(){
+  vec2 p = css();
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec4 s = texture(uStatic, uv);
+  float c = texture(uCausTex, uv).r * 1.4;
+  vec3 col = s.rgb + uCaus * c * (.25 + .75 * s.a) * uFlow;
   col = mix(col, uTint, uTintA * (.85 + .15 * vn(p * .004 + uTime * .02)));
   o = vec4(col, 1.);
 }`;
@@ -743,11 +753,11 @@ function updateEntities(dt, time) {
 
     // Screen boundary steering
     const margin = 45;
-    if (sampleSDF(k.x, k.y) < -30) {
-    if (k.x < margin) k.targetAng = 0;
-    else if (k.x > width - margin) k.targetAng = Math.PI;
-    if (k.y < margin) k.targetAng = Math.PI * 0.5;
-    else if (k.y > height - margin) k.targetAng = -Math.PI * 0.5;
+    // Ekran kenarı: balık içeri döner (kıyıya da yakınsa kıyıdan kaçış önceliklidir); kenara taşan balık içeri alınır, ekrandan çıkıp kaybolmaz
+    const nearShore = sampleSDF(k.x, k.y) > -30, mx = k.x < margin ? 0 : k.x > width - margin ? Math.PI : null, my = k.y < margin ? Math.PI * 0.5 : k.y > maxYFish() - margin ? -Math.PI * 0.5 : null;
+    if (!nearShore || (mx !== null && my !== null)) {
+      if (mx !== null) k.targetAng = mx; if (my !== null) k.targetAng = my;
+      if (mx !== null && my !== null) k.targetAng = Math.atan2(Math.sin(mx) + Math.sin(my), Math.cos(mx) + Math.cos(my));
     }
 
     // Smooth angle turn
@@ -782,11 +792,20 @@ function updateEntities(dt, time) {
     if (k.rs) { k.vis -= dt * 2.2; if (k.vis <= 0) { respawnKoi(k); k.rs = false; k.vis = 0; } }   // sönerek kaybolur, açık suda belirir
     else if (k.vis < 1) k.vis = Math.min(1, k.vis + dt * 1.6);
     k.chkT = (k.chkT || 0) + dt;
-    if (k.chkT > 3) {
-      if (!k.rs && baits.length === 0 && !(k.fancy && k.mode === 0) && k.kind !== "pleco" && k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) k.rs = true;
+    if (k.chkT > 4) {
+      // Sıkışma: yerinden oynamayan balık önce başka yöne döndürülür; ancak üst üste üç kez de kurtulamazsa (kapalı cep) sönerek başka yere geçer
+      const still = k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 8;
+      const resting = (k.fancy && k.mode === 0) || k.kind === "pleco" || k.surf || baits.length > 0;
+      if (still && !resting) {
+        k.stuck = (k.stuck || 0) + 1;
+        const [gx, gy] = sampleSDFGradient(k.x, k.y);
+        k.targetAng = Math.atan2(-gy, -gx) + (Math.random() - 0.5) * 1.2; k.ang = k.targetAng;
+        if (k.stuck >= 3) { k.rs = true; k.stuck = 0; }
+      } else k.stuck = 0;
       k.chkX = k.x; k.chkY = k.y; k.chkT = 0;
     }
     const prevX = k.x, prevY = k.y;
+    k.x = clamp(k.x, 14, width - 14); k.y = clamp(k.y, 14, maxYFish() - 14);
     const surfSlow = 1 - 0.6 * (k.depth || 0);                   // yüzeyde neredeyse durur
     k.x += Math.cos(moveAng) * curSpeed * surfSlow * dt;
     k.y += Math.sin(moveAng) * curSpeed * surfSlow * dt;
@@ -842,6 +861,8 @@ function addRipple(x, y, maxR = 36, alpha = 0.5) {
 /* ============================================================================
  * 7. LAYERED RENDERING ENGINE (30 FPS Target, High Visual Detail)
  * ============================================================================ */
+const maxYFish = () => height - 48;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const BODY_WIDTHS = [5.5, 6.8, 6.4, 5.4, 4.2, 3.0, 2.0, 1.2, 0.6];
 
 // Süslü japon balığı (üstten). Gövde omurgayla bükülür; kuyruk omurganın arka kısmını izler (dönüşte kıvrılır, durunca sarkar),
@@ -1303,15 +1324,16 @@ function glInit() {
       return pr;
     };
     progStatic = prog(FS_STATIC, ["uCss", "uRes", "uSdfN", "uCell", "uSdf", "uPlant", "uLum"], US);
-    progFrame = prog(FS_FRAME, ["uCss", "uRes", "uStatic", "uTime", "uFlow", "uTintA", "uTint", "uCaus"], UF);
-    if (!progStatic || !progFrame) { gl = null; return false; }
+    progFrame = prog(FS_FRAME, ["uCss", "uRes", "uStatic", "uCausTex", "uTime", "uFlow", "uTintA", "uTint", "uCaus"], UF);
+    progCaus = prog(FS_CAUS, ["uCss", "uRes", "uTime"], UC);
+    if (!progStatic || !progFrame || !progCaus) { gl = null; return false; }
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
-    sdfTex = tex(); fboTexs = [tex(), tex()]; fbos = [gl.createFramebuffer(), gl.createFramebuffer()];
+    sdfTex = tex(); causTex = tex(); fboTexs = [tex(), tex()]; fbos = [gl.createFramebuffer(), gl.createFramebuffer()]; causFbo = gl.createFramebuffer(); causW = causH = 0;
     sdfTexW = sdfTexH = fboW = fboH = 0; staticDirty = true; stripJob = -1; front = 0;
     return true;
   } catch (e) { console.error(e); gl = null; return false; }
@@ -1359,8 +1381,22 @@ function renderGL(time, pal) {
     if (stripJob >= STRIPS) { front = 1 - front; stripJob = -1; }
   }
   gl.viewport(0, 0, W2, H2);
+  // Kostik (ışık oyunları) yumuşak olduğundan dörtte bir piksel sayısıyla hesaplanır
+  const cw = Math.max(2, W2 >> 1), ch = Math.max(2, H2 >> 1);
+  if (causW !== cw || causH !== ch) {
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, causTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cw, ch, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, causFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, causTex, 0);
+    causW = cw; causH = ch;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, causFbo); gl.viewport(0, 0, cw, ch);
+  gl.useProgram(progCaus);
+  gl.uniform2f(UC.uCss, width, height); gl.uniform2f(UC.uRes, cw, ch); gl.uniform1f(UC.uTime, time);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W2, H2);
   gl.useProgram(progFrame);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, causTex); gl.uniform1i(UF.uCausTex, 2);
   gl.uniform2f(UF.uCss, width, height); gl.uniform2f(UF.uRes, W2, H2);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fboTexs[front]); gl.uniform1i(UF.uStatic, 1);
   gl.uniform1f(UF.uTime, time); gl.uniform1f(UF.uFlow, Math.min(1.6, params.waveIntensity));
@@ -1667,11 +1703,18 @@ function planDecor() {
     }
   });
 }
+// Süs görselleri sayfa açılır açılmaz sırayla, aralarda tarayıcıya nefes aldırarak üretilir (balıklar akarken ağır iş yapılmaz)
+let decorPre = 0;
+function preloadDecor() {
+  if (decorPre >= DECOR_SLOTS.length) return;
+  const slot = decorPre++;
+  if (!decorCache.has(slot)) decorCache.set(slot, makeDecor(DECOR_SLOTS[slot], slot * 131 + 3));
+  setTimeout(preloadDecor, 30);
+}
 function updateDecor(dt) {
   if (decorPlanAt && performance.now() > decorPlanAt) { decorPlanAt = 0; planDecor(); }
   // Görseller karede en çok bir tane üretilir (ana iş parçacığı uzun süre kilitlenmez)
-  const need = decor.find(d => !d.sp && !d.dying);
-  if (need) { if (!decorCache.has(need.slot)) decorCache.set(need.slot, makeDecor(need.type, need.slot * 131 + 3)); need.sp = decorCache.get(need.slot); }
+  for (const d of decor) if (!d.sp && !d.dying && decorCache.has(d.slot)) d.sp = decorCache.get(d.slot);
   for (let i = decor.length - 1; i >= 0; i--) {
     const d = decor[i];
     if (!d.sp) continue;
@@ -2184,6 +2227,7 @@ function hexToRgb(hex) {
 }
 
 // Boot
+setTimeout(preloadDecor, 0);
 glInit();
 handleResize();
 initBrowserPreview();
