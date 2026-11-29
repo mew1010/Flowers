@@ -37,7 +37,7 @@
   /* ---------- Üst çubuk: solda ad, sağda genel ayarlar ---------- */
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; padding: 16px 24px; }
   .brand { font-size: 34px; line-height: 1; font-weight: 750; letter-spacing: -1.1px; color: var(--accent); }
-  .beta { margin-left: 7px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 6px; vertical-align: 15px; color: #ff9a3c; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; }
+  .beta { margin-left: 4px; padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; vertical-align: baseline; color: #ff9a3c; font-size: 6px; font-weight: 700; letter-spacing: 0.2px; }   /* başlığın sağ altında */
   .top-right { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
   .pref { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
   .pref select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px; cursor: pointer; }
@@ -109,8 +109,8 @@
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
-  .theme-list::-webkit-scrollbar { height: 6px; }
-  .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 3px; }
+  .theme-list::-webkit-scrollbar { height: 12px; }
+  .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 6px; }
   .theme-list::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   .theme {
     position: relative; display: flex; flex: 0 0 150px; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 0;
@@ -612,7 +612,7 @@ function showDD(dd) {
   closeDD();
   const btn = dd.querySelector('.dd-btn'), list = dd.querySelector('.dd-list'), r = btn.getBoundingClientRect();
   list.style.width = r.width + 'px'; list.style.left = r.left + 'px';
-  const h = Math.min(list.scrollHeight + 12, 280), below = innerHeight - r.bottom, up = below < h + 12 && r.top > below;
+  const h = Math.min(list.scrollHeight + 12, 280), below = innerHeight - r.bottom, up = r.top >= h + 12 || r.top > below;
   list.style.top = up ? Math.max(8, r.top - h - 6) + 'px' : (r.bottom + 6) + 'px';
   list.style.transformOrigin = up ? 'bottom' : 'top';
   dd.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); openDD = dd;

@@ -63,8 +63,8 @@ const LIVELY = [
 ];
 const P = {
   time: 1,
-  sigma: 85, warp: 34, shallow: 260, shoal: 110,
-  speed: 22, runup: 120, wave: 1.6, spacing: 70, waves: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
+  sigma: 94, warp: 34, shallow: 260, shoal: 110,   // sigma: kumsal geniş, dalga kumda uzun yol alır
+  speed: 17, runup: 320, wave: 1.6, spacing: 100, waves: 1, grain: 1, quality: 2,   // quality 2: ekranın gerçek pikselleriyle çizer (%150 ölçekte büyütülüp bulanıklaşmaz)
   season: 4, lively: 2, cap30: true,
 };
 // Mevsim (ilkbahar, yaz, sonbahar, kış): deniz ve kum tonu, dalga boyu, kıyı canlıları, kum zambağının çiçeği. Yaz = temel görünüm
@@ -395,7 +395,7 @@ void main() {
   // sW: ince su katmanının "kıyıdan uzaklığı". Karaya doğru gidince keskin dönüşlerdeki eş uzaklık çizgileri sivrilir (ıslak iz ve su cephesinde kama),
   // bu yüzden çevredeki 10 px'in ortalamasıyla yuvarlatılır; suyun dibinde özgün değer kalır, su zarı kıyıyla örtüşür
   float shoreE = 0.0, sW = s;
-  if (s < 4.0 && s > -uSigma * 0.78 - 12.0) {         // yalnız ince suyun ulaşabildiği kum şeridi için (daha içerideki kuru kum hesaplanmaz)
+  if (s < 4.0 && s > -uSigma * 0.92 - 12.0) {         // yalnız ince suyun ulaşabildiği kum şeridi için (daha içerideki kuru kum hesaplanmaz)
     // normal de dört yandaki farktan hesaplanır: dFdx alan dokusunun her 5 px'lik hücre kenarında sıçrar, köşede yoklanan yer de sıçrardı
     #define SF(q) mix(fieldS(uFA, q), fieldS(uFB, q), uMix)
     float fR = SF(p + vec2(10.0, 0.0)), fL = SF(p - vec2(10.0, 0.0)), fD = SF(p + vec2(0.0, 10.0)), fU = SF(p - vec2(0.0, 10.0));
@@ -552,12 +552,13 @@ void main() {
     float dpx = min(fr, 1.0 - fr) * lam;
     // Dalga uzaktan kıyıya ilerler: yaklaşık 1.35 dalga aralığı açıkta belli belirsiz doğar, yaklaştıkça belirginleşir (denizde genelde tek çizgi olur); su kenarına kadar sönmez,
     // yoksa çizgi kıyıya varmadan kaybolur, varış anındaki serpinti yoktan var olmuş gibi durur
-    float vis = (1.0 - ss(lam * 0.45, lam * 1.35, s)) * ss(0.0, 4.0, dd) * energy;
+    float vis = (1.0 - ss(lam * 0.6, lam * 2.6, s)) * ss(0.0, 4.0, dd) * energy;
+    col *= 1.0 + 0.05 * sin(ph * 6.2832 + 1.2) * vis;
     // Kıyıya yaklaşınca kırılmaya başlar: çizgi kalınlaşıp beyazlaşır, arkasındaki serpinti artar
     float brk = 1.0 - ss(8.0, 55.0, s);
     float cw = wv * (1.0 + 0.8 * brk);
     float crest = (1.0 - ss(0.7 * cw, 1.9 * cw, dpx)) * vis * (0.55 + 0.4 * brk);
-    float crestSpray = exp(-fr * lam / (7.0 * cw)) * vis * (0.25 + 0.4 * brk);        // dalga çizgisinin ardındaki serpinti
+    float crestSpray = exp(-fr * lam / (9.0 * cw)) * vis * (0.25 + 0.5 * brk);        // dalga çizgisinin ardındaki serpinti
     // Dalga kıyıya vardığı an hafifçe bir serpinti daha saçar (yalnız gelen dalganın devamı, başrol değil)
     float burst = exp(-fu * 4.5) * ss(0.0, 0.04, fu);
     float spray = exp(-dd / (6.0 * wv)) * burst * energy * 0.45;
@@ -607,7 +608,7 @@ void main() {
   } else {
     // ---------- Kumsal (kuru kum + su kenarında hep ıslak dar şerit) ----------
     // su kenarındaki wet 0.6'da kalmalı: denizdeki kıyı bölümünün karışım oranıyla aynı
-    float wet = ss(-30.0 - 8.0 * shoreE + (N(p, 260.0).g - 0.5) * 18.0, 1.0, s) * 0.6;
+    float wet = ss(-40.0 - 22.0 * shoreE + (N(p, 260.0).g - 0.5) * 20.0, 1.0, s) * 0.6;
     float dry = 1.0 - wet / 0.6;
     col = mix(sandRamp((g1 - 0.5) * 0.1 * gAmt), WETSAND, wet);
     col *= 1.0 - 0.12 * ss(0.35, 0.8, N(p, 900.0).r) * dry;                      // kuru kumda geniş açık-koyu alanlar
@@ -747,7 +748,7 @@ void main() {
   // Aynı anda 3 katman: her biri ilerler → durur → çekilir, en yüksek noktaları farklı; önde tanecikli beyaz kenar, geride yavaşça silinen ıslak iz
   // Ne kadar tırmansa da simgelere ulaşmaz: simge kenarı s ≈ -kıyı payı civarındadır, boşluk bırakılır
   // ×0.25: açık kıyıda tırmanma ayarı 120 iken su yaklaşık 30 px çıkar; eskisiyle (enerji piksel konumundan yoklanırken fiilen ulaşılan) aynı
-  float reachBase = min(uRunup * 0.25 * shoreE * (0.85 + 0.3 * N(p, 900.0).g), uSigma * 0.78);
+  float reachBase = min(uRunup * 0.25 * shoreE * (0.85 + 0.3 * N(p, 900.0).g), uSigma * 0.88);
   // İnce su ve ıslak iz kıyı çizgisinde bıçak gibi kesilmez: denize doğru biraz uzayıp yavaşça söner (yalnız açık kıyıda; küçük birikintide dalga yok)
   float wk = (1.0 - ss(2.0, 38.0, s)) * mix(1.0, energy, ss(2.0, 10.0, s));
   if ((s < 4.0 && reachBase > 0.5) || (s >= 4.0 && wk > 0.01)) {
@@ -761,13 +762,13 @@ void main() {
     for (int j = 0; j < 3; j++) {
       float a = fu + float(j);                                                    // katmanın "yaşı" (birim: bir dalga periyodu)
       float amp = reachBase * (0.5 + 0.5 * hash(vec2(cyc - float(j), 3.7)));
-      float front = a < 0.45 ? mix(3.0, -amp, 1.0 - pow(1.0 - a / 0.45, 2.2))    // ilerleme: önce hızlı sonra yavaş
-                             : mix(-amp, 3.0, ss(0.45, 1.4, a));                  // geri çekilme
+      float front = a < 0.6 ? mix(3.0, -amp, 1.0 - pow(1.0 - a / 0.6, 2.6))     // ilerleme: önce hızlı, sonra kumda uzun süzülür
+                            : mix(-amp, 3.0, ss(0.6, 2.0, a));                    // geri çekilme yavaş
       float reached = ss(-amp - 4.0, -amp + 12.0, sW);                         // kenar çok yumuşak: çizgi kalmaz
-      wetMem = max(wetMem, reached * (1.0 - ss(0.45, 2.8, a)) * ss(0.2, 0.45, a));
-      float alpha = a < 0.45 ? 0.42 : 0.42 * (1.0 - ss(0.45, 1.4, a));
+      wetMem = max(wetMem, reached * (1.0 - ss(0.6, 3.0, a)) * ss(0.2, 0.5, a));
+      float alpha = a < 0.6 ? 0.42 : 0.42 * (1.0 - ss(0.6, 1.9, a));
       // Çekilen su giderek incelir, net kenarı olmaz: üst sınır yavaşça dağıtılır, arkadan gelen dalgayla kesişince sert köşe (gedik) çıkmaz
-      float feather = 1.0 + 16.0 * ss(0.45, 1.1, a);
+      float feather = 1.0 + 20.0 * ss(0.6, 1.4, a);
       filmA = max(filmA, ss(front - 1.0, front + feather, sW) * alpha * 1.6);
       layers[j].w = feather;
       layers[j].xyz = vec3(front, a, amp);
@@ -782,15 +783,15 @@ void main() {
     for (int j = 2; j >= 0; j--) {
       float front = layers[j].x, a = layers[j].y, amp = layers[j].z;
       float cov = ss(front - 1.0, front + layers[j].w, sW);
-      float lace = laceNet * cov * ss(0.4, 0.6, a) * (1.0 - ss(0.7, 1.4, a)) * wk;
-      col = mix(col, FOAM, lace * 0.75);
-      float edgeK = a < 0.45 ? 1.0 : 1.0 - ss(0.45, 1.05, a);
+      float lace = laceNet * cov * ss(0.5, 0.75, a) * (1.0 - ss(0.9, 1.9, a)) * wk;
+      col = mix(col, FOAM, lace * 0.45);
+      float edgeK = a < 0.6 ? 1.0 : 1.0 - ss(0.6, 1.3, a);
       float d = sW - front;
       float lineE = (1.0 - ss(0.8 * wv, 1.9 * wv, abs(d - 0.9 * wv))) * edgeK * onSand;    // öndeki beyaz kenar
       float sprayE = exp(-max(d, 0.0) / (5.0 * wv)) * cov * edgeK * 0.5 * onSand;         // beyaz kenarın ardındaki serpinti
       lineE *= mix(0.35, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, 0.0), 90.0).r));  // beyaz kenar yer yer koyu, yer yer soluk
       float bubbles = (1.0 - ss(0.04, 0.16, wl.y - wl.x)) * exp(-max(d, 0.0) / (13.0 * wv)) * cov * edgeK * onSand;   // cephenin ardındaki ağ biçimli köpük
-      col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.6));
+      col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.35));
       if (nk > 0.0) {
         float tw = hash2(floor(p / 3.2) + 17.0 + float(j) * 31.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
         float wash = exp(-max(d, 0.0) / (16.0 * wv)) * cov * edgeK * onSand;          // suyun içinde kalan ışıltı
