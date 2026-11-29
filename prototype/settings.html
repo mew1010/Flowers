@@ -189,12 +189,11 @@
   .side-more svg { width: 15px; height: 15px; flex: none; }
 
   /* renkli simge rozeti: her ayar ve seçenek kendi renk geçişine sahip */
-  /* tek tonlu rozet: --c1/--c2 artık kullanılmıyor (shortcut: veri duruyor, simgeler yenilenirken silinecek) */
-  .chip { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
-  .chip svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
-  .chip.sm { width: 28px; height: 28px; border-radius: 9px; }
-  .chip.sm svg { width: 18px; height: 18px; }
+  /* rozetsiz, tek tonlu çizgi simge */
+  .chip { flex: none; display: grid; place-items: center; width: 28px; height: 28px; color: var(--accent); }
+  .chip svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .chip.sm svg { width: 20px; height: 20px; }
+  .chip svg [fill]:not(.keep) { fill: none; }   /* tüm simgeler aynı çizgi dilinde; seviye çubukları dolu kalır */
   /* açılır menü */
   .dd { position: relative; }
   .dd-btn { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 10px 7px 8px; font: inherit; font-size: 12.5px; color: var(--text); text-align: left; cursor: pointer;
@@ -315,25 +314,25 @@
   </div>
 
 <aside class="card side" id="menu" aria-label="General settings">
-    <div class="side-head"><span class="chip" style="--c1:#2ad4c4;--c2:#3f8cff" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.650 1.650 0 0 0-1.820-.33 1.650 1.650 0 0 0-1 1.510V21a2 2 0 1 1-4 0v-.09a1.650 1.650 0 0 0-1-1.510 1.650 1.650 0 0 0-1.820.33l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06a1.650 1.650 0 0 0 .33-1.820 1.650 1.650 0 0 0-1.510-1H3a2 2 0 1 1 0-4h.09a1.650 1.650 0 0 0 1.510-1 1.650 1.650 0 0 0-.33-1.820l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06a1.650 1.650 0 0 0 1.820.33h0a1.650 1.650 0 0 0 1-1.510V3a2 2 0 1 1 4 0v.09a1.650 1.650 0 0 0 1 1.510h0a1.650 1.650 0 0 0 1.820-.33l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06a1.650 1.650 0 0 0-.33 1.820v0a1.650 1.650 0 0 0 1.510 1H21a2 2 0 1 1 0 4h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg></span><h2 data-i18n="sideTitle">General settings</h2></div>
+    <div class="side-head"><span class="chip" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.650 1.650 0 0 0-1.820-.33 1.650 1.650 0 0 0-1 1.510V21a2 2 0 1 1-4 0v-.09a1.650 1.650 0 0 0-1-1.510 1.650 1.650 0 0 0-1.820.33l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06a1.650 1.650 0 0 0 .33-1.820 1.650 1.650 0 0 0-1.510-1H3a2 2 0 1 1 0-4h.09a1.650 1.650 0 0 0 1.510-1 1.650 1.650 0 0 0-.33-1.820l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06a1.650 1.650 0 0 0 1.820.33h0a1.650 1.650 0 0 0 1-1.510V3a2 2 0 1 1 4 0v.09a1.650 1.650 0 0 0 1 1.510h0a1.650 1.650 0 0 0 1.820-.33l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06a1.650 1.650 0 0 0-.33 1.820v0a1.650 1.650 0 0 0 1.510 1H21a2 2 0 1 1 0 4h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg></span><h2 data-i18n="sideTitle">General settings</h2></div>
     <div class="side-cols"><div class="side-col">
       <h3 class="side-group" data-i18n="sideGeneral">General</h3>
       <button type="button" class="menu-update" id="menuUpdate">
-        <span class="chip sm" style="--c1:#4cb8ff;--c2:#3a63ff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0L6 11m6-6 6 6"/></svg></span>
+        <span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0L6 11m6-6 6 6"/></svg></span>
         <b data-i18n="checkUpdates">Check for updates</b><small id="menuVersion"></small>
       </button>
-      <div class="menu-row"><span class="chip sm" style="--c1:#ffb84a;--c2:#ff7a45" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><span id="langLabel" data-i18n="language">Language</span><span class="flags" id="flags" role="group" aria-labelledby="langLabel">
+      <div class="menu-row"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><span id="langLabel" data-i18n="language">Language</span><span class="flags" id="flags" role="group" aria-labelledby="langLabel">
         <button type="button" data-lang="tr" lang="tr" title="Türkçe" aria-label="Türkçe"><svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#e30a17" d="M0 0h30v20H0z"/><circle cx="10" cy="10" r="5" fill="#fff"/><circle cx="11.25" cy="10" r="4" fill="#e30a17"/><path fill="#fff" d="M13.9 10l4.52-1.47-2.79 3.85V7.62l2.79 3.85z"/></svg></button>
         <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
       </span></div>
-      <label class="switch-row"><span class="chip sm" style="--c1:#4cd37f;--c2:#1fa89a" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v8.500" /><path d="M7.500 7a7 7 0 1 0 9 0"/></svg></span><span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <label class="switch-row"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v8.500" /><path d="M7.500 7a7 7 0 1 0 9 0"/></svg></span><span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart" role="switch"><i class="switch" aria-hidden="true"></i></label>
     </div><div class="side-col">
       <h3 class="side-group" data-i18n="sideSound">Sound</h3>
-      <label class="menu-row menu-vol"><span class="chip sm" style="--c1:#ff8ad0;--c2:#a85cff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/></svg></span><span data-i18n="soundVolume">Sound volume</span><input type="range" id="menuVol" min="0" max="100" step="1" value="20"></label>
-      <label class="switch-row" data-i18n-title="duckTitle"><span class="chip sm" style="--c1:#4ce0d0;--c2:#3a8cff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M16 9.500l5 5M21 9.500l-5 5"/></svg></span><span data-i18n="duck">Mute while other audio plays</span><input type="checkbox" id="duck" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <label class="menu-row menu-vol"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/></svg></span><span data-i18n="soundVolume">Sound volume</span><input type="range" id="menuVol" min="0" max="100" step="1" value="20"></label>
+      <label class="switch-row" data-i18n-title="duckTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M16 9.500l5 5M21 9.500l-5 5"/></svg></span><span data-i18n="duck">Mute while other audio plays</span><input type="checkbox" id="duck" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <h3 class="side-group" data-i18n="sideDesktop">Desktop</h3>
-      <label class="switch-row" data-i18n-title="pauseTitle"><span class="chip sm" style="--c1:#ff9a4a;--c2:#f0506a" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
-      <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" style="--c1:#9a8aff;--c2:#6a5ae0" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <label class="switch-row" data-i18n-title="pauseTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
+      <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
     </div></div>
     <div class="side-more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="sideMore">More options will appear here</span></div>
   </aside>
@@ -351,7 +350,7 @@
     <div class="collection-head">
       <h1 data-i18n="collectionTitle">Find your scenery.</h1>
       <p data-i18n="collectionSubtitle">Make your icons part of the landscape.</p>
-      <button type="button" class="surprise" id="surprise" data-i18n-title="surpriseTitle" title="Pick a random scenery"><span class="chip sm" style="--c1:#ff8ad0;--c2:#8a5cff" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1" fill="currentColor"/><circle cx="15" cy="15" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span><span data-i18n="surprise">Surprise me</span></button>
+      <button type="button" class="surprise" id="surprise" data-i18n-title="surpriseTitle" title="Pick a random scenery"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1" fill="currentColor"/><circle cx="15" cy="15" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span><span data-i18n="surprise">Surprise me</span></button>
     </div>
     <div class="theme-list" id="themes"></div>
   </section>
@@ -545,9 +544,9 @@ const G = {
   moon: '<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z" fill="currentColor"/><path d="M17 3.500v3M15.500 5h3" />',
   ban: '<circle cx="12" cy="12" r="8.500"/><path d="M6 18L18 6"/>',
   paw: '<circle cx="7" cy="10" r="2" fill="currentColor"/><circle cx="12" cy="6.800" r="2" fill="currentColor"/><circle cx="17" cy="10" r="2" fill="currentColor"/><path d="M12 12c-3.200 0-5.500 2.800-5.500 5 0 1.700 1.400 2.600 3 2.300 1-.2 1.800-.6 2.500-.6s1.500.4 2.500.6c1.600.3 3-.6 3-2.300 0-2.200-2.300-5-5.500-5z" fill="currentColor"/>',
-  bars1: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" opacity=".35"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" opacity=".35"/>',
-  bars2: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" fill="currentColor"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" opacity=".35"/>',
-  bars3: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" fill="currentColor"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" fill="currentColor"/>',
+  bars1: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor" class="keep"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" opacity=".35"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" opacity=".35"/>',
+  bars2: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor" class="keep"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" fill="currentColor" class="keep"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" opacity=".35"/>',
+  bars3: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor" class="keep"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" fill="currentColor" class="keep"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" fill="currentColor" class="keep"/>',
   tree: '<path d="M12 21v-5" /><path d="M12 3l6 8h-3.500l4 6H5.500l4-6H6z" fill="currentColor"/>',
   eye: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3" fill="currentColor"/>',
   eyeoff: '<path d="M2.500 12S6 5.500 12 5.500c2 0 3.700.7 5.200 1.700M21.500 12S18 18.500 12 18.500c-2 0-3.700-.7-5.200-1.700"/><path d="M4 4l16 16"/>',
@@ -566,22 +565,22 @@ const G = {
 };
 // ayar anahtarı → etiket rozeti
 const KEY_CHIP = {
-  time: ['#5aa9ff', '#7a6cff', G.auto], season: ['#58c46a', '#ff9420', G.leaf], lively: ['#4cd37f', '#1fa89a', G.paw], treeSize: ['#58c46a', '#2f8f5a', G.tree],
-  showCat: ['#ffb84a', '#ff7a45', G.cat], showDecor: ['#ff8fc4', '#c85cff', G.flower], showFauna: ['#4ce0d0', '#3a8cff', G.fly],
-  vehicles: ['#ff9a4a', '#f0506a', G.car], boats: ['#4cb8ff', '#3a63ff', G.boat], life: ['#ffd04a', '#ff8a3a', G.walk],
-  sigma: ['#9a9aff', '#6a5ae0', G.ruler], birds: ['#6ad0ff', '#4a7aff', G.bird]
+  time: G.auto, season: G.leaf, lively: G.paw, treeSize: G.tree,
+  showCat: G.cat, showDecor: G.flower, showFauna: G.fly,
+  vehicles: G.car, boats: G.boat, life: G.walk,
+  sigma: G.ruler, birds: G.bird
 };
 // seçenek rozetleri (sırayla)
 const OPT_CHIPS = {
-  time: [['#5aa9ff', '#7a6cff', G.auto], ['#ffcf3a', '#ff9420', G.sun], ['#ff8a4a', '#e0407a', G.dusk], ['#6a6ff0', '#2a2f8a', G.moon]],
-  lively: [['#9aa6b8', '#667388', G.ban], ['#7be0a0', '#30b36b', G.bars1], ['#4cd0e8', '#3a8cf0', G.bars2], ['#ff8ad0', '#a85cff', G.bars3]],
-  toggle: [['#9aa6b8', '#667388', G.eyeoff], ['#4cd37f', '#1fa89a', G.eye]],
-  treeSize: [['#8fe08a', '#4cb85a', G.tree], ['#5cc46a', '#2f8f5a', G.tree], ['#3fa862', '#1f6a4a', G.tree]],
-  season: [['#ff9ad0', '#6cd86a', G.spring], ['#ffcf3a', '#ff9420', G.sun], ['#ff9a3a', '#c8501f', G.leaf], ['#8ad8ff', '#5a8cff', G.snow], ['#5aa9ff', '#7a6cff', G.auto]]
+  time: [G.auto, G.sun, G.dusk, G.moon],
+  lively: [G.ban, G.bars1, G.bars2, G.bars3],
+  toggle: [G.eyeoff, G.eye],
+  treeSize: [G.tree, G.tree, G.tree],
+  season: [G.spring, G.sun, G.leaf, G.snow, G.auto]
 };
-const chipHTML = (c, small) => `<span class="chip${small ? ' sm' : ''}" style="--c1:${c[0]};--c2:${c[1]}" aria-hidden="true">${SVG(c[2])}</span>`;
-const keyChip = key => chipHTML(KEY_CHIP[key] || ['#2ad4c4', '#3f8cff', G.leaf]);
-const optChip = (p, i) => { const a = OPT_CHIPS[p.key] || (isToggle(p) ? OPT_CHIPS.toggle : null); return chipHTML(a && a[i] ? a[i] : ['#6ad0ff', '#4a7aff', G.leaf], true); };
+const chipHTML = (icon, small) => `<span class="chip${small ? ' sm' : ''}" aria-hidden="true">${SVG(icon)}</span>`;
+const keyChip = key => chipHTML(KEY_CHIP[key] || G.leaf);
+const optChip = (p, i) => { const a = OPT_CHIPS[p.key] || (isToggle(p) ? OPT_CHIPS.toggle : null); return chipHTML(a && a[i] ? a[i] : G.leaf, true); };
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 
