@@ -1262,7 +1262,7 @@ addEventListener('resize', () => {
 resize();
 buildNoiseTex();
 startHostedMode();
-OceanLife.init({ theme: 'beach', depth: (x, y) => curS(x, y), taskbar: TASKBAR,
+OceanLife.init({ water: [14, 84, 132], theme: 'beach', depth: (x, y) => curS(x, y), taskbar: TASKBAR,
   size: () => [W, H, PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, 1.25) * RES] });
 OceanLife.setLively(P.lively);
 requestAnimationFrame(frame);

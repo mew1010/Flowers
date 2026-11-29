@@ -32,7 +32,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many palms, gulls, fish schools, dolphins, crabs, jellyfish, sharks and manta rays live here; None keeps the beach still",
+              "hint": "How many palms, gulls, fish schools, dolphins, crabs, jellyfish, sharks, manta rays, octopuses and fishing boats live here; None keeps the beach still",
               "options": [
                 "None",
                 "Few",
@@ -76,7 +76,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many palms, gulls, fish schools, turtles, kayaks, whale sharks, manta rays, dhonis and seaplanes there are; None keeps the lagoon still",
+              "hint": "How many palms, gulls, fish schools, turtles, manta rays and fishing boats there are; seaplanes pass by. None keeps the lagoon still",
               "options": [
                 "None",
                 "Few",
