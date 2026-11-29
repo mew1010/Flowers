@@ -400,26 +400,77 @@ function rebuildTerrainCache(fine = true) {
   terrainCtx.imageSmoothingQuality = "high";
   terrainCtx.drawImage(offImgCanvas, 0, 0, pw * cs, ph * cs);
 
-  // Yosun tutamları: kara üstüne yüzlerce küçük, farklı yeşil leke (sabit tohum; her kuruluşta aynı)
-  const clumps = Math.min(30000, Math.round(width * height / (fine ? 90 : 220)));
-  for (let i = 0; i < clumps; i++) {
-    const px = hash2(i, 301) * width, py = hash2(i, 302) * height;
-    const sv = sampleSDF(px, py);
-    if (sv < 9) continue;
-    const col = pal.moss[Math.floor(hash2(i, 303) * pal.moss.length)];
-    const rad = 0.9 + hash2(i, 304) * 3.2;
-    terrainCtx.globalAlpha = 0.28 + hash2(i, 305) * 0.38;
-    terrainCtx.fillStyle = col;
-    terrainCtx.beginPath();
-    terrainCtx.ellipse(px, py, rad, rad * (0.6 + hash2(i, 306) * 0.5), hash2(i, 307) * 3.14, 0, 6.2832);
-    terrainCtx.fill();
-    if (hash2(i, 308) < 0.12) {                           // açık renkli taze filiz
-      terrainCtx.globalAlpha = 0.5;
-      terrainCtx.fillStyle = pal.moss[pal.moss.length - 1];
-      terrainCtx.fillRect(px, py, 1.2, 1.2);
+  // Yosun ve çim: kara üstüne gerçek ot tutamları. Her tutam merkezden yayılan, kavisli, boyu farklı yapraklardan oluşur;
+  // iç kısım uzun ve yoğun, kıyıya doğru kısa ve seyrek. Önce gölge, sonra renk kovaları, en son açık uç vurguları çizilir (kova başına tek vuruş)
+  if (!fine) {
+    const clumps = Math.min(12000, Math.round(width * height / 220));
+    for (let i = 0; i < clumps; i++) {
+      const px = hash2(i, 301) * width, py = hash2(i, 302) * height;
+      if (sampleSDF(px, py) < 9) continue;
+      terrainCtx.globalAlpha = 0.3 + hash2(i, 305) * 0.35;
+      terrainCtx.fillStyle = pal.moss[Math.floor(hash2(i, 303) * pal.moss.length)];
+      terrainCtx.beginPath();
+      terrainCtx.arc(px, py, 1 + hash2(i, 304) * 3, 0, 6.2832);
+      terrainCtx.fill();
     }
+    terrainCtx.globalAlpha = 1;
+  } else {
+    const M = pal.moss, mn = M.length;
+    const shadowPath = new Path2D();
+    const buckets = [];
+    for (let i = 0; i < mn * 2; i++) buckets.push(new Path2D());
+    const tipPath = new Path2D();
+    const leafPaths = [new Path2D(), new Path2D(), new Path2D()];
+    const tufts = Math.min(26000, Math.round(width * height / 70));
+    for (let i = 0; i < tufts; i++) {
+      const cx = hash2(i, 401) * width, cy = hash2(i, 402) * height;
+      const sv = sampleSDF(cx, cy);
+      if (sv < 10) continue;
+      const patch = fbm(cx * 0.011 + 3, cy * 0.011 + 8);             // yoğun / seyrek yamalar
+      if (hash2(i, 403) > 0.25 + patch * 0.95) continue;
+      const inner = Math.min(1, (sv - 10) / 34);                      // 0: kıyı, 1: iç
+      const reach = (3.5 + inner * 9.5) * (0.65 + hash2(i, 404) * 0.8);   // yaprak boyu
+      const blades = 4 + ((hash2(i, 405) * 5) | 0);
+      const base = hash2(i, 406) * 6.2832;
+      const ci = Math.min(mn - 1, Math.floor((patch * 1.4 + hash2(i, 407) * 0.5) * mn * 0.7));
+      const wide = hash2(i, 408) < 0.35 ? 1 : 0;
+      for (let b = 0; b < blades; b++) {
+        const ang = base + (b / blades) * 6.2832 + (hash2(i * 13 + b, 409) - 0.5) * 0.7;
+        const len = reach * (0.45 + hash2(i * 13 + b, 410) * 0.75);   // kısalı uzunlu
+        const bend = (hash2(i * 13 + b, 411) - 0.5) * 0.9;            // yaprak kıvrımı
+        const ex = cx + Math.cos(ang + bend) * len, ey = cy + Math.sin(ang + bend) * len;
+        const mx = cx + Math.cos(ang - bend * 0.8) * len * 0.55, my = cy + Math.sin(ang - bend * 0.8) * len * 0.55;
+        shadowPath.moveTo(cx + 1, cy + 1.6); shadowPath.quadraticCurveTo(mx + 1, my + 1.6, ex + 1.2, ey + 1.8);
+        const bk = buckets[((ci + (b % 2)) % mn) * 2 + wide];
+        bk.moveTo(cx, cy); bk.quadraticCurveTo(mx, my, ex, ey);
+        if (len > reach * 0.8) {                                       // uzun yaprağın ucu açık renk
+          const tx = cx + (ex - cx) * 0.62 + (mx - cx) * 0.0, ty = cy + (ey - cy) * 0.62;
+          tipPath.moveTo(tx, ty); tipPath.lineTo(ex, ey);
+        }
+      }
+      if (hash2(i, 412) < 0.07 && inner > 0.3) {                      // arada küçük, geniş yapraklar (yonca / eğrelti)
+        const lp = leafPaths[(hash2(i, 413) * 3) | 0];
+        for (let l = 0; l < 3; l++) {
+          const la = base + l * 2.094, lr = 2.4 + hash2(i, 414 + l) * 2.2;
+          lp.moveTo(cx + Math.cos(la) * lr * 1.6 + lr, cy + Math.sin(la) * lr * 1.6);
+          lp.ellipse(cx + Math.cos(la) * lr * 1.6, cy + Math.sin(la) * lr * 1.6, lr, lr * 0.62, la, 0, 6.2832);
+        }
+      }
+    }
+    terrainCtx.lineCap = "round";
+    terrainCtx.globalAlpha = 0.34; terrainCtx.strokeStyle = "#04120c"; terrainCtx.lineWidth = 1.5; terrainCtx.stroke(shadowPath);
+    terrainCtx.globalAlpha = 0.9;
+    for (let i = 0; i < mn * 2; i++) {
+      terrainCtx.strokeStyle = M[(i >> 1)];
+      terrainCtx.lineWidth = (i & 1) ? 1.9 : 1.15;
+      terrainCtx.stroke(buckets[i]);
+    }
+    const leafCols = [M[mn - 1], M[Math.max(0, mn - 3)], M[2]];
+    terrainCtx.globalAlpha = 0.85;
+    for (let i = 0; i < 3; i++) { terrainCtx.fillStyle = leafCols[i]; terrainCtx.fill(leafPaths[i]); }
+    terrainCtx.globalAlpha = 0.55; terrainCtx.strokeStyle = pal.glow === "#b8fff9" ? "#e6f7a0" : M[mn - 1]; terrainCtx.lineWidth = 0.8; terrainCtx.stroke(tipPath);
+    terrainCtx.globalAlpha = 1;
   }
-  terrainCtx.globalAlpha = 1;
 
   // 4. Build Minimum Spanning Tree Bridges between nearby Icon Islands
   buildBridgesAndFeatures(pal);
