@@ -397,7 +397,7 @@
     {
       "id": "koi",
       "name": "Aquarium",
-      "desc": "Colorful aquarium plants grow on a pebble bed around your icons while koi and fancy goldfish swim in shimmering light",
+      "desc": "Green aquarium plants grow on sand around your icons, among a sunken ship, starfish and treasure, while koi and fancy goldfish swim in shimmering light",
       "page": "koi.html",
       "status": "ready",
       "thumb": "radial-gradient(ellipse 26% 18% at 32% 40%, rgba(255,148,184,0.68) 0%, rgba(78,242,255,0.22) 60%, transparent 78%), radial-gradient(ellipse 22% 16% at 68% 64%, rgba(255,194,217,0.62) 0%, rgba(28,128,148,0.26) 62%, transparent 80%), linear-gradient(155deg, #07131e 0%, #0f384e 52%, #155c6e 100%)",

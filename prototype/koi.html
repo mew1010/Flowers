@@ -245,7 +245,7 @@ function stepIconInterpolation(dt) {
       moved = true;
     } else { ic.x = ic.tx; ic.y = ic.ty; ic.cx = ic.tcx; ic.cy = ic.tcy; ic.r = ic.tr; ic.alpha = 1; }
   }
-  if (moved || terrainDirty) { rebuildTerrainCache(); terrainDirty = false; glDirty = true; }
+  if (moved || terrainDirty) { rebuildTerrainCache(); terrainDirty = false; glDirty = true; decorPlanAt = performance.now() + 700; }
 }
 
 /* ============================================================================
@@ -317,52 +317,47 @@ uniform vec3 uPlant[8]; uniform vec3 uLum;
 out vec4 o;
 float sdf(vec2 p){ return textureLod(uSdf, p / (uCell * uSdfN), 0.).r; }
 const vec3 LIGHT = vec3(-.45, -.55, .7);
-// Çakıl: çakıl taşları (Voronoi), her taş kendi rengi ve kubbe ışığıyla; aralar koyu
-vec3 gravel(vec2 p){
-  vec2 g = p / 8., ig = floor(g);
-  float f1 = 9., f2 = 9.; vec2 id = vec2(0.), off = vec2(0.);
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 c = ig + vec2(float(x), float(y));
-    vec2 pt = c + .5 + (vec2(h21(c), h21(c + 4.1)) - .5) * .8;
-    float a = h21(c + 7.) * 3.1416; vec2 dd = g - pt;
-    dd = vec2(cos(a) * dd.x + sin(a) * dd.y, -sin(a) * dd.x + cos(a) * dd.y);
-    dd.x *= .75 + .55 * h21(c + 2.);
-    float d = length(dd);
-    if (d < f1) { f2 = f1; f1 = d; id = c; off = dd; } else if (d < f2) f2 = d;
+// Akvaryum kumu: ince taneler, açık ve koyu tek taneler, akıntı izleri, arada seyrek küçük çakıllar
+vec3 sand(vec2 p){
+  vec3 col = vec3(.80, .71, .56) * (.8 + .2 * vn(p * .03)) * (.92 + .1 * vn(p * .11 + 5.));
+  col *= .88 + .2 * h21(floor(p * 1.4));
+  col = mix(col, vec3(.36, .32, .27), step(.94, h21(floor(p * .8) + 3.)) * .55);
+  col = mix(col, vec3(.96, .94, .89), step(.95, h21(floor(p * 1.1) + 9.)) * .5);
+  col *= .95 + .05 * sin(p.x * .07 + p.y * .045 + vn(p * .015) * 7.);
+  vec2 g = p / 15., ig = floor(g);                           // seyrek küçük çakıllar
+  if (h21(ig + 21.) < .32) {
+    vec2 pt = ig + .3 + .4 * vec2(h21(ig + 2.), h21(ig + 5.));
+    float rr = .1 + .12 * h21(ig + 8.);
+    vec2 dd = (g - pt) / rr; float d = length(dd);
+    if (d < 1.) {
+      float hh = h21(ig + 11.);
+      vec3 pc = hh < .4 ? vec3(.62, .58, .52) : hh < .7 ? vec3(.42, .36, .30) : vec3(.86, .84, .80);
+      vec3 n = normalize(vec3(dd * .8, 1.));
+      col = mix(col, pc * (.55 + .6 * max(dot(n, normalize(LIGHT)), 0.)), smoothstep(1., .82, d));
+    } else col *= 1. - .25 * smoothstep(1.6, 1., length((g - pt - vec2(.04, .05)) / rr));   // çakılın kuma gölgesi
   }
-  float hh = h21(id + .5);
-  vec3 col = hh < .3 ? vec3(.80, .74, .64) : hh < .52 ? vec3(.57, .54, .50) : hh < .66 ? vec3(.40, .33, .26)
-           : hh < .84 ? vec3(.90, .88, .84) : vec3(.20, .19, .18);
-  col *= .85 + .3 * h21(id + 9.);
-  float rr = .34 + .14 * h21(id + 3.);                       // taşın yarıçapı: yuvarlak, farklı boylarda
-  vec3 n = normalize(vec3(off / rr * .9, 1.));
-  col *= .55 + .55 * max(dot(n, normalize(LIGHT)), 0.);
-  col += .12 * pow(max(dot(reflect(-normalize(LIGHT), n), vec3(0., 0., 1.)), 0.), 12.);   // ıslak taş parıltısı
-  vec3 sand = vec3(.34, .30, .25) * (.7 + .5 * vn(p * 1.3)) * (.75 + .25 * smoothstep(0., .3, f2 - f1));   // taş arası kum
-  col = mix(sand, col, smoothstep(rr + .05, rr - .04, f1));
-  col *= .9 + .18 * vn(p * .07);
-  col = mix(vec3(dot(col, vec3(.333))), col, .8) * (.62 + .38 * vn(p * .006 + 2.)) * vec3(1.06, .98, .86);   // sakin, bölgesel ışık
   return col;
 }
-// Tür tablosu: s = 0..7 (renk uPlant[s]); ls yaprak boyu, asp en/boy, typ 0 yaprak, 1 çim, 2 iğne
-void species(float s, out float ls, out float asp, out float typ){
-  ls = 5.; asp = 2.2; typ = 0.;
-  if (s < 1.) { ls = 5.; asp = 1.5; }            // açık yeşil, yuvarlak yaprak (Bacopa)
-  else if (s < 2.) { ls = 4.; asp = 2.6; }       // yeşil, küçük yaprak (Rotala)
-  else if (s < 3.) { ls = 9.; asp = 2.; }        // koyu yeşil, geniş yaprak (Anubias)
-  else if (s < 4.) { ls = 6.; asp = 10.; typ = 1.; }   // zeytin çim (Eleocharis)
-  else if (s < 5.) { ls = 5.; asp = 2.3; }       // pas kırmızı (Ludwigia)
-  else if (s < 6.) { ls = 4.; asp = 7.; typ = 2.; }    // turuncu iğne yapraklı (Rotala orange)
-  else if (s < 7.) { ls = 8.; asp = 2.6; }       // kırmızı kahve (Cryptocoryne)
-  else { ls = 4.; asp = 3.2; }                   // sarı yeşil (Limnophila)
+// Türler (yeşil ağırlıklı): 0 Amazon kılıcı (uzun geniş), 1 Vallisneria (uzun ince şerit), 2 Kriptokorin (orta, dalgalı),
+// 3 Bakopa (yuvarlak), 4 Rotala (küçük), 5 Anubias (koyu geniş), 6 çim, 7 Ludwigia (kırmızı), 8 turuncu Rotala
+float pickSpecies(float h){ return h < .2 ? 0. : h < .37 ? 1. : h < .49 ? 2. : h < .61 ? 3. : h < .73 ? 4. : h < .83 ? 5. : h < .91 ? 6. : h < .96 ? 7. : 8.; }
+vec3 speciesColor(float s, float h){
+  int i = s < .5 ? 1 : s < 1.5 ? 0 : s < 2.5 ? (h < .5 ? 3 : 2) : s < 3.5 ? (h < .5 ? 0 : 7) : s < 4.5 ? 1 : s < 5.5 ? 2 : s < 6.5 ? 1 : s < 7.5 ? 4 : 5;
+  return uPlant[i];
 }
-// Bir kümenin yaprakları: yapraklar kümenin merkezinden dışa doğru dizilir; üstteki (kubbenin tepesine yakın) yapraklar aydınlık.
-// Dönüş: rgb, kaplama (a); z: en üstteki yaprağın yüksekliği
-vec4 leaves(vec2 p, vec2 cid, vec2 cpt, float csz, float BS, out float bz){
-  float s = floor(h21(cid + 5.5) * 8.);
-  float ls, asp, typ; species(s, ls, asp, typ);
-  vec3 base = uPlant[int(s)] * (.85 + .3 * h21(cid + 8.));
-  vec2 bc = cpt * BS; float br = csz * BS;
+// Küçük yapraklı türler için yaprak boyu (ls), en/boy (asp), tür (typ 0 yaprak, 1 çim)
+void smallLeaf(float s, out float ls, out float asp, out float typ){
+  typ = 0.; ls = 5.; asp = 2.2;
+  if (s < 3.5) { ls = 5.; asp = 1.5; }
+  else if (s < 4.5) { ls = 4.; asp = 2.6; }
+  else if (s < 5.5) { ls = 9.; asp = 1.9; }
+  else if (s < 6.5) { ls = 6.; asp = 10.; typ = 1.; }
+  else if (s < 7.5) { ls = 5.; asp = 2.3; }
+  else { ls = 4.; asp = 6.; typ = 1.; }
+}
+// Küçük yapraklı küme: yapraklar merkezden dışa doğru, tepedekiler aydınlık
+vec4 leaves(vec2 p, vec2 cid, vec2 bc, float br, float s, vec3 base, out float bz){
+  float ls, asp, typ; smallLeaf(s, ls, asp, typ);
   vec2 il = floor(p / ls);
   float cov = 0.; vec3 lc = vec3(0.); bz = -1.;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -381,7 +376,7 @@ vec4 leaves(vec2 p, vec2 cid, vec2 cpt, float csz, float BS, out float bz){
     float m = smoothstep(wv, wv * .6, abs(vq));
     if (m < .05) continue;
     float dome = sqrt(max(0., 1. - rad * rad));
-    float z = dome * csz + hl * .3 + u * .08;
+    float z = dome * br / 44. + hl * .3 + u * .08;
     if (z > bz) {
       bz = z;
       float side = vq / max(wv, .01);
@@ -395,41 +390,97 @@ vec4 leaves(vec2 p, vec2 cid, vec2 cpt, float csz, float BS, out float bz){
   }
   return vec4(lc, cov);
 }
-// Bitki kümeleri: komşu iki kümenin yaprakları üst üste biner (düz sınır yok); kümelerin içi ve arası gölgede
+// Uzun yapraklı bitki (üstten): tepeden dışa kavisle uzanan şerit yapraklar; dipte koyu, ortada aydınlık, orta damarlı
+vec4 longLeaves(vec2 p, vec2 cid, vec2 bc, float br, float s, vec3 base, out float bz){
+  float K = s < .5 ? 9. : s < 1.5 ? 15. : 8.;
+  float Lmax = br * (s < .5 ? 1.35 : s < 1.5 ? 1.65 : .95);
+  float wr = s < .5 ? .19 : s < 1.5 ? .05 : .15;
+  vec2 d = p - bc; float r = length(d);
+  bz = -1.; vec4 res = vec4(0.);
+  if (r > Lmax * 1.05) return res;
+  float rot = h21(cid + 1.) * 6.2832;
+  for (int i = 0; i < 15; i++) {
+    float fi = float(i);
+    if (fi >= K) break;
+    float hi = h21(cid * 7.3 + fi);
+    float ang = (fi + hi * .7) / K * 6.2832 + rot;
+    float L = Lmax * (.55 + .45 * h21(cid + fi * 3.1));
+    float curv = (h21(cid + fi * 5.7) - .5) * 2.2 / L;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    float u = dot(d, dir), v = dot(d, vec2(-dir.y, dir.x));
+    if (u < 0. || u > L) continue;
+    float t = u / L;
+    float vc = v - curv * u * u;
+    if (s > 1.5) vc += sin(u * .5 + hi * 6.) * 1.2;                 // kriptokorin yaprak kenarı dalgalı
+    float w = wr * L * (s > .5 && s < 1.5 ? (1. - t * .55) : sin(3.1416 * pow(t, .7))) * smoothstep(0., .08, t) + .45;
+    float m = smoothstep(w, w * .6, abs(vc));
+    if (m < .05) continue;
+    float z = 1.3 - t * .55 + hi * .2;
+    if (z > bz) {
+      bz = z;
+      float side = vc / w;
+      vec3 col = base * (.78 + .4 * hi);
+      col *= (.55 + .6 * smoothstep(0., .4, t)) * (1. - .25 * t);
+      col *= .85 + .22 * side * sign(dot(vec2(-dir.y, dir.x), LIGHT.xy) + 1e-3);
+      col *= .78 + .22 * smoothstep(0., .1, abs(side));             // orta damar
+      if (s < .5) col *= .94 + .06 * sin((u - abs(vc) * 1.6) * .9);   // kılıç yaprağında yan damarlar
+      res = vec4(col, m);
+    }
+  }
+  return res;
+}
+// Katmanlama: yüksekte olan üstte; alttaki gölgede kalır
+void layerOver(inout vec4 acc, inout float bz, vec4 c, float z){
+  if (c.a < .03) return;
+  if (z > bz) { acc = vec4(mix(acc.rgb * .72, c.rgb, c.a), max(acc.a, c.a)); bz = z; }
+  else { float na = max(acc.a, c.a); acc = vec4(mix(c.rgb * .72, acc.rgb, acc.a), na); }
+}
+// Bitki kümeleri: uzun yapraklı bitkiler komşu hücrelere de taşar (kesilmez); küçük yapraklı kümelerin en yakın ikisi üst üste biner
 vec4 plants(vec2 p){
-  const float BS = 44.;
+  const float BS = 46.;
   vec2 g = p / BS, ig = floor(g);
   float f1 = 9., f2 = 9.; vec2 c1 = vec2(0.), p1 = vec2(0.), c2 = vec2(0.), p2 = vec2(0.); float s1 = 1., s2 = 1.;
+  vec4 acc = vec4(0.); float bz = -1.;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 c = ig + vec2(float(x), float(y));
     vec2 pt = c + .15 + .7 * vec2(h21(c + 1.3), h21(c + 9.1));
     vec2 wp = pt * BS;
     float vc = sdf(wp) + (vn(wp * .025) - .5) * 34.;
-    if (vc < -4. + h21(c + 6.) * 16.) continue;           // kıyıda seyrek, kenar düzensiz
-    float sz = .62 + .42 * h21(c + 3.3);
+    if (vc < -4. + h21(c + 6.) * 16.) continue;
+    float sz = .6 + .42 * h21(c + 3.3);
+    float sp = pickSpecies(h21(c + 5.5));
+    if (sp < 2.5) {
+      float z; vec3 base = speciesColor(sp, h21(c + 4.4)) * (.85 + .3 * h21(c + 8.));
+      vec4 L = longLeaves(p, c, wp, sz * BS, sp, base, z);
+      layerOver(acc, bz, L, z);
+      continue;
+    }
     float d = distance(g, pt) / sz;
     if (d < f1) { f2 = f1; c2 = c1; p2 = p1; s2 = s1; f1 = d; c1 = c; p1 = pt; s1 = sz; }
     else if (d < f2) { f2 = d; c2 = c; p2 = pt; s2 = sz; }
   }
-  if (f1 > 1.1) return vec4(0.);
-  float z1, z2 = -1.;
-  vec4 a = leaves(p, c1, p1, s1, BS, z1);
-  vec4 b = f2 < 1.1 ? leaves(p, c2, p2, s2, BS, z2) : vec4(0.);
-  vec4 top = z1 >= z2 ? a : b, und = z1 >= z2 ? b : a;
-  vec3 col = mix(und.rgb * .7, top.rgb, top.a);
-  float cov = max(top.a, und.a);
-  float in1 = 1. - smoothstep(.85, 1.02, f1);
-  vec3 inner = uPlant[int(floor(h21(c1 + 5.5) * 8.))] * .14;
-  col = mix(inner, col, cov);
-  return vec4(col, max(in1 * .9, cov));
+  if (f1 < 1.05) {
+    float sp = pickSpecies(h21(c1 + 5.5)), z;
+    vec3 base = speciesColor(sp, h21(c1 + 4.4)) * (.85 + .3 * h21(c1 + 8.));
+    vec4 a = leaves(p, c1, p1 * BS, s1 * BS, sp, base, z);
+    float inner = 1. - smoothstep(.85, 1.02, f1);                // küçük yapraklı kümenin içi karanlık
+    a = vec4(mix(base * .14, a.rgb, a.a), max(a.a, inner * .9));
+    layerOver(acc, bz, a, z);
+  }
+  if (f2 < 1.05) {
+    float sp = pickSpecies(h21(c2 + 5.5)), z;
+    vec3 base = speciesColor(sp, h21(c2 + 4.4)) * (.85 + .3 * h21(c2 + 8.));
+    layerOver(acc, bz, leaves(p, c2, p2 * BS, s2 * BS, sp, base, z), z);
+  }
+  return acc;
 }
 void main(){
   vec2 p = css();
-  vec3 col = gravel(p);
+  vec3 col = sand(p);
   float v = sdf(p);
-  col *= 1. - .55 * smoothstep(-40., 6., sdf(p - LIGHT.xy * 10.)) * smoothstep(8., -30., v);   // bitkilerin çakıla düşen gölgesi
+  col *= 1. - .5 * smoothstep(-40., 6., sdf(p - LIGHT.xy * 12.)) * smoothstep(8., -30., v);   // bitkilerin kuma düşen gölgesi
   float caus = 1.;
-  if (v > -60.) {
+  if (v > -70.) {
     vec4 pl = plants(p);
     col = mix(col, pl.rgb, pl.a);
     caus = 1. - pl.a * .7;
@@ -515,16 +566,17 @@ function createKoi(i) {
     for (const p of KOI_PATTERNS) { if (r < p.w) { pattern = p; break; } r -= p.w; }
   }
   const fancy = !!pattern.fancy;
-  const scale = fry ? 0.36 + hash2(i, 604) * 0.14 : fancy ? 0.85 + hash2(i, 605) * 0.5 : 0.62 + Math.pow(hash2(i, 605), 1.3) * 0.88;   // küçük yavrudan iri koiye
+  const scale = fry ? 0.4 + hash2(i, 604) * 0.18 : fancy ? 1.0 + Math.pow(hash2(i, 605), 1.2) * 1.1 : 0.75 + Math.pow(hash2(i, 605), 1.2) * 1.05;   // yavrudan iri balığa, çeşitli boylar
   const spine = [];
-  const segLen = (fancy ? 4.2 : 5.2) * scale;
-  for (let s = 0; s < 9; s++) {
+  const segLen = (fancy ? 4.4 : 5.2) * scale;
+  for (let s = 0; s < (fancy ? 12 : 9); s++) {
     spine.push({ x: x - Math.cos(ang) * s * segLen, y: y - Math.sin(ang) * s * segLen });
   }
   return {
     x, y, ang,
     targetAng: ang,
-    speed: (fry ? 46 + (i % 3) * 8 : fancy ? 15 + (i % 3) * 4 : 24 + (i % 4) * 7) * Math.max(0.8, scale),   // süslü balık ağır yüzer
+    speed: fry ? 46 + (i % 3) * 8 : fancy ? 20 + (i % 3) * 5 + scale * 4 : (24 + (i % 4) * 7) * Math.max(0.8, Math.min(1.3, scale)),
+    fancy, v: 0, mode: 1, modeT: 2 + hash2(i, 607) * 4, finPh: Math.random() * 6.28, pecPh: Math.random() * 6.28,
     scale,
     fat: 0.85 + hash2(i, 606) * 0.4,                  // gövde kalınlığı
     segLen,
@@ -632,7 +684,21 @@ function updateEntities(dt, time) {
   // Update Koi Fish with Island Avoidance & Spine Kinematics
   for (let i = 0; i < kois.length; i++) {
     const k = kois[i];
-    k.swimPhase += dt * (4.8 + k.speed * 0.05);
+    if (k.fancy) {
+      // Japon balığı: asılı kalır (yüzgeçlerle kürek çeker), ağır süzülür, ara sıra kısa atılır; hız yumuşakça değişir
+      k.modeT -= dt;
+      if (k.modeT <= 0) {
+        const r = Math.random();
+        k.mode = r < 0.38 ? 0 : r < 0.92 ? 1 : 2;
+        k.modeT = k.mode === 0 ? 1.5 + Math.random() * 3.5 : k.mode === 1 ? 3 + Math.random() * 6 : 0.8 + Math.random() * 0.6;
+        if (k.mode !== 2) k.targetAng += (Math.random() - 0.5) * 1.6;
+      }
+      const want = baits.length > 0 ? k.speed * 1.3 : k.scared ? k.speed * 1.6 : [0.06, 1, 1.9][k.mode] * k.speed;
+      k.v += (want - k.v) * Math.min(1, dt * (want > k.v ? 1.4 : 0.9));
+      k.swimPhase += dt * (1.6 + k.v * 0.09);
+      k.finPh += dt * (2.1 + k.v * 0.07);
+      k.pecPh += dt * (k.v < k.speed * 0.3 ? 6.5 : 3.2);             // asılıyken göğüs yüzgeçleri hızlı kürek
+    } else k.swimPhase += dt * (4.8 + k.speed * 0.05);
 
     // Look ahead for island collision
     const lookDist = 52 * k.scale;
@@ -678,11 +744,11 @@ function updateEntities(dt, time) {
 
     // Smooth angle turn
     let diff = ((k.targetAng - k.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    k.ang += diff * Math.min(1, dt * 3.8);
+    k.ang += diff * Math.min(1, dt * (k.fancy ? 1.6 + k.v * 0.03 : 3.8));
 
-    const wiggle = Math.sin(k.swimPhase) * 0.14;
+    const wiggle = Math.sin(k.swimPhase) * (k.fancy ? 0.05 : 0.14);
     const moveAng = k.ang + wiggle;
-    const curSpeed = baits.length > 0 ? k.speed * 1.45 : k.scared ? k.speed * 1.5 : k.speed;
+    const curSpeed = k.fancy ? k.v : baits.length > 0 ? k.speed * 1.45 : k.scared ? k.speed * 1.5 : k.speed;
     k.scared = 0;
 
     // Sıkışma: iki ada ya da ada ile ekran kenarı arasında kalan balık 1,5 sn'de yerinden oynamıyorsa açık suya yeniden bırakılır
@@ -691,7 +757,7 @@ function updateEntities(dt, time) {
     else if (k.vis < 1) k.vis = Math.min(1, k.vis + dt * 1.6);
     k.chkT = (k.chkT || 0) + dt;
     if (k.chkT > 3) {
-      if (!k.rs && baits.length === 0 && k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) k.rs = true;
+      if (!k.rs && baits.length === 0 && !(k.fancy && k.mode === 0) && k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) k.rs = true;
       k.chkX = k.x; k.chkY = k.y; k.chkT = 0;
     }
     const prevX = k.x, prevY = k.y;
@@ -719,7 +785,7 @@ function updateEntities(dt, time) {
     for (let s = 1; s < k.spine.length; s++) {
       const prev = k.spine[s - 1];
       const cur = k.spine[s];
-      const sway = Math.sin(k.swimPhase - s * 0.65) * (s * 0.42 * k.scale);
+      const sway = k.fancy ? Math.sin(k.swimPhase - s * 0.5) * (Math.min(s, 4) * 0.12 * k.scale) : Math.sin(k.swimPhase - s * 0.65) * (s * 0.42 * k.scale);
       const dx = cur.x - prev.x;
       const dy = cur.y - prev.y;
       const segAng = Math.atan2(dy, dx);
@@ -781,118 +847,122 @@ function addRipple(x, y, maxR = 36, alpha = 0.5) {
  * ============================================================================ */
 const BODY_WIDTHS = [5.5, 6.8, 6.4, 5.4, 4.2, 3.0, 2.0, 1.2, 0.6];
 
-// Süslü japon balığı (üstten): yumurta gövde, yanlarda iri gözler, uzun sırt yüzgeci, geniş ve dalgalanan çift kuyruk
+// Süslü japon balığı (üstten). Gövde omurgayla bükülür; kuyruk omurganın arka kısmını izler (dönüşte kıvrılır, durunca sarkar),
+// yüzgeç zarında kökten uca ilerleyen yavaş dalga vardır; göğüs yüzgeçleri sürekli kürek çeker
+const FANCY_W = [4.2, 7.2, 8.6, 8.2, 6.2, 3.2];
 function drawFancy(c, k, pal, isShadow) {
   const sp = k.spine, sc = k.scale, P = k.pattern, N = sp.length;
-  const ox = isShadow ? 8 : 0, oy = isShadow ? 10 : 0, ph = k.swimPhase;
-  c.save();
-  c.globalAlpha = (k.vis === undefined ? 1 : Math.max(0, k.vis)) * (isShadow ? 0.75 : 1);
-  c.lineJoin = c.lineCap = "round";
-  const head = Math.atan2(sp[0].y - sp[1].y, sp[0].x - sp[1].x);
-  const hx = Math.cos(head), hy = Math.sin(head);
-  const root = { x: sp[3].x + ox, y: sp[3].y + oy };
-  const back = Math.atan2(sp[3].y - sp[6].y, sp[3].x - sp[6].x) + Math.PI;   // kuyruğun aktığı yön
+  const ox = isShadow ? 9 * Math.min(1.6, sc) : 0, oy = isShadow ? 12 * Math.min(1.6, sc) : 0;
   const fin = P.fin || "255,160,80";
-
-  // Kuyruk: iki geniş lob; her lob kenarı dalgalanır, uçlar saydamlaşır, ışınlar görünür
-  const tailLen = 33 * sc, spread = 1.0 + Math.sin(ph * 0.7) * 0.1;
-  for (const side of [-1, 1]) {
-    const pts = [];
-    for (let j = 0; j <= 8; j++) {
-      const f = j / 8;
-      const a = back + side * (-0.1 + f * spread) + Math.sin(ph - 1.8 - f * 2.2) * 0.22;
-      const rr = tailLen * (0.72 + 0.4 * Math.sin(f * Math.PI)) * (1 + 0.1 * Math.sin(ph * 1.4 + f * 5 + side));
-      pts.push({ x: root.x + Math.cos(a) * rr, y: root.y + Math.sin(a) * rr });
-    }
-    c.beginPath();
-    c.moveTo(root.x, root.y);
-    c.lineTo(pts[0].x, pts[0].y);
-    for (let j = 1; j < pts.length - 1; j++) c.quadraticCurveTo(pts[j].x, pts[j].y, (pts[j].x + pts[j + 1].x) / 2, (pts[j].y + pts[j + 1].y) / 2);
-    c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
-    c.closePath();
-    if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); continue; }
-    const g = c.createRadialGradient(root.x, root.y, 1, root.x, root.y, tailLen * 1.1);
-    g.addColorStop(0, `rgba(${fin},0.95)`); g.addColorStop(0.6, `rgba(${fin},0.7)`); g.addColorStop(1, `rgba(${fin},0.22)`);
-    c.fillStyle = g; c.fill();
-    c.strokeStyle = `rgba(255,255,255,0.22)`; c.lineWidth = 0.6;
-    c.beginPath();
-    for (let j = 0; j < pts.length; j += 2) { c.moveTo(root.x, root.y); c.lineTo(pts[j].x, pts[j].y); }
-    c.stroke();
+  c.save();
+  c.globalAlpha = (k.vis === undefined ? 1 : Math.max(0, k.vis)) * (isShadow ? 0.6 : 1);
+  c.lineJoin = c.lineCap = "round";
+  const nrm = i => {                                         // omurga noktasındaki yön ve dik
+    const a = sp[Math.max(0, i - 1)], b = sp[Math.min(N - 1, i === 0 ? 1 : i)];
+    const dx = a.x - b.x, dy = a.y - b.y, l = Math.hypot(dx, dy) || 1;
+    return [dx / l, dy / l, -dy / l, dx / l];
+  };
+  const slow = 1 - Math.min(1, k.v / (k.speed || 1));          // durgunken kuyruk sarkar ve açılır
+  // Kuyruk: omurganın 4. noktasından sona; iki lob, ortada çatal
+  const T0 = 4, L = [], R = [], C = [];
+  for (let i = T0; i < N; i++) {
+    const u = (i - T0) / (N - 1 - T0);
+    const [, , nx, ny] = nrm(i);
+    const spread = (2.5 + 13.5 * Math.pow(u, 0.75)) * sc * (1 + 0.25 * slow);
+    const wl = Math.sin(k.finPh - u * 3.4) * 0.22 * u, wr = Math.sin(k.finPh - u * 3.4 + 0.9) * 0.22 * u;
+    const px = sp[i].x + ox, py = sp[i].y + oy;
+    C.push({ x: px, y: py });
+    L.push({ x: px + nx * spread * (1 + wl), y: py + ny * spread * (1 + wl) });
+    R.push({ x: px - nx * spread * (1 + wr), y: py - ny * spread * (1 + wr) });
   }
-
-  // Göğüs ve karın yüzgeçleri: saydam yelpazeler, çırpınır
-  const flap = Math.sin(ph * 1.6) * 0.35;
-  for (const [idx, size, base] of [[1, 11, 1.25], [2.6, 10, 1.9]]) {
-    const i0 = Math.floor(idx), t = idx - i0;
-    const bx = sp[i0].x + (sp[i0 + 1].x - sp[i0].x) * t + ox, by = sp[i0].y + (sp[i0 + 1].y - sp[i0].y) * t + oy;
+  const last = C[C.length - 1], [lx, ly] = nrm(N - 1);
+  const notch = { x: last.x + lx * 7 * sc, y: last.y + ly * 7 * sc };   // iki lob arasındaki çatal
+  const smooth = (pts) => { for (let j = 1; j < pts.length - 1; j++) c.quadraticCurveTo(pts[j].x, pts[j].y, (pts[j].x + pts[j + 1].x) / 2, (pts[j].y + pts[j + 1].y) / 2); c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); };
+  c.beginPath();
+  c.moveTo(L[0].x, L[0].y); smooth(L);
+  c.quadraticCurveTo((L[L.length - 1].x + notch.x) / 2 + lx * 3 * sc, (L[L.length - 1].y + notch.y) / 2 + ly * 3 * sc, notch.x, notch.y);
+  c.quadraticCurveTo((R[R.length - 1].x + notch.x) / 2 + lx * 3 * sc, (R[R.length - 1].y + notch.y) / 2 + ly * 3 * sc, R[R.length - 1].x, R[R.length - 1].y);
+  const Rr = R.slice().reverse(); smooth(Rr);
+  c.closePath();
+  if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); }
+  else {
+    const g = c.createLinearGradient(C[0].x, C[0].y, last.x, last.y);
+    g.addColorStop(0, `rgba(${fin},0.92)`); g.addColorStop(0.5, `rgba(${fin},0.62)`); g.addColorStop(1, `rgba(${fin},0.2)`);
+    c.fillStyle = g; c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.16)"; c.lineWidth = 0.55 * Math.min(1.5, sc);   // yüzgeç ışınları kuyruğun eğrisini izler
+    for (const f of [0.25, 0.5, 0.75, 1]) for (const side of [L, R]) {
+      c.beginPath(); c.moveTo(C[0].x, C[0].y);
+      for (let j = 1; j < C.length; j++) c.lineTo(C[j].x + (side[j].x - C[j].x) * f, C[j].y + (side[j].y - C[j].y) * f);
+      c.stroke();
+    }
+  }
+  // Karın ve göğüs yüzgeçleri: göğüs yüzgeçleri sırayla kürek çeker, karın yüzgeçleri geriye sarkar
+  for (const [i, size, base, ph, amp] of [[1, 8.5, 1.15, k.pecPh, 0.45], [3, 7.5, 2.35, k.finPh * 0.8, 0.12]]) {
+    const [dx, dy] = nrm(i), head = Math.atan2(dy, dx);
     for (const side of [-1, 1]) {
-      const a = head + Math.PI + side * (base + flap * side);
+      const a = head + side * (base + Math.sin(ph + (side > 0 ? 0 : Math.PI)) * amp);
+      const bx = sp[i].x + ox, by = sp[i].y + oy, r = size * sc;
       c.beginPath();
       c.moveTo(bx, by);
-      c.quadraticCurveTo(bx + Math.cos(a - side * 0.5) * size * sc, by + Math.sin(a - side * 0.5) * size * sc,
-                         bx + Math.cos(a) * size * 1.3 * sc, by + Math.sin(a) * size * 1.3 * sc);
-      c.quadraticCurveTo(bx + Math.cos(a + side * 0.4) * size * 0.8 * sc, by + Math.sin(a + side * 0.4) * size * 0.8 * sc, bx, by);
-      c.fillStyle = isShadow ? pal.ambientShadow : `rgba(${fin},0.55)`;
+      c.quadraticCurveTo(bx + Math.cos(a - side * 0.45) * r * 0.9, by + Math.sin(a - side * 0.45) * r * 0.9, bx + Math.cos(a) * r, by + Math.sin(a) * r);
+      c.quadraticCurveTo(bx + Math.cos(a + side * 0.35) * r * 0.75, by + Math.sin(a + side * 0.35) * r * 0.75, bx, by);
+      c.fillStyle = isShadow ? pal.ambientShadow : `rgba(${fin},0.5)`;
       c.fill();
     }
   }
-
-  // Gövde: yumurta biçimi (öne doğru dolgun)
-  const len = Math.hypot(sp[0].x - sp[3].x, sp[0].y - sp[3].y) + 9 * sc;
-  const cx = (sp[0].x + sp[3].x) / 2 + hx * 2 * sc + ox, cy = (sp[0].y + sp[3].y) / 2 + hy * 2 * sc + oy;
-  const wid = 7.2 * sc * k.fat;
-  c.save();
-  c.translate(cx, cy); c.rotate(head);
+  // Gövde: omurgaya göre kenar noktaları, yumuşak eğri
+  const left = [], right = [];
+  for (let i = 0; i < FANCY_W.length; i++) {
+    const [, , nx, ny] = nrm(i), w = FANCY_W[i] * sc * k.fat;
+    left.push({ x: sp[i].x + nx * w + ox, y: sp[i].y + ny * w + oy });
+    right.push({ x: sp[i].x - nx * w + ox, y: sp[i].y - ny * w + oy });
+  }
+  const [hx, hy] = nrm(0);
+  const nose = { x: sp[0].x + hx * 6 * sc + ox, y: sp[0].y + hy * 6 * sc + oy };
+  const pts = [nose, ...left, ...right.slice().reverse()];
   c.beginPath();
-  c.moveTo(len * 0.55, 0);
-  c.bezierCurveTo(len * 0.55, wid * 1.05, -len * 0.25, wid * 1.15, -len * 0.5, wid * 0.35);
-  c.quadraticCurveTo(-len * 0.58, 0, -len * 0.5, -wid * 0.35);
-  c.bezierCurveTo(-len * 0.25, -wid * 1.15, len * 0.55, -wid * 1.05, len * 0.55, 0);
+  c.moveTo((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+  for (let i = 1; i <= pts.length; i++) { const p = pts[i % pts.length], q = pts[(i + 1) % pts.length]; c.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2); }
   c.closePath();
-  if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); c.restore(); c.restore(); return; }
-  const bg = c.createRadialGradient(len * 0.1, 0, 1, 0, 0, len * 0.62);
-  bg.addColorStop(0, P.belly || P.base); bg.addColorStop(1, P.base);
-  c.fillStyle = bg; c.fill();
+  if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); c.restore(); return; }
+  // Renk: sırtı koyu, yanları açık (üstten bakınca karın görünmez); başta ve sırtta hafif parlaklık
+  c.fillStyle = P.base; c.fill();
   c.save(); c.clip();
-  if (P.spots) {                                                    // alaca lekeler
-    P.spots.forEach((col, j) => {
-      c.fillStyle = col;
-      c.beginPath();
-      c.ellipse(-len * 0.3 + hash2(k.seed, j) * len * 0.7, (hash2(k.seed, j + 9) - 0.5) * wid * 1.4, wid * (0.35 + hash2(k.seed, j + 4) * 0.35), wid * 0.4, j, 0, Math.PI * 2);
-      c.fill();
-    });
+  c.lineWidth = 9 * sc * k.fat; c.strokeStyle = P.belly || P.base; c.globalAlpha *= 0.55;
+  c.beginPath(); c.moveTo(left[1].x, left[1].y); for (let i = 2; i < left.length; i++) c.lineTo(left[i].x, left[i].y);
+  c.moveTo(right[1].x, right[1].y); for (let i = 2; i < right.length; i++) c.lineTo(right[i].x, right[i].y); c.stroke();
+  c.globalAlpha /= 0.55;
+  if (P.spots) P.spots.forEach((col, j) => {
+    const i = 1 + Math.floor(hash2(k.seed, j) * 4), [, , nx, ny] = nrm(i), off = (hash2(k.seed, j + 9) - 0.5) * 9 * sc;
+    c.fillStyle = col; c.beginPath();
+    c.ellipse(sp[i].x + nx * off, sp[i].y + ny * off, (3 + hash2(k.seed, j + 4) * 4) * sc, (2.5 + hash2(k.seed, j + 5) * 2) * sc, Math.atan2(hy, hx) + j, 0, Math.PI * 2); c.fill();
+  });
+  if (P.cap) {                                                // oranda başlığı
+    c.fillStyle = P.cap; c.beginPath(); c.ellipse(sp[0].x + hx * 2 * sc, sp[0].y + hy * 2 * sc, 5.5 * sc, 4.6 * sc, Math.atan2(hy, hx), 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(255,200,160,0.45)";
+    for (let j = 0; j < 9; j++) { c.beginPath(); c.arc(sp[0].x + (hash2(k.seed, j + 20) - 0.4) * 7 * sc, sp[0].y + (hash2(k.seed, j + 30) - 0.5) * 7 * sc, 0.9 * sc, 0, 6.28); c.fill(); }
   }
-  if (P.cap) {                                                      // oranda başlığı: kabarık, benekli
-    c.fillStyle = P.cap;
-    c.beginPath(); c.ellipse(len * 0.36, 0, len * 0.2, wid * 0.62, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "rgba(255,190,140,0.5)";
-    for (let j = 0; j < 7; j++) { c.beginPath(); c.arc(len * (0.26 + hash2(k.seed, j + 20) * 0.2), (hash2(k.seed, j + 30) - 0.5) * wid, 0.9 * sc, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = "rgba(0,0,0,0.13)"; c.lineWidth = 3.2 * sc;       // sırt çizgisi koyu
+  c.beginPath(); c.moveTo(sp[0].x, sp[0].y); for (let i = 1; i < 5; i++) c.lineTo(sp[i].x, sp[i].y); c.stroke();
+  c.fillStyle = "rgba(255,255,255,0.09)";                         // pul parıltısı
+  for (let i = 1; i < 5; i++) for (const side of [-1, 1]) {
+    const [, , nx, ny] = nrm(i);
+    c.beginPath(); c.arc(sp[i].x + nx * side * 3.5 * sc, sp[i].y + ny * side * 3.5 * sc, 1.6 * sc, 0, 6.28); c.fill();
   }
-  // pullar: hafif parıltı ve sırt boyunca açık şerit
-  c.strokeStyle = "rgba(255,255,255,0.28)"; c.lineWidth = 2.2 * sc;
-  c.beginPath(); c.moveTo(len * 0.42, 0); c.lineTo(-len * 0.4, 0); c.stroke();
-  c.fillStyle = "rgba(255,255,255,0.10)";
-  for (let j = 0; j < 10; j++) { c.beginPath(); c.arc(-len * 0.35 + j * len * 0.07, (j % 2 ? 1 : -1) * wid * 0.35, 1.3 * sc, 0, Math.PI * 2); c.fill(); }
   c.restore();
-  // sırt yüzgeci: gövdenin ortasından kuyruğa uzanan ince, dalgalı yelken
-  c.beginPath();
-  const sway = Math.sin(ph - 1) * wid * 0.5;
-  c.moveTo(len * 0.15, 0);
-  c.quadraticCurveTo(-len * 0.3, sway, -len * 0.75, sway * 1.6);
-  c.lineTo(-len * 0.55, sway * 0.4);
-  c.closePath();
-  c.fillStyle = `rgba(${fin},0.6)`; c.fill();
-  // gözler: başın iki yanında, gövdeden taşan iri gözler
+  // Sırt yüzgeci: sırt boyunca ince, kuyruğa doğru sallanan yelken
+  const dl = [];
+  for (let i = 1; i <= 5; i++) { const [, , nx, ny] = nrm(i), sw = Math.sin(k.finPh * 0.9 - i * 0.7) * (i - 1) * 0.7 * sc; dl.push({ x: sp[i].x + nx * sw, y: sp[i].y + ny * sw }); }
+  c.strokeStyle = `rgba(${fin},0.7)`; c.lineWidth = 2.4 * sc;
+  c.beginPath(); c.moveTo(dl[0].x, dl[0].y); for (const p of dl) c.lineTo(p.x, p.y); c.stroke();
+  // Gözler: başın yanlarında
   for (const side of [-1, 1]) {
-    const ex = len * 0.36, ey = side * wid * 0.82;
-    c.fillStyle = P.base === "#22242c" ? "#3a3d48" : "#ffd2a0";
-    c.beginPath(); c.arc(ex, ey, 2.4 * sc, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#111";
-    c.beginPath(); c.arc(ex + 0.3 * sc, ey + side * 0.4 * sc, 1.5 * sc, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "rgba(255,255,255,0.8)";
-    c.beginPath(); c.arc(ex - 0.4 * sc, ey - 0.5 * sc, 0.5 * sc, 0, Math.PI * 2); c.fill();
+    const [, , nx, ny] = nrm(0);
+    const ex = sp[0].x + hx * 2.2 * sc + nx * side * 4.6 * sc, ey = sp[0].y + hy * 2.2 * sc + ny * side * 4.6 * sc;
+    c.fillStyle = P.base === "#22242c" ? "#4a4d58" : "#e0a060"; c.beginPath(); c.arc(ex, ey, 1.9 * sc, 0, 6.28); c.fill();
+    c.fillStyle = "#0d0d10"; c.beginPath(); c.arc(ex + nx * side * 0.3 * sc, ey + ny * side * 0.3 * sc, 1.3 * sc, 0, 6.28); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.75)"; c.beginPath(); c.arc(ex - hx * 0.4 * sc, ey - hy * 0.4 * sc, 0.45 * sc, 0, 6.28); c.fill();
   }
-  c.restore();
   c.restore();
 }
 
@@ -1072,7 +1142,7 @@ function drawFlow(time, pal) {
 }
 
 // Akvaryum bitki renkleri (tür sırasıyla): açık yeşil, yeşil, koyu yeşil, zeytin, pas, turuncu, kırmızı kahve, sarı yeşil
-const PLANT_COLORS = ["#b5de4c", "#5fb83a", "#2f7f35", "#8f9a3a", "#b8502e", "#e07a2e", "#8a3a30", "#d6d84a"];
+const PLANT_COLORS = ["#9fd145", "#4fa83a", "#2c6e31", "#7f903a", "#b0502e", "#d9772e", "#7a3a2e", "#b9cf4a"];
 // Işık: taban ve bitkiler çarpanı, su rengi (tint, tintA), ışık oyunu rengi
 const WATER = {
   day:    { lum: [1, 1, 1],          tint: [0.10, 0.36, 0.40], tintA: 0.26, caus: [1.0, 0.97, 0.86].map(v => v * 0.5) },
@@ -1159,6 +1229,199 @@ function generateLilyPads() {
   }
 }
 
+/* ---------- Süsler: batık gemi, deniz yıldızı, sandık, kaya, dal, deniz kabuğu, amfora (üstten bakış) ----------
+   Her süs bir kez küçük bir tuvale çizilir; kumda simgelerden uzak, açık yerlere yerleşir. Simgeler taşınınca yeri tutmayan süs söner, başka yerde belirir. */
+const DECOR_SLOTS = ["ship", "star", "rock", "chest", "wood", "star", "shell", "amphora", "shell", "star", "rock"];
+const DECOR_R = { ship: 125, star: 26, rock: 48, chest: 34, wood: 85, shell: 12, amphora: 40 };
+let decor = [], decorPlanAt = 0;
+function sprite(w, h, draw) {
+  const k = 2, cv = document.createElement("canvas");
+  cv.width = Math.ceil(w * k); cv.height = Math.ceil(h * k);
+  const g = cv.getContext("2d");
+  g.scale(k, k); g.translate(w / 2, h / 2);
+  g.shadowColor = "rgba(20,25,20,0.45)"; g.shadowBlur = 9; g.shadowOffsetX = 5; g.shadowOffsetY = 7;   // kuma düşen gölge
+  draw(g);
+  return { cv, w, h };
+}
+function rnd(seed) { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function makeDecor(type, seed) {
+  const R = rnd(seed);
+  if (type === "star") {
+    const r = 18 + R() * 12, cols = [["#f08a3a", "#c4501f"], ["#d9483c", "#8f2422"], ["#9a5ab0", "#5a2a70"], ["#efbd5c", "#b97a2a"]][(R() * 4) | 0];
+    return sprite(r * 2.6, r * 2.6, g => {
+      g.rotate(R() * 6.28);
+      g.beginPath();
+      for (let i = 0; i <= 10; i++) {
+        const a = i * Math.PI / 5, rr = i % 2 ? r * 0.36 : r * (0.88 + R() * 0.12);
+        const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
+        if (i === 0) g.moveTo(x, y); else { const am = a - Math.PI / 10, rm = i % 2 ? r * 0.55 : r * 0.5; g.quadraticCurveTo(Math.cos(am) * rm, Math.sin(am) * rm, x, y); }
+      }
+      const gr = g.createRadialGradient(-r * 0.1, -r * 0.1, 1, 0, 0, r);
+      gr.addColorStop(0, cols[0]); gr.addColorStop(1, cols[1]);
+      g.fillStyle = gr; g.fill();
+      g.shadowColor = "transparent";
+      g.fillStyle = "rgba(255,240,210,0.55)";                 // kolların üstündeki kabarcıklar
+      for (let i = 0; i < 5; i++) for (let j = 1; j < 6; j++) {
+        const a = i * 2 * Math.PI / 5, d = j * r * 0.15;
+        g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 1.3 - j * 0.12, 0, 6.28); g.fill();
+      }
+      g.beginPath(); g.arc(0, 0, r * 0.14, 0, 6.28); g.fillStyle = "rgba(255,230,200,0.4)"; g.fill();
+    });
+  }
+  if (type === "rock") {
+    const n = 2 + ((R() * 3) | 0);
+    return sprite(118, 100, g => {
+      for (let b = 0; b < n; b++) {
+        const cx = (R() - 0.5) * 50, cy = (R() - 0.5) * 36, rr = 18 + R() * 20, sh = 0.75 + R() * 0.4;
+        g.beginPath();
+        for (let i = 0; i <= 12; i++) { const a = i / 12 * 6.28, q = rr * (0.85 + R() * 0.25); i ? g.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * sh) : g.moveTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q * sh); }
+        g.closePath();
+        const tone = 95 + R() * 50, gr = g.createRadialGradient(cx - rr * 0.35, cy - rr * 0.35, 2, cx, cy, rr * 1.1);
+        gr.addColorStop(0, `rgb(${tone + 60},${tone + 58},${tone + 52})`); gr.addColorStop(1, `rgb(${tone - 45},${tone - 46},${tone - 48})`);
+        g.fillStyle = gr; g.fill();
+        g.save(); g.clip(); g.shadowColor = "transparent";
+        for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${60 + R() * 40},${110 + R() * 50},${50 + R() * 30},${0.25 + R() * 0.35})`; g.beginPath(); g.arc(cx + (R() - 0.3) * rr, cy + (R() - 0.2) * rr, 1 + R() * 3.5, 0, 6.28); g.fill(); }   // yosun lekeleri
+        g.restore();
+      }
+    });
+  }
+  if (type === "chest") {
+    return sprite(80, 72, g => {
+      g.rotate((R() - 0.5) * 0.8);
+      g.fillStyle = "#5a3a1e"; g.fillRect(-26, -6, 52, 30);                  // gövde
+      g.shadowColor = "transparent";
+      g.fillStyle = "#6e4826"; for (let i = 0; i < 4; i++) g.fillRect(-26, -6 + i * 7.5, 52, 6.5);
+      g.fillStyle = "#3e2712"; g.fillRect(-27, -24, 54, 18);                // açık kapak
+      g.fillStyle = "#4e3218"; for (let i = 0; i < 3; i++) g.fillRect(-27, -24 + i * 6, 54, 5);
+      g.fillStyle = "#b48a3a"; for (const x of [-22, 18]) { g.fillRect(x, -24, 4, 48); }   // metal kuşaklar
+      for (let i = 0; i < 26; i++) {                                         // altınlar
+        const x = (R() - 0.5) * 44, y = -4 + R() * 12 + (i > 18 ? 16 + R() * 10 : 0), rr = 2.4 + R() * 1.4;
+        const gr = g.createRadialGradient(x - 0.8, y - 0.8, 0.3, x, y, rr);
+        gr.addColorStop(0, "#fff3b0"); gr.addColorStop(1, "#c8951e");
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, 6.28); g.fill();
+      }
+      g.fillStyle = "rgba(255,240,170,0.9)"; g.beginPath(); g.arc(-4, 2, 1.2, 0, 6.28); g.fill();
+    });
+  }
+  if (type === "wood") {
+    return sprite(190, 110, g => {
+      g.rotate((R() - 0.5) * 1.2);
+      const branch = (x0, y0, x1, y1, cx, cy, w0, w1) => {
+        g.beginPath(); g.moveTo(x0, y0 - w0); g.quadraticCurveTo(cx, cy - (w0 + w1) / 2, x1, y1 - w1); g.lineTo(x1, y1 + w1);
+        g.quadraticCurveTo(cx, cy + (w0 + w1) / 2, x0, y0 + w0); g.closePath();
+        const gr = g.createLinearGradient(0, cy - w0, 0, cy + w0); gr.addColorStop(0, "#8a6a48"); gr.addColorStop(0.5, "#5d4129"); gr.addColorStop(1, "#3a2614");
+        g.fillStyle = gr; g.fill();
+      };
+      branch(-85, 6, 80, -4, 0, 14, 11, 5);
+      branch(-10, 8, 30, 42, 10, 30, 6, 2.5);
+      branch(30, 0, 70, -36, 52, -14, 5, 2);
+      branch(-60, 4, -78, -30, -72, -12, 5, 2);
+      g.shadowColor = "transparent"; g.strokeStyle = "rgba(30,18,8,0.45)"; g.lineWidth = 0.8;   // kabuk dokusu
+      for (let i = 0; i < 14; i++) { const y = 6 + (R() - 0.5) * 14; g.beginPath(); g.moveTo(-80 + R() * 40, y); g.quadraticCurveTo(0, y + 6 * (R() - 0.5), 40 + R() * 35, y - 3); g.stroke(); }
+      for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(80,130,60,${0.25 + R() * 0.3})`; g.beginPath(); g.arc(-70 + R() * 140, 2 + (R() - 0.5) * 14, 1 + R() * 2.5, 0, 6.28); g.fill(); }
+    });
+  }
+  if (type === "shell") {
+    const conch = R() < 0.4;
+    return sprite(34, 34, g => {
+      g.rotate(R() * 6.28);
+      if (conch) {
+        g.beginPath(); g.moveTo(-12, 0); g.quadraticCurveTo(-4, -9, 10, -3); g.quadraticCurveTo(13, 2, 6, 6); g.quadraticCurveTo(-4, 8, -12, 0);
+        const gr = g.createLinearGradient(-12, 0, 12, 0); gr.addColorStop(0, "#f4e2c8"); gr.addColorStop(1, "#d79a6a"); g.fillStyle = gr; g.fill();
+        g.shadowColor = "transparent"; g.strokeStyle = "rgba(150,90,50,0.5)"; g.lineWidth = 0.7;
+        for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(5, 0, 2 + i * 1.6, 2.2, 5.2); g.stroke(); }
+      } else {
+        g.beginPath(); g.moveTo(0, 9); for (let i = 0; i <= 8; i++) { const a = Math.PI + i / 8 * Math.PI; g.lineTo(Math.cos(a) * 11, -2 + Math.sin(a) * 11); } g.closePath();
+        const gr = g.createRadialGradient(0, 6, 1, 0, 0, 13); gr.addColorStop(0, "#fff4ea"); gr.addColorStop(1, ["#e8b49a", "#f0d0a8", "#d8a0b8"][(R() * 3) | 0]); g.fillStyle = gr; g.fill();
+        g.shadowColor = "transparent"; g.strokeStyle = "rgba(160,100,80,0.45)"; g.lineWidth = 0.7;
+        for (let i = 1; i < 8; i++) { const a = Math.PI + i / 8 * Math.PI; g.beginPath(); g.moveTo(0, 9); g.lineTo(Math.cos(a) * 10.5, -2 + Math.sin(a) * 10.5); g.stroke(); }
+      }
+    });
+  }
+  if (type === "amphora") {
+    return sprite(100, 60, g => {
+      g.rotate((R() - 0.5) * 2.4);
+      g.beginPath();
+      g.moveTo(-38, 0); g.bezierCurveTo(-38, -20, 10, -24, 22, -8); g.lineTo(34, -5); g.lineTo(34, 5); g.lineTo(22, 8); g.bezierCurveTo(10, 24, -38, 20, -38, 0);
+      const gr = g.createLinearGradient(0, -22, 0, 22); gr.addColorStop(0, "#d88a5a"); gr.addColorStop(0.45, "#b0603a"); gr.addColorStop(1, "#6e3418");
+      g.fillStyle = gr; g.fill();
+      g.shadowColor = "transparent";
+      g.strokeStyle = "#8a4626"; g.lineWidth = 3; g.beginPath(); g.arc(24, -12, 6, 3.6, 5.8); g.stroke(); g.beginPath(); g.arc(24, 12, 6, 0.5, 2.7); g.stroke();   // kulplar
+      g.fillStyle = "#2a1408"; g.beginPath(); g.ellipse(34, 0, 2.5, 5, 0, 0, 6.28); g.fill();                     // ağız
+      g.strokeStyle = "rgba(60,25,10,0.6)"; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-20, -12); g.lineTo(-12, -4); g.lineTo(-16, 6); g.stroke();   // çatlak
+      for (let i = 0; i < 12; i++) { g.fillStyle = `rgba(90,140,70,${0.2 + R() * 0.3})`; g.beginPath(); g.arc(-30 + R() * 40, (R() - 0.5) * 26, 1 + R() * 3, 0, 6.28); g.fill(); }
+    });
+  }
+  // Batık gemi: yan yatmış ahşap tekne, kırık direk, delikler, yosun ve kuma gömülmüş bir kenar
+  return sprite(270, 150, g => {
+    g.rotate((R() - 0.5) * 0.9);
+    const hull = () => { g.beginPath(); g.moveTo(-112, -6); g.quadraticCurveTo(-70, -40, 40, -34); g.quadraticCurveTo(95, -30, 118, 0); g.quadraticCurveTo(95, 30, 40, 34); g.quadraticCurveTo(-70, 40, -112, 6); g.closePath(); };
+    hull();
+    const gr = g.createLinearGradient(0, -40, 0, 40); gr.addColorStop(0, "#7a5636"); gr.addColorStop(0.55, "#4e341f"); gr.addColorStop(1, "#2c1c0f");
+    g.fillStyle = gr; g.fill();
+    g.save(); hull(); g.clip(); g.shadowColor = "transparent";
+    g.strokeStyle = "rgba(25,14,6,0.6)"; g.lineWidth = 1.2;               // tahtalar
+    for (let i = -32; i <= 32; i += 6.5) { g.beginPath(); g.moveTo(-115, i * 1.05); g.quadraticCurveTo(0, i * 1.25, 118, i * 0.4); g.stroke(); }
+    g.strokeStyle = "rgba(20,10,4,0.5)"; for (let x = -90; x < 110; x += 26) { g.beginPath(); g.moveTo(x, -38); g.lineTo(x + 4, 38); g.stroke(); }   // kaburgalar
+    g.fillStyle = "#4a3420"; g.fillRect(-100, -8, 190, 16);               // güverte kenarı
+    g.fillStyle = "#120a05";                                              // delikler
+    for (const [x, y, w, h] of [[-40, 14, 20, 11], [25, -18, 16, 9], [62, 10, 12, 8]]) { g.beginPath(); g.ellipse(x, y, w / 2, h / 2, 0.3, 0, 6.28); g.fill(); }
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${70 + R() * 40},${120 + R() * 50},${50 + R() * 30},${0.2 + R() * 0.35})`; g.beginPath(); g.arc(-110 + R() * 225, (R() - 0.5) * 70, 1.5 + R() * 5, 0, 6.28); g.fill(); }   // yosun
+    const sand = g.createLinearGradient(0, 14, 0, 40); sand.addColorStop(0, "rgba(204,182,143,0)"); sand.addColorStop(1, "rgba(204,182,143,0.95)");
+    g.fillStyle = sand; g.fillRect(-120, 0, 240, 42);                     // kuma gömülü kenar
+    g.restore();
+    g.shadowColor = "rgba(20,25,20,0.4)";
+    g.fillStyle = "#5c4028"; g.save(); g.translate(-10, -6); g.rotate(-0.35); g.fillRect(0, -3.5, 125, 7); g.restore();   // kırık direk
+    g.fillStyle = "#3a2716"; g.save(); g.translate(30, -24); g.rotate(1.2); g.fillRect(-28, -2.5, 56, 5); g.restore();   // seren
+    g.shadowColor = "transparent";
+    g.fillStyle = "rgba(230,225,210,0.55)"; g.beginPath(); g.moveTo(40, -20); g.quadraticCurveTo(70, -10, 82, -30); g.lineTo(60, -36); g.closePath(); g.fill();   // yırtık yelken
+  });
+}
+// Süsleri yerleştirir: eski süs yerini tutuyorsa kalır; tutmuyorsa söner, uygun başka bir yerde belirir
+function decorFits(x, y, r, self) {
+  if (x < r * 0.6 + 10 || y < r * 0.6 + 10 || x > width - r * 0.6 - 10 || y > height - r * 0.6 - 60) return false;
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; if (sampleSDF(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8) > -60) return false; }   // uzun yapraklar kıyıdan taşar: geniş pay
+  if (sampleSDF(x, y) > -r - 70) return false;
+  return !decor.some(d => d !== self && !d.dying && Math.hypot(d.x - x, d.y - y) < d.r + r + 24);
+}
+function planDecor() {
+  if (!sdfW) return;
+  DECOR_SLOTS.forEach((type, slot) => {
+    const cur = decor.find(d => d.slot === slot && !d.dying);
+    if (cur && decorFits(cur.x, cur.y, cur.r, cur)) return;
+    if (cur) cur.dying = true;
+    const r = DECOR_R[type];
+    for (let a = 0; a < 60; a++) {
+      const x = hash2(slot * 97 + a, 811) * width, y = hash2(slot * 97 + a, 812) * height;
+      if (decorFits(x, y, r, null)) {
+        decor.push({ slot, type, x, y, r, a: 0, rot: (hash2(slot, a) - 0.5) * 0.6, sp: makeDecor(type, slot * 131 + a * 7 + 3) });
+        break;
+      }
+    }
+  });
+}
+function updateDecor(dt) {
+  if (decorPlanAt && performance.now() > decorPlanAt) { decorPlanAt = 0; planDecor(); }
+  for (let i = decor.length - 1; i >= 0; i--) {
+    const d = decor[i];
+    d.a = d.dying ? d.a - dt * 1.2 : Math.min(1, d.a + dt * 0.8);
+    if (d.dying && d.a <= 0) decor.splice(i, 1);
+    else if (!d.dying && (d.type === "ship" || d.type === "chest") && FL.lively > 0 && Math.random() < dt * (d.type === "ship" ? 1.4 : 0.6)) {
+      bubbles.push(createBubble(d.x + (Math.random() - 0.5) * d.r * 0.5, d.y + (Math.random() - 0.5) * d.r * 0.3, 0.6 + Math.random() * 1.1));   // gemiden ve sandıktan kabarcık
+    }
+  }
+}
+function drawDecor() {
+  for (const d of decor) {
+    if (d.a <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha = d.a;
+    ctx.translate(d.x, d.y); ctx.rotate(d.rot);
+    ctx.drawImage(d.sp.cv, -d.sp.w / 2, -d.sp.h / 2, d.sp.w, d.sp.h);
+    ctx.restore();
+  }
+}
+
 function renderScene(time) {
   const pal = PALETTES[params.timeOfDay] || PALETTES.night;
   if (gl && (glDirty || (glTick++ & 1) === 0) && (FL.lively > 0 || glDirty)) { renderGL(animT, pal); glDirty = false; }
@@ -1174,6 +1437,8 @@ function renderScene(time) {
     ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
     ctx.stroke();
   }
+
+  drawDecor();
 
   // Balık gölgeleri, balıklar
   for (const k of kois) drawKoi(ctx, k, pal, true);
@@ -1256,6 +1521,7 @@ function loop(now) {
   const time = (now - startTime) * 0.001;
   if (FL.lively > 0) animT += dt;
   stepIconInterpolation(dt);
+  updateDecor(dt);
   updateEntities(dt, time);
   renderScene(time);
   window.frameN++;
