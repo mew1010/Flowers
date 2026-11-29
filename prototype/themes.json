@@ -181,17 +181,6 @@
                 "Auto"
               ],
               "default": 1
-            },
-            {
-              "key": "treeSize",
-              "label": "Tree size",
-              "hint": "Bigger trees stand farther apart",
-              "options": [
-                "Small",
-                "Medium",
-                "Large"
-              ],
-              "default": 1
             }
           ]
         },

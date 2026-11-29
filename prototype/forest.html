@@ -58,14 +58,14 @@ const LIVELY = [
   { birds: 11, squirrels: 4, butterflies: 16, fireflies: 44, drift: 1.5 },
 ];
 const P = {
-  time: 1, season: 1, treeSize: 1, lively: 2,
+  time: 1, season: 1, lively: 2,
   sigma: 85, wind: 1, birds: 6, squirrels: 2, butterflies: 8, fireflies: 24, drift: 1,    // sigma (açıklık boyu) artık sabit; ayara açılmaz
   warp: 30, quality: 2, cap30: true,
 };
 const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
 applyLively();
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'season', 'treeSize', 'lively'];
+const SLIDERS = ['time', 'season', 'lively'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -675,7 +675,7 @@ KINDS.forEach(([, w, h], i) => boxBuf.set([w / 2 + 6, h + 5, (i % 6) * CELL_TW, 
 let trees = [], growBuf = new Float32Array(0), growDirty = false;const treeBuf = gl.createBuffer(), growVBO = gl.createBuffer();
 // Ekran boyutu ve tohuma göre aday yerler dizilir, y'ye göre uzaktan yakına sıralanır (sonra çizilen öncekini örter)
 function plantTrees() {
-  const size = [1, 1.35, 1.7][P.treeSize] || 1.35;     // ağaç boyu (aralık da birlikte büyür)
+  const size = 1.35;     // ağaç boyu (aralık da birlikte büyür)
   const list = [];
   for (let row = 0, y = 16; y < H + 60; y += 29 * size, row++) {
     for (let col = 0, x = -12 + (row % 2) * 18 * size; x < W + 24; x += 36 * size, col++) {
@@ -984,7 +984,6 @@ function draw(now) {
 // Mevsim değişince ağaç atlası yeniden çizilir; ağaç boyu değişince ağaçlar yeniden dikilir (topraktan yeniden büyür)
 function applyLook(key) {
   if (key === 'season') { gl.deleteTexture(atlasTex); atlasTex = makeTreeAtlas(); }
-  else { plantTrees(); birds.length = 0; bits.length = 0; aimTrees(); }
 }
 let iconsSeen = false;
 // Geçiş canlandırmasını atlayıp son görüntüyü çizer
@@ -1028,7 +1027,7 @@ function applySettings(v) {
     if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     P[k] = v[k];
     if (k === 'lively') { applyLively(); bird = true; ForestLife.setLively(P.lively); }
-    else if (k === 'season' || k === 'treeSize') applyLook(k);
+    else if (k === 'season') applyLook(k);
   }
   if (field && FB) refresh();
   if (bird) syncBirds();

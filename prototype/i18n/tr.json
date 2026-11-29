@@ -6,8 +6,7 @@
     "shade": "Simgeleri gölgelendir",
     "shadeTitle": "Simgelerin ve adlarının arkasına yumuşak bir gölge koyar; okumak kolaylaşır",
     "themes": "Temalar",
-    "collectionTitle": "Manzaranızı bulun.",
-    "collectionSubtitle": "Simgeleriniz manzaranın bir parçası olsun.",
+    "collectionTitle": "Bir tema seçin",
     "fps": "Akıcılık",
     "fpsTitle": "60 fps daha akıcıdır ama daha fazla güç ve ekran kartı kullanır; 15 fps fanı ve pili en az yorar. Pille çalışırken ya da 5 dakika dokunulmayınca duvar kâğıdı 15 fps'e iner",
     "quality": "Kalite",
@@ -51,8 +50,6 @@
     "sideSound": "Ses",
     "sideDesktop": "Masaüstü",
     "changedTag": "değişti",
-    "surprise": "Şaşırt beni",
-    "surpriseTitle": "Rastgele bir sahne seç",
     "resetAll": "Tümünü sıfırla",
     "resetAllTitle": "Bu temanın tüm ayarlarını varsayılana döndür",
     "badgeOn": "Kullanımda",
@@ -123,7 +120,6 @@
       "groups": ["Görünüm", "Yaşam"],
       "params": {
         "season": {"label": "Mevsim", "hint": "Ağaçların ve çimenin rengi mevsime göre değişir; kışın kar yağmıştır. Otomatik takvime uyar", "options": ["İlkbahar", "Yaz", "Sonbahar", "Kış", "Otomatik"]},
-        "treeSize": {"label": "Ağaç boyu", "hint": "Büyük ağaçlar daha seyrek durur", "options": ["Küçük", "Orta", "Büyük"]},
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
         "lively": {"label": "Canlılık", "hint": "Ormandaki kuş, sincap, kelebek, ateş böceği, geyik, tavşan, tilki, kirpi ve baykuş sayısı; Yok seçilince orman durur", "options": ["Yok", "Az", "Normal", "Çok"]}
       }

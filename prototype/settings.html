@@ -102,9 +102,6 @@
   .themes { grid-area: strip; min-width: 0; margin-top: 14px; }
   .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; }
   .collection-head h1 { font-size: 15px; font-weight: 650; }
-  .surprise { margin-left: auto; display: flex; align-items: center; gap: 7px; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; flex: none; }
-  .surprise:hover { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
-  .collection-head p { overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
   .theme-list { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
@@ -158,7 +155,7 @@
   .param.changed .plabel .tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* yalnız ekran okuyucu için */
   .param .value { min-width: 3.2em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .param.changed .plabel > span:nth-child(2)::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
-  .param .dd { width: 176px; }
+  .param .dd { width: 136px; }
   .param .track { width: 140px; }
 
   /* ---------- Genel ayarlar paneli: önizlemenin sağında (eski çark menüsü) ---------- */
@@ -348,9 +345,7 @@
 
   <section class="themes">
     <div class="collection-head">
-      <h1 data-i18n="collectionTitle">Find your scenery.</h1>
-      <p data-i18n="collectionSubtitle">Make your icons part of the landscape.</p>
-      <button type="button" class="surprise" id="surprise" data-i18n-title="surpriseTitle" title="Pick a random scenery"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1" fill="currentColor"/><circle cx="15" cy="15" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></span><span data-i18n="surprise">Surprise me</span></button>
+      <h1 data-i18n="collectionTitle">Choose a theme</h1>
     </div>
     <div class="theme-list" id="themes"></div>
   </section>
@@ -512,13 +507,6 @@ function renderThemes() {
     (soon.length ? `<h2 class="upcoming-title">${t('badgeSoon')}</h2><div class="upcoming">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
   fadeThemes();
 }
-$('surprise').addEventListener('click', () => {
-  const ready = state.registry.themes.filter(th => th.status === 'ready' && th.id !== state.theme);
-  if (!ready.length) return;
-  state.theme = ready[Math.floor(Math.random() * ready.length)].id;
-  send({ t: 'theme', id: state.theme });
-  showTheme();
-});
 // Tema şeridi yataydır: fare tekerleği sağa sola kaydırır
 // Şerit taşıyorsa kenarda solma: daha fazla tema olduğunu gösterir
 const fadeThemes = () => { const l = $('themes'); l.classList.toggle('fade-l', l.scrollLeft > 2); l.classList.toggle('fade-r', l.scrollLeft + l.clientWidth < l.scrollWidth - 2); };
@@ -565,7 +553,7 @@ const G = {
 };
 // ayar anahtarı → etiket rozeti
 const KEY_CHIP = {
-  time: G.auto, season: G.leaf, lively: G.paw, treeSize: G.tree,
+  time: G.auto, season: G.leaf, lively: G.paw,
   showCat: G.cat, showDecor: G.flower, showFauna: G.fly,
   vehicles: G.car, boats: G.boat, life: G.walk,
   sigma: G.ruler, birds: G.bird
@@ -575,7 +563,6 @@ const OPT_CHIPS = {
   time: [G.auto, G.sun, G.dusk, G.moon],
   lively: [G.ban, G.bars1, G.bars2, G.bars3],
   toggle: [G.eyeoff, G.eye],
-  treeSize: [G.tree, G.tree, G.tree],
   season: [G.spring, G.sun, G.leaf, G.snow, G.auto]
 };
 const chipHTML = (icon, small) => `<span class="chip${small ? ' sm' : ''}" aria-hidden="true">${SVG(icon)}</span>`;
