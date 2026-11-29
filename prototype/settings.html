@@ -652,6 +652,7 @@ function layoutPreview() {
   $('previewBox').style.height = Math.floor(s.h * k) + 'px';
   frame.style.width = s.w + 'px'; frame.style.height = s.h + 'px';
   frame.style.transform = `scale(${k})`;
+  state.previewScale = k * (window.devicePixelRatio || 1);   // önizleme bu ölçekte çizilir: görünenden fazla piksel hesaplanmaz
 }
 new ResizeObserver(layoutPreview).observe($('stage'));   // pencere boyutu ya da uyarılar değişince de yeniden hesaplanır
 addEventListener('message', e => {
@@ -671,7 +672,7 @@ function showTheme() {
   renderThemes();
   renderControls();
   layoutPreview();
-  frame.src = themeById(state.theme).page + '?preview=1';
+  frame.src = themeById(state.theme).page + '?preview=1&ps=' + (state.previewScale || 0.45).toFixed(2);
 }
 
 /* ---------- Ana programla iletişim ---------- */

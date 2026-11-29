@@ -57,6 +57,7 @@ canvas{position:fixed;top:0;left:0;width:100%;height:100%;display:block;pointer-
 const QS = new URLSearchParams(location.search);
 const WALL = QS.has("wallpaper");
 const PREVIEW = QS.has("preview");
+const PREVIEW_SCALE = Math.min(0.6, Math.max(0.2, +QS.get('ps') || 0.45));   // önizleme kutusunun ekrandaki gerçek boyutu (ayar sayfası verir)
 
 const DEFAULT_PARAMS = {
   adaptive: 1,
@@ -1845,7 +1846,7 @@ function handleResize() {
   const rect = document.documentElement.getBoundingClientRect();
   width = rect.width || window.innerWidth || 1920;
   height = rect.height || window.innerHeight || 1080;
-  dpr = Math.min(window.devicePixelRatio || 1, 1.5) * (PREVIEW ? 0.6 : FL.res);
+  dpr = PREVIEW ? PREVIEW_SCALE : Math.min(window.devicePixelRatio || 1, 1.5) * FL.res;
   mainCanvas.width = Math.round(width * dpr);
   mainCanvas.height = Math.round(height * dpr);
   const gs = Math.min(dpr, 1.25);                       // taban ve bitkiler saklandığı için her kare yalnız su ışığı hesaplanır                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
