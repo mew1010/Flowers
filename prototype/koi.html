@@ -60,7 +60,7 @@ const PREVIEW = QS.has("preview");
 const DEFAULT_PARAMS = {
   adaptive: 1,
   timeOfDay: "night",     // "day" | "sunset" | "night" (or 0 | 1 | 2)
-  koiCount: 14,           // 4 .. 30
+  koiCount: 28,           // 4 .. 30
   lanternCount: 0,       // 0 .. 25
   islandMargin: 44,       // 24 .. 72 (Radius around icons)
   bridgeDistance: 230,    // 100 .. 360 (Max distance to build wooden bridge)
@@ -547,6 +547,7 @@ let lanterns = [];
 let ripples = [];
 let petals = [];
 let baits = [];
+let bubbles = [];
 
 const KOI_PATTERNS = [
   { base: "#f7f9fc", spots: ["#e83f25", "#f05423"], headSpot: true },  // Kohaku (White + Red)
@@ -559,8 +560,8 @@ function createKoi(i) {
   let x = hash2(i, 301) * width;
   let y = hash2(i, 302) * height;
   // Ensure spawns in water
-  for (let a = 0; a < 15; a++) {
-    if (sampleSDF(x, y) < -18) break;
+  for (let a = 0; a < 200; a++) {
+    if (sampleSDF(x, y) < -26) break;
     x = Math.random() * width;
     y = Math.random() * height;
   }
@@ -582,6 +583,10 @@ function createKoi(i) {
     pattern: KOI_PATTERNS[i % KOI_PATTERNS.length],
     seed: i * 31
   };
+}
+
+function createBubble(x, y, r) {
+  return { x, y, r, ph: Math.random() * 6.28, age: 0, life: 2.5 + Math.random() * 3.5, vx: (Math.random() - 0.5) * 8, vy: -4 - Math.random() * 8 };
 }
 
 function createLantern(i) {
@@ -640,18 +645,38 @@ function updateEntities(dt, time) {
     if (baits[i].life <= 0) baits.splice(i, 1);
   }
 
+  // Kabarcıklar: göletin dibinden ve balıkların ağzından çıkar, yukarı yüzeye doğru büyür, savrulur ve patlar
+  if (bubbles.length < 70 && Math.random() < dt * 5) {
+    const bx = Math.random() * width, by = Math.random() * height;
+    if (sampleSDF(bx, by) < -30) {
+      const n = 1 + (Math.random() * 4 | 0);
+      for (let q = 0; q < n; q++) bubbles.push(createBubble(bx + (Math.random() - 0.5) * 14, by + (Math.random() - 0.5) * 14, 0.4 + Math.random() * 0.9));
+    }
+  }
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const bb = bubbles[i];
+    bb.age += dt;
+    bb.x += (bb.vx + Math.sin(bb.age * 2.4 + bb.ph) * 5) * dt;
+    bb.y += (bb.vy + Math.cos(bb.age * 1.9 + bb.ph) * 3) * dt;
+    bb.r += dt * 0.5;
+    if (bb.age > bb.life || sampleSDF(bb.x, bb.y) > -8) {
+      if (bb.age > bb.life * 0.7 && sampleSDF(bb.x, bb.y) < -8) addRipple(bb.x, bb.y, 9, 0.35);   // yüzeyde patlar
+      bubbles.splice(i, 1);
+    }
+  }
+
   // Update Koi Fish with Island Avoidance & Spine Kinematics
   for (let i = 0; i < kois.length; i++) {
     const k = kois[i];
     k.swimPhase += dt * (4.8 + k.speed * 0.05);
 
     // Look ahead for island collision
-    const lookDist = 38 * k.scale;
+    const lookDist = 52 * k.scale;
     const aheadX = k.x + Math.cos(k.ang) * lookDist;
     const aheadY = k.y + Math.sin(k.ang) * lookDist;
     const sdfAhead = sampleSDF(aheadX, aheadY);
 
-    if (sdfAhead > -16) {
+    if (sdfAhead > -22) {
       // Steer away from island shore using SDF gradient
       const [gx, gy] = sampleSDFGradient(aheadX, aheadY);
       const escapeAng = Math.atan2(-gy, -gx);
@@ -694,15 +719,23 @@ function updateEntities(dt, time) {
     const curSpeed = baits.length > 0 ? k.speed * 1.45 : k.scared ? k.speed * 1.5 : k.speed;
     k.scared = 0;
 
+    const prevX = k.x, prevY = k.y;
     k.x += Math.cos(moveAng) * curSpeed * dt;
     k.y += Math.sin(moveAng) * curSpeed * dt;
 
-    // Emergency push out if trapped inside newly moved icon island
-    const curSdf = sampleSDF(k.x, k.y);
-    if (curSdf > -6) {
+    // Balık yalnız suda kalır: kıyıya (kara ya da kıyı şeridi) girecek adım geri alınır, burun karadan çevrilir
+    let curSdf = sampleSDF(k.x, k.y);
+    if (curSdf > -12) {
       const [gx, gy] = sampleSDFGradient(k.x, k.y);
-      k.x -= gx * (curSdf + 10);
-      k.y -= gy * (curSdf + 10);
+      if (sampleSDF(prevX, prevY) < curSdf && sampleSDF(prevX, prevY) < -12) { k.x = prevX; k.y = prevY; }
+      k.targetAng = Math.atan2(-gy, -gx);
+      k.ang += (((k.targetAng - k.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * 0.5;
+    }
+    // Simgeler oynayıp ada balığın üstüne geldiyse sudaki en yakın yere itilir
+    for (let g = 0; g < 4 && (curSdf = sampleSDF(k.x, k.y)) > -10; g++) {
+      const [gx, gy] = sampleSDFGradient(k.x, k.y);
+      k.x -= gx * (curSdf + 14);
+      k.y -= gy * (curSdf + 14);
     }
 
     // Inverse kinematics for spine segments
@@ -721,6 +754,9 @@ function updateEntities(dt, time) {
       cur.x = prev.x + ((dx + perpX) / dist) * k.segLen;
       cur.y = prev.y + ((dy + perpY) / dist) * k.segLen;
     }
+
+    // Ağızdan ara sıra kabarcık
+    if (Math.random() < dt * 0.9) bubbles.push(createBubble(k.x + Math.cos(k.ang) * 7 * k.scale, k.y + Math.sin(k.ang) * 7 * k.scale, 0.5 + Math.random() * 0.6));
 
     // Occasional subtle wake ripple
     if (Math.random() < 0.015) {
@@ -868,6 +904,40 @@ function drawKoi(c, k, pal, isShadow) {
   c.restore();
 }
 
+// Akan su katmanı: SDF ızgarası çözünürlüğünde, her karede iki kayan gürültünün kesiştiği ince çizgiler; karaya çizilmez
+const flowCanvas = document.createElement("canvas");
+const flowCtx = flowCanvas.getContext("2d");
+let flowImg = null;
+function drawFlow(time, pal) {
+  if (sdfW === 0 || params.waveIntensity <= 0.05) return;
+  if (flowCanvas.width !== sdfW || flowCanvas.height !== sdfH || !flowImg) {
+    flowCanvas.width = sdfW; flowCanvas.height = sdfH;
+    flowImg = flowCtx.createImageData(sdfW, sdfH);
+  }
+  const d = flowImg.data, col = hexToRgb(pal.glow), amp = Math.min(1.6, params.waveIntensity);
+  const t = time * 0.55;
+  for (let gy = 0; gy < sdfH; gy++) {
+    for (let gx = 0; gx < sdfW; gx++) {
+      const idx = gy * sdfW + gx, p = idx * 4, v = sdfGrid[idx];
+      if (v > -3) { d[p + 3] = 0; continue; }
+      const x = gx * 0.085, y = gy * 0.085;
+      // iki katman: yavaş çapraz akıntı ve ters yönde ince dalgacık
+      const l1 = 1 - Math.min(1, Math.abs(valueNoise(x + t * 0.5, y + t * 0.18) - valueNoise(x * 1.03 - t * 0.3 + 31, y * 1.03 + t * 0.4 + 17)) / 0.045);
+      const l2 = 1 - Math.min(1, Math.abs(valueNoise(x * 2.1 - t * 0.7 + 9, y * 2.1 + t * 0.25) - valueNoise(x * 2.2 + t * 0.4 + 70, y * 2.2 - t * 0.5)) / 0.04);
+      const near = Math.min(1, (-v - 3) / 40);                 // kıyıdan uzaklaştıkça güçlenir
+      const far = 1 - Math.min(0.55, Math.max(0, (-v - 100) / 220));   // derinde biraz sönük
+      const a = (l1 * 0.15 + l2 * 0.08) * near * far * amp;
+      d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = Math.max(0, Math.min(255, a * 255));
+    }
+  }
+  flowCtx.putImageData(flowImg, 0, 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(flowCanvas, 0, 0, sdfW * SDF_SCALE, sdfH * SDF_SCALE);
+  ctx.restore();
+}
+
 function renderScene(time) {
   const pal = PALETTES[params.timeOfDay] || PALETTES.night;
   const scale = mainCanvas._scale || dpr;
@@ -920,6 +990,9 @@ function renderScene(time) {
     }
   }
 
+  // 2b. Akan su: yüzeyde ince, yavaşça kayan ışık çizgileri (sahildeki akıntı çizgilerine benzer)
+  drawFlow(time, pal);
+
   // 3. Draw Koi Shadows on Lagoon Floor
   for (const k of kois) drawKoi(ctx, k, pal, true);
 
@@ -939,6 +1012,20 @@ function renderScene(time) {
     ctx.beginPath();
     ctx.arc(b.x, b.y, 2.8, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // 5b. Kabarcıklar
+  for (const bb of bubbles) {
+    const fade = Math.min(1, bb.age * 3) * Math.min(1, (bb.life - bb.age) * 2);
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = `rgba(215,245,255,${(0.55 * fade).toFixed(3)})`;
+    ctx.fillStyle = `rgba(190,235,255,${(0.10 * fade).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(bb.x, bb.y, bb.r * 2.2 + 0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255,255,255,${(0.8 * fade).toFixed(3)})`;
+    ctx.fillRect(bb.x - bb.r * 0.9, bb.y - bb.r * 0.9, Math.max(0.8, bb.r * 0.7), Math.max(0.8, bb.r * 0.7));
   }
 
   // 6. Draw Lily Pads & Lotus Flowers in Shallow Reefs
@@ -1184,7 +1271,7 @@ function applyParams(newParams) {
 // Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
 const FL = { time: 3, lively: 2, res: 1 };
 const FL_DEFAULTS = Object.assign({}, FL);
-const LIVELY = [{ koiCount: 4 }, { koiCount: 8 }, { koiCount: 14 }, { koiCount: 22 }];
+const LIVELY = [{ koiCount: 8 }, { koiCount: 16 }, { koiCount: 28 }, { koiCount: 44 }];
 let flFps = 30, flCap30 = true;
 function syncPhase() {
   const art = document.getElementById("art");
