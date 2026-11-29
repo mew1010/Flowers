@@ -29,7 +29,7 @@ canvas{position:fixed;top:0;left:0;width:100%;height:100%;display:block;pointer-
 </style>
 </head>
 <body>
-<div id="art"><canvas id="mainCanvas"></canvas></div>
+<div id="art"><canvas id="glCanvas"></canvas><canvas id="mainCanvas"></canvas></div>
 <script src="daylight.js"></script>
 <script src="icon-shade.js"></script>
 <div id="ui-layer"></div>
@@ -162,11 +162,10 @@ function fbm(x, y) {
  * 3. CANVAS & STATIC CACHE INITIALIZATION (AGENTS.md compliant)
  * ============================================================================ */
 const mainCanvas = document.getElementById("mainCanvas");
-const ctx = mainCanvas.getContext("2d", { alpha: false });
+const ctx = mainCanvas.getContext("2d");
+const glCanvas = document.getElementById("glCanvas");
 
 // Offscreen static cache for terrain, water depth, islands, bridges, and trees
-const terrainCanvas = document.createElement("canvas");
-const terrainCtx = terrainCanvas.getContext("2d");
 
 // Low-res SDF grid for fast per-pixel organic island rendering & physics queries
 const SDF_SCALE = 6; // 1 SDF cell = 6x6 CSS pixels
@@ -226,10 +225,9 @@ function setIconsInput(rawList) {
   }
 }
 
-let finePending = false, lastMoveT = 0;
 function stepIconInterpolation(dt) {
   let moved = false;
-  const speed = Math.min(1, dt * 11);
+  const speed = Math.min(1, dt * 12);
   for (const ic of currentIcons) {
     if (ic.tx !== undefined) {
       const dx = ic.tx - ic.x, dy = ic.ty - ic.y, dr = ic.tr - ic.r;
@@ -239,16 +237,14 @@ function stepIconInterpolation(dt) {
         ic.cx = ic.x + ic.w * 0.5;
         ic.cy = ic.y + ic.h * 0.5;
         ic.r += dr * speed;
-        ic.alpha = Math.min(1, (ic.alpha || 1) + dt * 2.5);
+        ic.alpha = Math.min(1, (ic.alpha || 1) + dt * 3);
         moved = true;
       } else {
         ic.x = ic.tx; ic.y = ic.ty; ic.cx = ic.tcx; ic.cy = ic.tcy; ic.r = ic.tr; ic.alpha = 1;
       }
     }
   }
-  const now = performance.now();
-  if (moved) { rebuildTerrainCache(false); terrainDirty = false; finePending = true; lastMoveT = now; }
-  else if (terrainDirty || (finePending && now - lastMoveT > 180)) { rebuildTerrainCache(true); terrainDirty = false; finePending = false; }
+  if (moved || terrainDirty) { rebuildTerrainCache(); terrainDirty = false; }
 }
 
 /* ============================================================================
@@ -269,16 +265,13 @@ function sampleSDFGradient(px, py) {
   return [dx / len, dy / len];
 }
 
-function rebuildTerrainCache(fine = true) {
+// SDF yalnız fizik (balık, kabarcık) ve gölgelendirici için hesaplanır; su ve yosunu GPU her karede çizer
+function computeSDF() {
   if (width <= 0 || height <= 0) return;
   sdfW = Math.ceil(width / SDF_SCALE);
   sdfH = Math.ceil(height / SDF_SCALE);
   if (sdfGrid.length !== sdfW * sdfH) sdfGrid = new Float32Array(sdfW * sdfH);
-
-  const pal = PALETTES[params.timeOfDay] || PALETTES.night;
-  const k = 38; // Smooth minimum (metaball) blending factor
-
-  // 1. Compute Smooth SDF Grid around all desktop icons
+  const k = 38;
   for (let gy = 0; gy < sdfH; gy++) {
     const py = (gy + 0.5) * SDF_SCALE;
     for (let gx = 0; gx < sdfW; gx++) {
@@ -286,326 +279,100 @@ function rebuildTerrainCache(fine = true) {
       let res = 0;
       for (let i = 0; i < currentIcons.length; i++) {
         const ic = currentIcons[i];
-        const dx = px - ic.cx;
-        const dy = py - ic.cy;
-        const rad0 = params.islandMargin * (ic.alpha || 1) + 230;     // 230 px'ten uzak simgenin etkisi önemsiz (exp(-d/k))
-        if (Math.abs(dx) > ic.w * 0.28 + rad0 || Math.abs(dy) > ic.h * 0.3 + rad0) continue;
-        // Rounded box + organic noise distance
-        const qx = Math.abs(dx) - ic.w * 0.28;
-        const qy = Math.abs(dy) - ic.h * 0.30;
-        const boxDist = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0);
+        const dx = px - ic.cx, dy = py - ic.cy;
         const rad = params.islandMargin * (ic.alpha || 1);
-        const d = boxDist - rad;
-        res += Math.exp(-d / k);
+        const cut = rad + 230;                                      // uzak simgenin etkisi önemsiz
+        if (Math.abs(dx) > ic.w * 0.28 + cut || Math.abs(dy) > ic.h * 0.3 + cut) continue;
+        const qx = Math.abs(dx) - ic.w * 0.28, qy = Math.abs(dy) - ic.h * 0.30;
+        const boxDist = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0);
+        res += Math.exp(-(boxDist - rad) / k);
       }
       const rawDist = res > 1e-9 ? -k * Math.log(res) : 500;
-      // Add subtle coastline organic noise
-      const n = (fbm(px * 0.014, py * 0.014) - 0.5) * 26;
-      // Positive inside island, negative in water
-      sdfGrid[gy * sdfW + gx] = -(rawDist + n);
-    }
-  }
-
-  // 2. Renk haritası: ada hareket ederken hızlı (SDF çözünürlüğü), durulunca ince (2 px; kıyı, yosun ve su bantları keskin)
-  const cs = fine ? 3 : SDF_SCALE;                          // piksel hücresi (CSS px)
-  const pw = Math.ceil(width / cs), ph = Math.ceil(height / cs);
-  const offImgCanvas = document.createElement("canvas");
-  offImgCanvas.width = pw;
-  offImgCanvas.height = ph;
-  const offCtx = offImgCanvas.getContext("2d");
-  const imgData = offCtx.createImageData(pw, ph);
-  const data = imgData.data;
-
-  const sandRGB = hexToRgb(pal.sand);
-  const grassOutRGB = hexToRgb(pal.grassOuter);
-  const grassInRGB = hexToRgb(pal.grassInner);
-  const inv = 1 / SDF_SCALE;
-  const sdfAt = (u, w) => {                                   // SDF'nin çift doğrusal örneği (u, w: ızgara birimi)
-    const x0 = Math.max(0, Math.min(sdfW - 1, Math.floor(u))), y0 = Math.max(0, Math.min(sdfH - 1, Math.floor(w)));
-    const x1 = Math.min(sdfW - 1, x0 + 1), y1 = Math.min(sdfH - 1, y0 + 1);
-    const fx = Math.max(0, Math.min(1, u - x0)), fy = Math.max(0, Math.min(1, w - y0));
-    const a = sdfGrid[y0 * sdfW + x0], b = sdfGrid[y0 * sdfW + x1], c = sdfGrid[y1 * sdfW + x0], d = sdfGrid[y1 * sdfW + x1];
-    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-  };
-
-  for (let py = 0; py < ph; py++) {
-    for (let px = 0; px < pw; px++) {
-      const wx = (px + 0.5) * cs, wy = (py + 0.5) * cs;      // dünya koordinatı (CSS px)
-      const gx = wx * inv, gy = wy * inv;                     // eski SDF hücre birimi: gürültü ölçekleri aynı kalır
-      let v = sdfAt(gx - 0.5, gy - 0.5);                      // > 0 ada, < 0 su
-      if (fine) v += (fbm(wx * 0.05 + 90, wy * 0.05 + 40) - 0.5) * 7 + (valueNoise(wx * 0.22, wy * 0.22) - 0.5) * 2.4;   // kıyı çizgisine ince tırtık
-      const n = valueNoise(gx * 0.12, gy * 0.12);
-      let r, g, b;
-
-      if (v < -95) {
-        const t = Math.min(1, (-v - 95) / 180);
-        r = lerp(pal.mid[0], pal.deep[0], t);
-        g = lerp(pal.mid[1], pal.deep[1], t);
-        b = lerp(pal.mid[2], pal.deep[2], t);
-      } else if (v < -32) {
-        const t = (v + 95) / 63;
-        r = lerp(pal.mid[0], pal.shallow[0], t);
-        g = lerp(pal.mid[1], pal.shallow[1], t);
-        b = lerp(pal.mid[2], pal.shallow[2], t);
-      } else if (v < 0) {
-        const t = (v + 32) / 32;
-        r = lerp(pal.shallow[0], pal.reef[0], t);
-        g = lerp(pal.shallow[1], pal.reef[1], t);
-        b = lerp(pal.shallow[2], pal.reef[2], t);
-      } else if (v < 7) {
-        const t = v / 7;
-        r = lerp(pal.reef[0], sandRGB[0], t * 0.85 + 0.15);
-        g = lerp(pal.reef[1], sandRGB[1], t * 0.85 + 0.15);
-        b = lerp(pal.reef[2], sandRGB[2], t * 0.85 + 0.15);
-      } else {
-        // Yosun: birkaç yeşil ton büyük lekeler halinde birbirine karışır, kıyıya doğru koyulaşır, ince ben dokusu eklenir
-        const M = pal.moss, mn = M.length;
-        const f = fbm(gx * 0.075 + 11, gy * 0.075 + 7) * (mn - 1);
-        const i0 = Math.min(mn - 2, Math.floor(f)), ft = f - i0;
-        const c0 = mossRGB(M, i0), c1 = mossRGB(M, i0 + 1);
-        const grain = (valueNoise(wx * 0.09, wy * 0.09) - 0.5) * 22 + (valueNoise(wx * 0.21 + 40, wy * 0.21) - 0.5) * 12
-          + (fine ? (hash2(px, py) - 0.5) * 14 : 0);
-        const edge = Math.min(1, (v - 7) / 24);
-        const dark = lerp(0.55, 1, edge);
-        r = (lerp(c0[0], c1[0], ft) + grain) * dark;
-        g = (lerp(c0[1], c1[1], ft) + grain) * dark;
-        b = (lerp(c0[2], c1[2], ft) + grain * 0.6) * dark;
-        if (v < 14) {
-          const w = (14 - v) / 7;
-          r = lerp(r, sandRGB[0], w * 0.6); g = lerp(g, sandRGB[1], w * 0.6); b = lerp(b, sandRGB[2], w * 0.6);
-        }
-      }
-
-      // Kara üstünde yönlü tepe gölgesi
-      if (v > 0) {
-        const ds = SDF_SCALE * 0.5;
-        const sl = (sdfAt(gx - 0.5, gy - 0.5) - sdfAt(gx - 0.5 - 0.5, gy - 0.5)) * pal.sunDir[0] + (sdfAt(gx - 0.5, gy - 0.5) - sdfAt(gx - 0.5, gy - 0.5 - 0.5)) * pal.sunDir[1];
-        const shade = Math.max(-18, Math.min(18, sl * 4.4));
-        r = Math.max(0, Math.min(255, r + shade));
-        g = Math.max(0, Math.min(255, g + shade));
-        b = Math.max(0, Math.min(255, b + shade));
-      } else if (fine && v > -30) {
-        // Sığ suda yumuşak taban dokusu: kum benekleri
-        const sp = (valueNoise(wx * 0.11 + 5, wy * 0.11) - 0.5) * 9 * (1 + v / 30);
-        r += sp * 0.6; g += sp; b += sp * 0.9;
-      }
-
-      const p = (py * pw + px) * 4;
-      data[p] = r; data[p + 1] = g; data[p + 2] = b; data[p + 3] = 255;
-    }
-  }
-  offCtx.putImageData(imgData, 0, 0);
-
-  // 3. Draw Upscaled Smooth Terrain onto Full-Res Offscreen Cache
-  terrainCtx.save();
-  terrainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  terrainCtx.imageSmoothingEnabled = true;
-  terrainCtx.imageSmoothingQuality = "high";
-  terrainCtx.drawImage(offImgCanvas, 0, 0, pw * cs, ph * cs);
-
-  // Yosun ve çim: kara üstüne gerçek ot tutamları. Her tutam merkezden yayılan, kavisli, boyu farklı yapraklardan oluşur;
-  // iç kısım uzun ve yoğun, kıyıya doğru kısa ve seyrek. Önce gölge, sonra renk kovaları, en son açık uç vurguları çizilir (kova başına tek vuruş)
-  if (!fine) {
-    const clumps = Math.min(2500, Math.round(width * height / 900));
-    for (let i = 0; i < clumps; i++) {
-      const px = hash2(i, 301) * width, py = hash2(i, 302) * height;
-      if (sampleSDF(px, py) < 9) continue;
-      terrainCtx.globalAlpha = 0.3 + hash2(i, 305) * 0.35;
-      terrainCtx.fillStyle = pal.moss[Math.floor(hash2(i, 303) * pal.moss.length)];
-      terrainCtx.beginPath();
-      terrainCtx.arc(px, py, 1 + hash2(i, 304) * 3, 0, 6.2832);
-      terrainCtx.fill();
-    }
-    terrainCtx.globalAlpha = 1;
-  } else {
-    const M = pal.moss, mn = M.length;
-    const shadowPath = new Path2D();
-    const buckets = [];
-    for (let i = 0; i < mn * 2; i++) buckets.push(new Path2D());
-    const tipPath = new Path2D();
-    const leafPaths = [new Path2D(), new Path2D(), new Path2D()];
-    const tufts = Math.min(26000, Math.round(width * height / 70));
-    for (let i = 0; i < tufts; i++) {
-      const cx = hash2(i, 401) * width, cy = hash2(i, 402) * height;
-      const sv = sampleSDF(cx, cy);
-      if (sv < 10) continue;
-      const patch = fbm(cx * 0.011 + 3, cy * 0.011 + 8);             // yoğun / seyrek yamalar
-      if (hash2(i, 403) > 0.25 + patch * 0.95) continue;
-      const inner = Math.min(1, (sv - 10) / 34);                      // 0: kıyı, 1: iç
-      const reach = (3.5 + inner * 9.5) * (0.65 + hash2(i, 404) * 0.8);   // yaprak boyu
-      const blades = 4 + ((hash2(i, 405) * 5) | 0);
-      const base = hash2(i, 406) * 6.2832;
-      const ci = Math.min(mn - 1, Math.floor((patch * 1.4 + hash2(i, 407) * 0.5) * mn * 0.7));
-      const wide = hash2(i, 408) < 0.35 ? 1 : 0;
-      for (let b = 0; b < blades; b++) {
-        const ang = base + (b / blades) * 6.2832 + (hash2(i * 13 + b, 409) - 0.5) * 0.7;
-        const len = reach * (0.45 + hash2(i * 13 + b, 410) * 0.75);   // kısalı uzunlu
-        const bend = (hash2(i * 13 + b, 411) - 0.5) * 0.9;            // yaprak kıvrımı
-        const ex = cx + Math.cos(ang + bend) * len, ey = cy + Math.sin(ang + bend) * len;
-        const mx = cx + Math.cos(ang - bend * 0.8) * len * 0.55, my = cy + Math.sin(ang - bend * 0.8) * len * 0.55;
-        shadowPath.moveTo(cx + 1, cy + 1.6); shadowPath.quadraticCurveTo(mx + 1, my + 1.6, ex + 1.2, ey + 1.8);
-        const bk = buckets[((ci + (b % 2)) % mn) * 2 + wide];
-        bk.moveTo(cx, cy); bk.quadraticCurveTo(mx, my, ex, ey);
-        if (len > reach * 0.8) {                                       // uzun yaprağın ucu açık renk
-          const tx = cx + (ex - cx) * 0.62 + (mx - cx) * 0.0, ty = cy + (ey - cy) * 0.62;
-          tipPath.moveTo(tx, ty); tipPath.lineTo(ex, ey);
-        }
-      }
-      if (hash2(i, 412) < 0.07 && inner > 0.3) {                      // arada küçük, geniş yapraklar (yonca / eğrelti)
-        const lp = leafPaths[(hash2(i, 413) * 3) | 0];
-        for (let l = 0; l < 3; l++) {
-          const la = base + l * 2.094, lr = 2.4 + hash2(i, 414 + l) * 2.2;
-          lp.moveTo(cx + Math.cos(la) * lr * 1.6 + lr, cy + Math.sin(la) * lr * 1.6);
-          lp.ellipse(cx + Math.cos(la) * lr * 1.6, cy + Math.sin(la) * lr * 1.6, lr, lr * 0.62, la, 0, 6.2832);
-        }
-      }
-    }
-    terrainCtx.lineCap = "round";
-    terrainCtx.globalAlpha = 0.34; terrainCtx.strokeStyle = "#04120c"; terrainCtx.lineWidth = 1.5; terrainCtx.stroke(shadowPath);
-    terrainCtx.globalAlpha = 0.9;
-    for (let i = 0; i < mn * 2; i++) {
-      terrainCtx.strokeStyle = M[(i >> 1)];
-      terrainCtx.lineWidth = (i & 1) ? 1.9 : 1.15;
-      terrainCtx.stroke(buckets[i]);
-    }
-    const leafCols = [M[mn - 1], M[Math.max(0, mn - 3)], M[2]];
-    terrainCtx.globalAlpha = 0.85;
-    for (let i = 0; i < 3; i++) { terrainCtx.fillStyle = leafCols[i]; terrainCtx.fill(leafPaths[i]); }
-    terrainCtx.globalAlpha = 0.55; terrainCtx.strokeStyle = pal.glow === "#b8fff9" ? "#e6f7a0" : M[mn - 1]; terrainCtx.lineWidth = 0.8; terrainCtx.stroke(tipPath);
-    terrainCtx.globalAlpha = 1;
-  }
-
-  // 4. Build Minimum Spanning Tree Bridges between nearby Icon Islands
-  buildBridgesAndFeatures(pal);
-
-  // 5. Render Static Wooden Bridges onto Cache
-  for (const br of bridges) {
-    drawWoodenBridge(terrainCtx, br, pal);
-  }
-
-  // 6. Render Stepping Stones, Rocks & Stone Lantern Bases onto Cache
-  for (const feat of islandFeatures) {
-    drawIslandStaticFeature(terrainCtx, feat, pal);
-  }
-
-  terrainCtx.restore();
-}
-
-function buildBridgesAndFeatures(pal) {
-  bridges = [];
-  islandFeatures = [];
-  lilyPads = [];
-
-  // Generate Lily Pads in shallow reef zones (-42 < SDF < -8)
-  const padAttempts = 90;
-  for (let i = 0; i < padAttempts; i++) {
-    const px = hash2(i, 77) * (width - 80) + 40;
-    const py = hash2(i, 99) * (height - 80) + 40;
-    const sdf = sampleSDF(px, py);
-    if (sdf > -48 && sdf < -10) {
-      let tooClose = false;
-      for (const lp of lilyPads) {
-        if (Math.hypot(lp.x - px, lp.y - py) < 26) { tooClose = true; break; }
-      }
-      if (!tooClose) {
-        lilyPads.push({
-          x: px, y: py,
-          r: 6 + hash2(i, 12) * 6,
-          rot: hash2(i, 34) * Math.PI * 2,
-          hasFlower: false,
-          flowerColor: hash2(i, 88) < 0.5 ? "#ff9ebb" : "#fff3d6"
-        });
-      }
+      const n = (fbm(px * 0.014, py * 0.014) - 0.5) * 26 * Math.max(0, 1 - Math.max(0, rawDist) / 160);   // kıyı tırtığı yalnız kıyıda
+      sdfGrid[gy * sdfW + gx] = -(rawDist + n);                      // + ada, - su
     }
   }
 }
+function rebuildTerrainCache() { computeSDF(); uploadSDF(); }
 
-function drawWoodenBridge(c, br, pal) {
-  c.save();
-  c.translate(br.x1, br.y1);
-  c.rotate(br.ang);
-
-  const w = 14;
-  // Drop shadow on water
-  c.fillStyle = pal.ambientShadow;
-  c.beginPath();
-  c.roundRect(2, -w * 0.5 + 5, br.len, w, 3);
-  c.fill();
-
-  // Bridge curved planks
-  const steps = Math.max(5, Math.floor(br.len / 6));
-  const stepLen = br.len / steps;
-  for (let i = 0; i < steps; i++) {
-    const t = i / (steps - 1);
-    const arch = Math.sin(t * Math.PI) * 2.5;
-    c.fillStyle = i % 2 === 0 ? pal.bridgeWood : "#582020";
-    c.fillRect(i * stepLen, -w * 0.5 - arch, stepLen - 1, w);
+/* ---------- WebGL2: su, akış ve yosun ---------- */
+let gl = null, glProg = null, sdfTex = null, sdfTexW = 0, sdfTexH = 0;
+const U = {};
+const VS = `#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 uCss, uRes; uniform float uTime, uFlow; uniform vec2 uSdfN; uniform float uCell;
+uniform sampler2D uSdf;
+uniform vec3 uDeep, uMid, uShallow, uReef, uGlow; uniform vec3 uMoss[7]; uniform vec2 uSun;
+out vec4 o;
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + 1.), f.x), f.y); }
+float fbm(vec2 p){ return vn(p) * .55 + vn(p * 2.03) * .3 + vn(p * 4.07) * .15; }
+float sdf(vec2 p){ return textureLod(uSdf, p / (uCell * uSdfN), 0.).r; }
+vec3 moss(float t){ t = clamp(t, 0., .999) * 6.; int i = int(floor(t)); return mix(uMoss[i], uMoss[i + 1], fract(t)); }
+// Ot tutamları: her tutam merkezden yayılan, kavisli, boyu farklı yapraklar (üstten bakış). x: yaprak maskesi, y: uca doğru açılma, z: tutam rastgelesi
+vec3 tuft(vec2 p, float cell, float reach){
+  vec2 g = p / cell, ig = floor(g);
+  float best = 1e9; vec2 bc = vec2(0.); float bh = 0.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 c = ig + vec2(float(x), float(y)); float h = h21(c + 7.);
+    vec2 pt = c + vec2(.15 + .7 * h21(c + 1.3), .15 + .7 * h21(c + 9.1));
+    float d = distance(g, pt); if (d < best) { best = d; bc = pt; bh = h; }
   }
-
-  // Side railings & posts
-  c.fillStyle = pal.bridgeRail;
-  c.fillRect(0, -w * 0.5 - 2, br.len, 2.5);
-  c.fillRect(0, w * 0.5 - 1.5, br.len, 2.5);
-
-  const posts = Math.max(2, Math.floor(br.len / 28));
-  for (let i = 0; i <= posts; i++) {
-    const px = (i / posts) * br.len;
-    c.fillStyle = "#ffcf96";
-    c.beginPath();
-    c.arc(px, -w * 0.5 - 1, 2, 0, Math.PI * 2);
-    c.arc(px, w * 0.5, 2, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.restore();
+  vec2 dv = g - bc;
+  float nb = 5. + floor(bh * 6.);
+  float a = atan(dv.y, dv.x) / 6.2832 * nb + bh * 13. + best * (bh - .5) * 3.2;   // kıvrım
+  float k = floor(a), fr = fract(a);
+  float len = reach * (.35 + .8 * h21(vec2(k, bh * 91.)));                       // kısalı uzunlu
+  float w = .16 * (1. - best / len);
+  float m = best < len ? smoothstep(w, w * .35, abs(fr - .5)) : 0.;
+  return vec3(m, best / len, bh);
 }
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) * (uCss / uRes);
+  float v = sdf(p);
+  float vv = v + (fbm(p * .045 + 5.) - .5) * 15. + (vn(p * .21) - .5) * 4.;   // yırtık, doğal kenar (ada gibi düz bir kıyı yok)
 
-function drawIslandStaticFeature(c, f, pal) {
-  c.save();
-  if (f.type === "rock") {
-    c.fillStyle = pal.ambientShadow;
-    c.beginPath();
-    c.arc(f.x + 3, f.y + 3, f.size, 0, Math.PI * 2);
-    c.fill();
+  // Su: kıyıdan uzaklaştıkça koyulaşır; kıyıda parlak şerit ve köpük yok
+  float d = max(0., -v);
+  vec3 water = mix(uShallow * .72, uMid, smoothstep(8., 95., d));
+  water = mix(water, uDeep, smoothstep(95., 280., d));
+  vec2 q = p * .01425; float t = uTime * .55;
+  float l1 = 1. - min(1., abs(vn(q + vec2(t * .5, t * .18)) - vn(q * 1.03 + vec2(31. - t * .3, 17. + t * .4))) / .024);
+  float l2 = 1. - min(1., abs(vn(q * 2.1 + vec2(9. - t * .7, t * .25)) - vn(q * 2.2 + vec2(70. + t * .4, -t * .5))) / .022);
+  float nearK = min(1., d / 40.), farK = 1. - min(.55, max(0., d - 100.) / 220.);
+  water += uGlow * (l1 * .07 + l2 * .04) * nearK * farK * uFlow;                           // akan su çizgileri
+  water += uGlow * smoothstep(.58, .9, vn(p * .011 + uTime * vec2(.04, .025))) * .035 * uFlow;   // geniş ışık lekeleri
+  water *= 1. - .4 * exp(min(vv, 0.) / 9.);                                                // yosunun suya düşen koyu gölgesi
+  vec2 sg = floor(p / 3.5);                                                                  // kıyıda yüzen küçük yosun parçaları
+  float band = smoothstep(-34., -4., vv) * (1. - smoothstep(-3., 3., vv));
+  float speck = step(1. - .1 * band, h21(sg + 3.)) * smoothstep(.5, .12, length(fract(p / 3.5) - .5));
+  water = mix(water, moss(.3 + .6 * h21(sg)) * 1.1, speck * .85);
 
-    c.fillStyle = "#4b5c66";
-    c.beginPath();
-    c.ellipse(f.x, f.y, f.size * 1.15, f.size * 0.85, f.seed, 0, Math.PI * 2);
-    c.fill();
-
-    c.fillStyle = pal.grassOuter;
-    c.beginPath();
-    c.arc(f.x - 1, f.y - 1, f.size * 0.55, 0, Math.PI * 2);
-    c.fill();
-  } else if (f.type === "toro") {
-    // Japanese Stone Lantern (Tōrō)
-    c.fillStyle = pal.ambientShadow;
-    c.beginPath();
-    c.ellipse(f.x + 4, f.y + 4, f.size * 1.1, f.size * 0.8, 0, 0, Math.PI * 2);
-    c.fill();
-
-    c.fillStyle = "#7a868c";
-    c.beginPath();
-    c.arc(f.x, f.y, f.size, 0, Math.PI * 2);
-    c.fill();
-
-    c.fillStyle = "#9aa6ac";
-    c.beginPath();
-    c.moveTo(f.x, f.y - f.size * 1.1);
-    c.lineTo(f.x + f.size * 1.1, f.y);
-    c.lineTo(f.x, f.y + f.size * 1.1);
-    c.lineTo(f.x - f.size * 1.1, f.y);
-    c.closePath();
-    c.fill();
-  } else if (f.type === "sakura") {
-    // Tree shadow on island/water
-    c.fillStyle = pal.ambientShadow;
-    c.beginPath();
-    c.arc(f.x + 6, f.y + 6, f.size * 1.05, 0, Math.PI * 2);
-    c.fill();
+  // Yosun zemini: koyu alt katman + büyük ve küçük ot tutamları (yalnız kara ve kıyı çevresinde hesaplanır; açık su ucuz kalır)
+  vec3 outc = water;
+  if (vv > -12.) {
+    float pch = fbm(p * .011 + 3.);
+    vec3 col = moss(pch * .8) * .7 * (.7 + .3 * fbm(p * .09));
+    vec3 t2 = tuft(p + 40., 7., .9), t1 = tuft(p, 15., .95);
+    vec3 c2 = moss(clamp(pch * 1.1 + t2.z * .45, 0., 1.)) * mix(.85, 1.5, t2.y);
+    vec3 c1 = moss(clamp(pch * 1.15 + t1.z * .5, 0., 1.)) * mix(.75, 1.7, t1.y);
+    float feather = smoothstep(-10., -2., vv);                                                 // tutamlar kıyıdan suya biraz taşar
+    float baseA = smoothstep(-1.5, 2.5, vv);
+    col = mix(col, c2, t2.x * .92);
+    col = mix(col, c1, t1.x);
+    col *= .97 + .06 * h21(floor(p * 1.5));
+    vec2 gd = vec2(sdf(p + vec2(uCell, 0.)) - sdf(p - vec2(uCell, 0.)), sdf(p + vec2(0., uCell)) - sdf(p - vec2(0., uCell)));
+    col *= 1. + dot(normalize(gd + 1e-4), uSun) * .12 * (1. - smoothstep(0., 30., vv));
+    col *= mix(.55, 1., smoothstep(0., 24., vv));                                              // kıyıya doğru koyulaşır
+    outc = mix(water, col, baseA);
+    outc = mix(outc, c2, t2.x * feather * (1. - baseA) * .8);
+    outc = mix(outc, c1, t1.x * feather * (1. - baseA) * .9);
   }
-  c.restore();
-}
-
+  o = vec4(outc, 1.);
+}`;
 /* ============================================================================
  * 6. DYNAMIC ENTITIES: KOI FISH (VERLET SPINE), LANTERNS, RIPPLES, PETALS
  * ============================================================================ */
@@ -616,24 +383,44 @@ let petals = [];
 let baits = [];
 let bubbles = [];
 
+// Cinsler: base gövde rengi, tail kuyruk rengi (rgb), b: [omurga noktası, renk, yarıçap, yana kayma, yassılık] lekeleri, w: görülme ağırlığı
 const KOI_PATTERNS = [
-  { base: "#f7f9fc", spots: ["#e83f25", "#f05423"], headSpot: true },  // Kohaku (White + Red)
-  { base: "#f7f9fc", spots: ["#e83f25", "#1c222b"], headSpot: false }, // Sanke (White + Red + Black)
-  { base: "#ff9e2c", spots: ["#ffffff", "#d9381e"], headSpot: true },  // Yamabuki / Gold
-  { base: "#232a36", spots: ["#ff5926", "#f7f9fc"], headSpot: false }  // Showa
+  { base: "#f7f9fc", b: [[1, "#e83f25", 4.8, 0, .85], [3, "#e83f25", 5.8, 1.5, .9], [5, "#f05423", 4, -1.2, .9]], w: 3 },               // Kohaku
+  { base: "#f7f9fc", b: [[1, "#e83f25", 4.2, 0, .85], [3, "#e83f25", 5.4, 1, .9], [4, "#1c222b", 3, -2, 1.1], [6, "#1c222b", 2.6, 1, .8]], w: 3 },   // Sanke
+  { base: "#232a36", tail: "130,140,160", b: [[1, "#f7f9fc", 4.5, 0, .9], [3, "#ff5926", 5.5, 1, .9], [5, "#f7f9fc", 3.8, -1, .9]], w: 2 },       // Showa
+  { base: "#ffb12e", tail: "255,200,90", b: [[2, "#ffd978", 5, 0, .8], [5, "#e08a14", 3.5, 0, .9]], w: 2 },                               // Ogon (altın)
+  { base: "#e9eff4", b: [], w: 1.5 },                                                                                                   // Platin
+  { base: "#8d6b43", tail: "170,135,90", b: [[2, "#6e5232", 5, 0, .9], [5, "#a88457", 4, 0, .8]], w: 1.5 },                               // Çagoi (kahve)
+  { base: "#7596b3", tail: "150,175,200", b: [[3, "#ff8a3d", 6, 0, 1.1], [5, "#ff8a3d", 4, 0, 1], [1, "#dbe8f2", 3.4, 0, .8]], w: 1.5 },     // Asagi (mavi)
+  { base: "#f7f9fc", b: [[0, "#e8231a", 4.6, 2, 1]], w: 2 },                                                                           // Tançö (kırmızı tepeli)
+  { base: "#f4f6f8", tail: "200,205,215", b: [[2, "#222831", 5, 0, .9], [4, "#2c3340", 4.2, 1, 1], [6, "#222831", 3, 0, .8], [1, "#8a929e", 3, 0, .8]], w: 1.5 }, // Kumonryu
+  { base: "#f7f9fc", b: [[1, "#e83f25", 4.6, 0, .85], [3, "#ff9e2c", 5.2, 1, .9]], longFin: true, w: 1.5 },                              // Kelebek (uzun yüzgeçli)
+  { base: "#2a323f", tail: "90,100,120", b: [[2, "#ffffff", 4.5, 0, .8], [4, "#ffffff", 3.2, 0, .9]], longFin: true, w: 1 },               // Siyah kelebek
+  { base: "#ff7a1a", tail: "255,140,50", b: [[2, "#ff9d4a", 4, 0, .9]], fry: true, w: 0 },                                              // Japon balığı (küçük)
+  { base: "#c9d6df", tail: "225,235,242", b: [[3, "#9db0bd", 3, 0, .8]], fry: true, w: 0 }                                              // Gümüş yavru
 ];
+const KOI_TOTAL_W = KOI_PATTERNS.reduce((a, p) => a + p.w, 0);
+
 
 function createKoi(i) {
   let x = hash2(i, 301) * width;
   let y = hash2(i, 302) * height;
-  // Ensure spawns in water
   for (let a = 0; a < 200; a++) {
     if (sampleSDF(x, y) < -26) break;
     x = Math.random() * width;
     y = Math.random() * height;
   }
   const ang = Math.random() * Math.PI * 2;
-  const scale = 0.78 + (i % 5) * 0.11;
+  // Tür: her beşinde bir küçük balık (japon / gümüş yavru), kalanı ağırlıklı koi çeşitleri
+  const fry = hash2(i, 601) < 0.2;
+  let pattern;
+  if (fry) pattern = KOI_PATTERNS[11 + ((hash2(i, 602) * 2) | 0)];
+  else {
+    let r = hash2(i, 603) * KOI_TOTAL_W;
+    pattern = KOI_PATTERNS[0];
+    for (const p of KOI_PATTERNS) { if (r < p.w) { pattern = p; break; } r -= p.w; }
+  }
+  const scale = fry ? 0.36 + hash2(i, 604) * 0.14 : 0.62 + Math.pow(hash2(i, 605), 1.3) * 0.88;   // küçük yavrudan iri koiye
   const spine = [];
   const segLen = 5.2 * scale;
   for (let s = 0; s < 9; s++) {
@@ -642,12 +429,13 @@ function createKoi(i) {
   return {
     x, y, ang,
     targetAng: ang,
-    speed: (28 + (i % 4) * 7) * scale,
+    speed: (fry ? 46 + (i % 3) * 8 : 24 + (i % 4) * 7) * Math.max(0.8, scale),
     scale,
+    fat: 0.85 + hash2(i, 606) * 0.4,                  // gövde kalınlığı
     segLen,
     spine,
     swimPhase: Math.random() * Math.PI * 2,
-    pattern: KOI_PATTERNS[i % KOI_PATTERNS.length],
+    pattern,
     seed: i * 31
   };
 }
@@ -900,6 +688,8 @@ function drawKoi(c, k, pal, isShadow) {
   const ox = isShadow ? 6 : 0;
   const oy = isShadow ? 8 : 0;
   const N = sp.length;
+  const lf = k.pattern.longFin ? 1.55 : 1;
+  const tailRGB = k.pattern.tail || "255,255,255";
 
   c.save();
   c.lineJoin = "round";
@@ -915,7 +705,7 @@ function drawKoi(c, k, pal, isShadow) {
   const tx = sp[N - 1].x + ox, ty = sp[N - 1].y + oy;
   const lobe = (side) => {
     const ang = tailAng + Math.PI + side * (0.42 + Math.sin(k.swimPhase - 2.2) * 0.12);
-    return { x: tx + Math.cos(ang) * 12 * sc, y: ty + Math.sin(ang) * 12 * sc };
+    return { x: tx + Math.cos(ang) * 12 * sc * lf, y: ty + Math.sin(ang) * 12 * sc * lf };
   };
   const L1 = lobe(-1), L2 = lobe(1);
   const tmx = tx - tcx * (7 * sc) - tcy * sway, tmy = ty - tcy * (7 * sc) + tcx * sway;
@@ -927,8 +717,8 @@ function drawKoi(c, k, pal, isShadow) {
   c.closePath();
   if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); } else {
     const tg = c.createLinearGradient(tx, ty, tmx, tmy);
-    tg.addColorStop(0, k.pattern.base === "#232a36" ? "rgba(255,120,70,0.92)" : k.pattern.base === "#ff9e2c" ? "rgba(255,170,70,0.92)" : "rgba(255,255,255,0.92)");
-    tg.addColorStop(1, "rgba(255,255,255,0.40)");
+    tg.addColorStop(0, `rgba(${tailRGB},0.92)`);
+    tg.addColorStop(1, `rgba(${tailRGB},0.34)`);
     c.fillStyle = tg; c.fill();
   }
 
@@ -939,8 +729,8 @@ function drawKoi(c, k, pal, isShadow) {
     c.rotate(finAng + side * (1.0 + flutter));
     c.beginPath();
     c.moveTo(0, 0);
-    c.quadraticCurveTo(4 * sc, side * 2 * sc, 11 * sc, side * 5 * sc);
-    c.quadraticCurveTo(6 * sc, side * 7 * sc, 0, side * 3 * sc);
+    c.quadraticCurveTo(4 * sc, side * 2 * sc, 11 * sc * lf, side * 5 * sc * lf);
+    c.quadraticCurveTo(6 * sc, side * 7 * sc * lf, 0, side * 3 * sc);
     c.closePath();
     c.fillStyle = isShadow ? pal.ambientShadow : "rgba(255,255,255,0.58)";
     c.fill();
@@ -952,7 +742,7 @@ function drawKoi(c, k, pal, isShadow) {
   for (let i = 0; i < N; i++) {
     const a = i === 0 ? sp[0] : sp[i - 1], b = i === 0 ? sp[1] : sp[i];
     const dx = a.x - b.x, dy = a.y - b.y, len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len, ny = dx / len, w = BODY_WIDTHS[i] * sc;
+    const nx = -dy / len, ny = dx / len, w = BODY_WIDTHS[i] * sc * k.fat;
     left.push({ x: sp[i].x + nx * w + ox, y: sp[i].y + ny * w + oy });
     right.push({ x: sp[i].x - nx * w + ox, y: sp[i].y - ny * w + oy });
   }
@@ -987,18 +777,13 @@ function drawKoi(c, k, pal, isShadow) {
 
   c.save();
   c.clip();
-  // Alacalar: düzensiz, üst üste binen lekeler
-  const spots = (idx, col, rr, off, ex) => {
+  // Alacalar: cinse göre düzensiz, üst üste binen lekeler
+  for (const [idx, col, rr, off, ex] of k.pattern.b) {
     c.fillStyle = col;
     c.beginPath();
-    c.ellipse(sp[idx].x + off, sp[idx].y, rr * sc, rr * sc * ex, headAng + idx, 0, Math.PI * 2);
+    c.ellipse(sp[idx].x + off * sc, sp[idx].y, rr * sc * k.fat, rr * sc * ex * k.fat, headAng + idx, 0, Math.PI * 2);
     c.fill();
-  };
-  if (k.pattern.headSpot) spots(1, k.pattern.spots[0], 4.8, 0, 0.85);
-  spots(3, k.pattern.spots[0], 5.8, 1.5 * sc, 0.9);
-  spots(4, k.pattern.spots[0], 3.6, -2 * sc, 1.2);
-  spots(5, k.pattern.spots[1], 4.4, -1.2 * sc, 0.9);
-  spots(6, k.pattern.spots[1], 3.0, 1.2 * sc, 0.8);
+  }
   // Sırttaki açık şerit ve karın tarafında hafif gölge: hacim verir
   c.strokeStyle = "rgba(255,255,255,0.22)";
   c.lineWidth = 2.6 * sc;
@@ -1070,68 +855,79 @@ function drawFlow(time, pal) {
   ctx.restore();
 }
 
+function glInit() {
+  try {
+    gl = glCanvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
+    if (!gl) return false;
+    const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(sh)); return null; } return sh; };
+    const vs = mk(gl.VERTEX_SHADER, VS), fs = mk(gl.FRAGMENT_SHADER, FS);
+    if (!vs || !fs) { gl = null; return false; }
+    glProg = gl.createProgram();
+    gl.attachShader(glProg, vs); gl.attachShader(glProg, fs); gl.linkProgram(glProg);
+    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(glProg)); gl = null; return false; }
+    gl.useProgram(glProg);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(glProg, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    for (const n of ["uCss", "uRes", "uTime", "uFlow", "uSdfN", "uCell", "uSdf", "uDeep", "uMid", "uShallow", "uReef", "uGlow", "uMoss", "uSun"]) U[n] = gl.getUniformLocation(glProg, n);
+    sdfTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, sdfTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    sdfTexW = sdfTexH = 0;
+    return true;
+  } catch (e) { console.error(e); gl = null; return false; }
+}
+function uploadSDF() {
+  if (!gl || !sdfW) return;
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, sdfTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  if (sdfTexW !== sdfW || sdfTexH !== sdfH) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sdfW, sdfH, 0, gl.RED, gl.FLOAT, sdfGrid); sdfTexW = sdfW; sdfTexH = sdfH; }
+  else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sdfW, sdfH, gl.RED, gl.FLOAT, sdfGrid);
+}
+const _palGL = {};
+function renderGL(time, pal) {
+  if (!gl || !sdfW) return;
+  let c = _palGL[params.timeOfDay];
+  if (!c) {
+    const n = a => a.map(v => v / 255);
+    c = _palGL[params.timeOfDay] = { deep: n(pal.deep), mid: n(pal.mid), shallow: n(pal.shallow), reef: n(pal.reef), glow: n(hexToRgb(pal.glow)),
+      moss: pal.moss.flatMap(h => n(hexToRgb(h))) };
+  }
+  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  gl.useProgram(glProg);
+  gl.uniform2f(U.uCss, width, height); gl.uniform2f(U.uRes, glCanvas.width, glCanvas.height);
+  gl.uniform1f(U.uTime, time); gl.uniform1f(U.uFlow, Math.min(1.6, params.waveIntensity));
+  gl.uniform2f(U.uSdfN, sdfW, sdfH); gl.uniform1f(U.uCell, SDF_SCALE);
+  gl.uniform3fv(U.uDeep, c.deep); gl.uniform3fv(U.uMid, c.mid); gl.uniform3fv(U.uShallow, c.shallow);
+  gl.uniform3fv(U.uReef, c.reef); gl.uniform3fv(U.uGlow, c.glow); gl.uniform3fv(U.uMoss, c.moss);
+  gl.uniform2f(U.uSun, pal.sunDir[0], pal.sunDir[1]);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex); gl.uniform1i(U.uSdf, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+glCanvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; });
+glCanvas.addEventListener("webglcontextrestored", () => { if (glInit()) uploadSDF(); });
+
+// Nilüfer yaprakları: konumlar ekrana göre sabit; her karede yalnız sığ suda olanlar çizilir (simge taşınınca kendiliğinden kaybolur / belirir)
+function generateLilyPads() {
+  lilyPads = [];
+  for (let i = 0; i < 160; i++) {
+    const x = hash2(i, 77) * (width - 80) + 40, y = hash2(i, 99) * (height - 80) + 40;
+    if (lilyPads.some(lp => Math.hypot(lp.x - x, lp.y - y) < 34)) continue;
+    lilyPads.push({ x, y, r: 6 + hash2(i, 12) * 6, rot: hash2(i, 34) * Math.PI * 2 });
+  }
+}
+
 function renderScene(time) {
   const pal = PALETTES[params.timeOfDay] || PALETTES.night;
-  const scale = mainCanvas._scale || dpr;
-  const viewW = mainCanvas.width / scale || width;
-  const viewH = mainCanvas.height / scale || height;
-  if (Math.round(viewW) !== Math.round(width) || Math.round(viewH) !== Math.round(height)) {
-    width = viewW;
-    height = viewH;
-    dpr = scale;
-    terrainCanvas.width = mainCanvas.width;
-    terrainCanvas.height = mainCanvas.height;
-    rebuildTerrainCache();
-  }
+  if (gl) renderGL(time, pal);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  if (!gl) { ctx.fillStyle = `rgb(${pal.mid[0]},${pal.mid[1]},${pal.mid[2]})`; ctx.fillRect(0, 0, width, height); }
 
-  ctx.save();
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-
-  // 1. Blit Cached Terrain & Island Map
-  ctx.drawImage(terrainCanvas, 0, 0, width, height);
-
-  // 2. Animated Shoreline Bioluminescent / Foam Waves around Islands
-  const waveAmp = params.waveIntensity;
-  if (waveAmp > 0.05) {
-    ctx.lineWidth = 1.6;
-    for (let ring = 0; ring < 2; ring++) {
-      const phase = ((time * 0.42 + ring * 0.5) % 1);
-      const alpha = Math.sin(phase * Math.PI) * 0.38 * Math.min(1.5, waveAmp);
-      ctx.strokeStyle = `${pal.foam}${alpha.toFixed(3)})`;
-      const targetSdf = -4 - phase * 22 * waveAmp;
-
-      ctx.beginPath();
-      for (const ic of currentIcons) {
-        const steps = 28;
-        const baseR = Math.max(ic.w, ic.h) * 0.42 + params.islandMargin + phase * 18 * waveAmp;
-        for (let s = 0; s <= steps; s++) {
-          const a = (s / steps) * Math.PI * 2;
-          const wobble = Math.sin(a * 4 + time * 1.8 + ic.cx) * 3.5;
-          const px = ic.cx + Math.cos(a) * (baseR + wobble);
-          const py = ic.cy + Math.sin(a) * (baseR + wobble);
-          // Only draw wave crest if not merged inside another adjacent island
-          if (sampleSDF(px, py) < 2) {
-            if (s === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          } else {
-            ctx.moveTo(px, py);
-          }
-        }
-      }
-      ctx.stroke();
-    }
-  }
-
-  // 2b. Akan su: yüzeyde ince, yavaşça kayan ışık çizgileri (sahildeki akıntı çizgilerine benzer)
-  drawFlow(time, pal);
-
-  // 3. Draw Koi Shadows on Lagoon Floor
-  for (const k of kois) drawKoi(ctx, k, pal, true);
-
-  // 4. Draw Swimming Koi Fish
-  for (const k of kois) drawKoi(ctx, k, pal, false);
-
-  // 5. Draw Water Ripples & Fish Bait
+  // Halkalar
   for (const rp of ripples) {
     ctx.strokeStyle = `${pal.foam}${Math.max(0, rp.alpha).toFixed(3)})`;
     ctx.lineWidth = 1.4;
@@ -1139,131 +935,44 @@ function renderScene(time) {
     ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
     ctx.stroke();
   }
-  for (const b of baits) {
-    ctx.fillStyle = "#ffd27d";
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 2.8, 0, Math.PI * 2);
-    ctx.fill();
+
+  // Nilüfer yaprakları
+  const padCol = params.timeOfDay === "night" ? "#1e594e" : params.timeOfDay === "sunset" ? "#4d7a45" : "#3f8f54";
+  for (const lp of lilyPads) {
+    const sv = sampleSDF(lp.x, lp.y);
+    if (sv > -10 || sv < -60) continue;
+    const bob = Math.sin(time * 1.5 + lp.x * 0.05) * 0.06;
+    ctx.save();
+    ctx.translate(lp.x, lp.y);
+    ctx.rotate(lp.rot + bob);
+    ctx.fillStyle = pal.ambientShadow;
+    ctx.beginPath(); ctx.arc(2, 3, lp.r, 0.25, Math.PI * 2 - 0.25); ctx.lineTo(2, 3); ctx.fill();
+    ctx.fillStyle = padCol;
+    ctx.beginPath(); ctx.arc(0, 0, lp.r, 0.22, Math.PI * 2 - 0.22); ctx.lineTo(0, 0); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-lp.r * 0.8, -lp.r * 0.2); ctx.moveTo(0, 0); ctx.lineTo(-lp.r * 0.3, lp.r * 0.75); ctx.stroke();
+    ctx.restore();
   }
 
-  // 5b. Kabarcıklar
+  // Balık gölgeleri, balıklar
+  for (const k of kois) drawKoi(ctx, k, pal, true);
+  for (const k of kois) drawKoi(ctx, k, pal, false);
+
+  for (const b of baits) {
+    ctx.fillStyle = "#ffd27d";
+    ctx.beginPath(); ctx.arc(b.x, b.y, 2.8, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Kabarcıklar
   for (const bb of bubbles) {
     const fade = Math.min(1, bb.age * 3) * Math.min(1, (bb.life - bb.age) * 2);
     ctx.lineWidth = 0.9;
     ctx.strokeStyle = `rgba(215,245,255,${(0.55 * fade).toFixed(3)})`;
     ctx.fillStyle = `rgba(190,235,255,${(0.10 * fade).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(bb.x, bb.y, bb.r * 2.2 + 0.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(bb.x, bb.y, bb.r * 2.2 + 0.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = `rgba(255,255,255,${(0.8 * fade).toFixed(3)})`;
     ctx.fillRect(bb.x - bb.r * 0.9, bb.y - bb.r * 0.9, Math.max(0.8, bb.r * 0.7), Math.max(0.8, bb.r * 0.7));
   }
-
-  // 6. Draw Lily Pads & Lotus Flowers in Shallow Reefs
-  for (const lp of lilyPads) {
-    const bob = Math.sin(time * 1.5 + lp.x * 0.05) * 0.06;
-    ctx.save();
-    ctx.translate(lp.x, lp.y);
-    ctx.rotate(lp.rot + bob);
-
-    ctx.fillStyle = pal.ambientShadow;
-    ctx.beginPath();
-    ctx.arc(2, 3, lp.r, 0.25, Math.PI * 2 - 0.25);
-    ctx.lineTo(2, 3);
-    ctx.fill();
-
-    ctx.fillStyle = params.timeOfDay === "night" ? "#1e594e" : "#3f8f54";
-    ctx.beginPath();
-    ctx.arc(0, 0, lp.r, 0.22, Math.PI * 2 - 0.22);
-    ctx.lineTo(0, 0);
-    ctx.fill();
-
-    if (lp.hasFlower) {
-      ctx.fillStyle = lp.flowerColor;
-      for (let p = 0; p < 6; p++) {
-        ctx.save();
-        ctx.rotate((p / 6) * Math.PI * 2);
-        ctx.beginPath();
-        ctx.ellipse(lp.r * 0.35, 0, lp.r * 0.38, lp.r * 0.18, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.fillStyle = "#ffdf6b";
-      ctx.beginPath();
-      ctx.arc(0, 0, lp.r * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // 7. Draw Floating Wooden Lanterns (Tōrō Nagashi)
-  for (const l of lanterns) {
-    const glowR = l.size * (2.6 + Math.sin(l.pulse) * 0.35);
-    ctx.drawImage(LANTERN_GLOW_SPRITE, l.x - glowR, l.y - glowR, glowR * 2, glowR * 2);
-
-    ctx.save();
-    ctx.translate(l.x, l.y);
-    ctx.rotate(l.rot);
-    ctx.fillStyle = "#5c2c1d";
-    ctx.fillRect(-l.size * 0.7, -l.size * 0.7, l.size * 1.4, l.size * 1.4);
-    ctx.fillStyle = "#ffefc2";
-    ctx.fillRect(-l.size * 0.48, -l.size * 0.48, l.size * 0.96, l.size * 0.96);
-    ctx.restore();
-  }
-
-  // 8. Draw Animated Sakura Canopies & Stone Lantern Glows on Islands
-  for (const f of islandFeatures) {
-    if (f.type === "sakura") {
-      const swayX = Math.sin(time * 1.3 + f.seed) * 2.2;
-      const swayY = Math.cos(time * 1.1 + f.seed) * 1.8;
-      ctx.save();
-      ctx.translate(f.x + swayX, f.y + swayY);
-
-      // Foliage clusters
-      const clusters = 5;
-      for (let c = 0; c < clusters; c++) {
-        const a = (c / clusters) * Math.PI * 2 + f.seed;
-        const cx = Math.cos(a) * f.size * 0.38;
-        const cy = Math.sin(a) * f.size * 0.38;
-        ctx.fillStyle = c % 2 === 0 ? pal.sakuraMain : pal.sakuraLight;
-        ctx.beginPath();
-        ctx.arc(cx, cy, f.size * 0.62, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = pal.sakuraLight;
-      ctx.beginPath();
-      ctx.arc(-2, -2, f.size * 0.45, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    } else if (f.type === "toro" && params.timeOfDay !== "day") {
-      // Warm light from island stone lantern
-      const r = f.size * 2.8;
-      ctx.drawImage(TORO_GLOW_SPRITE, f.x - r, f.y - r, r * 2, r * 2);
-    }
-  }
-
-  // 9. Draw Drifting Sakura Petals & Bioluminescent Spores / Fireflies
-  for (const p of petals) {
-    if (p.isFirefly) {
-      const alpha = (Math.sin(p.phase) * 0.5 + 0.5) * 0.85;
-      ctx.fillStyle = params.timeOfDay === "night" ? `rgba(110, 250, 255, ${alpha.toFixed(2)})` : `rgba(255, 240, 170, ${alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 0.75, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (params.sakuraDensity > 0) {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = pal.sakuraLight;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  ctx.restore();
 }
 
 /* ============================================================================
@@ -1278,18 +987,15 @@ function handleResize() {
   width = rect.width || window.innerWidth || 1920;
   height = rect.height || window.innerHeight || 1080;
   dpr = Math.min(window.devicePixelRatio || 1, 2) * (PREVIEW ? 0.6 : FL.res);
-
   mainCanvas.width = Math.round(width * dpr);
   mainCanvas.height = Math.round(height * dpr);
-  mainCanvas._scale = dpr;
-  terrainCanvas.width = Math.round(width * dpr);
-  terrainCanvas.height = Math.round(height * dpr);
-
+  const gs = Math.min(dpr, 1.25);                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
+  glCanvas.width = Math.round(width * gs);
+  glCanvas.height = Math.round(height * gs);
+  generateLilyPads();
   terrainDirty = true;
   rebuildTerrainCache();
 }
-
-window.addEventListener("resize", handleResize);
 
 function scheduleNextFrame() {
   if (!paused && !rafId) {
@@ -1695,6 +1401,7 @@ function hexToRgb(hex) {
 }
 
 // Boot
+glInit();
 handleResize();
 initBrowserPreview();
 scheduleNextFrame();
