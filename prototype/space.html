@@ -29,7 +29,7 @@
 </style>
 </head>
 <body>
-<div id="art"><canvas id="live"></canvas></div>
+<div id="art"><canvas id="spin"></canvas><canvas id="live"></canvas></div>
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
@@ -39,15 +39,15 @@ const QS = new URLSearchParams(location.search);
 const PREVIEW = QS.has('preview'), DEMO = QS.get('demo');
 const PREVIEW_SCALE = Math.min(0.6, Math.max(0.2, +QS.get('ps') || 0.45));   // önizleme kutusunun ekrandaki gerçek boyutu (ayar sayfası verir)
 const art = document.getElementById('art'), live = document.getElementById('live');
-const lctx = live.getContext('2d');
+const lctx = live.getContext('2d'), spinCv = document.getElementById('spin'), sctx = spinCv.getContext('2d');
 const seed = 482913;   // sahnenin tek görüntüsü; yerleşim yine simgelere göre değişir
 // Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
 const P = { time: 1, lively: 2, cap30: true, fps: 30 };
 const DEFAULTS = Object.assign({}, P);
 // Canlılık (Yok, Az, Normal, Çok): kaç uydu, araç, pırıldayan yıldız; comet, meteor, ufo: görünme aralığı (sn). "Yok"ta aynı sahne donuk durur
-// dust: sürüklenen yıldız tozu sayısı; swarm: göktaşı sürüsü aralığı (sn) ve sürüdeki kaya sayısı; sat: uydu aralığı (sn)
-const LIVELY = [{ moons: 3, ships: 1, stars: 0, dust: 0, rocks: 0 }, { moons: 1, ships: 1, stars: 5, comet: 75, meteor: 13, ufo: 110, dust: 40, swarm: 46, rocks: 9, sat: 90 },
-  { moons: 3, ships: 1, stars: 10, comet: 45, meteor: 7, ufo: 70, dust: 80, swarm: 26, rocks: 16, sat: 55 }, { moons: 5, ships: 2, stars: 12, comet: 25, meteor: 4, ufo: 45, dust: 140, swarm: 15, rocks: 26, sat: 34 }];
+// dust: sürüklenen yıldız tozu sayısı; drift: asteroit kuşağının birlikte ilerleme hızı (px/sn); sat: uydu aralığı (sn)
+const LIVELY = [{ moons: 3, ships: 1, stars: 0, dust: 0, drift: 0 }, { moons: 1, ships: 1, stars: 5, comet: 75, meteor: 13, ufo: 110, dust: 40, drift: 16, sat: 90 },
+  { moons: 3, ships: 1, stars: 10, comet: 45, meteor: 7, ufo: 70, dust: 80, drift: 30, sat: 55 }, { moons: 5, ships: 2, stars: 12, comet: 25, meteor: 4, ufo: 45, dust: 140, drift: 52, sat: 34 }];
 let W = innerWidth, H = innerHeight, icons = [], RES = 1, SCALE = 1, timer = 0;
 let scene = null, night = false, paused = false, T = 0, lastT = 0, fadeFrom = 0, redraw = true, dirty = [];
 window.flowersNight = on => { if (on !== night) { night = on; if (scene) commit(0); } };   // daylight.js: gecede CSS filtresi yerine cisimler loş çizilir, ışıklar yanar
@@ -100,7 +100,7 @@ const VERT = `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID << 1 & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }`;
 const FRAG = `#version 300 es
 precision highp float; precision highp int;
-uniform float uD, uPr, uType, uLumps, uTurb, uTilt, uPitch, uDim;
+uniform float uD, uPr, uType, uLumps, uTurb, uTilt, uPitch, uDim, uSpin;
 uniform vec3 uSeed, uA, uB, uC, uRing;   // uRing: yarıçap (gezegen = 1), basıklık, var mı
 out vec4 o;
 const vec3 L = normalize(vec3(-0.64, -0.50, 0.58));
@@ -169,7 +169,8 @@ void main() {
     float cp = cos(uPitch), sp = sin(uPitch);
     vec3 n = vec3(turn * s, nz);
     mat3 pitch = mat3(1.0, 0.0, 0.0, 0.0, cp, -sp, 0.0, sp, cp);
-    vec3 q = pitch * n;                                            // yüzey dokusu koordinatı
+    mat3 spinM = mat3(cos(uSpin), 0.0, -sin(uSpin), 0.0, 1.0, 0.0, sin(uSpin), 0.0, cos(uSpin));   // gezegen kendi ekseni etrafında döner
+    vec3 q = spinM * (pitch * n);                                  // yüzey dokusu koordinatı
     float sun = dot(n, Lr), mu = max(sun, 0.0);
     vec3 col;
     if (type <= 1) {                                               // gaz ve buz devleri: kıvrılan bantlar
@@ -218,7 +219,7 @@ void main() {
         col = mix(col, vec3(0.88, 0.86, 0.84), smoothstep(0.88, 0.93, abs(q.y) + (tone - 0.5) * 0.2));
       } else col = uA * (0.44 + (tone - 0.5) * 0.5 - 0.17 * smoothstep(0.49, 0.62, fbm(sd * 1.5 + 4.0, 5)));
       col *= 0.9 + 0.2 * noise(sd * 40.0) + h0 * 0.8;
-      float lit = max(dot(nb, pitch * Lr), 0.0) * smoothstep(-0.05, 0.2, sun);
+      float lit = max(dot(transpose(spinM) * nb, pitch * Lr), 0.0) * smoothstep(-0.05, 0.2, sun);
       col *= lit * 1.45 + 0.012;
     }
     col += vec3(0.002, 0.002, 0.003);                              // gece yüzü kapkaranlığa karışır
@@ -277,7 +278,10 @@ function gpu() {
   return G = { canvas, gl, u };
 }
 // Gök cismini çizip hedef bağlama basar; ring: { a: halka yarıçapı (px), flat: basıklık }
-function planet(c, x, y, R, kind, salt, { lumps = 0, tilt, ring } = {}) {
+let spinners = null;                              // paint sırasında doluyorsa dönen gezegenler buraya yazılır, durağan görüntüye çizilmez
+const SPINNABLE = new Set(['jupiter', 'saturn', 'violet', 'ice', 'earth', 'mars', 'moon', 'luna']);
+function planet(c, x, y, R, kind, salt, { lumps = 0, tilt, ring, spin = 0 } = {}) {
+  if (spinners && R >= 13 && SPINNABLE.has(kind)) { spinners.push({ x, y, R, kind, salt, opts: { lumps, tilt, ring }, next: 0, rate: R >= 40 ? 7 : R >= 22 ? 4.5 : 2.5, w: 0.045 + (salt % 9) * 0.008 + (kind === 'luna' || kind === 'moon' ? -0.02 : 0) }); return; }
   const g = gpu(); if (!g) return;
   const { gl, canvas, u } = g, k = KINDS[kind], r = rng(salt);
   const px = k.type === 6 ? SCALE / 2 : SCALE;     // bulutsu yumuşaktır: yarım çözünürlük, zayıf ekran kartını zorlamaz
@@ -286,7 +290,7 @@ function planet(c, x, y, R, kind, salt, { lumps = 0, tilt, ring } = {}) {
   const lean = tilt === undefined ? (r() - 0.5) * 0.9 : tilt;
   gl.uniform1f(u('uD'), D); gl.uniform1f(u('uPr'), R * px); gl.uniform1f(u('uType'), k.type);
   gl.uniform1f(u('uLumps'), lumps); gl.uniform1f(u('uTurb'), k.turb || 0); gl.uniform1f(u('uDim'), night ? 0.55 : 1);
-  gl.uniform1f(u('uTilt'), lean); gl.uniform1f(u('uPitch'), ring ? Math.asin(ring.flat) : (r() - 0.5) * 0.7);
+  gl.uniform1f(u('uSpin'), spin); gl.uniform1f(u('uTilt'), lean); gl.uniform1f(u('uPitch'), ring ? Math.asin(ring.flat) : (r() - 0.5) * 0.7);
   gl.uniform3f(u('uSeed'), r() * 40, r() * 40, r() * 40);
   for (const n of ['A', 'B', 'C']) gl.uniform3fv(u('u' + n), k[n] || [0, 0, 0]);
   gl.uniform3f(u('uRing'), ring ? ring.a / R : 0, ring ? ring.flat : 1, ring ? 1 : 0);
@@ -296,22 +300,18 @@ function planet(c, x, y, R, kind, salt, { lumps = 0, tilt, ring } = {}) {
 
 /* ---------- Asteroit kuşağı ---------- */
 // Arka planda, boş gökyüzünü çaprazlayan soluk ve küçük taşlar; simgelerin çevresine taş düşmez
-function belt(c) {
+function makeBelt() {
   const r = rng(seed + 23);
-  // Birkaç kaya biçimi bir kez çizilir, çakıllar bunların küçültülmüşüdür (ışık yönü bozulmasın diye döndürülmez)
-  const sprites = Array.from({ length: 10 }, (_, i) => {
-    return sprite(100, 100, 50, 50, sc => planet(sc, 0, 0, 31, i % 3 ? 'moon' : 'stone', seed + 40 + i, { lumps: 0.42 })).img;
-  });
-  for (let i = W / 2.4; i > 0; i--) {
-    const t = r(), spread = (r() + r() + r() - 1.5) * H * 0.075;
-    const x = W * (0.1 + t * 0.95), y = H * (0.97 - t * 0.7 + Math.sin(t * Math.PI) * 0.09) + spread;
-    const size = (0.8 + r() ** 4 * 7) * 100 / 31, alpha = 0.22 + r() * 0.33;
-    if (icons.some(ic => rectDist(x, y, ic) < 40)) continue;
-    c.globalAlpha = alpha;
-    c.drawImage(sprites[r() * sprites.length | 0], x - size / 2, y - size / 2, size, size);
+  const rocks = Array.from({ length: 10 }, (_, i) => sprite(100, 100, 50, 50, sc => planet(sc, 0, 0, 31, i % 3 ? 'moon' : 'stone', seed + 40 + i, { lumps: 0.42 })));
+  const list = [];
+  for (let i = Math.min(380, W / 3); i > 0; i--) {
+    const t0 = r(), spread = (r() + r() + r() - 1.5) * H * 0.075;
+    list.push({ t0, spread, size: (0.8 + r() ** 4 * 7) * 100 / 31, alpha: 0.22 + r() * 0.33, img: rocks[r() * rocks.length | 0], v: 1 + (r() - 0.5) * 0.08 });
   }
-  c.globalAlpha = 1;
+  return { rocks, list };
 }
+// Kuşak: soluk taşlar köşegen bir şerit boyunca BİRLİKTE ilerler; şeridin sonundan çıkan taş başından yeniden girer
+const beltAt = (t, spread) => [W * (0.1 + t * 0.95), H * (0.97 - t * 0.7 + Math.sin(clamp(t, 0, 1) * Math.PI) * 0.09) + spread];
 
 /* ---------- Küçük araçlar ---------- */
 // Güneşin üstten vurduğu silindir gövde
@@ -501,10 +501,11 @@ function paint() {
   const c = plate.getContext('2d'), r = rng(seed ^ 0x99);
   c.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   const bright = sky(c), moons = [[], []];
+  spinners = [];
   // Uydu: eğik elips yörünge; başlangıç noktası simgelerden en uzak yer (canlılık "Yok" iken orada durur)
   const orbit = (o, n) => {
     const a = o.R * (n ? 1.75 : 1.42), b = o.R * (n ? 0.62 : 0.5), tilt = (o.salt + n) % 2 ? 0.35 : -0.35;
-    const m = { x: o.x, y: o.y, R: o.R, a, b, tilt, phase: o.salt % 628 / 100 + n * 2.5, speed: 0.07 + (o.salt + n * 31) % 70 / 1000 };
+    const m = { x: o.x, y: o.y, R: o.R, a, b, tilt, phase: o.salt % 628 / 100 + n * 2.5, speed: 0.13 + (o.salt + n * 31) % 70 / 600 };
     let far = -1;
     for (let k = 0; k < TAU; k += 0.2) {
       const [x, y] = moonAt(m, k);
@@ -542,7 +543,6 @@ function paint() {
   for (const [fx, fy, fr, kind, tilt] of [[0.6, 0.2, 0.42, 'nebulaViolet', 0.5], [0.3, 0.74, 0.36, 'nebulaTeal', -0.35], [0.86, 0.72, 0.3, 'nebulaRed', 0.9]])
     planet(c, W * fx, H * fy, H * fr, kind, seed + Math.round(fx * 100), { tilt, lumps: 0.4 });  // lumps burada yalnız tuvali büyütür: kenar kesilmez
   c.globalCompositeOperation = 'source-over';
-  belt(c);
   // Güneş ve ay her düzende bulunur: önce istenen yere yakın ferah nokta, yoksa en boş köşe
   const must = (need, near) => spot(need, near) || spot(0) || { x: W * near[0], y: H * near[1] };
   const sunR = clamp(H * 0.0238, 10, 50), moonR = clamp(H * 0.031, 13, 62);
@@ -572,13 +572,15 @@ function paint() {
   const shade = night ? 0.45 : 0, free = s => !taken.some(t => Math.hypot(s.x - t.x, s.y - t.y) < t.r) && !icons.some(ic => rectDist(s.x, s.y, ic) < 14);
   const stars = bright.filter(free).sort(() => r() - 0.5);   // yalnız açık gökyüzündekiler pırıldar: parıltı gezegenin üstüne binmesin
   const station0 = spot(85);
-  const ships = [[-0.12, 14, 1], [0.07, 22, 0.7]].map(([angle, speed, size]) => {
+  const ships = [[-0.12, 30, 1], [0.07, 44, 0.7]].map(([angle, speed, size]) => {
     const s = spot(70) || { x: r() * W, y: H * (0.15 + r() * 0.6) };   // yer yoksa da uçup geçer
     return { x: s.x, y: s.y, angle, speed, size };
   });
   const comet0 = spot(75), len = 190;
+  const spinList = spinners; spinners = null;
+  sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.clearRect(0, 0, spinCv.width, spinCv.height);
   scene = {
-    moons: [...moons[0], ...moons[1]], stars, ships, station: station0, comet: comet0,
+    spin: spinList, belt: makeBelt(), moons: [...moons[0], ...moons[1]], stars, ships, station: station0, comet: comet0,
     stationImg: sprite(164, 164, 82, 82, sc => station(sc, 0, 0, 1), shade),
     shipImg: sprite(164, 164, 82, 82, sc => ship(sc, 0, 0, 0, 1), shade),
     cometImg: sprite(len + 24, 100, 20, 40, sc => comet(sc, len, seed + 7)),
@@ -596,11 +598,11 @@ function paint() {
 }
 // Yeni durağan görüntü eskisinin üstünde belirir; ilk görüntü ve boyut değişimi anında
 function show(plate) {
-  const old = live.previousElementSibling, soft = old && old.width === plate.width && old.height === plate.height;
+  const old = spinCv.previousElementSibling, soft = old && old.width === plate.width && old.height === plate.height;
   if (soft) plate.style.opacity = 0;
-  art.insertBefore(plate, live);
+  art.insertBefore(plate, spinCv);
   const free = el => { el.width = 0; el.remove(); };   // bellek çöp toplayıcıyı beklemeden bırakılır
-  while (art.children.length > 4) free(art.children[1]);   // görünmezken biriken ara görüntüler; alttaki görünen kalır
+  while (art.children.length > 5) free(art.children[1]);   // görünmezken biriken ara görüntüler; alttaki görünen kalır
   const drop = () => { while (plate.previousElementSibling) free(plate.previousElementSibling); };
   // eskisi geçiş bitince kalkar (süreyle değil: pencere görünmüyorken geçiş de durur, ekran kararmasın)
   if (soft) { plate.addEventListener('transitionend', drop, { once: true }); plate.offsetWidth; plate.style.opacity = 1; fadeFrom = performance.now(); } else drop();
@@ -651,24 +653,36 @@ function draw(now) {
     if (!s.dust) s.dust = [lightSprite([255, 255, 255], 4), lightSprite([190, 214, 255], 3.4), lightSprite([255, 226, 190], 3.8)];
     const r = rng(seed + 7001);
     for (let i = 0; i < L.dust; i++) {
-      const layer = i % 3, v = 2.2 + layer * 3.4 + r() * 2, x0 = r() * (W + 60), y0 = r() * H, tw = 0.45 + 0.55 * Math.sin(t * (0.6 + r()) + i);
+      const layer = i % 3, v = 5 + layer * 7 + r() * 4, x0 = r() * (W + 60), y0 = r() * H, tw = 0.45 + 0.55 * Math.sin(t * (0.6 + r()) + i);
       const x = (x0 + t * v) % (W + 60) - 30, y = (y0 + t * v * 0.28) % H;
       put(s.dust[layer], x, y, 0, (0.18 + layer * 0.12) * tw * fade);
     }
   }
-  // Göktaşı sürüleri: köşegen geçen kaya kümeleri; her kaya hafifçe sallanır, kenarlarda belirip söner
-  if (L.swarm) {
-    if (!s.rocks) s.rocks = Array.from({ length: 6 }, (_, i) => sprite(100, 100, 50, 50, sc => planet(sc, 0, 0, 31, i % 3 ? 'moon' : 'stone', seed + 90 + i, { lumps: 0.42 })));
-    const dur = 30, pass = passAt(t, L.swarm, 6, dur);
-    if (pass) {
-      const r = rng(seed + pass.n * 313), way = pass.n % 2 ? -1 : 1, y0 = H * (0.08 + r() * 0.6), tilt = (r() - 0.35) * 0.6, q = pass.q;
-      for (let i = 0; i < L.rocks; i++) {
-        const lag = (r() + r() - 1) * 0.12, size = (0.5 + r() ** 3 * 5.5) * 3.2, ox = (r() - 0.5) * 230, oy = (r() - 0.5) * 120, wob = r() * TAU, which = r() * 6 | 0;
-        const u = clamp(q * (1 + lag) - lag * 0.5, -0.1, 1.1), run = W + 360;
-        const x = way > 0 ? -180 + u * run + ox : W + 180 - u * run + ox, y = y0 + (x - W / 2) * tilt * 0.4 + oy + Math.sin(t * 0.7 + wob) * 3;
-        const k = size * 100 / 62 / 100, img = s.rocks[which];
-        put({ img: img.img, w: img.w * k, h: img.h * k, ax: img.ax * k, ay: img.ay * k }, x, y, 0, Math.min(1, q * 10, (1 - q) * 10) * (0.5 + r() * 0.4) * fade);
-      }
+  // Asteroit kuşağı: şerit boyunca birlikte ilerler (simgelerin üstünden geçerken solar, altlarında kalmaz)
+  if (s.belt) {
+    const speed = L.drift / (W * 1.2), len = 1.35;
+    for (const b of s.belt.list) {
+      const u = ((b.t0 * len + speed * t * b.v) % len + len) % len - 0.17;
+      const [x, y] = beltAt(u, b.spread);
+      let a = b.alpha * Math.min(1, (u + 0.17) * 12, (1.18 - u) * 12) * fade;
+      if (a <= 0.01 || x < -40 || x > W + 40 || y < -40 || y > H + 40) continue;
+      for (const ic of icons) { const d = rectDist(x, y, ic); if (d < 44) a *= Math.max(0, (d - 14) / 30); }
+      const img = b.img, k = b.size / 100;
+      put({ img: img.img, w: img.w * k, h: img.h * k, ax: img.ax * k, ay: img.ay * k }, x, y, 0, a);
+    }
+  }
+  // Gezegenler kendi eksenlerinde döner: yüzey yeniden çizilir (büyükler sık, küçükler seyrek); ayrı kalıcı katmanda durur, çizilmeyen karede silinmez
+  if (s.spin) {
+    const now2 = performance.now();
+    for (const p of s.spin) {
+      const due = P.lively ? now2 >= p.next : p.fadeDrawn !== fade;
+      if (!due) continue;
+      p.next = now2 + 1000 / p.rate; p.fadeDrawn = fade;
+      const half = Math.max(p.R * (1.15 + (p.opts.lumps || 0)), p.opts.ring ? p.opts.ring.a + 4 : 0) + 3;
+      sctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); sctx.save(); sctx.beginPath(); sctx.rect(p.x - half, p.y - half, half * 2, half * 2); sctx.clip();
+      sctx.clearRect(p.x - half, p.y - half, half * 2, half * 2); sctx.globalAlpha = fade;
+      planet(sctx, p.x, p.y, p.R, p.kind, p.salt, Object.assign({}, p.opts, { spin: P.lively ? t * p.w : 0 }));
+      sctx.restore();
     }
   }
   // Uydu: küçük, güneş panelli; yavaşça bir uçtan ötekine geçer, ışığı yanıp söner
@@ -736,7 +750,7 @@ function commit(delay = 250) { clearTimeout(timer); timer = setTimeout(paint, de
 function resize() {
   W = innerWidth; H = innerHeight;
   SCALE = (PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, 2)) * RES;
-  live.width = Math.round(W * SCALE); live.height = Math.round(H * SCALE); dirty = []; redraw = true;
+  live.width = spinCv.width = Math.round(W * SCALE); live.height = spinCv.height = Math.round(H * SCALE); dirty = []; redraw = true;
 }
 function drawGhosts(names) {
   document.getElementById('ghosts').innerHTML = icons.map((ic, i) => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px">` +
