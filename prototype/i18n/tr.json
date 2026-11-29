@@ -99,7 +99,7 @@
       }
     },
     "beach": {
-      "name": "Tayland Sahili",
+      "name": "Miami Sahili",
       "desc": "Dalgalar dosyalarınızın çevresindeki kuma vururken balık sürüleri, yunuslar ve yengeçler eşlik eder",
       "groups": ["Görünüm", "Canlılık"],
       "params": {
