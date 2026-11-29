@@ -38,23 +38,9 @@
   .top-right { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
   .pref { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
   .pref select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px; cursor: pointer; }
-  .pref select:hover, .pref select:focus-visible { border-color: var(--accent); outline: none; }
+  .pref select:hover, .pref select:focus-visible { border-color: var(--accent); }
+  .pref select:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
   /* Ayar menüsü: dişli düğmesi, açılır pencere (popover) */
-  .gear { display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
-  .gear:hover, .gear:has(+ :popover-open) { border-color: var(--accent); color: var(--text); }
-  .gear svg { width: 17px; height: 17px; }
-  .menu { position: fixed; inset: auto; margin: 0; padding: 6px 14px; min-width: 250px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
-  .menu > label, .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 8px 0; }
-  .menu-row { color: var(--muted); }
-  .menu input[type=range] { width: 130px; margin: 0; }
-  .menu-update { display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 2px; padding: 8px 0 12px; border: 0; border-bottom: 1px solid var(--line);
-    background: transparent; color: var(--text); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
-  .menu-update b { flex: 1; margin-right: 9px; font-weight: 700; }
-  .menu-update small { color: var(--muted); font-size: 11px; }
-  .menu-update:hover:not(:disabled) b { color: var(--accent); }
-  .menu-update:disabled { opacity: .6; cursor: default; }
-  .menu-update .update-symbol { width: 20px; height: 20px; }
-  .menu-update .update-symbol svg { width: 12px; height: 12px; }
   .flags { display: flex; gap: 6px; }
   .flags button { padding: 2px; border: 2px solid transparent; border-radius: 7px; background: transparent; line-height: 0; opacity: .5; cursor: pointer; }
   .flags button:hover { opacity: 1; }
@@ -160,7 +146,9 @@
   .ghost-btn.reset-all { margin-left: auto; padding: 7px 12px; }
   .param { display: flex; align-items: center; gap: 10px; padding: 0; }
   .param .plabel { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12.5px; white-space: nowrap; }
-  .param .plabel .tag { display: none; }
+  .param:not(.changed) .plabel .tag { display: none; }
+  .param.changed .plabel .tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* yalnız ekran okuyucu için */
+  .param .value { min-width: 3.2em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .param.changed .plabel > span:nth-child(2)::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
   .param .dd { width: 176px; }
   .param .track { width: 140px; }
@@ -179,7 +167,7 @@
   .side .menu-vol input { flex: 1 0 100%; }
   .side .flags { margin-left: auto; }
   .side .menu-update { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel-2) 70%, transparent);
-    color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+    color: var(--text); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; transition: border-color .15s, background .15s; }
   .side .menu-update b { flex: 1; font-weight: 650; font-size: 12.5px; }
   .side .menu-update small { color: var(--muted); font-size: 11px; }
   .side .menu-update:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
@@ -226,12 +214,16 @@
     background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); transition: transform .1s;
   }
   input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
-  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft), 0 1px 3px rgba(0, 0, 0, .25); }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--muted); }
 
-  .info { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--faint);
+  .info { position: relative; display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--faint);
     color: var(--faint); font: italic 600 9px/1 Georgia, serif; vertical-align: 1px; cursor: help; }
-  .info:hover { color: var(--text); border-color: var(--text); }
-  .param .row .switch-row { gap: 0; }
+  .info:hover, .info:focus-visible { color: var(--text); border-color: var(--text); }
+  .info::before { content: ""; position: absolute; inset: -6px; }   /* 24 px'lik hedef alanı */
+  .info::after { content: attr(data-tip); position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; padding: 8px 10px;
+    font: normal 400 12px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; text-align: left; white-space: normal; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility .12s; }
+  .info:hover::after, .info:focus-visible::after { opacity: 1; visibility: visible; }
 
   /* ---------- Kaynak kullanımı ---------- */
   .stats { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
@@ -547,8 +539,7 @@ const G = {
   ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>',
   fish: '<path d="M3 12c3-5 8-6 12-3l5-3-1.500 6 1.500 6-5-3c-4 3-9 2-12-3z" fill="currentColor"/>',
   snow: '<path d="M12 2.500v19M3.800 7.200l16.400 9.600M3.800 16.800l16.400-9.600"/>',
-  spring: '<path d="M12 21v-9"/><path d="M12 12c-4 0-6-2.500-6-6 4 0 6 2 6 6zM12 12c4 0 6-2.500 6-6-4 0-6 2-6 6z" fill="currentColor"/>',
-  autumn: '<path d="M5 19c0-8.500 5-14 14.500-14.500C19 14 14 19.500 5 19z" fill="currentColor"/><path d="M5 19l8-8"/>'
+  spring: '<path d="M12 21v-9"/><path d="M12 12c-4 0-6-2.500-6-6 4 0 6 2 6 6zM12 12c4 0 6-2.500 6-6-4 0-6 2-6 6z" fill="currentColor"/>'
 };
 // ayar anahtarı → etiket rozeti
 const KEY_CHIP = {
@@ -563,7 +554,7 @@ const OPT_CHIPS = {
   lively: [['#9aa6b8', '#667388', G.ban], ['#7be0a0', '#30b36b', G.bars1], ['#4cd0e8', '#3a8cf0', G.bars2], ['#ff8ad0', '#a85cff', G.bars3]],
   toggle: [['#9aa6b8', '#667388', G.eyeoff], ['#4cd37f', '#1fa89a', G.eye]],
   treeSize: [['#8fe08a', '#4cb85a', G.tree], ['#5cc46a', '#2f8f5a', G.tree], ['#3fa862', '#1f6a4a', G.tree]],
-  season: [['#ff9ad0', '#6cd86a', G.spring], ['#ffcf3a', '#ff9420', G.sun], ['#ff9a3a', '#c8501f', G.autumn], ['#8ad8ff', '#5a8cff', G.snow], ['#5aa9ff', '#7a6cff', G.auto]]
+  season: [['#ff9ad0', '#6cd86a', G.spring], ['#ffcf3a', '#ff9420', G.sun], ['#ff9a3a', '#c8501f', G.leaf], ['#8ad8ff', '#5a8cff', G.snow], ['#5aa9ff', '#7a6cff', G.auto]]
 };
 const chipHTML = (c, small) => `<span class="chip${small ? ' sm' : ''}" style="--c1:${c[0]};--c2:${c[1]}" aria-hidden="true">${SVG(c[2])}</span>`;
 const keyChip = key => chipHTML(KEY_CHIP[key] || ['#2ad4c4', '#3f8cff', G.leaf]);
@@ -574,19 +565,18 @@ const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="
 const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
 function paramHTML(p, vals) {
   const changed = vals[p.key] !== p.default;
-  const info = p.hint ? `<span class="info" title="${p.hint}" aria-label="${p.hint}">i</span>` : '';
+  const info = p.hint ? `<span class="info" tabindex="0" role="img" data-tip="${p.hint}" aria-label="${p.hint}">i</span>` : '';
   const head = `<div class="plabel">${keyChip(p.key)}<span>${p.label}</span>${info}<span class="tag">${t('changedTag')}</span></div>`;
   let body;
   if (p.options) {
     const v = vals[p.key];
     body = head + `<div class="dd" data-key="${p.key}">
-      <button type="button" class="dd-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${p.label}">${optChip(p, v)}<span class="dd-val">${p.options[v] || ''}</span>${CHEV}</button>
-      <ul class="dd-list" role="listbox" aria-label="${p.label}" tabindex="-1">${p.options.map((o, i) =>
-        `<li role="option" data-opt="${i}" aria-selected="${v === i}">${optChip(p, i)}<span>${o}</span>${TICK}</li>`).join('')}</ul></div>`;
+      <button type="button" class="dd-btn" role="combobox" aria-haspopup="listbox" aria-controls="dl-${p.key}" aria-expanded="false" aria-label="${p.label}">${optChip(p, v)}<span class="dd-val">${p.options[v] || ''}</span>${CHEV}</button>
+      <ul class="dd-list" id="dl-${p.key}" role="listbox" aria-label="${p.label}" tabindex="-1">${p.options.map((o, i) =>
+        `<li role="option" id="do-${p.key}-${i}" data-opt="${i}" aria-selected="${v === i}">${optChip(p, i)}<span>${o}</span>${TICK}</li>`).join('')}</ul></div>`;
   } else {
-    const count = Number.isInteger(p.step) && p.max <= 12;
     body = head + `<div class="track" title="${t('dblclickReset', { v: fmt(p, p.default) })}">
-      <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}"></div>` + (count ? `<span class="value" id="v-${p.key}">${Math.round(vals[p.key])}</span>` : '');
+      <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}" aria-valuetext="${fmt(p, vals[p.key])}" aria-keyshortcuts="Delete"></div><span class="value" id="v-${p.key}">${fmt(p, vals[p.key])}</span>`;
   }
   return `<div class="param${changed ? ' changed' : ''}" id="p-${p.key}">${body}</div>`;
 }
@@ -598,7 +588,7 @@ function renderControls() {
 }
 // ---- Açılır menü: tıkla ya da oklarla gez, Enter seç, Esc kapat
 let openDD = null;
-function closeDD() { if (openDD) { openDD.classList.remove('open'); const b = openDD.querySelector('.dd-btn'); if (b) b.setAttribute('aria-expanded', 'false'); openDD = null; } }
+function closeDD() { if (openDD) { openDD.classList.remove('open'); const b = openDD.querySelector('.dd-btn'); if (b) { b.setAttribute('aria-expanded', 'false'); b.removeAttribute('aria-activedescendant'); } openDD = null; } }
 function showDD(dd) {
   if (openDD === dd) return closeDD();
   closeDD();
@@ -608,18 +598,20 @@ function showDD(dd) {
   list.style.top = up ? Math.max(8, r.top - h - 6) + 'px' : (r.bottom + 6) + 'px';
   list.style.transformOrigin = up ? 'bottom' : 'top';
   dd.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); openDD = dd;
-  const sel = list.querySelector('[aria-selected="true"]'); if (sel) { sel.classList.add('hl'); sel.scrollIntoView({ block: 'nearest' }); }
+  const sel = list.querySelector('[aria-selected="true"]'); if (sel) { sel.classList.add('hl'); btn.setAttribute('aria-activedescendant', sel.id); sel.scrollIntoView({ block: 'nearest' }); }
 }
 function moveHL(dd, d) {
   const items = [...dd.querySelectorAll('li')], cur = items.findIndex(x => x.classList.contains('hl'));
   const n = Math.max(0, Math.min(items.length - 1, (cur < 0 ? items.findIndex(x => x.getAttribute('aria-selected') === 'true') : cur) + d));
-  items.forEach(x => x.classList.remove('hl')); items[n].classList.add('hl'); items[n].scrollIntoView({ block: 'nearest' });
+  items.forEach(x => x.classList.remove('hl')); items[n].classList.add('hl'); dd.querySelector('.dd-btn').setAttribute('aria-activedescendant', items[n].id); items[n].scrollIntoView({ block: 'nearest' });
 }
 document.addEventListener('pointerdown', e => { if (openDD && !e.target.closest('.dd')) closeDD(); });
 addEventListener('blur', closeDD); addEventListener('resize', closeDD);
 $('barBody').addEventListener('scroll', closeDD);
 $('controls').addEventListener('keydown', e => {
+  if (e.key === 'Delete' && e.target.matches('input[type=range]')) { setParam(e.target.dataset.key, paramOf(e.target.dataset.key).default); return; }   // çift tıkın klavye karşılığı
   const dd = e.target.closest('.dd'); if (!dd) return;
+  if (e.key === 'Tab') { closeDD(); return; }
   if (e.key === 'Escape') { closeDD(); dd.querySelector('.dd-btn').focus(); return; }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (openDD !== dd) showDD(dd); else moveHL(dd, e.key === 'ArrowDown' ? 1 : -1); }
   else if ((e.key === 'Enter' || e.key === ' ') && openDD === dd) {
@@ -641,7 +633,7 @@ function setParam(key, v) {
     }
   } else {
     const inp = document.querySelector(`input[data-key="${key}"]`);
-    if (inp) { if (+inp.value !== v) inp.value = v; fill(inp); }
+    if (inp) { if (+inp.value !== v) inp.value = v; fill(inp); inp.setAttribute('aria-valuetext', fmt(p, v)); }
   }
   if ($('v-' + key)) $('v-' + key).textContent = fmt(p, v);
   $('p-' + key).classList.toggle('changed', v !== p.default);
