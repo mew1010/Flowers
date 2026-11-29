@@ -45,8 +45,9 @@ const seed = 482913;   // sahnenin tek görüntüsü; yerleşim yine simgelere g
 const P = { time: 1, lively: 2, cap30: true, fps: 30 };
 const DEFAULTS = Object.assign({}, P);
 // Canlılık (Yok, Az, Normal, Çok): kaç uydu, araç, pırıldayan yıldız; comet, meteor, ufo: görünme aralığı (sn). "Yok"ta aynı sahne donuk durur
-const LIVELY = [{ moons: 3, ships: 1, stars: 0 }, { moons: 1, ships: 1, stars: 5, comet: 75, meteor: 13, ufo: 110 },
-  { moons: 3, ships: 1, stars: 10, comet: 45, meteor: 7, ufo: 70 }, { moons: 5, ships: 2, stars: 12, comet: 25, meteor: 4, ufo: 45 }];
+// dust: sürüklenen yıldız tozu sayısı; swarm: göktaşı sürüsü aralığı (sn) ve sürüdeki kaya sayısı; sat: uydu aralığı (sn)
+const LIVELY = [{ moons: 3, ships: 1, stars: 0, dust: 0, rocks: 0 }, { moons: 1, ships: 1, stars: 5, comet: 75, meteor: 13, ufo: 110, dust: 40, swarm: 46, rocks: 9, sat: 90 },
+  { moons: 3, ships: 1, stars: 10, comet: 45, meteor: 7, ufo: 70, dust: 80, swarm: 26, rocks: 16, sat: 55 }, { moons: 5, ships: 2, stars: 12, comet: 25, meteor: 4, ufo: 45, dust: 140, swarm: 15, rocks: 26, sat: 34 }];
 let W = innerWidth, H = innerHeight, icons = [], RES = 1, SCALE = 1, timer = 0;
 let scene = null, night = false, paused = false, T = 0, lastT = 0, fadeFrom = 0, redraw = true, dirty = [];
 window.flowersNight = on => { if (on !== night) { night = on; if (scene) commit(0); } };   // daylight.js: gecede CSS filtresi yerine cisimler loş çizilir, ışıklar yanar
@@ -644,6 +645,42 @@ function draw(now) {
     }
     put(m.sprite, x, y, 0, fade);
     lctx.restore();
+  }
+  // Sürüklenen yıldız tozu: üç katman, yakın olan hızlı; ekranın dışına çıkan öbür uçtan girer
+  if (L.dust) {
+    if (!s.dust) s.dust = [lightSprite([255, 255, 255], 4), lightSprite([190, 214, 255], 3.4), lightSprite([255, 226, 190], 3.8)];
+    const r = rng(seed + 7001);
+    for (let i = 0; i < L.dust; i++) {
+      const layer = i % 3, v = 2.2 + layer * 3.4 + r() * 2, x0 = r() * (W + 60), y0 = r() * H, tw = 0.45 + 0.55 * Math.sin(t * (0.6 + r()) + i);
+      const x = (x0 + t * v) % (W + 60) - 30, y = (y0 + t * v * 0.28) % H;
+      put(s.dust[layer], x, y, 0, (0.18 + layer * 0.12) * tw * fade);
+    }
+  }
+  // Göktaşı sürüleri: köşegen geçen kaya kümeleri; her kaya hafifçe sallanır, kenarlarda belirip söner
+  if (L.swarm) {
+    if (!s.rocks) s.rocks = Array.from({ length: 6 }, (_, i) => sprite(100, 100, 50, 50, sc => planet(sc, 0, 0, 31, i % 3 ? 'moon' : 'stone', seed + 90 + i, { lumps: 0.42 })));
+    const dur = 30, pass = passAt(t, L.swarm, 6, dur);
+    if (pass) {
+      const r = rng(seed + pass.n * 313), way = pass.n % 2 ? -1 : 1, y0 = H * (0.08 + r() * 0.6), tilt = (r() - 0.35) * 0.6, q = pass.q;
+      for (let i = 0; i < L.rocks; i++) {
+        const lag = (r() + r() - 1) * 0.12, size = (0.5 + r() ** 3 * 5.5) * 3.2, ox = (r() - 0.5) * 230, oy = (r() - 0.5) * 120, wob = r() * TAU, which = r() * 6 | 0;
+        const u = clamp(q * (1 + lag) - lag * 0.5, -0.1, 1.1), run = W + 360;
+        const x = way > 0 ? -180 + u * run + ox : W + 180 - u * run + ox, y = y0 + (x - W / 2) * tilt * 0.4 + oy + Math.sin(t * 0.7 + wob) * 3;
+        const k = size * 100 / 62 / 100, img = s.rocks[which];
+        put({ img: img.img, w: img.w * k, h: img.h * k, ax: img.ax * k, ay: img.ay * k }, x, y, 0, Math.min(1, q * 10, (1 - q) * 10) * (0.5 + r() * 0.4) * fade);
+      }
+    }
+  }
+  // Uydu: küçük, güneş panelli; yavaşça bir uçtan ötekine geçer, ışığı yanıp söner
+  if (L.sat) {
+    if (!s.sat) { s.sat = sprite(40, 24, 20, 12, c => { c.fillStyle = '#7e8ea6'; c.fillRect(-4, -3, 8, 6); c.fillStyle = '#3e6aa8'; c.fillRect(-18, -4, 12, 8); c.fillRect(6, -4, 12, 8); c.strokeStyle = 'rgba(210,225,255,0.5)'; c.lineWidth = 0.5; for (let i = -16; i <= 16; i += 4) { c.beginPath(); c.moveTo(i, -4); c.lineTo(i, 4); c.stroke(); } c.fillStyle = '#c9d4e2'; c.fillRect(-6, -0.6, 12, 1.2); }); s.satBlink = lightSprite([255, 90, 90], 4); }
+    const sp = passAt(t, L.sat, 11, 38);
+    if (sp) {
+      const r = rng(seed + sp.n * 211), dir = sp.n % 2 ? -1 : 1, x = dir > 0 ? -40 + sp.q * (W + 80) : W + 40 - sp.q * (W + 80), y = H * (0.12 + r() * 0.6) + sp.q * H * 0.08 * (r() - 0.5), a = Math.sin(t * 0.8) * 0.05 + (dir > 0 ? 0.05 : Math.PI - 0.05);
+      const fadeIO = Math.min(1, sp.q * 12, (1 - sp.q) * 12) * fade;
+      put({ img: s.sat.img, w: s.sat.w * 0.7, h: s.sat.h * 0.7, ax: s.sat.ax * 0.7, ay: s.sat.ay * 0.7 }, x, y, a * 0.3, 0.9 * fadeIO);
+      put(s.satBlink, x, y, 0, (t % 1.4 < 0.18 ? 0.9 : 0) * fadeIO);
+    }
   }
   const lamp = night ? 1 : 0.35, strobe = P.lively && t % 1.8 < 0.16 ? lamp : 0;
   const lights = (x, y, angle, size, list) => {

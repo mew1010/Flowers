@@ -49,6 +49,8 @@
     "sideTitle": "Sahne ayarları",
     "sideMore": "Sahneler büyüdükçe yeni seçenekler burada görünecek",
     "changedTag": "değişti",
+    "surprise": "Şaşırt beni",
+    "surpriseTitle": "Rastgele bir sahne seç",
     "resetAll": "Tümünü sıfırla",
     "resetAllTitle": "Bu temanın tüm ayarlarını varsayılana döndür",
     "badgeOn": "Kullanımda",
@@ -144,7 +146,7 @@
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "lively": {"label": "Canlılık", "hint": "Hareket eden uydu, uzay aracı, kuyruklu yıldız ve pırıldayan yıldız sayısı; Yok seçilince gökyüzü durur", "options": ["Yok", "Az", "Normal", "Çok"]}
+        "lively": {"label": "Canlılık", "hint": "Uydu, uzay aracı, kuyruklu yıldız, kayan yıldız, sürüklenen yıldız tozu, göktaşı sürüleri ve uydu sayısı; Yok seçilince gökyüzü durur", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "koi": {

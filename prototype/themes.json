@@ -32,7 +32,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many palms, fish, dolphins, crabs and seabirds there are",
+              "hint": "How many palms, gulls, fish schools, dolphins, crabs, jellyfish, sharks and manta rays live here; None keeps the beach still",
               "options": [
                 "None",
                 "Few",
@@ -76,7 +76,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many palms, fish schools, turtles, kayaks and seabirds there are",
+              "hint": "How many palms, gulls, fish schools, turtles, kayaks, whale sharks, manta rays, dhonis and seaplanes there are; None keeps the lagoon still",
               "options": [
                 "None",
                 "Few",
@@ -333,7 +333,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many moons, ships, comets and twinkling stars are on the move; None keeps the sky still",
+              "hint": "How many moons, ships, comets, shooting stars and twinkling stars there are; drifting star dust, asteroid swarms and a satellite join in. None keeps the sky still",
               "options": [
                 "None",
                 "Few",

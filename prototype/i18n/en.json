@@ -49,6 +49,8 @@
     "sideTitle": "Scene settings",
     "sideMore": "More options will appear here as scenes grow",
     "changedTag": "changed",
+    "surprise": "Surprise me",
+    "surpriseTitle": "Pick a random scenery",
     "resetAll": "Reset all",
     "resetAllTitle": "Reset all settings of this theme to their defaults",
     "badgeOn": "In use",
