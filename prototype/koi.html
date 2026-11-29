@@ -226,10 +226,10 @@ function setIconsInput(rawList) {
   }
 }
 
-let finePending = false;
+let finePending = false, lastMoveT = 0;
 function stepIconInterpolation(dt) {
   let moved = false;
-  const speed = Math.min(1, dt * 6.5);
+  const speed = Math.min(1, dt * 11);
   for (const ic of currentIcons) {
     if (ic.tx !== undefined) {
       const dx = ic.tx - ic.x, dy = ic.ty - ic.y, dr = ic.tr - ic.r;
@@ -246,8 +246,9 @@ function stepIconInterpolation(dt) {
       }
     }
   }
-  if (moved) { rebuildTerrainCache(false); terrainDirty = false; finePending = true; }
-  else if (terrainDirty || finePending) { rebuildTerrainCache(true); terrainDirty = false; finePending = false; }
+  const now = performance.now();
+  if (moved) { rebuildTerrainCache(false); terrainDirty = false; finePending = true; lastMoveT = now; }
+  else if (terrainDirty || (finePending && now - lastMoveT > 180)) { rebuildTerrainCache(true); terrainDirty = false; finePending = false; }
 }
 
 /* ============================================================================
@@ -287,6 +288,8 @@ function rebuildTerrainCache(fine = true) {
         const ic = currentIcons[i];
         const dx = px - ic.cx;
         const dy = py - ic.cy;
+        const rad0 = params.islandMargin * (ic.alpha || 1) + 230;     // 230 px'ten uzak simgenin etkisi önemsiz (exp(-d/k))
+        if (Math.abs(dx) > ic.w * 0.28 + rad0 || Math.abs(dy) > ic.h * 0.3 + rad0) continue;
         // Rounded box + organic noise distance
         const qx = Math.abs(dx) - ic.w * 0.28;
         const qy = Math.abs(dy) - ic.h * 0.30;
@@ -304,7 +307,7 @@ function rebuildTerrainCache(fine = true) {
   }
 
   // 2. Renk haritası: ada hareket ederken hızlı (SDF çözünürlüğü), durulunca ince (2 px; kıyı, yosun ve su bantları keskin)
-  const cs = fine ? 2 : SDF_SCALE;                          // piksel hücresi (CSS px)
+  const cs = fine ? 3 : SDF_SCALE;                          // piksel hücresi (CSS px)
   const pw = Math.ceil(width / cs), ph = Math.ceil(height / cs);
   const offImgCanvas = document.createElement("canvas");
   offImgCanvas.width = pw;
@@ -403,7 +406,7 @@ function rebuildTerrainCache(fine = true) {
   // Yosun ve çim: kara üstüne gerçek ot tutamları. Her tutam merkezden yayılan, kavisli, boyu farklı yapraklardan oluşur;
   // iç kısım uzun ve yoğun, kıyıya doğru kısa ve seyrek. Önce gölge, sonra renk kovaları, en son açık uç vurguları çizilir (kova başına tek vuruş)
   if (!fine) {
-    const clumps = Math.min(12000, Math.round(width * height / 220));
+    const clumps = Math.min(2500, Math.round(width * height / 900));
     for (let i = 0; i < clumps; i++) {
       const px = hash2(i, 301) * width, py = hash2(i, 302) * height;
       if (sampleSDF(px, py) < 9) continue;
@@ -653,6 +656,19 @@ function createBubble(x, y, r) {
   return { x, y, r, ph: Math.random() * 6.28, age: 0, life: 2.5 + Math.random() * 3.5, vx: (Math.random() - 0.5) * 8, vy: -4 - Math.random() * 8 };
 }
 
+// Balığı en az 60 px derin, ekran kenarından uzak, açık bir suya taşır
+function respawnKoi(k) {
+  for (let a = 0; a < 300; a++) {
+    const x = 70 + Math.random() * Math.max(1, width - 140), y = 70 + Math.random() * Math.max(1, height - 140);
+    if (sampleSDF(x, y) < -45) {
+      const ang = Math.random() * Math.PI * 2;
+      for (let s = 0; s < k.spine.length; s++) { k.spine[s].x = x - Math.cos(ang) * s * k.segLen; k.spine[s].y = y - Math.sin(ang) * s * k.segLen; }
+      k.x = x; k.y = y; k.ang = k.targetAng = ang; k.chkX = x; k.chkY = y;
+      return;
+    }
+  }
+}
+
 function createLantern(i) {
   let x = hash2(i, 401) * width;
   let y = hash2(i, 402) * height;
@@ -769,10 +785,12 @@ function updateEntities(dt, time) {
 
     // Screen boundary steering
     const margin = 45;
+    if (sampleSDF(k.x, k.y) < -30) {
     if (k.x < margin) k.targetAng = 0;
     else if (k.x > width - margin) k.targetAng = Math.PI;
     if (k.y < margin) k.targetAng = Math.PI * 0.5;
     else if (k.y > height - margin) k.targetAng = -Math.PI * 0.5;
+    }
 
     // Smooth angle turn
     let diff = ((k.targetAng - k.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -783,6 +801,12 @@ function updateEntities(dt, time) {
     const curSpeed = baits.length > 0 ? k.speed * 1.45 : k.scared ? k.speed * 1.5 : k.speed;
     k.scared = 0;
 
+    // Sıkışma: iki ada ya da ada ile ekran kenarı arasında kalan balık 1,5 sn'de yerinden oynamıyorsa açık suya yeniden bırakılır
+    k.chkT = (k.chkT || 0) + dt;
+    if (k.chkT > 1.5) {
+      if (k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) respawnKoi(k);
+      k.chkX = k.x; k.chkY = k.y; k.chkT = 0;
+    }
     const prevX = k.x, prevY = k.y;
     k.x += Math.cos(moveAng) * curSpeed * dt;
     k.y += Math.sin(moveAng) * curSpeed * dt;
