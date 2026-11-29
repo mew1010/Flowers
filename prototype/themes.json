@@ -14,7 +14,7 @@
           "params": [
             {
               "key": "time",
-              "label": "Time of day",
+              "label": "Light",
               "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
@@ -58,7 +58,7 @@
           "params": [
             {
               "key": "time",
-              "label": "Time of day",
+              "label": "Light",
               "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
@@ -102,7 +102,7 @@
           "params": [
             {
               "key": "time",
-              "label": "Time of day",
+              "label": "Light",
               "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
@@ -159,7 +159,7 @@
           "params": [
             {
               "key": "time",
-              "label": "Time of day",
+              "label": "Light",
               "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
@@ -216,7 +216,7 @@
           "params": [
             {
               "key": "time",
-              "label": "Time of day",
+              "label": "Light",
               "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
@@ -281,7 +281,7 @@
           "params": [
             {
               "key": "time",
-              "label": "Time of day",
+              "label": "Light",
               "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
@@ -325,7 +325,7 @@
           "params": [
             {
               "key": "time",
-              "label": "Time of day",
+              "label": "Light",
               "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
