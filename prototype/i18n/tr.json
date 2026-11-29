@@ -149,11 +149,11 @@
     },
     "koi": {
       "name": "Koi",
-      "desc": "Simgelerinizin çevresinde parlayan gece göletinde koi balıkları yüzer; ahşap köprüler, çiçekli adalar ve süzülen fenerler eşlik eder",
+      "desc": "Karanlık bir gölette koi balıkları yüzer; simgeleriniz yosun kaplı adaların üstünde durur",
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "lively": {"label": "Canlılık", "hint": "Koi, fener ve ateş böceği sayısı; Yok seçilince yalnız gölet kalır", "options": ["Yok", "Az", "Normal", "Çok"]}
+        "lively": {"label": "Canlılık", "hint": "Gölette yüzen koi sayısı", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     }
   }

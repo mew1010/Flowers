@@ -61,12 +61,12 @@ const DEFAULT_PARAMS = {
   adaptive: 1,
   timeOfDay: "night",     // "day" | "sunset" | "night" (or 0 | 1 | 2)
   koiCount: 14,           // 4 .. 30
-  lanternCount: 10,       // 0 .. 25
+  lanternCount: 0,       // 0 .. 25
   islandMargin: 44,       // 24 .. 72 (Radius around icons)
   bridgeDistance: 230,    // 100 .. 360 (Max distance to build wooden bridge)
   waveIntensity: 1.0,     // 0.2 .. 2.0
-  sakuraDensity: 1.0,     // 0.0 .. 2.0
-  fireflies: 45,          // 0 .. 100
+  sakuraDensity: 0,     // 0.0 .. 2.0
+  fireflies: 0,          // 0 .. 100
   targetFps: 30           // 30fps target per AGENTS.md
 };
 
@@ -404,75 +404,6 @@ function buildBridgesAndFeatures(pal) {
   islandFeatures = [];
   lilyPads = [];
 
-  const n = currentIcons.length;
-  const maxDist = params.bridgeDistance;
-
-  // Connect nearby islands that have water between them (MST-like)
-  const edges = [];
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const a = currentIcons[i], b = currentIcons[j];
-      const d = Math.hypot(a.cx - b.cx, a.cy - b.cy);
-      if (d > 85 && d < maxDist) {
-        edges.push({ i, j, d });
-      }
-    }
-  }
-  edges.sort((a, b) => a.d - b.d);
-  const degree = new Int32Array(n);
-
-  for (const e of edges) {
-    if (degree[e.i] >= 2 || degree[e.j] >= 2) continue;
-    const a = currentIcons[e.i], b = currentIcons[e.j];
-    const midX = (a.cx + b.cx) * 0.5, midY = (a.cy + b.cy) * 0.5;
-    // Check if midpoint dips into shallow water or isthmus
-    if (sampleSDF(midX, midY) < 16) {
-      const ang = Math.atan2(b.cy - a.cy, b.cx - a.cx);
-      const startX = a.cx + Math.cos(ang) * (a.w * 0.42);
-      const startY = a.cy + Math.sin(ang) * (a.h * 0.42);
-      const endX = b.cx - Math.cos(ang) * (b.w * 0.42);
-      const endY = b.cy - Math.sin(ang) * (b.h * 0.42);
-      bridges.push({ x1: startX, y1: startY, x2: endX, y2: endY, ang, len: Math.hypot(endX - startX, endY - startY) });
-      degree[e.i]++;
-      degree[e.j]++;
-    }
-  }
-
-  // Generate deterministic Sakura trees, stone lanterns (Toro), and coastal rocks per icon
-  for (let i = 0; i < n; i++) {
-    const ic = currentIcons[i];
-    const seed = Math.floor(ic.cx * 0.13 + ic.cy * 0.29) + i * 17;
-    const h1 = hash2(seed, 1), h2 = hash2(seed, 2), h3 = hash2(seed, 3);
-
-    // Place feature on the corner of the icon's island so the icon itself stays clear and readable
-    const cornerAng = (h1 * Math.PI * 2);
-    const dist = Math.max(ic.w, ic.h) * 0.54 + params.islandMargin * 0.35;
-    const fx = ic.cx + Math.cos(cornerAng) * dist;
-    const fy = ic.cy + Math.sin(cornerAng) * dist;
-
-    if (params.sakuraDensity > 0 && h2 < 0.72 * params.sakuraDensity) {
-      islandFeatures.push({
-        type: "sakura",
-        x: fx, y: fy,
-        size: 16 + h3 * 12,
-        seed: h1 * 100
-      });
-    } else {
-      islandFeatures.push({
-        type: "toro", // Japanese stone lantern
-        x: fx, y: fy,
-        size: 9 + h3 * 4,
-        seed: h2 * 100
-      });
-    }
-
-    // Coastal moss rocks
-    const rockAng = cornerAng + 2.2;
-    const rx = ic.cx + Math.cos(rockAng) * (dist + 6);
-    const ry = ic.cy + Math.sin(rockAng) * (dist + 6);
-    islandFeatures.push({ type: "rock", x: rx, y: ry, size: 6 + h1 * 6, seed });
-  }
-
   // Generate Lily Pads in shallow reef zones (-42 < SDF < -8)
   const padAttempts = 90;
   for (let i = 0; i < padAttempts; i++) {
@@ -489,7 +420,7 @@ function buildBridgesAndFeatures(pal) {
           x: px, y: py,
           r: 6 + hash2(i, 12) * 6,
           rot: hash2(i, 34) * Math.PI * 2,
-          hasFlower: hash2(i, 56) < 0.28,
+          hasFlower: false,
           flowerColor: hash2(i, 88) < 0.5 ? "#ff9ebb" : "#fff3d6"
         });
       }
@@ -1211,8 +1142,7 @@ function applyParams(newParams) {
 // Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
 const FL = { time: 3, lively: 2, res: 1 };
 const FL_DEFAULTS = Object.assign({}, FL);
-const LIVELY = [{ koiCount: 4, lanternCount: 0, fireflies: 0 }, { koiCount: 8, lanternCount: 5, fireflies: 20 },
-  { koiCount: 14, lanternCount: 10, fireflies: 45 }, { koiCount: 22, lanternCount: 18, fireflies: 70 }];
+const LIVELY = [{ koiCount: 4 }, { koiCount: 8 }, { koiCount: 14 }, { koiCount: 22 }];
 let flFps = 30, flCap30 = true;
 function syncPhase() {
   const art = document.getElementById("art");
