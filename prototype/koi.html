@@ -63,12 +63,8 @@ const DEFAULT_PARAMS = {
   adaptive: 1,
   timeOfDay: "night",     // "day" | "sunset" | "night" (or 0 | 1 | 2)
   koiCount: 28,           // 4 .. 30
-  lanternCount: 0,       // 0 .. 25
-  islandMargin: 44,       // 24 .. 72 (Radius around icons)
-  bridgeDistance: 230,    // 100 .. 360 (Max distance to build wooden bridge)
-  waveIntensity: 1.0,     // 0.2 .. 2.0
-  sakuraDensity: 0,     // 0.0 .. 2.0
-  fireflies: 0,          // 0 .. 100
+  islandMargin: 44,       // bitki alanının simgeden uzaklığı (px)
+  waveIntensity: 1.0,     // su ışığı gücü
   targetFps: 30           // 30fps target per AGENTS.md
 };
 
@@ -76,29 +72,17 @@ const PALETTES = {
   night: {
     deep: [6, 17, 30], mid: [10, 33, 54], shallow: [16, 74, 102],
     reef: [28, 128, 148], foam: "rgba(95,245,255,", glow: "#4ef2ff",
-    moss: ["#14352f", "#1d4a3a", "#2a5e3f", "#35703f", "#436b34", "#1f5a55", "#4f7a3a"], sand: "#22372f", grassOuter: "#1b433c", grassInner: "#286153",
-    sakuraMain: "#ff85b3", sakuraLight: "#ffc2d9",
-    bridgeWood: "#6e2b2b", bridgeRail: "#9e3b33",
-    ambientShadow: "rgba(2,8,16,0.55)", sunDir: [0.65, 0.55],
-    waterTint: "rgba(12, 40, 68, 0.18)"
+    ambientShadow: "rgba(2,8,16,0.55)", sunDir: [0.65, 0.55]
   },
   sunset: {
     deep: [22, 20, 42], mid: [44, 34, 64], shallow: [86, 62, 88],
     reef: [145, 96, 104], foam: "rgba(255,215,175,", glow: "#ffae66",
-    moss: ["#33502f", "#486b3a", "#5f7f3c", "#7a8d42", "#3f6a4a", "#56733a", "#8a9a4a"], sand: "#5b6a47", grassOuter: "#3d5a3b", grassInner: "#5c7a46",
-    sakuraMain: "#ff7a9e", sakuraLight: "#ffd1dc",
-    bridgeWood: "#7a3028", bridgeRail: "#b04636",
-    ambientShadow: "rgba(18,10,24,0.45)", sunDir: [0.85, 0.45],
-    waterTint: "rgba(255, 140, 80, 0.08)"
+    ambientShadow: "rgba(18,10,24,0.45)", sunDir: [0.85, 0.45]
   },
   day: {
     deep: [11, 58, 78], mid: [18, 92, 114], shallow: [38, 148, 158],
     reef: [78, 198, 185], foam: "rgba(235,252,255,", glow: "#b8fff9",
-    moss: ["#2f6b36", "#418a3f", "#5aa347", "#7bb852", "#3b8a63", "#a2c25a", "#2d7a55"], sand: "#8a9a62", grassOuter: "#498448", grassInner: "#6aad59",
-    sakuraMain: "#ff94b8", sakuraLight: "#ffe3ed",
-    bridgeWood: "#8c382b", bridgeRail: "#bd4f3c",
-    ambientShadow: "rgba(8,32,42,0.34)", sunDir: [0.55, 0.65],
-    waterTint: "rgba(140, 235, 255, 0.07)"
+    ambientShadow: "rgba(8,32,42,0.34)", sunDir: [0.55, 0.65]
   }
 };
 
@@ -109,32 +93,6 @@ let isHosted = false;
 let width = window.innerWidth || 1920;
 let height = window.innerHeight || 1080;
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-function createGlowSprite(innerColor, midColor, outerColor) {
-  const size = 64;
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const gctx = c.getContext("2d");
-  const r = size / 2;
-  const grad = gctx.createRadialGradient(r, r, 1, r, r, r);
-  grad.addColorStop(0, innerColor);
-  if (midColor) grad.addColorStop(0.35, midColor);
-  grad.addColorStop(1, outerColor);
-  gctx.fillStyle = grad;
-  gctx.fillRect(0, 0, size, size);
-  return c;
-}
-const LANTERN_GLOW_SPRITE = createGlowSprite(
-  "rgba(255, 220, 140, 0.95)",
-  "rgba(255, 150, 60, 0.42)",
-  "rgba(255, 120, 30, 0)"
-);
-const TORO_GLOW_SPRITE = createGlowSprite(
-  "rgba(255, 210, 120, 0.75)",
-  null,
-  "rgba(255, 160, 60, 0)"
-);
 
 /* ============================================================================
  * 2. DETERMINISTIC HASH & NOISE UTILITIES
@@ -167,7 +125,7 @@ const mainCanvas = document.getElementById("mainCanvas");
 const ctx = mainCanvas.getContext("2d");
 const glCanvas = document.getElementById("glCanvas");
 
-// Offscreen static cache for terrain, water depth, islands, bridges, and trees
+// SDF: simgelerin çevresindeki bitki alanı (fizik ve gölgelendirici)
 
 // Low-res SDF grid for fast per-pixel organic island rendering & physics queries
 const SDF_SCALE = 6; // 1 SDF cell = 6x6 CSS pixels
@@ -180,9 +138,6 @@ let terrainDirty = true;
  * ============================================================================ */
 let targetIcons = [];
 let currentIcons = []; // Smoothly interpolated icon positions
-let islandFeatures = []; // Trees, shrines, rocks, bridges generated per layout
-let bridges = [];
-let lilyPads = [];
 
 function normalizeIconRect(r, idx) {
   const x = Number.isFinite(r.x) ? r.x : (Number.isFinite(r.left) ? r.left : 100);
@@ -542,9 +497,7 @@ void main(){
  * 6. DYNAMIC ENTITIES: KOI FISH (VERLET SPINE), LANTERNS, RIPPLES, PETALS
  * ============================================================================ */
 let kois = [];
-let lanterns = [];
 let ripples = [];
-let petals = [];
 let baits = [];
 let bubbles = [];
 
@@ -659,33 +612,6 @@ function respawnKoi(k) {
   }
 }
 
-function createLantern(i) {
-  let x = hash2(i, 401) * width;
-  let y = hash2(i, 402) * height;
-  return {
-    x, y,
-    vx: (Math.random() - 0.5) * 8,
-    vy: (Math.random() - 0.5) * 8,
-    rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 0.25,
-    pulse: Math.random() * Math.PI * 2,
-    size: 8 + (i % 3) * 2
-  };
-}
-
-function createPetal(i) {
-  return {
-    x: Math.random() * width,
-    y: Math.random() * height,
-    vx: 10 + Math.random() * 14,
-    vy: 6 + Math.random() * 10,
-    rot: Math.random() * Math.PI * 2,
-    phase: Math.random() * Math.PI * 2,
-    size: 2.5 + Math.random() * 2.5,
-    isFirefly: i % 2 === 0
-  };
-}
-
 let fishFor = -1;
 function syncEntityCounts() {
   const n = params.koiCount;
@@ -701,12 +627,6 @@ function syncEntityCounts() {
     }
   }
 
-  while (lanterns.length < params.lanternCount) lanterns.push(createLantern(lanterns.length));
-  if (lanterns.length > params.lanternCount) lanterns.length = params.lanternCount;
-
-  const totalParticles = Math.round(params.fireflies + params.sakuraDensity * 25);
-  while (petals.length < totalParticles) petals.push(createPetal(petals.length));
-  if (petals.length > totalParticles) petals.length = totalParticles;
 }
 
 function updateEntities(dt, time) {
@@ -838,6 +758,24 @@ function updateEntities(dt, time) {
     const curSpeed = k.fancy ? k.v : baits.length > 0 ? k.speed * 1.45 : k.scared ? k.speed * 1.5 : k.speed;
     k.scared = 0;
 
+    // Nadiren yüzeye çıkıp hava yutar: yükselir (büyür, gölgesi uzaklaşır), ağzında iki halka ve bir kabarcık, sonra iner
+    if (k.kind !== "pleco" && k.kind !== "neon") {
+      if (k.surfT === undefined) k.surfT = 25 + hash2(k.seed, 77) * 110;
+      if (!k.surf) {
+        k.surfT -= dt;
+        if (k.surfT <= 0 && baits.length === 0 && !k.rs) { k.surf = true; k.surfP = 0; k.g1 = k.g2 = false; }
+      } else {
+        k.surfP += dt;
+        const ease = x => x * x * (3 - 2 * x), mx = k.spine[0].x + Math.cos(k.ang) * 4 * k.scale, my = k.spine[0].y + Math.sin(k.ang) * 4 * k.scale;
+        if (k.surfP < 1.8) k.depth = ease(k.surfP / 1.8);
+        else if (k.surfP < 2.9) {
+          k.depth = 1;
+          if (!k.g1 && k.surfP > 1.95) { k.g1 = true; addRipple(mx, my, 16 * k.scale, 0.65); }
+          if (!k.g2 && k.surfP > 2.45) { k.g2 = true; addRipple(mx, my, 11 * k.scale, 0.5); bubbles.push(createBubble(mx, my, 0.8)); }
+        } else if (k.surfP < 5.2) k.depth = 1 - ease((k.surfP - 2.9) / 2.3);
+        else { k.surf = false; k.depth = 0; k.surfT = 45 + Math.random() * 140; }
+      }
+    }
     // Sıkışma: iki ada ya da ada ile ekran kenarı arasında kalan balık 1,5 sn'de yerinden oynamıyorsa açık suya yeniden bırakılır
     if (k.vis === undefined) k.vis = 1;
     if (k.rs) { k.vis -= dt * 2.2; if (k.vis <= 0) { respawnKoi(k); k.rs = false; k.vis = 0; } }   // sönerek kaybolur, açık suda belirir
@@ -848,8 +786,9 @@ function updateEntities(dt, time) {
       k.chkX = k.x; k.chkY = k.y; k.chkT = 0;
     }
     const prevX = k.x, prevY = k.y;
-    k.x += Math.cos(moveAng) * curSpeed * dt;
-    k.y += Math.sin(moveAng) * curSpeed * dt;
+    const surfSlow = 1 - 0.6 * (k.depth || 0);                   // yüzeyde neredeyse durur
+    k.x += Math.cos(moveAng) * curSpeed * surfSlow * dt;
+    k.y += Math.sin(moveAng) * curSpeed * surfSlow * dt;
 
     // Balık yalnız suda kalır: kıyıya (kara ya da kıyı şeridi) girecek adım geri alınır, burun karadan çevrilir
     let curSdf = sampleSDF(k.x, k.y);
@@ -892,36 +831,6 @@ function updateEntities(dt, time) {
     }
   }
 
-  // Update Floating Water Lanterns
-  for (const l of lanterns) {
-    l.pulse += dt * 2.2;
-    l.rot += l.vrot * dt;
-    // Gentle breeze + current
-    l.vx += (Math.cos(time * 0.3 + l.y * 0.01) * 4 - l.vx) * dt;
-    l.vy += (Math.sin(time * 0.25 + l.x * 0.01) * 4 - l.vy) * dt;
-
-    const nx = l.x + l.vx * dt;
-    const ny = l.y + l.vy * dt;
-    const sdf = sampleSDF(nx, ny);
-    if (sdf > -12) {
-      const [gx, gy] = sampleSDFGradient(nx, ny);
-      l.vx = -gx * 12;
-      l.vy = -gy * 12;
-    } else {
-      l.x = (nx + width) % width;
-      l.y = (ny + height) % height;
-    }
-  }
-
-  // Update Sakura Petals & Bioluminescent Fireflies
-  for (const p of petals) {
-    p.phase += dt * 2.4;
-    p.rot += dt * 1.2;
-    p.x += (p.vx + Math.sin(p.phase) * 8) * dt;
-    p.y += (p.vy + Math.cos(p.phase * 0.8) * 6) * dt;
-    if (p.x > width + 20) p.x = -20;
-    if (p.y > height + 20) p.y = -20;
-  }
 }
 
 function addRipple(x, y, maxR = 36, alpha = 0.5) {
@@ -1460,16 +1369,6 @@ function renderGL(time, pal) {
 glCanvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; });
 glCanvas.addEventListener("webglcontextrestored", () => { if (glInit()) uploadSDF(); });
 
-// Nilüfer yaprakları: konumlar ekrana göre sabit; her karede yalnız sığ suda olanlar çizilir (simge taşınınca kendiliğinden kaybolur / belirir)
-function generateLilyPads() {
-  lilyPads = [];
-  for (let i = 0; i < 160; i++) {
-    const x = hash2(i, 77) * (width - 80) + 40, y = hash2(i, 99) * (height - 80) + 40;
-    if (lilyPads.some(lp => Math.hypot(lp.x - x, lp.y - y) < 34)) continue;
-    lilyPads.push({ x, y, r: 6 + hash2(i, 12) * 6, rot: hash2(i, 34) * Math.PI * 2 });
-  }
-}
-
 /* ---------- Süsler: batık gemi, deniz yıldızı, sandık, kaya, dal, deniz kabuğu, amfora (üstten bakış) ----------
    Her süs bir kez küçük bir tuvale çizilir; kumda simgelerden uzak, açık yerlere yerleşir. Simgeler taşınınca yeri tutmayan süs söner, başka yerde belirir. */
 const DECOR_SLOTS = ["ship", "star", "rock", "chest", "wood", "star", "shell", "amphora", "shell", "star", "rock"];
@@ -1797,7 +1696,8 @@ function drawDecor() {
 
 function renderScene(time) {
   const pal = PALETTES[params.timeOfDay] || PALETTES.night;
-  if (gl && (glDirty || stripJob >= 0 || staticDirty || (glTick++ & 1) === 0) && (FL.lively > 0 || glDirty || stripJob >= 0 || staticDirty)) { renderGL(animT, pal); glDirty = false; }
+  const waterLive = FL.lively > 0 && flFps !== 15;               // pil / boşta (15 fps): su ışığı durur, yalnız değişince çizilir
+  if (gl && (glDirty || stripJob >= 0 || staticDirty || (waterLive && (glTick++ & 1) === 0))) { renderGL(animT, pal); glDirty = false; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (!gl) { ctx.fillStyle = `rgb(${pal.mid[0]},${pal.mid[1]},${pal.mid[2]})`; ctx.fillRect(0, 0, width, height); }
@@ -1815,8 +1715,18 @@ function renderScene(time) {
 
   // Balık gölgeleri, balıklar
   for (const k of kois) if (k.kind === "pleco") { drawKoi(ctx, k, pal, true); drawKoi(ctx, k, pal, false); }   // çöpçü tabanda, diğerlerinin altında
-  for (const k of kois) if (k.kind !== "pleco") drawKoi(ctx, k, pal, true);
-  for (const k of kois) if (k.kind !== "pleco") drawKoi(ctx, k, pal, false);
+  const swim = kois.filter(k => k.kind !== "pleco").sort((a, b) => (a.depth || 0) - (b.depth || 0));
+  const atDepth = (k, shadow) => {                             // yüzeye yaklaşan balık büyür, gölgesi tabanda uzaklaşır ve yayılır
+    const d = k.depth || 0;
+    if (!d) return drawKoi(ctx, k, pal, shadow);
+    ctx.save();
+    const s = 1 + (shadow ? 0.1 : 0.22) * d;
+    ctx.translate(k.x + (shadow ? 12 * d : 0), k.y + (shadow ? 16 * d : 0)); ctx.scale(s, s); ctx.translate(-k.x, -k.y);
+    drawKoi(ctx, k, pal, shadow);
+    ctx.restore();
+  };
+  for (const k of swim) atDepth(k, true);
+  for (const k of swim) atDepth(k, false);
 
   for (const b of baits) {
     ctx.fillStyle = "#ffd27d";
@@ -1852,7 +1762,6 @@ function handleResize() {
   const gs = Math.min(dpr, 1.25);                       // taban ve bitkiler saklandığı için her kare yalnız su ışığı hesaplanır                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
   glCanvas.width = Math.round(width * gs);
   glCanvas.height = Math.round(height * gs);
-  generateLilyPads();
   terrainDirty = true;
   rebuildTerrainCache();
 }
@@ -1893,7 +1802,7 @@ function loop(now) {
   lastFrameTime = now - (elapsed % frameInterval);
 
   const time = (now - startTime) * 0.001;
-  if (FL.lively > 0) animT += dt;
+  if (FL.lively > 0 && flFps !== 15) animT += dt;
   stepIconInterpolation(dt);
   updateDecor(dt);
   updateEntities(dt, time);
@@ -1950,7 +1859,7 @@ function applyParams(newParams) {
       val = TIME_MODES[val] || "night";
     }
     if (params[k] !== val) {
-      if (k === "timeOfDay" || k === "islandMargin" || k === "bridgeDistance" || k === "sakuraDensity") {
+      if (k === "islandMargin") {
         needRebuild = true;
       }
       if (k === "adaptive") adaptiveChanged = true;
@@ -1963,7 +1872,6 @@ function applyParams(newParams) {
     setIconsInput(params.adaptive === 0 ? [] : lastHostRawIcons);
   }
   if (params.timeOfDay !== prevTime) staticDirty = true;   // bitki ve kum rengi yalnız saat değişince yenilenir
-  if (!["islandMargin", "bridgeDistance", "sakuraDensity"].some(k => k in newParams)) needRebuild = false;   // saat değişimi kıyıyı değiştirmez
   if (needRebuild) {
     for (const ic of currentIcons) ic.tr = Math.max(ic.w, ic.h) * 0.48 + params.islandMargin;
     terrainDirty = true;
@@ -2259,8 +2167,6 @@ function renderDemoIconsDOM(list) {
   setIconsInput(list);
 }
 
-const _mossCache = new Map();
-function mossRGB(list, i) { const k = list[i]; let c = _mossCache.get(k); if (!c) { c = hexToRgb(k); _mossCache.set(k, c); } return c; }
 function lerp(a, b, t) { return a + (b - a) * Math.max(0, Math.min(1, t)); }
 function hexToRgb(hex) {
   const v = parseInt(hex.replace("#", ""), 16);
