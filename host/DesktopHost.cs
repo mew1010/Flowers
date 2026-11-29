@@ -1787,7 +1787,8 @@ class IconReader : IDisposable
             var r = new Native.RECT();                 // Left = LVIR_BOUNDS (0): simge + yazı
             IntPtr n;
             if (!Native.WriteProcessMemory(proc, mem, ref r, 16, out n)) { Close(); return null; }
-            if (!Ask(0x100E /* LVM_GETITEMRECT */, new IntPtr(i), mem, out res)) { Close(); return null; }
+            // Zaman aşımında mem serbest bırakılmaz: Explorer geç işlerse dikdörtgeni hâlâ bize ait bloğa yazar
+            if (!Ask(0x100E /* LVM_GETITEMRECT */, new IntPtr(i), mem, out res)) return null;
             if (!Native.ReadProcessMemory(proc, mem, out r, 16, out n)) { Close(); return null; }
             r.Left += origin.X; r.Right += origin.X; r.Top += origin.Y; r.Bottom += origin.Y;
             result.Add(r);
