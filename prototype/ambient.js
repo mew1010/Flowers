@@ -2,7 +2,7 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'sea' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 

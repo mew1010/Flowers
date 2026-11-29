@@ -355,6 +355,50 @@
           ]
         }
       ]
+    },
+    {
+      "id": "iceland",
+      "name": "Iceland Lagoon",
+      "desc": "Your icons become icebergs in a glacier lagoon: ice floes drift on the current, seals rest on the ice, a glacier calves now and then, and a sunken ship lies against an iceberg",
+      "page": "iceland.html",
+      "status": "ready",
+      "thumb": "url(thumbs/iceland.webp?v=1) center / cover no-repeat, linear-gradient(160deg, #eef5fb 0%, #eef5fb 30%, #2f5f6a 32%, #18404c 70%, #121416 72%, #121416 100%)",
+      "groups": [
+        {
+          "name": "Appearance",
+          "params": [
+            {
+              "key": "time",
+              "label": "Light",
+              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark. At night the northern lights shine on the water",
+              "options": [
+                "Auto",
+                "Day",
+                "Evening",
+                "Night"
+              ],
+              "default": 1
+            }
+          ]
+        },
+        {
+          "name": "Life",
+          "params": [
+            {
+              "key": "lively",
+              "label": "Liveliness",
+              "hint": "How many ice floes, seals resting on the ice or swimming, gulls and Arctic terns there are. None keeps only a few floes drifting",
+              "options": [
+                "None",
+                "Few",
+                "Normal",
+                "Many"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
     }
   ]
 }

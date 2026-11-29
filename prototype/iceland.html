@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Iceland</title>
+<!--
+  İzlanda buzul lagünü teması (saf WebGL2, 2D, her kare doğrudan hesaplanır; üstten bakış)
+  - Buz kütleleri (CPU, yalnız simgeler değişince): simgelerin çevresinde Gauss meta-küreleri → buza işaretli uzaklık s; yakın simgeler tek kütlede birleşir
+    Buz: kenardan içe yükselen kubbe + hücre (Worley) yüzeyleri, kırık çizgileri, volkanik kül şeritleri, ince kenarlarda buzul mavisi; suya gölge düşer, su altındaki raf turkuaz parlar
+  - Buzul dili: simgelerin en az olduğu kenarda (üst ya da sağ) çatlaklı, moren şeritli buzul; arada bir parça kopar, halka halka dalga yayılır, parça lagüne karışır
+  - Su: buzul tozuyla süt-turkuaz ve koyu mavi bölgeler, akıntı yönünde uzanan izler, ince dalgacıklar, kayan bulut gölgeleri; akşam alçak sis
+  - Kırık buz: iki katman küçük parça akıntıyla yavaşça sürüklenir; daha büyük buz parçaları (CPU) buz kütlelerinin çevresinden dolaşır, bazılarında fok yatar
+  - Alt kenarda siyah kum kıyı ("Elmas Plajı"): kıyıya vuran hafif dalgalar, kumda parlayan buz parçaları
+  - Batık gemi: baş tarafı bir buz kütlesine dayanmış, suyun altına gömülmüş; kıç bölümü suyun üstünde
+  - Gece: sahne kararır, kutup ışıkları suya yansır, buzlar yeşile çalar
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e2630; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  /* Gerçek simge ve görev çubuğunu Windows çizer; önizlemede (?preview=1) simgeler yarı saydam karelerle gösterilir */
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px;
+    background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(40,60,90,.28); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="surprises.js"></script>
+<div id="nogl">This browser does not support WebGL2.</div>
+
+<script>
+'use strict';
+
+/* ======================================================================
+   Ayarlar
+   ====================================================================== */
+const TASKBAR = 48;
+const STEP = 5;
+const MORPH_MS = 1800;
+const TAU = Math.PI * 2;
+
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview');
+const PREVIEW_SCALE = Math.min(0.6, Math.max(0.2, +QS.get('ps') || 0.45));   // önizleme kutusunun ekrandaki gerçek boyutu (ayar sayfası verir)
+// Varsayılanlar themes.json'daki İzlanda temasının default değerleriyle aynı kalmalı
+// Canlılık düzeyleri (Yok, Az, Normal, Çok): kuş, buz parçası, üstünde fok yatan parça, yüzen fok
+const LIVELY = [
+  { birds: 0, floes: 4, seals: 0, swim: 0 },
+  { birds: 2, floes: 7, seals: 1, swim: 1 },
+  { birds: 4, floes: 10, seals: 3, swim: 2 },
+  { birds: 7, floes: 14, seals: 5, swim: 4 },
+];
+const P = { time: 1, lively: 2, sigma: 50, warp: 46, quality: 2, cap30: true };
+const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
+applyLively();
+const DEFAULTS = Object.assign({}, P);
+const SLIDERS = ['time', 'lively'];
+
+/* ======================================================================
+   CPU gürültüsü + döşenebilir gürültü dokusu
+   ====================================================================== */
+const seed = 52711;
+function hash2(x, y, k = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, k = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, k), b = hash2(ix + 1, iy, k), c = hash2(ix, iy + 1, k), d = hash2(ix + 1, iy + 1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, k = 0) {
+  let a = 0.5, s = 0;
+  for (let i = 0; i < 4; i++) { s += a * vnoise(x, y, k + i * 7); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+function tileNoise(x, y, px, py, k) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const m = (v, p) => ((v % p) + p) % p;
+  const x0 = m(ix, px), x1 = m(ix + 1, px), y0 = m(iy, py), y1 = m(iy + 1, py);
+  const a = hash2(x0, y0, k), b = hash2(x1, y0, k), c = hash2(x0, y1, k), d = hash2(x1, y1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tileFbm(u, v, periods, k) {
+  let s = 0, w = 0.5, tw = 0;
+  for (let i = 0; i < periods.length; i++) { s += w * tileNoise(u * periods[i], v * periods[i], periods[i], periods[i], k + i * 13); tw += w; w *= 0.5; }
+  return s / tw;
+}
+function makeNoiseImage() {
+  const S = 256, d = new Uint8Array(S * S * 4);
+  const chans = [[8, 16, 32, 64], [8, 16, 32, 64], [8, 16, 32], [16, 32, 64, 128]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      const n = tileFbm(u, v, chans[c], 100 + c * 50);
+      d[i + c] = Math.min(Math.max((n - 0.5) * 1.9 + 0.5, 0), 1) * 255;
+    }
+  }
+  return { S, d };
+}
+
+/* ======================================================================
+   Buz alanı (CPU): s = buz kütlesine işaretli uzaklık (<0 buz)
+   ====================================================================== */
+let W = innerWidth, H = innerHeight, Gw = 1, Gh = 1, NZ = null;
+function buildNoise() {
+  const N = Gw * Gh;
+  NZ = { wx: new Float32Array(N), wy: new Float32Array(N) };
+  for (let gy = 0; gy < Gh; gy++) for (let gx = 0; gx < Gw; gx++) {
+    const i = gy * Gw + gx, x = gx * STEP, y = gy * STEP;
+    NZ.wx[i] = fbm(x * 0.0031, y * 0.0031, 1) - 0.47;
+    NZ.wy[i] = fbm(x * 0.0031, y * 0.0031, 2) - 0.47;
+  }
+}
+function computeField(rects) {
+  const N = Gw * Gh, f1 = new Float32Array(N);
+  const sig = P.sigma, is1 = 1 / (sig * sig);
+  const wa = P.warp * 2.2, wmax = wa * 0.5;
+  for (const r of rects) {
+    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
+    const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
+    const chw = r.hw * 0.5, chh = r.hh * 0.5;
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const i = gy * Gw + gx;
+      const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
+      let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
+      if (dx < 0) dx = 0; if (dy < 0) dy = 0;
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+    }
+  }
+  // Alt sınır = hesap alanının kenarındaki katkı: alanın içi ve dışı aynı uzaklığı verir, açık suda kare dikiş oluşmaz
+  const c0 = Math.sqrt(-Math.log(0.35)), s = new Float32Array(N), fMin = Math.exp(-30);
+  for (let i = 0; i < N; i++) {
+    const g = Math.log(Math.max(f1[i], fMin));
+    s[i] = sig * (Math.sqrt(Math.max(-g, 0)) - c0) - sig * 0.6 * Math.max(g, 0);
+  }
+  return { s };
+}
+function sampleArr(a, x, y) {
+  const fx = Math.min(Math.max(x / STEP, 0), Gw - 1.001), fy = Math.min(Math.max(y / STEP, 0), Gh - 1.001);
+  const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * Gw + ix;
+  return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + Gw] * (1 - tx) + a[i + Gw + 1] * tx) * ty;
+}
+
+/* ======================================================================
+   Gölgelendiriciler
+   ====================================================================== */
+const VS = `#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise, uFA, uFB;
+uniform vec2 uRes, uGrid, uFlow;
+uniform float uScale, uSeed, uStep, uMix, uTime, uNight, uMist, uGlE, uGlT, uBeachY;
+uniform float uFloeN, uSealN, uBirdN, uRingN;
+uniform vec4 uFloe[14];        // buz parçası: x, y, yarıçap, açı
+uniform vec4 uFloe2[14];       // fok (0/1), fokun yönü, tohum, görünürlük
+uniform vec4 uSeal[4];         // yüzen fok: x, y, yön, görünürlük
+uniform vec4 uBird[8];         // x, y, yön, kanat açıklığı (eksi: sumru)
+uniform vec4 uRing[4];         // dalga halkası: x, y, yaş (sn), boy
+uniform vec4 uShip;            // batık gemi: x, y, açı, boy (0: yok)
+out vec4 o;
+
+const vec3 LDIR = vec3(-0.48, -0.58, 0.66);   // güneş sol üstten
+const vec3 FOAM = vec3(0.90, 0.95, 0.97);
+
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hash2(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
+float fieldS(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+
+// Buz kütlesine uzaklık: CPU alanı + kıyıyı pürüzlendiren gürültü
+float sField(vec2 q) {
+  return mix(fieldS(uFA, q), fieldS(uFB, q), uMix) + (N(q, 700.0).r - 0.5) * 26.0 + (N(q, 420.0).a - 0.5) * 34.0 + (N(q, 120.0).g - 0.5) * 8.0 + (N(q, 110.0).b - 0.5) * 3.0;
+}
+// Buzul diline uzaklık (>0 su tarafı)
+float glacierD(vec2 q) {
+  float along = uGlE < 0.5 ? q.x : q.y;
+  float across = uGlE < 0.5 ? q.y : uRes.x - q.x;
+  float e = uGlT * (0.72 + 0.56 * N(vec2(along, 13.0), 1100.0).r) + (N(vec2(along, 57.0), 120.0).g - 0.5) * 24.0 + (N(vec2(along, 91.0), 30.0).b - 0.5) * 6.0;
+  return across - e;
+}
+// Siyah kum kıyıya uzaklık (>0 su tarafı)
+float beachD(vec2 q) {
+  float top = uBeachY + (N(vec2(q.x, 3.0), 900.0).r - 0.5) * 46.0 + (N(vec2(q.x, 29.0), 260.0).g - 0.5) * 10.0;
+  return top - q.y;
+}
+// Buz yüzeyi: grad yükseklik eğimi (erime oyukları dahil), d kenardan içeri uzaklık, cav oyuk derinliği (0-1), dirt kirlilik
+vec3 iceSurface(vec2 p, vec2 grad, float d, float cav, float dirt, float g1) {
+  vec3 n = normalize(vec3(-grad * 9.0, 1.0));
+  float dif = dot(n, LDIR);
+  vec3 shade = vec3(0.55, 0.69, 0.83), mid = vec3(0.82, 0.89, 0.95), lit = vec3(0.97, 0.985, 0.995);
+  mid = mix(mid, vec3(0.72, 0.74, 0.76), dirt);
+  lit = mix(lit, vec3(0.88, 0.88, 0.87), dirt * 0.6);
+  vec3 c = mix(shade, mid, ss(0.36, 0.72, dif));
+  c = mix(c, lit, ss(0.70, 0.92, dif));
+  // Erime oyuklarının dibi: ışık buzun içinden geçer, buzul mavisi
+  c = mix(c, vec3(0.38, 0.64, 0.86), ss(0.55, 0.98, cav) * 0.35 * ss(3.0, 14.0, d));
+  // İnce kenar: suya yakın buz saydam, mavi-turkuaz
+  c = mix(vec3(0.42, 0.72, 0.86), c, ss(0.0, 6.0 + 4.0 * N(p, 60.0).r, d));
+  // Volkanik kül şeritleri: buzun eski katmanları, kenara koşut ince eğri bantlar
+  float band = sin(d / 7.0 + N(p, 380.0).r * 9.0 + N(p, 110.0).g * 2.5) * 0.5 + 0.5;
+  float ash = ss(0.94, 0.995, band) * ss(0.55, 0.75, N(p + 77.0, 800.0).g);
+  c = mix(c, c * vec3(0.42, 0.42, 0.44), ash * (0.4 + 0.45 * dirt) * ss(3.0, 10.0, d));
+  // Buz parıltısı: güneşe bakan yüzlerde seyrek nokta
+  c = mix(c, vec3(1.0), step(0.997, g1) * ss(0.75, 0.95, dif) * 0.6);
+  return c;
+}
+// Buz yüksekliği: kenardan yükselen kubbe + büyük sırtlar (komşu piksellerde de ucuzca hesaplanır)
+float iceBase(vec2 q, float sq) {
+  float d = max(-sq, 0.0);
+  return (1.0 - exp(-d / 20.0)) * 1.2 + ((N(q, 260.0).b - 0.5) * 1.1 + (N(q, 130.0).r - 0.5) * 0.35) * ss(3.0, 30.0, d);
+}
+// Erime oyukları (Worley F1 çevresinde çukur): x = oyuk derinliği, yz = yüksekliğin eğimine katkısı (çözümsel; hücre araması bir kez)
+vec3 scallop(vec2 q, float d, float cell) {
+  vec2 u = q / cell + 3.7, i = floor(u), f = fract(u);
+  vec2 best = vec2(8.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)), c = i + g;
+    vec2 r = g + vec2(hash2(c + uSeed), hash2(c + uSeed + 17.3)) * 0.8 + 0.1 - f;
+    if (dot(r, r) < dot(best, best)) best = r;
+  }
+  float F1 = max(length(best), 1e-4);
+  float tt = clamp(F1 / 0.7, 0.0, 1.0), cav = 1.0 - tt * tt * (3.0 - 2.0 * tt), dss = 6.0 * tt * (1.0 - tt) / 0.7;
+  float k = 0.30 * ss(2.0, 12.0, d);
+  return vec3(cav, 2.0 * k * cav * dss * (-best / F1) / cell);   // h = -k·cav² → eğim = 2k·cav·ss'·yön / hücre
+}
+
+// Kuş (üstten, x ileri): (gövde, kanat, kanattaki konum 0 kök → 1 uç); tern: sumru (dar kanat, çatal kuyruk)
+vec3 birdSD(vec2 q, float span, float tern) {
+  float body = (length((q - vec2(0.8, 0.0)) / vec2(mix(6.2, 5.6, tern), mix(1.9, 1.5, tern))) - 1.0) * 1.8;
+  float tail = max(abs(q.y) - 1.4 - (-q.x - 4.0) * 0.25, max(-q.x - 8.5, q.x + 4.0));
+  float fork = min(length(q - vec2(-9.0, 2.2)) - 0.0, 9.0);
+  // sumru: iki ince kuyruk teli
+  float streamer = min(abs(q.y - (-q.x - 4.0) * 0.32), abs(q.y + (-q.x - 4.0) * 0.32)) - 0.5;
+  streamer = max(streamer, max(-q.x - 11.5, q.x + 4.0));
+  tail = mix(tail, streamer, tern);
+  float y = abs(q.y), reach = mix(15.0, 14.0, tern) * span;
+  float u = clamp((y - 1.0) / reach, 0.0, 1.0);
+  float lead = 1.0 + mix(1.3, 1.9, tern) * sin(u * 3.14159) - mix(4.0, 5.5, tern) * u * u;
+  float chord = mix(mix(4.4, 3.2, tern), mix(1.3, 0.8, tern), u);
+  float wing = max(max(q.x - lead, lead - chord - q.x), y - reach - 1.0);
+  return vec3(min(body, tail), wing, u);
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
+  float t = uTime;
+  vec2 gp = floor(p * (0.78 * max(uScale, 1.0)));
+  float g1 = hash2(gp + 0.5), g2 = hash2(gp + 7.3);
+
+  float s = sField(p);
+  float gd = glacierD(p);
+  float bd = beachD(p);
+  float wd = min(s, min(gd, bd));                 // en yakın katı kenara uzaklık (su tarafı >0)
+
+  // ================= Su =================
+  vec3 w = vec3(0.0);
+  float fa = atan(uFlow.y, uFlow.x);
+  vec2 fl = uFlow * t;
+  if (wd > -2.0) {
+    // Buzul tozu: süt-turkuaz ve koyu mavi bölgeler akıntıyla yavaşça kayar
+    float silt = N(p - fl * 0.5, 2600.0).r * 0.65 + N(rot(0.7) * p - fl * 0.8, 900.0).g * 0.35;
+    w = mix(vec3(0.050, 0.140, 0.180), vec3(0.150, 0.300, 0.340), ss(0.30, 0.72, silt));
+    w = mix(w, vec3(0.300, 0.460, 0.470), ss(0.64, 0.86, silt) * 0.5);
+    w = mix(w, vec3(0.270, 0.420, 0.430), (1.0 - ss(0.0, 220.0, gd)) * 0.45);     // buzulun önünde bulanık, açık su
+    w = mix(w, vec3(0.045, 0.070, 0.080), (1.0 - ss(0.0, 46.0, bd)) * 0.55);      // siyah kumun üstündeki sığ su koyu
+    // Akıntı izleri: akış yönünde uzamış, akışla kayan soluk çizgiler
+    vec2 fq = rot(-fa) * (p - fl);
+    float lane = N(vec2(fq.x * 0.1, fq.y), 160.0).b;
+    w *= 1.0 + (ss(0.64, 0.82, lane) - 0.4 * ss(0.3, 0.12, lane)) * 0.07;
+    // Dalgacıklar: iki katman, ışığa göre açık-koyu
+    #define RH(q) (N(q + vec2(t * 7.0, t * 3.0), 150.0).b * 0.6 + N(rot(1.3) * (q) - vec2(t * 5.0, -t * 6.0), 110.0).b * 0.4)
+    float rh = RH(p);
+    w *= 1.0 + (rh - 0.5) * 0.10;
+
+    // Güneş parıltısı: seyrek, yanıp sönen noktalar
+    {
+      vec2 q = rot(0.62) * p / 27.0;
+      vec2 cell = floor(q), f = fract(q);
+      vec2 sc = cell + uSeed * 0.1;
+      if (hash2(sc) < 0.07 * ss(0.4, 0.7, N(p + vec2(t * 3.0, t), 520.0).g)) {
+        vec2 c = 0.15 + 0.7 * vec2(hash2(sc + 1.3), hash2(sc + 2.9));
+        float life = fract(t * (0.3 + 0.35 * hash2(sc + 8.1)) + hash2(sc + 5.7));
+        float tw = ss(0.0, 0.1, life) * (1.0 - ss(0.2, 0.45, life));
+        w = mix(w, vec3(0.95, 0.98, 1.0), (1.0 - ss(0.4, 1.4, length((f - c) * 27.0))) * tw * 0.8);
+      }
+    }
+    // Buz kütlesinin su altındaki rafı: kenarın çevresinde turkuaz parıltı
+    if (s < 70.0) {
+      float sp = max(s, 0.0);
+      float shelf = exp(-sp / 15.0) * (0.55 + 0.45 * N(p, 80.0).r);
+      w = mix(w, vec3(0.12, 0.47, 0.56), shelf * 0.6);
+      w = mix(w, vec3(0.40, 0.72, 0.80), exp(-sp / 4.0) * 0.5);
+    }
+    // Buz kütlesi ve buzul gölgesi: sağ alta düşer
+    float shS = sField(p - vec2(15.0, 19.0));
+    float shG = glacierD(p - vec2(15.0, 19.0));
+    w *= 1.0 - 0.32 * ss(5.0, -8.0, min(shS, shG));
+    // Su kenarı: buzun dibinde kırık beyaz köpük, buzul önünde çalkantı
+    float wl = (1.0 - ss(0.4, 3.2, s)) * ss(0.25, 0.7, N(p + vec2(t * 2.0, 0.0), 40.0).r);
+    w = mix(w, FOAM, wl * 0.7);
+    float churn = (1.0 - ss(0.0, 14.0, gd)) * ss(0.35, 0.7, N(p + vec2(t * 4.0, t * 2.0), 60.0).g);
+    w = mix(w, mix(FOAM, vec3(0.62, 0.66, 0.66), 0.4), churn * 0.55);
+
+    // ---------- Batık gemi: baş buz kütlesine dayalı, gövde suyun altında, kıç suyun üstünde ----------
+    if (uShip.w > 0.0) {
+      float L = uShip.w, B = L * 0.105;
+      vec2 q = rot(-uShip.z) * (p - uShip.xy);
+      // kıçın sağ alta düşen gölgesi
+      vec2 qs = rot(-uShip.z) * (p - uShip.xy - vec2(13.0, 17.0));
+      if (abs(qs.x) < L * 0.55 && abs(qs.y) < B) {
+        float xs = qs.x / L;
+        float hws = B * 0.5 * sqrt(max(0.0, 1.0 - pow(max(0.0, (-xs - 0.40) / 0.10), 2.0)));
+        float sds = max(abs(qs.y) - hws, abs(qs.x) - L * 0.5);
+        w *= 1.0 - 0.35 * ss(2.0, -2.0, sds) * (1.0 - ss(-0.32, -0.18, xs));
+      }
+      if (abs(q.x) < L * 0.6 && abs(q.y) < B * 1.4) {
+        float x = q.x / L;                                    // -0.5 kıç … +0.5 baş
+        float hw = B * 0.5 * (1.0 - pow(max(0.0, (x - 0.20) / 0.30), 1.8));
+        hw *= sqrt(max(0.0, 1.0 - pow(max(0.0, (-x - 0.40) / 0.10), 2.0)));
+        float sd = max(abs(q.y) - hw, abs(q.x) - L * 0.5);
+        float sub = ss(-0.26, 0.22, x);                       // 0 su üstü, 1 derinde
+        float soft = mix(0.7, 4.5, sub);
+        // gövde: siyah borda, ahşap güverte, beyaz üst yapı
+        vec3 sc = vec3(0.07, 0.07, 0.08);
+        float inner = ss(soft, -soft, abs(q.y) - hw + B * 0.09);
+        vec3 deck = mix(vec3(0.66, 0.58, 0.46), vec3(0.76, 0.68, 0.56), N(vec2(q.x * 0.2, q.y * 3.0), 120.0).r);
+        deck *= 1.0 - 0.12 * step(0.5, fract(q.y / 2.2));                          // güverte tahtaları
+        sc = mix(sc, deck, inner);
+        float sup = ss(soft, -soft, max(abs(q.y) - hw * 0.64, abs(x + 0.02) * L - L * 0.31));
+        sc = mix(sc, vec3(0.86, 0.86, 0.83), sup);
+        // filikalar: iki yanda sıra sıra
+        float lb = step(0.25, fract((x + 0.26) / 0.05)) * step(fract((x + 0.26) / 0.05), 0.7) * step(abs(x), 0.25);
+        sc = mix(sc, vec3(0.95, 0.94, 0.90), lb * ss(B * 0.05, B * 0.02, abs(abs(q.y) - hw * 0.8)) * inner);
+        // bacalar: dört tane, devetüyü, ağzı siyah; gölgesi güverteye düşer
+        for (int k = 0; k < 4; k++) {
+          float fx = (0.205 - float(k) * 0.13) * L;
+          vec2 fq2 = (q - vec2(fx, 0.0)) / vec2(L * 0.021, L * 0.014);
+          vec2 fs2 = (q - vec2(fx, 0.0) - rot(-uShip.z) * vec2(6.0, 8.0)) / vec2(L * 0.021, L * 0.014);
+          sc *= 1.0 - 0.3 * ss(1.1, 0.9, length(fs2)) * sup;
+          sc = mix(sc, vec3(0.80, 0.58, 0.28), ss(1.08, 0.92, length(fq2)));
+          sc = mix(sc, vec3(0.06, 0.05, 0.05), ss(0.62, 0.5, length(fq2)));
+        }
+        // direkler ve aralarındaki teller
+        sc = mix(sc, vec3(0.15, 0.12, 0.10), ss(1.3, 0.6, min(length(q - vec2(L * 0.37, 0.0)), length(q - vec2(-L * 0.36, 0.0)))));
+        sc = mix(sc, vec3(0.20, 0.18, 0.16), ss(0.45, 0.15, abs(q.y)) * step(abs(x), 0.36) * 0.6);
+        // su: derinleştikçe gemi suyun rengine karışır, dalgacık ışığı titrer
+        float caust = N(p + vec2(t * 6.0, t * 2.0), 46.0).r;
+        sc = mix(sc, w * 0.9 + vec3(0.0, 0.03, 0.03), mix(0.08, 0.86, sub) * (0.92 + 0.08 * caust));
+        float body = ss(soft, -soft, sd);
+        w = mix(w, sc, body);
+        // suyun gövdeyi kestiği yerde köpük
+        float cut = (1.0 - ss(0.0, 3.0, abs(sd))) * ss(0.15, 0.32, sub) * (1.0 - ss(0.34, 0.5, sub));
+        cut += ss(soft, -soft, sd) * (1.0 - ss(0.0, 0.012, abs(x + 0.06 - (N(vec2(q.y, t), 40.0).r - 0.5) * 0.02))) * 0.8;
+        w = mix(w, FOAM, clamp(cut, 0.0, 1.0) * 0.75 * ss(0.3, 0.7, N(p + vec2(t * 3.0, 0.0), 25.0).g));
+      }
+      // geminin çevresinde yüzen tahta parçaları
+      vec2 dq = rot(-uShip.z) * (p - uShip.xy);
+      if (abs(dq.x) < L * 0.7 && abs(dq.y) < L * 0.25) {
+        vec2 cell = floor((p - fl * 0.2) / 14.0);
+        if (hash2(cell + 9.1) < 0.05) {
+          vec2 c = (cell + 0.5) * 14.0 + fl * 0.2 + (vec2(hash2(cell + 1.1), hash2(cell + 2.2)) - 0.5) * 6.0;
+          vec2 d = rot(hash2(cell + 3.3) * 6.28) * (p - c);
+          float plank = max(abs(d.x) - 2.6 - hash2(cell + 4.4) * 2.0, abs(d.y) - 0.7);
+          w = mix(w, vec3(0.30, 0.22, 0.14), ss(0.5, -0.5, plank) * 0.85);
+        }
+      }
+    }
+
+    // ---------- Kırık buz: iki katman küçük parça akıntıyla sürüklenir ----------
+    float nearGl = mix(1.9, 1.0, ss(0.0, 280.0, gd));
+    for (int L = 0; L < 2; L++) {
+      float cs = L == 0 ? 22.0 : 58.0;
+      float spd = L == 0 ? 1.0 : 0.8;
+      float prob = (L == 0 ? 0.42 : 0.22) * nearGl;
+      float r0 = L == 0 ? 1.5 : 4.0, r1 = L == 0 ? 4.6 : 10.5;
+      vec2 off = uFlow * t * spd;
+      vec2 q = p - off;
+      vec2 cell = floor(q / cs);
+      vec2 key = cell + float(L) * 31.7 + uSeed;
+      float h0 = hash2(key);
+      vec2 cq = rot(-fa) * ((cell + 0.5) * cs);
+      float dens = prob * ss(0.58, 0.8, N(vec2(cq.x * 0.35, cq.y) + float(L) * 91.0, 700.0).r * 0.8 + N((cell + 0.5) * cs, 2400.0).g * 0.35);
+      if (h0 > dens) continue;
+      float r = mix(r0, r1, pow(hash2(key + 1.7), 2.0));
+      vec2 c = (cell + 0.5) * cs + (vec2(hash2(key + 2.3), hash2(key + 3.9)) - 0.5) * (cs - 2.4 * r);
+      c += vec2(sin(t * 0.21 + h0 * 40.0), cos(t * 0.17 + h0 * 23.0)) * 1.2;
+      float ang = h0 * 6.28 + t * 0.04 * (hash2(key + 4.4) - 0.5);
+      mat2 R = rot(-ang);
+      vec2 d = R * (q - c);
+      float th = atan(d.y, d.x);
+      float rr = r * (1.0 + 0.16 * sin(2.0 * th + h0 * 17.0) + 0.12 * sin(3.0 * th + h0 * 29.0) + 0.08 * sin(5.0 * th + h0 * 41.0) + 0.05 * sin(7.0 * th + h0 * 7.0));
+      float sd = length(d) - rr;
+      if (sd > 8.0) continue;
+      float sunk = L == 0 ? hash2(key + 6.6) : 0.0;          // küçük parçaların bir kısmı yarı batık: suyun altında soluk görünür
+      float vis = ss(4.0, 22.0, wd);                       // katı kenara yaklaşınca erir
+      vec2 ds = R * (q - c - vec2(1.0 + r * 0.35, 1.3 + r * 0.45));
+      w *= 1.0 - 0.3 * ss(1.0, -1.0, length(ds) - rr) * vis;
+      w = mix(w, vec3(0.28, 0.60, 0.67), exp(-max(sd, 0.0) / 2.6) * 0.45 * vis * step(0.0, sd));
+      float rim = ss(-r * 0.7, 0.0, sd);
+      vec3 nn = normalize(vec3(normalize(d + 1e-3) * rim * 1.3, 1.0));
+      vec3 Ll = vec3(R * LDIR.xy, LDIR.z);
+      float lit = dot(nn, Ll);
+      vec3 ic = mix(vec3(0.50, 0.69, 0.82), vec3(0.94, 0.97, 0.99), ss(0.35, 0.9, lit));
+      ic = mix(ic, vec3(0.36, 0.65, 0.80), rim * 0.4);
+      ic = mix(ic, mix(w, vec3(0.45, 0.74, 0.80), 0.55), ss(0.55, 0.9, sunk));
+      w = mix(w, ic, ss(0.6, -0.6, sd) * vis);
+    }
+
+    // ---------- Büyük buz parçaları (CPU), bazılarında fok ----------
+    for (int i = 0; i < 14; i++) {
+      if (float(i) >= uFloeN) break;
+      vec4 f = uFloe[i], f2 = uFloe2[i];
+      vec2 d0 = p - f.xy;
+      float R0 = f.z * 1.4 + 14.0;
+      if (dot(d0, d0) > R0 * R0) continue;
+      mat2 R = rot(-f.w);
+      vec2 d = R * d0;
+      float sdv = f2.z * 6.28;
+      float th = atan(d.y, d.x);
+      float rr = f.z * (1.0 + 0.18 * sin(3.0 * th + sdv) + 0.1 * sin(5.0 * th + sdv * 2.3) + 0.04 * sin(11.0 * th + sdv * 3.1));
+      float sd = length(d) - rr;
+      vec2 ds = R * (d0 - vec2(3.0 + f.z * 0.3, 4.0 + f.z * 0.4));
+      float vis = f2.w;
+      w *= 1.0 - 0.32 * ss(1.0, -1.5, length(ds) - rr) * vis;
+      w = mix(w, vec3(0.20, 0.55, 0.64), exp(-max(sd, 0.0) / 4.0) * 0.5 * vis * step(0.0, sd));
+      if (sd < 1.0) {
+        float rim = ss(-f.z * 0.55, 0.0, sd);
+        vec3 nn = normalize(vec3(normalize(d + 1e-3) * rim * 1.4 + (N(d0 + f.xy * 0.0 + sdv * 50.0, 22.0).rg - 0.5) * 0.5, 1.0));
+        vec3 Ll = vec3(R * LDIR.xy, LDIR.z);
+        float lit = dot(nn, Ll);
+        vec3 ic = mix(vec3(0.42, 0.64, 0.80), vec3(0.95, 0.975, 0.99), ss(0.3, 0.92, lit));
+        ic = mix(ic, vec3(0.30, 0.62, 0.79), rim * 0.45);
+        float crk = 1.0 - ss(0.0, 0.06, abs(N(d * 0.7 + sdv * 30.0, 30.0).g - 0.5));
+        ic = mix(ic, vec3(0.20, 0.48, 0.68), crk * 0.35 * (1.0 - rim));
+        // fok: buz parçasının üstünde yatar, arada başını kaldırır
+        if (f2.x > 0.5) {
+          vec2 q = rot(-f2.y) * d;
+          float lift = ss(0.6, 1.0, sin(t * 0.35 + sdv * 9.0));
+          vec2 qs = q - rot(-f2.y) * (R * vec2(1.6, 2.2));
+          float bodyS = (length(qs / vec2(8.6, 3.5)) - 1.0) * 3.5;
+          ic *= 1.0 - 0.28 * ss(0.8, -0.8, bodyS);
+          float body = (length(q / vec2(8.6, 3.5)) - 1.0) * 3.5;
+          float head = length(q - vec2(8.4 + lift * 1.2, 0.0)) - 2.4;
+          float rear = max(abs(q.y) - 0.6 - (-q.x - 8.0) * 0.55, max(-q.x - 11.0, q.x + 7.5));
+          vec2 mq = vec2(q.x - 3.0, abs(q.y) - 3.2);
+          float fore = (length(mq / vec2(1.8, 0.9)) - 1.0) * 0.9;
+          float seal = min(min(body, head), min(rear, fore));
+          vec3 sc = mix(vec3(0.56, 0.54, 0.51), vec3(0.32, 0.31, 0.30), ss(1.6, 0.0, abs(q.y)));       // sırtı koyu
+          sc *= 1.0 - 0.25 * ss(0.6, 0.75, N(q * 2.0 + sdv * 40.0, 10.0).r);                         // benekler
+          sc = mix(sc, vec3(0.80, 0.82, 0.84), ss(0.5, 0.0, length(q - vec2(-3.0 + lift, -1.0)) - 2.6) * 0.18); // ıslak parlaklık
+          sc = mix(sc, vec3(0.08, 0.08, 0.08), ss(0.6, 0.2, length(q - vec2(10.0 + lift * 1.2, 0.0))));   // burun
+          ic = mix(ic, sc, ss(0.5, -0.5, seal));
+        }
+        w = mix(w, ic, ss(0.7, -0.7, sd) * vis);
+      }
+    }
+
+    // ---------- Yüzen foklar: baş suyun üstünde, arkasında V biçimli iz ----------
+    for (int i = 0; i < 4; i++) {
+      if (float(i) >= uSealN) break;
+      vec4 sl = uSeal[i];
+      vec2 d0 = p - sl.xy;
+      if (dot(d0, d0) > 9000.0 || sl.w <= 0.0) continue;
+      vec2 q = rot(-sl.z) * d0;
+      float vv = abs(q.y) + q.x * 0.42;
+      float wake = (1.0 - ss(0.5, 1.8, abs(vv - 1.5))) * ss(-80.0, -6.0, q.x) * (1.0 - ss(-6.0, 0.0, q.x)) * (1.0 + q.x / 80.0);
+      wake *= 0.6 + 0.4 * sin(q.x * 0.6 - t * 6.0);
+      w = mix(w, FOAM, clamp(wake, 0.0, 1.0) * 0.35 * sl.w);
+      w *= 1.0 - 0.25 * ss(1.0, -1.0, length((q - vec2(-3.0, 0.0)) / vec2(6.0, 3.0)) - 1.0) * sl.w;   // su altındaki gövde
+      float head = (length(q / vec2(3.7, 2.8)) - 1.0) * 2.8;
+      vec3 hc = mix(vec3(0.20, 0.19, 0.19), vec3(0.55, 0.56, 0.58), ss(0.6, 0.0, length(q - vec2(-0.6, -1.0)) - 0.8) * 0.6);
+      w = mix(w, hc, ss(0.5, -0.5, head) * sl.w);
+    }
+
+    // ---------- Dalga halkaları (buzul kopması, fok dalışı) ----------
+    for (int i = 0; i < 4; i++) {
+      if (float(i) >= uRingN) break;
+      vec4 rg2 = uRing[i];
+      float a = rg2.z, rad = 4.0 + a * mix(12.0, 26.0, rg2.w), len = length(p - rg2.xy);
+      if (abs(len - rad) > 30.0) continue;
+      float ring = 0.0;
+      for (int k = 0; k < 3; k++) {
+        float rk = rad - float(k) * 9.0 * (0.6 + rg2.w);
+        if (rk > 0.0) ring += (1.0 - ss(0.6, 2.6, abs(len - rk))) * (1.0 - float(k) * 0.3);
+      }
+      w = mix(w, FOAM, clamp(ring, 0.0, 1.0) * exp(-a * 0.35) * 0.45);
+    }
+  }
+
+  // ================= Katı yüzeyler =================
+  vec3 solid = vec3(0.0);
+  if (wd < 2.0) {
+    if (bd <= min(s, gd)) {
+      // ---------- Siyah kum kıyı ----------
+      float b = -bd;                                         // kumda içeri uzaklık
+      vec3 sand = mix(vec3(0.070, 0.070, 0.075), vec3(0.150, 0.145, 0.140), ss(0.25, 0.8, N(p, 180.0).r));
+      sand *= 1.0 + (g1 - 0.5) * 0.4;
+      sand = mix(sand, vec3(0.55, 0.58, 0.60), step(0.992, g2) * 0.4);                 // parlayan taneler
+      // Dalga: gelir, kuma tırmanır, çekilir
+      float u = t / 7.0 + N(vec2(p.x, 0.0), 900.0).r * 1.6;
+      float fu = fract(u);
+      float reach = 10.0 + 8.0 * N(vec2(p.x, floor(u) * 13.0), 300.0).g;
+      float front = fu < 0.42 ? mix(-2.0, reach, 1.0 - pow(1.0 - fu / 0.42, 2.2)) : mix(reach, -2.0, ss(0.42, 1.0, fu));
+      float wet = 1.0 - ss(0.0, 26.0 + reach, b);
+      sand = mix(sand, vec3(0.040, 0.045, 0.050), wet * 0.8);
+      sand = mix(sand, vec3(0.16, 0.19, 0.22), wet * (1.0 - ss(0.0, 14.0, b)) * ss(0.4, 0.75, N(p, 120.0).b) * 0.35);   // ıslak kumda gök yansıması
+      float film = ss(front + 1.0, front - 3.0, b);
+      sand = mix(sand, mix(sand, vec3(0.10, 0.16, 0.18), 0.6), film * 0.75);
+      float edgeK = fu < 0.42 ? 1.0 : 1.0 - ss(0.42, 0.85, fu);
+      float line = (1.0 - ss(0.6, 2.2, abs(b - front))) * edgeK * mix(0.4, 1.0, ss(0.3, 0.65, N(p + vec2(t * 3.0, 0.0), 70.0).r));
+      sand = mix(sand, FOAM, line * 0.85);
+      // Kumdaki buz parçaları ("elmaslar"): saydam, mavi parıltılı, gölgeli
+      vec2 cell = floor(p / 26.0);
+      float hc = hash2(cell + 41.3);
+      if (hc < 0.2) {
+        vec2 c = (cell + 0.5) * 26.0 + (vec2(hash2(cell + 1.7), hash2(cell + 2.1)) - 0.5) * 12.0;
+        float r = 2.5 + 6.0 * pow(hash2(cell + 3.3), 2.0);
+        vec2 d = rot(hc * 40.0) * (p - c);
+        float th = atan(d.y, d.x);
+        float sd = length(d) - r * (1.0 + 0.22 * sin(3.0 * th + hc * 60.0) + 0.1 * sin(5.0 * th));
+        float sh = length(rot(hc * 40.0) * (p - c - vec2(1.5, 2.0))) - r;
+        sand *= 1.0 - 0.4 * ss(1.0, -1.0, sh);
+        vec3 gem = mix(vec3(0.30, 0.52, 0.62), vec3(0.78, 0.90, 0.96), ss(0.0, 0.9, dot(normalize(d + 1e-3), -LDIR.xy) * ss(-r, 0.0, sd) + 0.3));
+        gem = mix(gem, vec3(1.0), (1.0 - ss(0.0, 1.2, length(d + vec2(r * 0.35, r * 0.4)))) * 0.8);
+        sand = mix(sand, gem, ss(0.6, -0.6, sd) * 0.92);
+      }
+      solid = sand;
+    } else if (gd <= s) {
+      // ---------- Buzul dili ----------
+      float gIn = -gd;
+      float along = uGlE < 0.5 ? p.x : p.y;
+      float across = uGlE < 0.5 ? p.y : uRes.x - p.x;
+      vec2 ex = vec2(1.5, 0.0), ey = vec2(0.0, 1.5);
+      float b0 = iceBase(p, gd);
+      vec3 sc0 = scallop(p, gIn, 60.0);
+      vec2 grad = vec2(iceBase(p + ex, glacierD(p + ex)) - b0, iceBase(p + ey, glacierD(p + ey)) - b0) / 1.5 + sc0.yz;
+      float mw = along + (N(vec2(across * 0.5, along), 600.0).r - 0.5) * 70.0;          // buzul akarken kıvrılan şerit
+      float moraine = ss(0.93, 0.985, sin(mw / 55.0) * 0.5 + 0.5) * ss(0.2, 0.45, N(vec2(along, across), 900.0).g);
+      vec3 c = iceSurface(p, grad, gIn, sc0.x, 0.30 + moraine * 0.5, g1);
+      // Yarıklar: akışa dik, kenara paralel koyu mavi çizgiler
+      float cv = sin(across / 4.2 + N(vec2(along * 0.25, across), 320.0).r * 6.0 + N(p, 130.0).g * 1.5);
+      float crev = ss(0.80, 0.97, cv) * ss(0.30, 0.6, N(p, 300.0).r) * ss(6.0, 26.0, gIn);
+      c = mix(c, vec3(0.04, 0.20, 0.36), crev * 0.85);
+      c = mix(c, vec3(0.88, 0.94, 0.98), ss(0.55, 0.8, -cv) * crev * 0.0 + (1.0 - ss(0.0, 0.5, abs(cv - 0.78))) * ss(0.30, 0.6, N(p, 300.0).r) * ss(6.0, 26.0, gIn) * 0.35);   // yarığın güneşe bakan dudağı
+      // Moren: kaya ve kül taşıyan koyu şerit
+      c = mix(c, vec3(0.80, 0.81, 0.82), 0.25);                                   // buzul yüzeyi buzdağından grimsi
+      c = mix(c, vec3(0.22, 0.21, 0.20) * (0.75 + 0.5 * g1), moraine * 0.85);
+      // Kopma yüzü: dik duvar, gölgede derin mavi
+      c = mix(vec3(0.16, 0.44, 0.66), c, ss(1.5, 9.0, gIn));
+      solid = c;
+    } else {
+      // ---------- Buz kütlesi (simgeler) ----------
+      float d = -s;
+      vec2 ex = vec2(1.5, 0.0), ey = vec2(0.0, 1.5);
+      float b0 = iceBase(p, s);
+      vec3 sc0 = scallop(p, d, 44.0);
+      vec2 grad = vec2(iceBase(p + ex, sField(p + ex)) - b0, iceBase(p + ey, sField(p + ey)) - b0) / 1.5 + sc0.yz;
+      solid = iceSurface(p, grad, d, sc0.x, 0.06, g1);
+      solid *= 1.0 - 0.15 * (1.0 - ss(0.0, 2.5, d));          // ıslak su çizgisi
+    }
+  }
+  vec3 col = mix(solid, w, ss(-0.8, 0.8, wd));
+
+  // ---------- Bulut gölgeleri ----------
+  col *= 1.0 - 0.15 * ss(0.52, 0.72, N(p * 0.6 - vec2(t * 9.0, t * 4.0), 3200.0).r);
+
+  // ---------- Kuşlar: martı ve sumru; gölgeleri uzağa düşer, gece görünmez ----------
+  for (int i = 0; i < 8; i++) {
+    if (float(i) >= uBirdN) break;
+    vec4 b = uBird[i];
+    float tern = b.w < 0.0 ? 1.0 : 0.0, span = abs(b.w);
+    vec2 d0 = p - b.xy, d1 = d0 - vec2(34.0, 55.0);
+    float bv = 1.0 - uNight;
+    if (dot(d1, d1) < 400.0) {
+      vec3 g = birdSD(rot(-b.z) * d1, span, tern);
+      col *= 1.0 - 0.28 * ss(1.8, -1.8, min(g.x, g.y)) * bv;
+    }
+    if (dot(d0, d0) < 400.0) {
+      vec2 q = rot(-b.z) * d0;
+      vec3 g = birdSD(q, span, tern);
+      vec3 wingC = tern > 0.5 ? mix(vec3(0.86, 0.88, 0.91), vec3(0.62, 0.65, 0.70), ss(0.75, 0.95, g.z))
+                              : mix(vec3(0.78, 0.82, 0.86), vec3(0.18, 0.20, 0.24), ss(0.72, 0.8, g.z));
+      col = mix(col, wingC, ss(0.6, -0.6, g.y) * bv);
+      col = mix(col, vec3(0.99, 0.99, 0.98), ss(0.6, -0.6, g.x) * bv);
+      if (tern > 0.5) col = mix(col, vec3(0.08, 0.08, 0.09), ss(0.5, -0.5, length(q - vec2(5.4, 0.0)) - 1.5) * bv);   // siyah başlık
+      col = mix(col, tern > 0.5 ? vec3(0.85, 0.18, 0.12) : vec3(0.98, 0.78, 0.22), ss(0.5, -0.5, length(q - vec2(7.4, 0.0)) - 0.9) * bv);
+    }
+  }
+
+  // ---------- Gece: sahne kararır, kutup ışıkları suya yansır ----------
+  if (uNight > 0.001) {
+    vec3 nc = col * vec3(0.15, 0.20, 0.30);
+    // yansıma dalgacıklarla titrer
+    vec2 rp = p + vec2(N(p + vec2(t * 6.0, 0.0), 80.0).r - 0.5, N(p + vec2(0.0, t * 5.0), 80.0).g - 0.5) * 26.0;
+    float ax = rp.x * 0.0021 + t * 0.010;
+    float aur = 0.0, top = 0.0;
+    for (int k = 0; k < 2; k++) {
+      float fk = float(k);
+      float cy = uRes.y * (0.30 + 0.30 * fk) + sin(ax * 3.1 + fk * 2.0) * uRes.y * 0.09 + sin(ax * 1.4 + t * 0.03 + fk) * uRes.y * 0.07
+               + (N(vec2(rp.x * 0.5, t * 2.0 + fk * 50.0), 1400.0).r - 0.5) * uRes.y * 0.12;
+      float dy = rp.y - cy;
+      float ribbon = exp(-dy * dy / (2600.0 + fk * 1400.0)) * (1.0 - fk * 0.35);
+      float rays = 0.45 + 0.55 * N(vec2(rp.x * 1.0, rp.y * 0.04 + t * 3.0 + fk * 9.0), 48.0).r;   // dikey ışık telleri
+      aur += ribbon * rays;
+      top += exp(-pow(dy + 70.0, 2.0) / 3000.0) * (1.0 - fk * 0.35) * rays;
+    }
+    vec3 aurC = vec3(0.20, 0.95, 0.55) * aur + vec3(0.55, 0.25, 0.80) * top * 0.45;
+    float onWater = ss(-0.8, 0.8, wd);
+    // durgun suda yıldız yansımaları
+    vec2 sc = floor(p / 9.0);
+    float star = step(0.985, hash2(sc + 3.7)) * (1.0 - ss(0.2, 0.9, length(fract(p / 9.0) - 0.5) * 9.0)) * (0.6 + 0.4 * sin(t * 2.0 + hash2(sc) * 40.0));
+    nc += aurC * mix(0.22, 0.5, onWater) + vec3(0.75, 0.82, 1.0) * star * 0.5 * onWater;
+    col = mix(col, nc, uNight);
+  }
+  // ---------- Akşam / sabah alçak sis ----------
+  if (uMist > 0.001) {
+    float m = ss(0.42, 0.78, N(p * 0.7 - vec2(t * 6.0, t * 1.5), 1700.0).r * 0.7 + N(p - vec2(t * 10.0, 0.0), 500.0).g * 0.3);
+    col = mix(col, vec3(0.86, 0.87, 0.89), m * 0.42 * uMist);
+  }
+  col *= 1.0 + (g2 - 0.5) * 0.03;
+  o = vec4(col, 1.0);
+}`;
+
+/* ======================================================================
+   WebGL
+   ====================================================================== */
+const cv = document.getElementById('art');
+const gl = cv.getContext('webgl2', { antialias: false });
+if (!gl) document.getElementById('nogl').style.display = 'grid';
+function program(fs, vs = VS) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+const PR = program(FS);
+gl.bindVertexArray(gl.createVertexArray());
+
+let noiseTex = null;
+function buildNoiseTex() {
+  const { S, d } = makeNoiseImage();
+  noiseTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+}
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+function toHalf(v) {
+  f32[0] = v; const x = u32[0];
+  const sign = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) return sign;
+  if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | (m >>> 13);
+}
+// İki buz alanı dokusu: from → to arasında geçiş
+const ftex = [null, null];
+let fromI = 0, toI = 0, morphT0 = -1e9, morphDur = MORPH_MS, FA = null, FB = null;
+function allocField() {
+  for (let i = 0; i < 2; i++) {
+    if (ftex[i]) gl.deleteTexture(ftex[i]);
+    ftex[i] = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, Gw, Gh, 0, gl.RED, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+}
+function uploadField(i, Fd) {
+  const d = new Uint16Array(Gw * Gh);
+  for (let k = 0; k < d.length; k++) d[k] = toHalf(Fd.s[k]);
+  gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);   // R16F satırı tek genişlikte 4'ün katı olmaz
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
+}
+
+let icons = [];                                   // gerçek masaüstü simgelerinin dikdörtgenleri (CSS pikseli)
+const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }));
+function commit(fromEmpty = false) {
+  const nf = computeField(iconRects());
+  const target = 1 - toI;
+  if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
+  else FA = FB;
+  FB = nf;
+  uploadField(target, FB);
+  fromI = toI; toI = target;
+  morphT0 = performance.now();
+  morphDur = fromEmpty ? 2600 : MORPH_MS;
+  placeShip();
+}
+function refresh() {
+  FA = FB = computeField(iconRects());
+  uploadField(toI, FB);
+  fromI = toI; morphT0 = -1e9;
+  placeShip();
+}
+
+/* ======================================================================
+   Sahne düzeni: buzul simgelerin en az olduğu kenarda (üst ya da sağ), siyah kum altta; akıntı buzuldan kıyıya
+   ====================================================================== */
+const SC = { glE: 0, glT: 90, beachY: 900, flow: [0.9, 5.0] };
+function layoutScene() {
+  const H2 = H - TASKBAR;
+  const cover = (x0, y0, x1, y1) => icons.reduce((a, ic) =>
+    a + Math.max(0, Math.min(x1, ic.x + ic.w) - Math.max(x0, ic.x)) * Math.max(0, Math.min(y1, ic.y + ic.h) - Math.max(y0, ic.y)), 0);
+  const top = cover(0, 0, W, 150) / W, right = cover(W - 170, 0, W, H2) / H2;
+  SC.glE = right < top * 0.8 ? 1 : 0;
+  SC.glT = SC.glE ? Math.min(150, W * 0.075) : Math.min(120, H * 0.09);
+  SC.beachY = H2 - 42;                            // kumun görünen kısmı görev çubuğunun üstünde
+  SC.flow = SC.glE ? [-5.0, 1.8] : [1.0, 4.8];
+}
+console.assert((() => { const s = Object.assign({}, SC); W = 1000; H = 700; icons = [{ x: 0, y: 0, w: 900, h: 100 }]; layoutScene();
+  const r = SC.glE === 1; icons = []; Object.assign(SC, s); return r; })(), 'buzul, simgelerin kalabalık olmadığı kenara geçer');
+// Katı kenara (buz kütlesi, buzul, kum) uzaklık; gölgelendiricideki gürültü payı kadar pay bırakılır
+let curMix = 1;
+const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
+const finS = (x, y) => FB ? sampleArr(FB.s, x, y) : 999;
+const glD = (x, y) => (SC.glE ? W - x : y) - SC.glT * 1.3;
+const beD = (x, y) => SC.beachY - 24 - y;
+const waterD = (x, y, s = curS) => Math.min(s(x, y), glD(x, y), beD(x, y));
+
+/* ======================================================================
+   Batık gemi: baş bir buz kütlesine dayanır; yer bulunamazsa çizilmez
+   ====================================================================== */
+let ship = null;
+function shipFits(sh) {
+  const c = Math.cos(sh.a), s = Math.sin(sh.a);
+  for (let k = -0.5; k <= 0.42; k += 0.06) {
+    const x = sh.x + c * k * sh.L, y = sh.y + s * k * sh.L;
+    if (x < 30 || y < 30 || x > W - 30 || y > H - TASKBAR - 30) return false;
+    if (waterD(x, y, finS) < 24) return false;
+  }
+  const bx = sh.x + c * sh.L * 0.53, by = sh.y + s * sh.L * 0.53, bs = finS(bx, by);
+  return bs < 12 && bs > -45;                     // baş buza değer
+}
+function placeShip() {
+  if (!FB || !icons.length) { ship = null; return; }
+  if (ship && shipFits(ship)) return;
+  const L = Math.max(240, Math.min(380, W * 0.19));
+  const rnd = mulberry32(seed + icons.length);
+  for (let i = 0; i < 1500; i++) {
+    const sh = { x: 60 + rnd() * (W - 120), y: 60 + rnd() * (H - TASKBAR - 120), a: rnd() * TAU, L };
+    if (shipFits(sh)) { ship = sh; return; }
+  }
+  ship = null;
+}
+
+/* ======================================================================
+   Büyük buz parçaları: akıntıyla sürüklenir, buz kütlelerinin çevresinden dolaşır; kıyıya varınca erir, buzul önünde yeniden doğar
+   ====================================================================== */
+const floes = [], rings = [];
+function addRing(x, y, size) { rings.push({ x, y, a: 0, size }); if (rings.length > 4) rings.shift(); }
+function spawnFloe(atFace) {
+  for (let t = 0; t < 300; t++) {
+    let x, y;
+    const r = 8 + Math.pow(Math.random(), 1.6) * 17;
+    if (atFace) {
+      const along = Math.random();
+      if (SC.glE) { x = W - SC.glT * 1.3 - 20 - Math.random() * 60; y = 40 + along * (H - TASKBAR - 120); }
+      else { y = SC.glT * 1.3 + 20 + Math.random() * 60; x = 40 + along * (W - 80); }
+    } else { x = 40 + Math.random() * (W - 80); y = 40 + Math.random() * (H - TASKBAR - 120); }
+    if (waterD(x, y) > r + 16 && floes.every(o => Math.hypot(o.x - x, o.y - y) > o.r + r + 18))
+      return { x, y, r, a: Math.random() * TAU, va: (Math.random() - 0.5) * 0.04, seed: Math.random(), seal: false, sealH: Math.random() * TAU,
+        fade: atFace ? 0 : 1, out: false, wander: Math.random() * 100, vx: 0, vy: 0 };
+  }
+  return null;
+}
+function syncFloes() {
+  const want = Math.max(0, Math.min(14, Math.round(P.floes)));
+  while (floes.length > want) floes.pop();
+  while (floes.length < want) { const f = spawnFloe(false); if (!f) break; floes.push(f); }
+  // foklar en büyük parçalara yerleşir
+  const order = floes.slice().sort((a, b) => b.r - a.r);
+  order.forEach((f, i) => { f.seal = i < P.seals && f.r >= 12; });
+}
+function stepFloes(dt) {
+  const [fx, fy] = SC.flow;
+  for (let i = 0; i < floes.length; i++) {
+    const f = floes[i];
+    f.wander += dt * 0.1;
+    let vx = fx * (0.75 + f.seed * 0.5) + (vnoise(f.wander, i * 7) - 0.5) * 3;
+    let vy = fy * (0.75 + f.seed * 0.5) + (vnoise(f.wander, i * 7 + 50) - 0.5) * 3;
+    // önündeki buz kütlesinden yana kayar: alanın eğimine dik, akıntı yönüne yakın taraf seçilir
+    const ax = f.x + vx * 6, ay = f.y + vy * 6, sA = curS(ax, ay);
+    if (sA < f.r + 18) {
+      const gx = curS(ax + 6, ay) - curS(ax - 6, ay), gy = curS(ax, ay + 6) - curS(ax, ay - 6), gl2 = Math.hypot(gx, gy) || 1;
+      let tx = -gy / gl2, ty = gx / gl2;
+      if (tx * fx + ty * fy < 0) { tx = -tx; ty = -ty; }
+      const k = Math.min(1, (f.r + 18 - sA) / 18), sp = Math.hypot(vx, vy);
+      vx = vx * (1 - k) + (tx * sp + gx / gl2 * 4) * k; vy = vy * (1 - k) + (ty * sp + gy / gl2 * 4) * k;
+    }
+    for (let j = 0; j < floes.length; j++) {          // birbirine binmez
+      if (i === j) continue;
+      const o = floes[j], dx = f.x - o.x, dy = f.y - o.y, dd = Math.hypot(dx, dy), m = f.r + o.r + 6;
+      if (dd < m && dd > 0.01) { vx += dx / dd * (m - dd) * 0.8; vy += dy / dd * (m - dd) * 0.8; }
+    }
+    f.vx += (vx - f.vx) * Math.min(1, dt * 0.8); f.vy += (vy - f.vy) * Math.min(1, dt * 0.8);
+    f.x += f.vx * dt; f.y += f.vy * dt; f.a += f.va * dt;
+    const gone = f.x < -40 || f.y < -40 || f.x > W + 40 || f.y > H - TASKBAR + 10 || waterD(f.x, f.y) < f.r * 0.3;
+    if (gone) f.out = true;
+    f.fade = f.out ? f.fade - dt * 0.35 : Math.min(1, f.fade + dt * 0.4);
+    if (f.out && f.fade <= 0) {
+      const n = spawnFloe(true);
+      if (n) { n.seal = f.seal && n.r >= 12; floes[i] = n; } else f.out = false;
+    }
+  }
+}
+
+/* ======================================================================
+   Yüzen foklar: başları suyun üstünde gezinir, arada dalar, başka yerde çıkar
+   ====================================================================== */
+const seals = [];
+function spawnSeal() {
+  for (let t = 0; t < 300; t++) {
+    const x = 60 + Math.random() * (W - 120), y = 60 + Math.random() * (H - TASKBAR - 140);
+    if (waterD(x, y) > 70) return { x, y, h: Math.random() * TAU, v: 9 + Math.random() * 6, vis: 0, state: 1, t: 12 + Math.random() * 25, wander: Math.random() * 100 };
+  }
+  return null;
+}
+function syncSeals() {
+  const want = Math.max(0, Math.min(4, Math.round(P.swim)));
+  while (seals.length > want) seals.pop();
+  while (seals.length < want) { const s = spawnSeal(); if (!s) break; seals.push(s); }
+}
+function stepSeals(dt) {
+  for (let i = 0; i < seals.length; i++) {
+    const s = seals[i];
+    s.t -= dt;
+    if (s.state === 1) {                              // yüzüyor
+      s.vis = Math.min(1, s.vis + dt * 0.8);
+      s.wander += dt * 0.25;
+      let turn = (vnoise(s.wander, i * 9) - 0.5) * 1.2;
+      const ax = s.x + Math.cos(s.h) * 50, ay = s.y + Math.sin(s.h) * 50;
+      if (waterD(ax, ay) < 45) {
+        const gx = curS(ax + 8, ay) - curS(ax - 8, ay) + (W / 2 - s.x) * 0.01, gy = curS(ax, ay + 8) - curS(ax, ay - 8) + ((H - TASKBAR) / 2 - s.y) * 0.01;
+        const d = Math.atan2(Math.sin(Math.atan2(gy, gx) - s.h), Math.cos(Math.atan2(gy, gx) - s.h));
+        turn = Math.sign(d) * 1.2;
+      }
+      s.h += turn * dt;
+      s.x += (Math.cos(s.h) * s.v + SC.flow[0] * 0.5) * dt; s.y += (Math.sin(s.h) * s.v + SC.flow[1] * 0.5) * dt;
+      if (s.t <= 0) { s.state = 2; addRing(s.x, s.y, 0.2); }
+    } else if (s.state === 2) {                       // dalıyor
+      s.vis -= dt * 1.6;
+      if (s.vis <= 0) { s.vis = 0; s.state = 0; s.t = 4 + Math.random() * 7; }
+    } else if (s.t <= 0) {                            // başka yerde çıkar
+      const n = spawnSeal();
+      if (n) { Object.assign(s, n); addRing(s.x, s.y, 0.15); } else s.t = 3;
+    }
+  }
+}
+
+/* ======================================================================
+   Buzul kopması: arada bir buzul önüne parça düşer, halka halka dalga yayılır
+   ====================================================================== */
+let calveT = 20 + Math.random() * 30;
+function stepCalving(dt) {
+  if ((calveT -= dt) > 0) return;
+  calveT = 45 + Math.random() * 70;
+  const n = spawnFloe(true);
+  if (!n) return;
+  addRing(n.x, n.y, 1);
+  if (floes.length >= Math.max(1, Math.round(P.floes))) {
+    let k = 0;                                        // en uzaktaki parça yerini yenisine bırakır
+    floes.forEach((f, i) => { if (glD(f.x, f.y) > glD(floes[k].x, floes[k].y)) k = i; });
+    n.seal = false; floes[k].out = true;
+    floes.push(n); if (floes.length > 14) floes.shift();
+  } else floes.push(n);
+}
+
+/* ======================================================================
+   Kuşlar: martı ve kutup sumrusu; ekranın üstünde süzülür, kâh döner kâh kanat çırpar
+   ====================================================================== */
+const birds = [];
+const turnToward = (h, target, rate) => { let d = target - h; d = Math.atan2(Math.sin(d), Math.cos(d)); return h + Math.sign(d) * Math.min(Math.abs(d), rate); };
+function spawnBird(fromEdge) {
+  const H2 = H - TASKBAR;
+  let x = Math.random() * W, y = Math.random() * H2;
+  if (fromEdge) {
+    const side = Math.floor(Math.random() * 4);
+    if (side === 0) x = -40; else if (side === 1) x = W + 40; else if (side === 2) y = -40; else y = H2 + 40;
+  }
+  const h = Math.atan2(H2 / 2 - y, W / 2 - x) + (Math.random() - 0.5) * 1.2;
+  const tern = Math.random() < 0.55;
+  return { x, y, h, tern, v: (tern ? 44 : 36) + Math.random() * 14, mode: 0, modeT: 2 + Math.random() * 4, ph: 0, flap: false, flapT: Math.random() * 3, wander: Math.random() * 100 };
+}
+function syncBirds(fromEdge = true) {
+  const want = Math.max(0, Math.min(8, Math.round(P.birds)));
+  while (birds.length > want) birds.pop();
+  while (birds.length < want) birds.push(spawnBird(fromEdge));
+}
+function stepBirds(dt) {
+  const H2 = H - TASKBAR, m = 90;
+  birds.forEach((b, i) => {
+    if ((b.modeT -= dt) <= 0) {
+      b.mode = Math.random() < 0.4 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+      b.modeT = b.mode ? 4 + Math.random() * 6 : 3 + Math.random() * 5;
+    }
+    b.wander += dt * 0.4;
+    if (b.x < -m || b.x > W + m || b.y < -m || b.y > H2 + m)
+      b.h = turnToward(b.h, Math.atan2(H2 / 2 - b.y, W / 2 - b.x), 1.3 * dt);
+    else b.h += (b.mode * 0.55 + (vnoise(b.wander, i * 7.3) - 0.5) * 0.8) * dt;
+    if ((b.flapT -= dt) <= 0) { b.flap = !b.flap; b.flapT = b.flap ? 0.8 + Math.random() * 1.2 : 2.5 + Math.random() * 4; }
+    if (b.flap || Math.cos(b.ph) < 0.97) b.ph = (b.ph + dt * (b.tern ? 11 : 9)) % TAU;
+    const v = b.v * (b.flap ? 1.15 : 1);
+    b.x += Math.cos(b.h) * v * dt; b.y += Math.sin(b.h) * v * dt;
+  });
+}
+
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function respawnLife() { floes.length = seals.length = 0; syncFloes(); syncSeals(); }
+
+/* ======================================================================
+   Boyut / ana döngü
+   ====================================================================== */
+let RES = 1;
+function sizeCanvas() {
+  const scale = PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, P.quality) * RES;
+  const box = cv.getBoundingClientRect();
+  cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+}
+function resize() {
+  W = innerWidth; H = innerHeight;
+  sizeCanvas();
+  Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
+  buildNoise();
+  allocField();
+  layoutScene();
+}
+
+// Gece kendimiz boyarız (kutup ışıkları yansısın diye); akşam sisi daylight.js'in evresinden
+let night = 0, nightTarget = 0, mist = 0;
+window.flowersNight = on => { nightTarget = on ? 1 : 0; };
+
+const T0 = performance.now();
+let lastT = 0, frameN = 0;
+const floeBuf = new Float32Array(56), floe2Buf = new Float32Array(56), sealBuf = new Float32Array(16), birdBuf = new Float32Array(32), ringBuf = new Float32Array(16);
+let paused = false;
+function frame(now) {
+  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }
+  requestAnimationFrame(frame);
+  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now;
+  const e = Math.min((now - morphT0) / morphDur, 1);
+  curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
+  night += (nightTarget - night) * Math.min(1, dt * 0.5);
+  mist += ((window.flowersPhase === 2 ? 1 : 0) - mist) * Math.min(1, dt * 0.3);
+  stepFloes(dt);
+  stepSeals(dt);
+  stepCalving(dt);
+  stepBirds(dt);
+  for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].a += dt) > 9) rings.splice(i, 1);
+  draw(now);
+  if (++frameN % 90 === 0) { syncFloes(); syncSeals(); }
+}
+function draw(now) {
+  floeBuf.fill(0); floe2Buf.fill(0);
+  floes.forEach((f, i) => { floeBuf.set([f.x, f.y, f.r, f.a], i * 4); floe2Buf.set([f.seal ? 1 : 0, f.sealH, f.seed, f.fade], i * 4); });
+  sealBuf.fill(0);
+  seals.forEach((s, i) => sealBuf.set([s.x, s.y, s.h, s.vis], i * 4));
+  birdBuf.fill(0);
+  birds.forEach((b, i) => birdBuf.set([b.x, b.y, b.h, (b.tern ? -1 : 1) * (0.68 + 0.32 * Math.cos(b.ph))], i * 4));
+  ringBuf.fill(0);
+  rings.forEach((r, i) => ringBuf.set([r.x, r.y, r.a, r.size], i * 4));
+
+  const { p, U } = PR;
+  gl.useProgram(p);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex[fromI]);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ftex[toI]);
+  gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uFA, 1); gl.uniform1i(U.uFB, 2);
+  gl.uniform2f(U.uRes, cv.width / cv._scale, cv.height / cv._scale);
+  gl.uniform2f(U.uGrid, Gw, Gh);
+  gl.uniform2f(U.uFlow, SC.flow[0], SC.flow[1]);
+  gl.uniform1f(U.uScale, cv._scale);
+  gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
+  gl.uniform1f(U.uStep, STEP);
+  gl.uniform1f(U.uMix, curMix);
+  gl.uniform1f(U.uTime, (now - T0) / 1000);
+  gl.uniform1f(U.uNight, night);
+  gl.uniform1f(U.uMist, mist);
+  gl.uniform1f(U.uGlE, SC.glE);
+  gl.uniform1f(U.uGlT, SC.glT);
+  gl.uniform1f(U.uBeachY, SC.beachY);
+  gl.uniform1f(U.uFloeN, floes.length); gl.uniform4fv(U.uFloe, floeBuf); gl.uniform4fv(U.uFloe2, floe2Buf);
+  gl.uniform1f(U.uSealN, seals.length); gl.uniform4fv(U.uSeal, sealBuf);
+  gl.uniform1f(U.uBirdN, birds.length); gl.uniform4fv(U.uBird, birdBuf);
+  gl.uniform1f(U.uRingN, rings.length); gl.uniform4fv(U.uRing, ringBuf);
+  gl.uniform4f(U.uShip, ship ? ship.x : 0, ship ? ship.y : 0, ship ? ship.a : 0, ship ? ship.L : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+let iconsSeen = false;
+let resizeT = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { resize(); refresh(); respawnLife(); }, 100);
+});
+
+/* ---------- Başlatma ---------- */
+resize();
+buildNoiseTex();
+startHostedMode();
+requestAnimationFrame(frame);
+
+/* ======================================================================
+   Barındırılan mod: görüntüyü dışarıdan yönetirler
+   - duvar kâğıdı modu (?wallpaper=1): ana program host/Flowers.exe WebView2 ile ileti yollar
+   - önizleme modu (?preview=1): ayar penceresi (settings.html) iframe postMessage ile ileti yollar
+   iletiler: icons (gerçek simge dikdörtgenleri, fiziksel piksel) / settings (ayarlar, kısmi) / reset (varsayılan) / pause
+   ====================================================================== */
+function applySettings(v) {
+  flowersSun(v.sun);
+  if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; sizeCanvas(); if (paused && iconsSeen) draw(performance.now()); }
+  if (typeof v.fps === 'number') P.fps = v.fps;
+  if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
+  let life = false;
+  for (const k in v) {
+    if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    P[k] = v[k];
+    if (k === 'lively') life = true;
+  }
+  if (life) { applyLively(); syncFloes(); syncSeals(); syncBirds(); }
+  flowersDaylight(P.time);
+}
+
+function drawGhosts() {
+  const box = document.getElementById('ghosts');
+  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+}
+
+function startHostedMode() {
+  if (PREVIEW) {
+    document.body.classList.add('preview');
+    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
+  }
+  icons = [];
+  commit(true);                                   // önce boş lagün
+  syncBirds(false);
+  let first = true;
+  const settlePaused = () => {
+    if (!paused || !iconsSeen) return;
+    curMix = 1; morphT0 = -1e9;                  // duraklatma yalnız canlandırmayı dondurur; ilk buz yerleşimi yine tamamlanır
+    draw(performance.now());
+  };
+  const handle = m => {
+    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
+    if (m.t === 'settings') { applySettings(m.v || {}); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
+    icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true;
+    if (first) layoutScene();                     // buzulun kenarı ilk simgelere göre seçilir, sonra yerinde kalır
+    commit(first);                                // ilk seferde buz sudan "büyür"; sonrakilerde kenarlar yumuşakça kayar
+    if (first) { curMix = 1; respawnLife(); curMix = 0; first = false; }
+    settlePaused();
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  host.postMessage('ready');
+}
+</script>
+</body>
+</html>
