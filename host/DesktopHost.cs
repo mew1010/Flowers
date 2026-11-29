@@ -56,6 +56,7 @@ static class Program
             if (!fromAutostart) Signal(SettingsEventName); // zaten çalışıyor: yeniden açmak ayarları gösterir (oturum açılışında sessizce çıkar)
             return;
         }
+        Log.Rotate();
         // Fiziksel pikselle çalışılır: simge koordinatları ve ekran boyutu fiziksel pikseldir
         if (!Native.SetProcessDpiAwarenessContext(new IntPtr(-4))) Native.SetProcessDPIAware();
         Application.EnableVisualStyles();
@@ -85,6 +86,19 @@ static class Log
 {
     public static readonly string DataDir = InstallProfile.DataDir;
     public static readonly string FilePath = Path.Combine(DataDir, "host.log");
+
+    // Açılışta 1 MB'ı aşan günlük host.log.old olur (öncekinin üstüne yazılır)
+    public static void Rotate()
+    {
+        try
+        {
+            var f = new FileInfo(FilePath);
+            if (!f.Exists || f.Length <= 1048576) return;
+            File.Delete(FilePath + ".old");
+            f.MoveTo(FilePath + ".old");
+        }
+        catch { }
+    }
 
     public static void Write(string msg)
     {
@@ -270,7 +284,9 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0, "params", Params)), new UTF8Encoding(false));
+            string tmp = FilePath + ".tmp";               // önce geçici dosya: yarıda kesilen yazma ayarları bozmasın
+            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0, "params", Params)), new UTF8Encoding(false));
+            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
     }
@@ -1406,6 +1422,7 @@ class WallpaperForm : Form
                 string msg = null;
                 try { msg = args.TryGetWebMessageAsString(); } catch { }
                 if (msg == "pointer") { pointerOn = true; lastPOn = -1; pointerTimer.Start(); return; }   // sayfa imleç konumu ister
+                if (msg != "ready") return;
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
                 lastIcons = ""; lastPause = -1; lastFps = -1; PollIcons(); PollForeground();
             };
@@ -1760,7 +1777,9 @@ class IconReader : IDisposable
         visible = Native.IsWindowVisible(listView);
         var result = new List<Native.RECT>();
         if (!visible) return result;                   // kullanıcı masaüstü simgelerini gizlemiş
-        int count = (int)Native.SendMessage(listView, 0x1004 /* LVM_GETITEMCOUNT */, IntPtr.Zero, IntPtr.Zero);
+        IntPtr res;
+        if (!Ask(0x1004 /* LVM_GETITEMCOUNT */, IntPtr.Zero, IntPtr.Zero, out res)) { Close(); return null; }
+        int count = (int)res;
         var origin = new Native.POINT();
         Native.ClientToScreen(listView, ref origin);
         for (int i = 0; i < count; i++)
@@ -1768,12 +1787,18 @@ class IconReader : IDisposable
             var r = new Native.RECT();                 // Left = LVIR_BOUNDS (0): simge + yazı
             IntPtr n;
             if (!Native.WriteProcessMemory(proc, mem, ref r, 16, out n)) { Close(); return null; }
-            Native.SendMessage(listView, 0x100E /* LVM_GETITEMRECT */, new IntPtr(i), mem);
+            if (!Ask(0x100E /* LVM_GETITEMRECT */, new IntPtr(i), mem, out res)) { Close(); return null; }
             if (!Native.ReadProcessMemory(proc, mem, out r, 16, out n)) { Close(); return null; }
             r.Left += origin.X; r.Right += origin.X; r.Top += origin.Y; r.Bottom += origin.Y;
             result.Add(r);
         }
         return result;
+    }
+
+    // Explorer takılırsa arayüz iş parçacığı beklemesin: 200 ms içinde yanıt yoksa ya da pencere takılmışsa başarısız
+    bool Ask(uint msg, IntPtr w, IntPtr l, out IntPtr res)
+    {
+        return Native.SendMessageTimeout(listView, msg, w, l, 0x2 /* SMTO_ABORTIFHUNG */, 200, out res) != IntPtr.Zero;
     }
 
     void Close()

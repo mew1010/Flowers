@@ -19,6 +19,8 @@ if ($missing.Count -gt 0) {
     try {
         Write-Host "WebView2 SDK $version indiriliyor..."
         Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg" -OutFile $archive -UseBasicParsing
+        # Sürüm değişirse bu özet de güncellenmeli
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'F492BBF547D0DA329553B6727435B677579B1E9F91CC9E4A1AD029366D5F23D0') { throw 'WebView2 paketinin SHA256 özeti uyuşmuyor' }
         $package = [IO.Compression.ZipFile]::OpenRead($archive)
         foreach ($assembly in $assemblies) {
             $entry = $package.GetEntry($assembly.Entry)
