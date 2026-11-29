@@ -34,6 +34,7 @@
 <script src="surprises.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
+<script src="forest-life.js"></script>
 <script>
 'use strict';
 
@@ -49,13 +50,22 @@ const PREVIEW = QS.has('preview');
 const PREVIEW_SCALE = Math.min(0.6, Math.max(0.2, +QS.get('ps') || 0.45));   // önizleme kutusunun ekrandaki gerçek boyutu (ayar sayfası verir)     // önizleme: ayar penceresindeki küçük canlı görüntü (iframe), iletiler üst sayfadan gelir
 // Varsayılanlar themes.json'daki orman temasının default değerleriyle aynı kalmalı
 // warp (açıklık kenarının kıvrımı) ve quality ayarlara açılmaz
+// Canlılık (Yok, Az, Normal, Çok): kuş, sincap, kelebek, ateş böceği ve yaprak/kar yoğunluğu; geyik, tavşan, tilki, kirpi, baykuş sayıları forest-life.js içinde
+const LIVELY = [
+  { birds: 0, squirrels: 0, butterflies: 0, fireflies: 0, drift: 0 },
+  { birds: 3, squirrels: 1, butterflies: 4, fireflies: 10, drift: 0.5 },
+  { birds: 6, squirrels: 2, butterflies: 8, fireflies: 24, drift: 1 },
+  { birds: 11, squirrels: 4, butterflies: 16, fireflies: 44, drift: 1.5 },
+];
 const P = {
-  time: 1, season: 1, treeSize: 1,
-  sigma: 85, wind: 1, birds: 6,
+  time: 1, season: 1, treeSize: 1, lively: 2,
+  sigma: 85, wind: 1, birds: 6, squirrels: 2, butterflies: 8, fireflies: 24, drift: 1,    // sigma (açıklık boyu) artık sabit; ayara açılmaz
   warp: 30, quality: 2, cap30: true,
 };
+const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
+applyLively();
 const DEFAULTS = Object.assign({}, P);
-const SLIDERS = ['time', 'season', 'treeSize', 'sigma', 'birds'];
+const SLIDERS = ['time', 'season', 'treeSize', 'lively'];
 
 /* ======================================================================
    CPU gürültüsü + döşenebilir gürültü dokusu
@@ -804,8 +814,9 @@ function stepBits(dt, time) {
   if (season !== bitsSeason) { bits.length = 0; bitsSeason = season; }
   if (!iconsSeen) return;
   const area = Math.min(1.6, W * H / 2e6);
-  const want = [season === 2 ? 26 : 0, season === 3 ? Math.round(80 * area) : 0, season < 2 ? 5 : 0, season < 3 ? Math.round(24 * area) : 0];
+  const want = [season === 2 ? Math.round(26 * P.drift) : 0, season === 3 ? Math.round(80 * area * P.drift) : 0, season < 2 ? P.butterflies : 0, season < 3 ? Math.round(P.fireflies * area) : 0];
   want.forEach((n, kind) => {
+    for (let i = bits.length - 1, over = bits.reduce((c, b) => c + (b.kind === kind), 0) - n; i >= 0 && over > 0; i--) if (bits[i].kind === kind) { bits.splice(i, 1); over--; }
     let have = bits.reduce((c, b) => c + (b.kind === kind), 0);
     for (const fresh = have === 0; have < n; have++) { const b = spawnBit(kind, fresh); if (!b) break; bits.push(b); }
   });
@@ -831,7 +842,8 @@ function stepBits(dt, time) {
 function stepSquirrels(dt) {
   if (!iconsSeen) return;
   const valid = q => q && sampleArr(FB.s, q.x, q.y) < 6 && sampleArr(FB.s, q.x, q.y) > -48 && clearOfIcons(q.x, q.y) && q.x < W && q.y < H - TASKBAR;
-  while (squirrels.length < 2) {
+  while (squirrels.length > P.squirrels) squirrels.pop();
+  while (squirrels.length < P.squirrels) {
     const q = spot(-32, -8);
     if (!q) break;
     squirrels.push({ x: q.x, y: q.y, face: Math.random() < 0.5 ? -1 : 1, wait: between(2, 6), run: 0, ph: 0, up: 0, a: 0, c: squirrels.length ? [0.55, 0.45, 0.36] : [0.76, 0.38, 0.14] });
@@ -903,6 +915,7 @@ function resize() {
   buildNoise();
   allocField();
   plantTrees();
+  if (window.ForestLife) ForestLife.resize();
 }
 
 const T0 = performance.now();
@@ -924,6 +937,7 @@ function frame(now) {
   nightK = Math.max(0, Math.min(1, nightK + (nightOn ? dt : -dt) / 2));   // gündüz süzgeciyle aynı hızda (2 sn)
   stepBits(dt, (now - T0) / 1000); stepSquirrels(dt);
   draw(now);
+  ForestLife.frame(dt, nightK, false);
   if (++frameN % 30 === 0) syncBirds();            // ağaçlar büyüyünce eksik kuşlar tamamlanır
 }
 function draw(now) {
@@ -992,6 +1006,9 @@ setInterval(() => { if (seasonNow() !== atlasSeason) applyLook('season'); }, 36e
 buildNoiseTex();
 resize();
 startHostedMode();
+ForestLife.init({ ground: (x, y) => FB ? sampleArr(FB.s, x, y) : 999, icons: () => icons, taskbar: TASKBAR,
+  size: () => [W, H, PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, 1.25) * RES] });
+ForestLife.setLively(P.lively);
 requestAnimationFrame(frame);
 
 /* ======================================================================
@@ -1010,14 +1027,13 @@ function applySettings(v) {
   for (const k in v) {
     if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     P[k] = v[k];
-    if (k === 'sigma') field = true;
-    else if (k === 'birds') bird = true;
+    if (k === 'lively') { applyLively(); bird = true; ForestLife.setLively(P.lively); }
     else if (k === 'season' || k === 'treeSize') applyLook(k);
   }
   if (field && FB) refresh();
   if (bird) syncBirds();
   flowersDaylight(P.time);                        // duraklamışken çizilen kare gece boyasını da alsın
-  if (paused && iconsSeen) settleNow();
+  if (paused && iconsSeen) { settleNow(); ForestLife.frame(0, nightK, true); }
 }
 
 function drawGhosts() {
@@ -1044,6 +1060,7 @@ function startHostedMode() {
     if (PREVIEW) drawGhosts();
     iconsSeen = true;
     commit(first);                                // ilk seferde ağaçlar çayırdan büyür; sonrakilerde açıklık yumuşakça kayar
+    if (first) ForestLife.reset(); else ForestLife.setLively(P.lively);
     first = false;
     settlePaused();
   };

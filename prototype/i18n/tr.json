@@ -117,14 +117,13 @@
     },
     "forest": {
       "name": "Orman",
-      "desc": "Simgeleriniz, esintide sallanan guaj boya çizgi film ağaçlarıyla çevrili bir açıklıkta durur",
-      "groups": ["Görünüm", "Simgelerin çevresi", "Ayrıntılar"],
+      "desc": "Simgelerinizin çevresindeki açıklıklarda geyikler, tavşanlar, tilkiler, sincaplar, kuşlar ve kelebekler dolaşır",
+      "groups": ["Görünüm", "Yaşam"],
       "params": {
         "season": {"label": "Mevsim", "hint": "Ağaçların ve çimenin rengi mevsime göre değişir; kışın kar yağmıştır. Otomatik takvime uyar", "options": ["İlkbahar", "Yaz", "Sonbahar", "Kış", "Otomatik"]},
         "treeSize": {"label": "Ağaç boyu", "hint": "Büyük ağaçlar daha seyrek durur", "options": ["Küçük", "Orta", "Büyük"]},
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "sigma": { "label": "Açıklık", "hint": "Simgelerinizin çevresindeki açıklığın büyüklüğü ve ağaçların uzaklığı" },
-        "birds": { "label": "Kuş", "hint": "Çoğunlukla ağaç tepelerinde tüner, ara sıra yakındaki bir ağaca uçar; ormandan ayrılmazlar", "unit": "" }
+        "lively": {"label": "Canlılık", "hint": "Ormandaki kuş, sincap, kelebek, ateş böceği, geyik, tavşan, tilki, kirpi ve baykuş sayısı; Yok seçilince orman durur", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "italy": {

@@ -172,7 +172,7 @@
     {
       "id": "forest",
       "name": "Forest",
-      "desc": "Your icons sit in a clearing ringed by gouache cartoon trees swaying in the breeze",
+      "desc": "Trees stand around your icons while deer, rabbits, foxes, squirrels, birds and butterflies wander the clearings",
       "page": "forest.html",
       "status": "ready",
       "thumb": "url(thumbs/forest.webp?v=d70cf321e5) center / cover no-repeat, radial-gradient(ellipse 30% 26% at 48% 52%, #c3d684 92%, transparent 96%), radial-gradient(circle at 14% 22%, #1f5a3a 9%, transparent 10%), radial-gradient(circle at 30% 14%, #4f8f5a 8%, transparent 9%), radial-gradient(circle at 82% 30%, #2f6e6a 10%, transparent 11%), radial-gradient(circle at 70% 86%, #8a9a3a 9%, transparent 10%), radial-gradient(circle at 22% 84%, #3c6f7c 10%, transparent 11%), linear-gradient(160deg, #2d6a45 0%, #3f7f50 50%, #2a5a48 100%)",
@@ -219,31 +219,19 @@
           ]
         },
         {
-          "name": "Around icons",
+          "name": "Life",
           "params": [
             {
-              "key": "sigma",
-              "label": "Clearing size",
-              "hint": "How big the clearing around your icons is, and how far away the trees stand",
-              "min": 40,
-              "max": 200,
-              "step": 1,
-              "default": 85,
-              "unit": "px"
-            }
-          ]
-        },
-        {
-          "name": "Details",
-          "params": [
-            {
-              "key": "birds",
-              "label": "Birds",
-              "hint": "Mostly perched on treetops, now and then flying to a nearby tree — they stay in the woods",
-              "min": 0,
-              "max": 12,
-              "step": 1,
-              "default": 6
+              "key": "lively",
+              "label": "Liveliness",
+              "hint": "How many birds, squirrels, butterflies, fireflies, deer, rabbits, foxes, hedgehogs and owls live in the forest; None keeps it still",
+              "options": [
+                "None",
+                "Few",
+                "Normal",
+                "Many"
+              ],
+              "default": 2
             }
           ]
         }
