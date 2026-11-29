@@ -499,7 +499,7 @@ const cityPlan = (() => {
 
   /* ---------- Zemin: evlerin dibi taşlık, çevresi toprak, sonra yeşil; hepsi yumuşak geçişle ---------- */
   function ground(c, p) {
-    const S = 4, w = Math.ceil(p.W / S), h = Math.ceil(p.H / S), img = new ImageData(w, h);
+    const S = 3, w = Math.ceil(p.W / S), h = Math.ceil(p.H / S), img = new ImageData(w, h);
     const big = noise(p.seed ^ 61), mid = noise(p.seed ^ 67), fine = noise(p.seed ^ 71), edge = noise(p.seed ^ 139);
     const PAVE = [212, 188, 150], EARTH = [188, 160, 112], GRASS = [132, 160, 82], DEEP = [88, 128, 66];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -508,11 +508,13 @@ const cityPlan = (() => {
       const green = big(X / 210, Y / 210) * 0.72 + mid(X / 55, Y / 55) * 0.28;
       const grass = ss(0.30, 0.46, green), deep = ss(0.55, 0.72, green);
       const soil = built ? ss(0.02, 0.34, built + wavy * 0.6) : 0, pave = built ? ss(0.26, 0.66, built + wavy) : 0;
-      const grain = (fine(X / 9, Y / 9) - 0.5) * 22 + (fine(X / 3.5 + 90, Y / 3.5) - 0.5) * 14, o = (y * w + x) * 4;
+      const tuft = ((hash(p.seed ^ 79, x, y) % 1000) / 1000 - 0.5) * (8 + 10 * grass);                       // çim tutamları, toprakta kum tanesi
+      const dry = ss(0.55, 0.8, mid(X / 140 + 50, Y / 140)) * grass * (1 - deep) * 18;                         // yer yer sararmış çim
+      const grain = (fine(X / 9, Y / 9) - 0.5) * 22 + (fine(X / 3.5 + 90, Y / 3.5) - 0.5) * 14 + tuft, o = (y * w + x) * 4;
       for (let k = 0; k < 3; k++) {
         let v = EARTH[k] + (GRASS[k] - EARTH[k]) * grass;
         v += (DEEP[k] - v) * deep; v += (EARTH[k] - v) * soil; v += (PAVE[k] - v) * pave;
-        img.data[o + k] = v + grain * (k === 2 ? 0.7 : 1);
+        img.data[o + k] = v + grain * (k === 2 ? 0.7 : 1) + dry * (k === 0 ? 1 : k === 1 ? 0.55 : -0.3);
       }
       img.data[o + 3] = 255;
     }
@@ -540,9 +542,10 @@ const cityPlan = (() => {
     paint(() => 0, r => r.kind === 'main' ? '#e8d9b8' : r.kind === 'street' ? '#e2d0aa' : '#d6c096');
     order.forEach((r, n) => { for (let i = 1; i < r.pts.length; i++) {   // parke taşları
       const a = r.pts[i - 1], b = r.pts[i], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, rnd = rng(hash(p.seed ^ 83, a.x, a.y)), w = r.w * thin[n][i];
-      for (let k = 0; k < w / 5; k++) {
-        const t = rnd(), off = (rnd() - 0.5) * Math.max(0, w - 4);
-        disc(c, a.x + (b.x - a.x) * t - (b.y - a.y) / len * off, a.y + (b.y - a.y) * t + (b.x - a.x) / len * off, 1 + rnd() * 1.6, rnd() < 0.5 ? 'rgba(140,108,72,0.26)' : 'rgba(255,246,222,0.35)');
+      for (let k = 0; k < w * len / 26; k++) {
+        const t = rnd(), off = (rnd() - 0.5) * Math.max(0, w - 4), tone = rnd();
+        disc(c, a.x + (b.x - a.x) * t - (b.y - a.y) / len * off, a.y + (b.y - a.y) * t + (b.x - a.x) / len * off, 0.9 + rnd() * 1.3,
+          tone < 0.4 ? 'rgba(140,108,72,0.24)' : tone < 0.8 ? 'rgba(255,246,222,0.32)' : 'rgba(95,80,62,0.22)', 0.8 + rnd() * 0.9, rnd() * 3);
       }
     } });
     for (const r of order) if (r.kind === 'main') { c.setLineDash([2, 13]); line(c, r.pts, 3, 'rgba(150,116,78,0.45)'); c.setLineDash([]); }
@@ -560,6 +563,13 @@ const cityPlan = (() => {
     band(c, p, 8, '#8f7658', 1, 6); band(c, p, 5, '#cdb68c', 1, 5);  // taş rıhtım
     band(c, p, 0, '#3fb8b4', 1, 7);                                  // sığ turkuaz kenar
     band(c, p, -6, '#24a3ad', 0.94, 10); band(c, p, -3, '#168c9f', 0.66, 14); band(c, p, 0, '#11788f', 0.34, 12);
+    for (let i = 0; i < pts.length * 3; i++) {                       // akıntı çizgileri: suyun yönünde kısa, ince, kıvrık izler
+      const k = 2 + Math.floor(rnd() * (pts.length - 4)), a = pts[k - 1], b = pts[k + 1], ang = Math.atan2(b.y - a.y, b.x - a.x), off = (rnd() - 0.5) * half[k] * 1.6;
+      const x = pts[k].x - Math.sin(ang) * off, y = pts[k].y + Math.cos(ang) * off, L = 8 + rnd() * 22, bend = (rnd() - 0.5) * 6;
+      c.strokeStyle = rnd() < 0.6 ? 'rgba(210,250,244,0.22)' : 'rgba(6,58,74,0.18)'; c.lineWidth = 0.8 + rnd() * 0.7;
+      c.beginPath(); c.moveTo(x - Math.cos(ang) * L / 2, y - Math.sin(ang) * L / 2);
+      c.quadraticCurveTo(x - Math.sin(ang) * bend, y + Math.cos(ang) * bend, x + Math.cos(ang) * L / 2, y + Math.sin(ang) * L / 2); c.stroke();
+    }
     for (let i = 0; i < pts.length * 2.2; i++) {                     // su pırıltıları
       const k = 1 + Math.floor(rnd() * (pts.length - 1)), a = pts[k - 1], b = pts[k], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, off = (rnd() - 0.5) * half[k] * 1.7;
       disc(c, a.x - (b.y - a.y) / len * off, a.y + (b.x - a.x) / len * off, 3 + rnd() * 13, rnd() < 0.55 ? 'rgba(190,246,232,0.20)' : 'rgba(6,60,78,0.14)', 0.8 + rnd() * 1.5, Math.atan2(b.y - a.y, b.x - a.x));
@@ -634,6 +644,11 @@ const cityPlan = (() => {
         disc(c, x - layer * r * 0.12 + Math.cos(a) * d, y - layer * r * 0.17 + Math.sin(a) * d * (kind === 'pine' ? 0.7 : 1), r * (0.55 - layer * 0.1), color, r * (0.55 - layer * 0.1) * (kind === 'pine' ? 0.74 : 0.95));
       }
     });
+    for (let i = 0; i < 6 + r * 0.6; i++) {                          // yaprak dokusu: üst solda ışık benekleri, içte koyu boşluklar
+      const a = rnd() * TAU, d = rnd() * r * 0.75, lx = x + Math.cos(a) * d, ly = y + Math.sin(a) * d * 0.9;
+      const lit = (Math.cos(a) * -0.6 + Math.sin(a) * -0.8) * d / r;
+      disc(c, lx, ly, 0.9 + rnd() * 1.4, lit > 0.15 ? 'rgba(235,245,170,0.35)' : 'rgba(20,40,16,0.22)');
+    }
     if (kind === 'lemon') for (let i = 0; i < 6; i++) disc(c, x + (rnd() - 0.5) * r * 1.3, y + (rnd() - 0.5) * r * 1.1, 1.7, '#f4cf3e');
   }
   function flowers(c, x, y, r, rnd, color) {
@@ -951,6 +966,7 @@ const cityPlan = (() => {
       let a = on(h, t0, D2 * side), b = on(h, t1, D2 * side);
       if (a.x > b.x) [a, b] = [b, a];
       poly(c, [a, b, up(b, H), up(a, H)], shade(h.wall, -clamp(out.x * side * 0.24 + 0.1, 0, 0.34)), true);
+      weather(c, a, b, H, hash(h.salt, j, 9 + side));
       poly(c, [a, b, up(b, 4), up(a, 4)], 'rgba(70,24,8,0.20)');
       poly(c, [up(a, H - 5), up(b, H - 5), up(b, H), up(a, H)], 'rgba(60,18,6,0.26)');   // saçak gölgesi
       bay(c, h, a, b, j, rnd, H);
@@ -959,9 +975,8 @@ const cityPlan = (() => {
     for (const side of out.y > 0 ? [-1, 1] : [1, -1]) {              // uzaktaki yüz önce
       const e = [up(on(h, t0, (D2 + 3.5) * side), H), up(on(h, t1, (D2 + 3.5) * side), H)];
       poly(c, [e[0], e[1], ridge[1], ridge[0]], shade(h.roof, clamp(-out.x * side * 0.22 - out.y * side * 0.13, -0.28, 0.24)), true);
-      c.strokeStyle = 'rgba(70,22,10,0.26)'; c.lineWidth = 0.9; c.beginPath();
-      for (const k of [0.2, 0.42, 0.64, 0.83]) { const m = lerp(e[0], ridge[0], k), n = lerp(e[1], ridge[1], k); c.moveTo(m.x, m.y); c.lineTo(n.x, n.y); }
-      const s = lerp(e[0], e[1], 0.5), r = lerp(ridge[0], ridge[1], 0.5); c.moveTo(s.x, s.y); c.lineTo(r.x, r.y); c.stroke();
+      tiles(c, e[0], e[1], ridge[0], ridge[1], rng(hash(h.salt, j, 990 + side)));
+      const s = lerp(e[0], e[1], 0.5), r = lerp(ridge[0], ridge[1], 0.5);
       if (out.y * side > 0.04) line(c, [{ x: e[0].x, y: e[0].y + 0.6 }, { x: e[1].x, y: e[1].y + 0.6 }], 1.6, '#f2e2c0');
       if (out.y * side > 0.5 && j % 4 === 1 && h.D >= 40) {          // çatı penceresi
         const v = lerp(s, r, 0.42);
@@ -998,6 +1013,7 @@ const cityPlan = (() => {
     edges.sort((m, n) => (m.a.y + m.b.y) - (n.a.y + n.b.y));
     for (const e of edges) {
       poly(c, [e.a, e.b, up(e.b, H), up(e.a, H)], shade(h.wall, e.nx < 0 ? -e.nx * 0.18 : -e.nx * 0.34), true);
+      weather(c, e.a, e.b, H, hash(h.salt, Math.round(e.a.x), 3));
       poly(c, [e.a, e.b, up(e.b, 4), up(e.a, 4)], 'rgba(70,24,8,0.20)');
       poly(c, [up(e.a, H - 5), up(e.b, H - 5), up(e.b, H), up(e.a, H)], 'rgba(60,18,6,0.26)');   // saçak gölgesi
     }
@@ -1034,6 +1050,41 @@ const cityPlan = (() => {
     }
   }
 
+  // Kiremit (alaturka): saçaktan mahyaya oluk kanalları, saçağa koşut sıralar, eskime lekeleri ve yosun. a-b saçak, ra-rb mahya
+  function tiles(c, a, b, ra, rb, rnd) {
+    const eave = Math.hypot(b.x - a.x, b.y - a.y), rise = Math.max(Math.hypot(ra.x - a.x, ra.y - a.y), Math.hypot(rb.x - b.x, rb.y - b.y));
+    if (eave < 2 || rise < 2) return;
+    c.save(); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(rb.x, rb.y); c.lineTo(ra.x, ra.y); c.closePath(); c.clip();
+    const n = Math.max(2, Math.round(eave / 3.2));
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, e = lerp(a, b, u), r = lerp(ra, rb, u), e2 = lerp(a, b, u + 0.45 / n), r2 = lerp(ra, rb, u + 0.45 / n);
+      c.lineWidth = 1.1; c.strokeStyle = 'rgba(80,24,10,0.24)'; c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(r.x, r.y); c.stroke();
+      c.lineWidth = 0.9; c.strokeStyle = 'rgba(255,222,186,0.16)'; c.beginPath(); c.moveTo(e2.x, e2.y); c.lineTo(r2.x, r2.y); c.stroke();
+    }
+    const m = Math.max(2, Math.round(rise / 3));
+    c.strokeStyle = 'rgba(70,20,8,0.17)'; c.lineWidth = 0.7; c.beginPath();
+    for (let k = 1; k < m; k++) { const q1 = lerp(a, ra, k / m), q2 = lerp(b, rb, k / m); c.moveTo(q1.x, q1.y); c.lineTo(q2.x, q2.y); }
+    c.stroke();
+    for (let i = 0, spots = Math.round(eave * rise / 55); i < spots; i++) {
+      const u = rnd(), q = lerp(lerp(a, b, u), lerp(ra, rb, u), rnd()), k = rnd();
+      disc(c, q.x, q.y, 1.1 + rnd() * 2, k < 0.45 ? 'rgba(60,18,6,0.17)' : k < 0.8 ? 'rgba(255,214,168,0.15)' : 'rgba(96,104,44,0.2)', 0.8 + rnd() * 0.9);
+    }
+    c.restore();
+  }
+  // Duvar eskimesi: saçak altından inen yağmur izleri, sıva lekeleri
+  function weather(c, a, b, H, salt) {
+    const rnd = rng(salt), len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 6) return;
+    c.save(); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(b.x, b.y - H); c.lineTo(a.x, a.y - H); c.closePath(); c.clip();
+    for (let i = 0, n = Math.round(len / 13); i < n; i++) {
+      const q = lerp(a, b, rnd()), w = 1.5 + rnd() * 4.5, d = H * (0.25 + rnd() * 0.6), g = c.createLinearGradient(0, q.y - H, 0, q.y - H + d);
+      g.addColorStop(0, 'rgba(70,40,20,0.15)'); g.addColorStop(1, 'rgba(70,40,20,0)');
+      c.fillStyle = g; c.fillRect(q.x - w / 2, q.y - H, w, d);
+    }
+    for (let i = 0, n = Math.round(len / 18); i < n; i++) { const q = lerp(a, b, rnd()); disc(c, q.x, q.y - rnd() * H, 2 + rnd() * 4, rnd() < 0.55 ? 'rgba(255,246,226,0.13)' : 'rgba(96,56,34,0.09)', 1.4 + rnd() * 2); }
+    c.restore();
+  }
+
   // Çatı: kenarlar mahyaya bağlanır, her yüz ışığa göre tonlanır; ya da çiçekli teras
   function roof(c, h, rnd) {
     const { base, H } = h, top = base.map(v => ({ x: h.x + (v.x - h.x) * 1.07, y: h.y - H + (v.y - h.y) * 1.07 }));
@@ -1053,9 +1104,7 @@ const cityPlan = (() => {
     for (const f of faces) {
       const ra = ridge(f.a), rb = ridge(f.b);
       poly(c, [f.a, f.b, rb, ra], shade(h.roof, clamp(-f.nx * 0.22 - f.ny * 0.12, -0.28, 0.24)), true);
-      c.strokeStyle = 'rgba(70,22,10,0.26)'; c.lineWidth = 0.9; c.beginPath();
-      for (const t of [0.22, 0.46, 0.7]) { const m = lerp(f.a, ra, t), n = lerp(f.b, rb, t); c.moveTo(m.x, m.y); c.lineTo(n.x, n.y); }
-      c.stroke();
+      tiles(c, f.a, f.b, ra, rb, rng(hash(h.salt, Math.round(f.a.x), 991)));
     }
     line(c, [spine(-1), spine(1)], 2.2, shade(h.roof, 0.34));
     c.strokeStyle = '#f2e2c0'; c.lineWidth = 1.4; c.beginPath();
