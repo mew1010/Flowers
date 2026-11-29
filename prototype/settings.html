@@ -26,7 +26,8 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
-    background: var(--bg); color: var(--text); overflow: auto; min-width: 760px; min-height: 560px;   /* daha küçük pencerede sayfa kayar, içerik kırpılmaz */
+    background: radial-gradient(1100px 520px at 12% -8%, rgba(42, 212, 196, .11), transparent 65%), radial-gradient(900px 500px at 105% 105%, rgba(63, 140, 255, .08), transparent 60%), var(--bg); background-attachment: fixed;
+    color: var(--text); overflow: auto; min-width: 760px; min-height: 560px;   /* daha küçük pencerede sayfa kayar, içerik kırpılmaz */
     font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); user-select: none;   /* üst çubuk / sahne / alt çubuk */
   }
@@ -94,7 +95,7 @@
 
   /* ---------- Sahne: büyük önizleme, altında ayar çubuğu, en altta yatay tema şeridi ---------- */
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "notices notices" "preview side" "bar side" "strip strip"; gap: 0 14px; padding: 0 24px; min-height: 0; }
+    grid-template-areas: "notices notices" "preview side" "bar bar" "strip strip"; gap: 0 14px; padding: 0 24px; min-height: 0; }
   .notices { grid-area: notices; grid-column: 1 / -1; }
 
   /* ---------- Tema şeridi ---------- */
@@ -117,7 +118,8 @@
   }
   .theme:hover:not(:disabled) { transform: translateY(-2px); }
   .theme:hover:not(:disabled) { background: var(--panel-2); }
-  .theme.on { border-color: var(--accent); box-shadow: var(--selection-shadow); }
+  .theme.on { border-color: var(--accent); box-shadow: var(--selection-shadow), 0 8px 22px color-mix(in srgb, var(--accent) 28%, transparent); }
+  .theme.on .name { color: var(--accent); }
   .theme:disabled { cursor: default; }
   .upcoming-title { flex: none; align-self: center; margin: 0; padding-left: 14px; border-left: 1px solid var(--line);
     color: var(--muted); font-size: 12px; font-weight: 650; }
@@ -139,7 +141,8 @@
   .theme .name { font-weight: 650; font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* ---------- Önizleme ---------- */
-  .card { min-width: 0; min-height: 0; background: var(--panel); border-radius: 20px; }
+  .card { min-width: 0; min-height: 0; border-radius: 20px; background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #fff), var(--panel) 60%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px rgba(3, 10, 20, .25); }
   .preview-card { grid-area: preview; display: flex; flex-direction: column; padding: 12px; }
   .stage { display: flex; flex: 1 1 0; min-height: 0; overflow: hidden; align-items: center; justify-content: center; }
   .preview { position: relative; flex: none; overflow: hidden; border-radius: 14px; background: var(--panel-2); }
@@ -178,7 +181,9 @@
   .side .menu-update:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
   .side .menu-update:disabled { opacity: .6; cursor: default; }
   .side-group { margin: 12px 2px 2px; color: var(--muted); font-size: 12px; font-weight: 650; }
-  .side-head + .side-group { margin-top: 4px; }
+  .side-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 28px; align-content: start; }   /* geniş panelde iki sütun */
+  .side-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .side-col > .side-group:first-child { margin-top: 4px; }
   .side-note { margin-top: auto; padding: 10px 2px 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
   .side-more { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 9px 10px; border: 1px dashed var(--line); border-radius: 12px; color: var(--faint); font-size: 12px; }
   .side-more svg { width: 15px; height: 15px; flex: none; }
@@ -311,6 +316,7 @@
 
 <aside class="card side" id="menu" aria-label="General settings">
     <div class="side-head"><span class="chip" style="--c1:#2ad4c4;--c2:#3f8cff" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M19.400 15a1.650 1.650 0 0 0 .33 1.820l.06.06a2 2 0 1 1-2.830 2.830l-.06-.06a1.650 1.650 0 0 0-1.820-.33 1.650 1.650 0 0 0-1 1.510V21a2 2 0 1 1-4 0v-.09a1.650 1.650 0 0 0-1-1.510 1.650 1.650 0 0 0-1.820.33l-.06.06a2 2 0 1 1-2.830-2.830l.06-.06a1.650 1.650 0 0 0 .33-1.820 1.650 1.650 0 0 0-1.510-1H3a2 2 0 1 1 0-4h.09a1.650 1.650 0 0 0 1.510-1 1.650 1.650 0 0 0-.33-1.820l-.06-.06a2 2 0 1 1 2.830-2.830l.06.06a1.650 1.650 0 0 0 1.820.33h0a1.650 1.650 0 0 0 1-1.510V3a2 2 0 1 1 4 0v.09a1.650 1.650 0 0 0 1 1.510h0a1.650 1.650 0 0 0 1.820-.33l.06-.06a2 2 0 1 1 2.830 2.830l-.06.06a1.650 1.650 0 0 0-.33 1.820v0a1.650 1.650 0 0 0 1.510 1H21a2 2 0 1 1 0 4h-.09a1.650 1.650 0 0 0-1.510 1z"/></svg></span><h2 data-i18n="sideTitle">General settings</h2></div>
+    <div class="side-cols"><div class="side-col">
       <h3 class="side-group" data-i18n="sideGeneral">General</h3>
       <button type="button" class="menu-update" id="menuUpdate">
         <span class="chip sm" style="--c1:#4cb8ff;--c2:#3a63ff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0L6 11m6-6 6 6"/></svg></span>
@@ -321,12 +327,14 @@
         <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
       </span></div>
       <label class="switch-row"><span class="chip sm" style="--c1:#4cd37f;--c2:#1fa89a" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 3.500v8.500" /><path d="M7.500 7a7 7 0 1 0 9 0"/></svg></span><span data-i18n="autostart">Start with Windows</span><input type="checkbox" id="autostart" role="switch"><i class="switch" aria-hidden="true"></i></label>
+    </div><div class="side-col">
       <h3 class="side-group" data-i18n="sideSound">Sound</h3>
       <label class="menu-row menu-vol"><span class="chip sm" style="--c1:#ff8ad0;--c2:#a85cff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/></svg></span><span data-i18n="soundVolume">Sound volume</span><input type="range" id="menuVol" min="0" max="100" step="1" value="20"></label>
       <label class="switch-row" data-i18n-title="duckTitle"><span class="chip sm" style="--c1:#4ce0d0;--c2:#3a8cff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M16 9.500l5 5M21 9.500l-5 5"/></svg></span><span data-i18n="duck">Mute while other audio plays</span><input type="checkbox" id="duck" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <h3 class="side-group" data-i18n="sideDesktop">Desktop</h3>
       <label class="switch-row" data-i18n-title="pauseTitle"><span class="chip sm" style="--c1:#ff9a4a;--c2:#f0506a" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" style="--c1:#9a8aff;--c2:#6a5ae0" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
+    </div></div>
     <div class="side-more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="sideMore">More options will appear here</span></div>
   </aside>
 
@@ -771,7 +779,12 @@ function screenCss() {
 }
 function layoutPreview() {
   if (!state.screen) return;
-  const s = screenCss(), stage = $('stage').getBoundingClientRect();
+  const s = screenCss(), lay = document.querySelector('.layout'), cardH = $('previewCard').clientHeight;
+  // Kart önizlemenin oranına daralır (iç boşluk 12 px); artan yer sağdaki ayar paneline gider
+  const want = Math.round((cardH - 24) * s.w / s.h + 24), room = lay.clientWidth - 48 - 14 - 292;
+  const col = Math.max(360, Math.min(want, room));
+  if (cardH > 24 && Math.abs(col - (parseFloat(lay.style.gridTemplateColumns) || 0)) > 1) lay.style.gridTemplateColumns = col + 'px minmax(292px, 1fr)';
+  const stage = $('stage').getBoundingClientRect();
   const k = Math.min(stage.width / s.w, stage.height / s.h);        // sahnede kalan yer kadar büyüt
   $('previewBox').style.width = Math.floor(s.w * k) + 'px';
   $('previewBox').style.height = Math.floor(s.h * k) + 'px';
