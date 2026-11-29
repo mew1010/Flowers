@@ -149,7 +149,7 @@
     },
     "koi": {
       "name": "Akvaryum",
-      "desc": "Simgelerinizin çevresinde rengârenk akvaryum bitkileri büyür; aralarında koi ve japon balıkları yüzer",
+      "desc": "Çakıllı zeminde simgelerinizin çevresinde rengârenk akvaryum bitkileri büyür; ışık oyunları arasında koi ve geniş kuyruklu japon balıkları yüzer",
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},

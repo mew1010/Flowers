@@ -297,97 +297,169 @@ function computeSDF() {
 function rebuildTerrainCache() { computeSDF(); uploadSDF(); }
 
 /* ---------- WebGL2: su, akış ve yosun ---------- */
-let gl = null, glProg = null, sdfTex = null, sdfTexW = 0, sdfTexH = 0;
-const U = {};
+let gl = null, progStatic = null, progFrame = null, sdfTex = null, sdfTexW = 0, sdfTexH = 0;
+let fbo = null, fboTex = null, fboW = 0, fboH = 0, staticDirty = true;
+const US = {}, UF = {};
 const VS = `#version 300 es
-in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
-const FS = `#version 300 es
+layout(location = 0) in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+const GLSL_COMMON = `#version 300 es
 precision highp float;
-uniform vec2 uCss, uRes; uniform float uTime, uFlow; uniform vec2 uSdfN; uniform float uCell;
-uniform sampler2D uSdf;
-uniform vec3 uDeep, uMid, uShallow, uReef, uGlow, uLum; uniform vec3 uPlant[8]; uniform vec2 uSun;
-out vec4 o;
+uniform vec2 uCss, uRes;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + 1.), f.x), f.y); }
-float fbm(vec2 p){ return vn(p) * .55 + vn(p * 2.03) * .3 + vn(p * 4.07) * .15; }
+vec2 css(){ return vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) * (uCss / uRes); }
+`;
+// Durağan katman: çakıl taban + bitki kümeleri. Yalnız simgeler / ayarlar / boyut değişince çizilir (doku olarak saklanır)
+const FS_STATIC = GLSL_COMMON + `
+uniform vec2 uSdfN; uniform float uCell; uniform sampler2D uSdf;
+uniform vec3 uPlant[8]; uniform vec3 uLum;
+out vec4 o;
 float sdf(vec2 p){ return textureLod(uSdf, p / (uCell * uSdfN), 0.).r; }
-vec3 pcol(float t){ return uPlant[int(clamp(floor(t * 8.), 0., 7.))] * uLum; }
-// Üstten bakılan akvaryum bitkisi: merkezden yayılan yapraklar. Tür: 0 çim, 1 geniş yaprak rozeti, 2 saplı bitki, 3 püskül, 4 yuvarlak yapraklı halı bitkisi
-float plantMask(vec2 p, vec2 c, float cs, float dens, out vec3 rgb, out float z){
-  float h = h21(c + 3.7);
-  vec2 ctr = (c + .1 + .8 * vec2(h21(c + 1.3), h21(c + 9.1))) * cs;
-  vec2 d = p - ctr; float r = length(d);
-  float reach = cs * (.62 + .5 * h);
-  z = h21(c + 2.2); rgb = vec3(0.);
-  if (r > reach) return 0.;
-  float vc = sdf(ctr) + (vn(ctr * .05) - .5) * 18.;
-  if (h21(c + 6.1) > dens * smoothstep(-16., 18., vc)) return 0.;     // kıyıda seyrek tek tek bitkiler, içeride sık
-  float type = floor(h21(c + 5.5) * 5.);
-  float nb = 6., wk = .3, lenv = .5;
-  if (type < 1.) { nb = 8. + floor(h * 8.); wk = .05; lenv = .85; }
-  else if (type < 2.) { nb = 5. + floor(h * 4.); wk = .3; lenv = .6; }
-  else if (type < 3.) { nb = 12. + floor(h * 8.); wk = .13; lenv = .65; }
-  else if (type < 4.) { nb = 34.; wk = .02; lenv = .9; }
-  else { nb = 6.; wk = .42; lenv = .3; }
-  float a = atan(d.y, d.x) / 6.2832 * nb + h * 13. + r / cs * (h - .5) * 2.4;       // hafif kıvrım
-  float k = floor(a), fr = fract(a) - .5;
-  float lat = abs(sin(fr * 6.2832 / nb)) * r;
-  float len = reach * ((type > 2. && type < 4.) ? .92 : lenv + (1. - lenv) * h21(vec2(k, h * 91.)));
-  float t = r / len;
-  if (t > 1.) return 0.;
-  float lw = (type < 1. ? wk * len * (1. - t) : wk * len * pow(max(sin(3.1416 * t), 0.), type > 3. ? .5 : .8)) + .45;
-  float m = smoothstep(lw, lw * .55, lat);
-  float zone = fbm(ctr * .006 + 7.);
-  rgb = pcol(fract(zone * 2.3 + h * .3));                                            // bölgesel renk: yeşil, kırmızı, turuncu, zeytin
-  rgb *= mix(.66, 1.22, t) * (1. + .2 * smoothstep(lw * .35, 0., lat));
-  if (type > 2. && type < 3.9 && r < cs * .1) { rgb = pcol(.7); m = 1.; }           // püskülün turuncu merkezi
-  rgb *= mix(.7, 1., smoothstep(.15, .75, m));
-  return m;
-}
-vec4 plantLayer(vec2 p, float cs, float dens){
-  vec2 ig = floor(p / cs);
-  vec4 best = vec4(0.); float bz = -1.;
+const vec3 LIGHT = vec3(-.45, -.55, .7);
+// Çakıl: çakıl taşları (Voronoi), her taş kendi rengi ve kubbe ışığıyla; aralar koyu
+vec3 gravel(vec2 p){
+  vec2 g = p / 8., ig = floor(g);
+  float f1 = 9., f2 = 9.; vec2 id = vec2(0.), off = vec2(0.);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 rgb; float z; float m = plantMask(p, ig + vec2(float(x), float(y)), cs, dens, rgb, z);
-    if (m < .03) continue;
-    float na = best.a + m * (1. - best.a);
-    if (z > bz) { best = vec4(mix(best.rgb, rgb, m), na); bz = z; }
-    else best = vec4((best.rgb * best.a + rgb * m * (1. - best.a)) / na, na);
+    vec2 c = ig + vec2(float(x), float(y));
+    vec2 pt = c + .5 + (vec2(h21(c), h21(c + 4.1)) - .5) * .8;
+    float a = h21(c + 7.) * 3.1416; vec2 dd = g - pt;
+    dd = vec2(cos(a) * dd.x + sin(a) * dd.y, -sin(a) * dd.x + cos(a) * dd.y);
+    dd.x *= .75 + .55 * h21(c + 2.);
+    float d = length(dd);
+    if (d < f1) { f2 = f1; f1 = d; id = c; off = dd; } else if (d < f2) f2 = d;
   }
-  return best;
+  float hh = h21(id + .5);
+  vec3 col = hh < .3 ? vec3(.80, .74, .64) : hh < .52 ? vec3(.57, .54, .50) : hh < .66 ? vec3(.40, .33, .26)
+           : hh < .84 ? vec3(.90, .88, .84) : vec3(.20, .19, .18);
+  col *= .85 + .3 * h21(id + 9.);
+  float rr = .34 + .14 * h21(id + 3.);                       // taşın yarıçapı: yuvarlak, farklı boylarda
+  vec3 n = normalize(vec3(off / rr * .9, 1.));
+  col *= .55 + .55 * max(dot(n, normalize(LIGHT)), 0.);
+  col += .12 * pow(max(dot(reflect(-normalize(LIGHT), n), vec3(0., 0., 1.)), 0.), 12.);   // ıslak taş parıltısı
+  vec3 sand = vec3(.34, .30, .25) * (.7 + .5 * vn(p * 1.3)) * (.75 + .25 * smoothstep(0., .3, f2 - f1));   // taş arası kum
+  col = mix(sand, col, smoothstep(rr + .05, rr - .04, f1));
+  col *= .9 + .18 * vn(p * .07);
+  col = mix(vec3(dot(col, vec3(.333))), col, .8) * (.62 + .38 * vn(p * .006 + 2.)) * vec3(1.06, .98, .86);   // sakin, bölgesel ışık
+  return col;
+}
+// Tür tablosu: s = 0..7 (renk uPlant[s]); ls yaprak boyu, asp en/boy, typ 0 yaprak, 1 çim, 2 iğne
+void species(float s, out float ls, out float asp, out float typ){
+  ls = 5.; asp = 2.2; typ = 0.;
+  if (s < 1.) { ls = 5.; asp = 1.5; }            // açık yeşil, yuvarlak yaprak (Bacopa)
+  else if (s < 2.) { ls = 4.; asp = 2.6; }       // yeşil, küçük yaprak (Rotala)
+  else if (s < 3.) { ls = 9.; asp = 2.; }        // koyu yeşil, geniş yaprak (Anubias)
+  else if (s < 4.) { ls = 6.; asp = 10.; typ = 1.; }   // zeytin çim (Eleocharis)
+  else if (s < 5.) { ls = 5.; asp = 2.3; }       // pas kırmızı (Ludwigia)
+  else if (s < 6.) { ls = 4.; asp = 7.; typ = 2.; }    // turuncu iğne yapraklı (Rotala orange)
+  else if (s < 7.) { ls = 8.; asp = 2.6; }       // kırmızı kahve (Cryptocoryne)
+  else { ls = 4.; asp = 3.2; }                   // sarı yeşil (Limnophila)
+}
+// Bir kümenin yaprakları: yapraklar kümenin merkezinden dışa doğru dizilir; üstteki (kubbenin tepesine yakın) yapraklar aydınlık.
+// Dönüş: rgb, kaplama (a); z: en üstteki yaprağın yüksekliği
+vec4 leaves(vec2 p, vec2 cid, vec2 cpt, float csz, float BS, out float bz){
+  float s = floor(h21(cid + 5.5) * 8.);
+  float ls, asp, typ; species(s, ls, asp, typ);
+  vec3 base = uPlant[int(s)] * (.85 + .3 * h21(cid + 8.));
+  vec2 bc = cpt * BS; float br = csz * BS;
+  vec2 il = floor(p / ls);
+  float cov = 0.; vec3 lc = vec3(0.); bz = -1.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 c = il + vec2(float(x), float(y));
+    float hl = h21(c + cid * 13.1);
+    vec2 lp = (c + .5 + (vec2(hl, h21(c + 2.7 + cid)) - .5) * .9) * ls;
+    vec2 fc = lp - bc; float rad = length(fc) / br;
+    if (rad > 1.) continue;
+    float ang = atan(fc.y, fc.x) + (hl - .5) * (typ > .5 ? .7 : 2.2);
+    vec2 dir = vec2(cos(ang), sin(ang)), q = p - lp;
+    float L = ls * (1.5 + .9 * hl) * (typ > .5 ? 1.7 : 1.) * (1.15 - .35 * rad);
+    float u = dot(q, dir) / L + .15;
+    if (u < 0. || u > 1.) continue;
+    float wv = L / asp * sin(3.1416 * pow(u, .75)) + .35;
+    float vq = dot(q, vec2(-dir.y, dir.x));
+    float m = smoothstep(wv, wv * .6, abs(vq));
+    if (m < .05) continue;
+    float dome = sqrt(max(0., 1. - rad * rad));
+    float z = dome * csz + hl * .3 + u * .08;
+    if (z > bz) {
+      bz = z;
+      float side = vq / max(wv, .01);
+      vec3 col = base * (.78 + .44 * hl);
+      col *= .82 + .3 * side * sign(dot(vec2(-dir.y, dir.x), LIGHT.xy) + 1e-3);
+      col *= .82 + .18 * smoothstep(0., .18, abs(side));
+      col *= .8 + .35 * u;
+      col *= .35 + .85 * dome;
+      lc = col; cov = max(cov, m);
+    }
+  }
+  return vec4(lc, cov);
+}
+// Bitki kümeleri: komşu iki kümenin yaprakları üst üste biner (düz sınır yok); kümelerin içi ve arası gölgede
+vec4 plants(vec2 p){
+  const float BS = 44.;
+  vec2 g = p / BS, ig = floor(g);
+  float f1 = 9., f2 = 9.; vec2 c1 = vec2(0.), p1 = vec2(0.), c2 = vec2(0.), p2 = vec2(0.); float s1 = 1., s2 = 1.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 c = ig + vec2(float(x), float(y));
+    vec2 pt = c + .15 + .7 * vec2(h21(c + 1.3), h21(c + 9.1));
+    vec2 wp = pt * BS;
+    float vc = sdf(wp) + (vn(wp * .025) - .5) * 34.;
+    if (vc < -4. + h21(c + 6.) * 16.) continue;           // kıyıda seyrek, kenar düzensiz
+    float sz = .62 + .42 * h21(c + 3.3);
+    float d = distance(g, pt) / sz;
+    if (d < f1) { f2 = f1; c2 = c1; p2 = p1; s2 = s1; f1 = d; c1 = c; p1 = pt; s1 = sz; }
+    else if (d < f2) { f2 = d; c2 = c; p2 = pt; s2 = sz; }
+  }
+  if (f1 > 1.1) return vec4(0.);
+  float z1, z2 = -1.;
+  vec4 a = leaves(p, c1, p1, s1, BS, z1);
+  vec4 b = f2 < 1.1 ? leaves(p, c2, p2, s2, BS, z2) : vec4(0.);
+  vec4 top = z1 >= z2 ? a : b, und = z1 >= z2 ? b : a;
+  vec3 col = mix(und.rgb * .7, top.rgb, top.a);
+  float cov = max(top.a, und.a);
+  float in1 = 1. - smoothstep(.85, 1.02, f1);
+  vec3 inner = uPlant[int(floor(h21(c1 + 5.5) * 8.))] * .14;
+  col = mix(inner, col, cov);
+  return vec4(col, max(in1 * .9, cov));
 }
 void main(){
-  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) * (uCss / uRes);
+  vec2 p = css();
+  vec3 col = gravel(p);
   float v = sdf(p);
-  float vv = v + (fbm(p * .045 + 5.) - .5) * 15. + (vn(p * .21) - .5) * 4.;   // yırtık, doğal kenar (ada gibi düz bir kıyı yok)
-
-  // Su: kıyıdan uzaklaştıkça koyulaşır; kıyıda parlak şerit ve köpük yok
-  float d = max(0., -v);
-  vec3 water = mix(uShallow * .72, uMid, smoothstep(8., 95., d));
-  water = mix(water, uDeep, smoothstep(95., 280., d));
-  vec2 q = p * .01425; float t = uTime * .55;
-  float l1 = 1. - min(1., abs(vn(q + vec2(t * .5, t * .18)) - vn(q * 1.03 + vec2(31. - t * .3, 17. + t * .4))) / .024);
-  float l2 = 1. - min(1., abs(vn(q * 2.1 + vec2(9. - t * .7, t * .25)) - vn(q * 2.2 + vec2(70. + t * .4, -t * .5))) / .022);
-  float nearK = min(1., d / 40.), farK = 1. - min(.55, max(0., d - 100.) / 220.);
-  water += uGlow * (l1 * .07 + l2 * .04) * nearK * farK * uFlow;                           // akan su çizgileri
-  water *= 1. - .22 * exp(min(vv, 0.) / 9.);
-  vec3 outc = water;
-  if (vv > -14.) {
-    // Zemin: koyu çakıl; bitkilerin arası görünür. Kıyıda zemin yok, bitkiler suyun içinde tek tek durur
-    vec3 sub = mix(vec3(.05, .04, .03), vec3(.15, .12, .09), vn(p * .18)) * (uLum * .8 + .2);
-    outc = mix(water, sub, smoothstep(16., 52., vv) * .92);
-    vec4 b3 = plantLayer(p, 8., .95);                                                   // halı bitkileri
-    vec4 b2 = plantLayer(p, 15., .9);                                                   // orta bitkiler
-    vec4 b1 = plantLayer(p, 28., .8);                                                   // büyük bitkiler
-    outc = mix(outc, b3.rgb * .85, b3.a);
-    outc = mix(outc, outc * .75, b2.a * .5);
-    outc = mix(outc, b2.rgb, b2.a);
-    outc = mix(outc, outc * .7, b1.a * .5);
-    outc = mix(outc, b1.rgb * 1.05, b1.a);
+  col *= 1. - .55 * smoothstep(-40., 6., sdf(p - LIGHT.xy * 10.)) * smoothstep(8., -30., v);   // bitkilerin çakıla düşen gölgesi
+  float caus = 1.;
+  if (v > -60.) {
+    vec4 pl = plants(p);
+    col = mix(col, pl.rgb, pl.a);
+    caus = 1. - pl.a * .7;
   }
-  o = vec4(outc, 1.);
+  o = vec4(col * uLum, caus);
 }`;
+// Her kare: saklanan katman + su rengi + ışık oyunları (kostik)
+const FS_FRAME = GLSL_COMMON + `
+uniform sampler2D uStatic; uniform float uTime, uFlow, uTintA; uniform vec3 uTint, uCaus;
+out vec4 o;
+float caustic(vec2 uv, float time){
+  vec2 p = mod(uv * 6.2832, 6.2832) - 250.;
+  vec2 i = p; float c = 1., inten = .005;
+  for (int n = 0; n < 4; n++) {
+    float t = time * (1. - (3.5 / float(n + 1)));
+    i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+    c += 1. / length(vec2(p.x / (sin(i.x + t) / inten), p.y / (cos(i.y + t) / inten)));
+  }
+  c /= 4.; c = 1.17 - pow(c, 1.4);
+  return pow(abs(c), 8.);
+}
+void main(){
+  vec2 p = css();
+  vec4 s = texture(uStatic, gl_FragCoord.xy / uRes);
+  float c = caustic(p / 300. + vec2(.13, .07) * uTime * .05, uTime * .35) * .7 + caustic(p / 190. + 3.7, uTime * .27 + 9.) * .45;
+  vec3 col = s.rgb + uCaus * min(c, 1.4) * (.25 + .75 * s.a) * uFlow;
+  col = mix(col, uTint, uTintA * (.85 + .15 * vn(p * .004 + uTime * .02)));
+  o = vec4(col, 1.);
+}`;
+
 /* ============================================================================
  * 6. DYNAMIC ENTITIES: KOI FISH (VERLET SPINE), LANTERNS, RIPPLES, PETALS
  * ============================================================================ */
@@ -412,7 +484,14 @@ const KOI_PATTERNS = [
   { base: "#f7f9fc", b: [[1, "#e83f25", 4.6, 0, .85], [3, "#ff9e2c", 5.2, 1, .9]], longFin: true, w: 1.5 },                              // Kelebek (uzun yüzgeçli)
   { base: "#2a323f", tail: "90,100,120", b: [[2, "#ffffff", 4.5, 0, .8], [4, "#ffffff", 3.2, 0, .9]], longFin: true, w: 1 },               // Siyah kelebek
   { base: "#ff7a1a", tail: "255,140,50", b: [[2, "#ff9d4a", 4, 0, .9]], fry: true, w: 0 },                                              // Japon balığı (küçük)
-  { base: "#c9d6df", tail: "225,235,242", b: [[3, "#9db0bd", 3, 0, .8]], fry: true, w: 0 }                                              // Gümüş yavru
+  { base: "#c9d6df", tail: "225,235,242", b: [[3, "#9db0bd", 3, 0, .8]], fry: true, w: 0 },                                             // Gümüş yavru
+  // Süslü japon balıkları (fantail / ryukin / oranda): tombul gövde, geniş çift kuyruk, büyük yüzgeçler, yanlarda iri gözler
+  { fancy: true, base: "#ff7a1c", belly: "#ffc070", fin: "255,150,60", w: 4.5 },                     // turuncu (görseldeki gibi)
+  { fancy: true, base: "#ff6a1a", belly: "#ffb060", fin: "255,215,180", w: 2 },                      // turuncu, beyaz yüzgeçli
+  { fancy: true, base: "#f6f1ea", belly: "#ffffff", fin: "255,245,235", cap: "#ff4a14", w: 1.5 },   // beyaz, kırmızı başlıklı oranda
+  { fancy: true, base: "#f3eee6", belly: "#ffffff", fin: "255,236,220", spots: ["#ff5a1e", "#ff7a2a"], w: 1.5 },   // kırmızı beyaz
+  { fancy: true, base: "#22242c", belly: "#3a3d48", fin: "70,74,88", w: 0.8 },                       // siyah (black moor)
+  { fancy: true, base: "#efe6d8", belly: "#fff8ee", fin: "220,228,240", spots: ["#ff7a2a", "#1e2028", "#5a7ab0"], w: 1 }   // alacalı (calico)
 ];
 const KOI_TOTAL_W = KOI_PATTERNS.reduce((a, p) => a + p.w, 0);
 
@@ -429,22 +508,23 @@ function createKoi(i) {
   // Tür: her beşinde bir küçük balık (japon / gümüş yavru), kalanı ağırlıklı koi çeşitleri
   const fry = hash2(i, 601) < 0.2;
   let pattern;
-  if (fry) pattern = KOI_PATTERNS[11 + ((hash2(i, 602) * 2) | 0)];
+  if (fry) { const fl = KOI_PATTERNS.filter(p => p.fry); pattern = fl[(hash2(i, 602) * fl.length) | 0]; }
   else {
     let r = hash2(i, 603) * KOI_TOTAL_W;
     pattern = KOI_PATTERNS[0];
     for (const p of KOI_PATTERNS) { if (r < p.w) { pattern = p; break; } r -= p.w; }
   }
-  const scale = fry ? 0.36 + hash2(i, 604) * 0.14 : 0.62 + Math.pow(hash2(i, 605), 1.3) * 0.88;   // küçük yavrudan iri koiye
+  const fancy = !!pattern.fancy;
+  const scale = fry ? 0.36 + hash2(i, 604) * 0.14 : fancy ? 0.85 + hash2(i, 605) * 0.5 : 0.62 + Math.pow(hash2(i, 605), 1.3) * 0.88;   // küçük yavrudan iri koiye
   const spine = [];
-  const segLen = 5.2 * scale;
+  const segLen = (fancy ? 4.2 : 5.2) * scale;
   for (let s = 0; s < 9; s++) {
     spine.push({ x: x - Math.cos(ang) * s * segLen, y: y - Math.sin(ang) * s * segLen });
   }
   return {
     x, y, ang,
     targetAng: ang,
-    speed: (fry ? 46 + (i % 3) * 8 : 24 + (i % 4) * 7) * Math.max(0.8, scale),
+    speed: (fry ? 46 + (i % 3) * 8 : fancy ? 15 + (i % 3) * 4 : 24 + (i % 4) * 7) * Math.max(0.8, scale),   // süslü balık ağır yüzer
     scale,
     fat: 0.85 + hash2(i, 606) * 0.4,                  // gövde kalınlığı
     segLen,
@@ -701,7 +781,123 @@ function addRipple(x, y, maxR = 36, alpha = 0.5) {
  * ============================================================================ */
 const BODY_WIDTHS = [5.5, 6.8, 6.4, 5.4, 4.2, 3.0, 2.0, 1.2, 0.6];
 
+// Süslü japon balığı (üstten): yumurta gövde, yanlarda iri gözler, uzun sırt yüzgeci, geniş ve dalgalanan çift kuyruk
+function drawFancy(c, k, pal, isShadow) {
+  const sp = k.spine, sc = k.scale, P = k.pattern, N = sp.length;
+  const ox = isShadow ? 8 : 0, oy = isShadow ? 10 : 0, ph = k.swimPhase;
+  c.save();
+  c.globalAlpha = (k.vis === undefined ? 1 : Math.max(0, k.vis)) * (isShadow ? 0.75 : 1);
+  c.lineJoin = c.lineCap = "round";
+  const head = Math.atan2(sp[0].y - sp[1].y, sp[0].x - sp[1].x);
+  const hx = Math.cos(head), hy = Math.sin(head);
+  const root = { x: sp[3].x + ox, y: sp[3].y + oy };
+  const back = Math.atan2(sp[3].y - sp[6].y, sp[3].x - sp[6].x) + Math.PI;   // kuyruğun aktığı yön
+  const fin = P.fin || "255,160,80";
+
+  // Kuyruk: iki geniş lob; her lob kenarı dalgalanır, uçlar saydamlaşır, ışınlar görünür
+  const tailLen = 33 * sc, spread = 1.0 + Math.sin(ph * 0.7) * 0.1;
+  for (const side of [-1, 1]) {
+    const pts = [];
+    for (let j = 0; j <= 8; j++) {
+      const f = j / 8;
+      const a = back + side * (-0.1 + f * spread) + Math.sin(ph - 1.8 - f * 2.2) * 0.22;
+      const rr = tailLen * (0.72 + 0.4 * Math.sin(f * Math.PI)) * (1 + 0.1 * Math.sin(ph * 1.4 + f * 5 + side));
+      pts.push({ x: root.x + Math.cos(a) * rr, y: root.y + Math.sin(a) * rr });
+    }
+    c.beginPath();
+    c.moveTo(root.x, root.y);
+    c.lineTo(pts[0].x, pts[0].y);
+    for (let j = 1; j < pts.length - 1; j++) c.quadraticCurveTo(pts[j].x, pts[j].y, (pts[j].x + pts[j + 1].x) / 2, (pts[j].y + pts[j + 1].y) / 2);
+    c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    c.closePath();
+    if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); continue; }
+    const g = c.createRadialGradient(root.x, root.y, 1, root.x, root.y, tailLen * 1.1);
+    g.addColorStop(0, `rgba(${fin},0.95)`); g.addColorStop(0.6, `rgba(${fin},0.7)`); g.addColorStop(1, `rgba(${fin},0.22)`);
+    c.fillStyle = g; c.fill();
+    c.strokeStyle = `rgba(255,255,255,0.22)`; c.lineWidth = 0.6;
+    c.beginPath();
+    for (let j = 0; j < pts.length; j += 2) { c.moveTo(root.x, root.y); c.lineTo(pts[j].x, pts[j].y); }
+    c.stroke();
+  }
+
+  // Göğüs ve karın yüzgeçleri: saydam yelpazeler, çırpınır
+  const flap = Math.sin(ph * 1.6) * 0.35;
+  for (const [idx, size, base] of [[1, 11, 1.25], [2.6, 10, 1.9]]) {
+    const i0 = Math.floor(idx), t = idx - i0;
+    const bx = sp[i0].x + (sp[i0 + 1].x - sp[i0].x) * t + ox, by = sp[i0].y + (sp[i0 + 1].y - sp[i0].y) * t + oy;
+    for (const side of [-1, 1]) {
+      const a = head + Math.PI + side * (base + flap * side);
+      c.beginPath();
+      c.moveTo(bx, by);
+      c.quadraticCurveTo(bx + Math.cos(a - side * 0.5) * size * sc, by + Math.sin(a - side * 0.5) * size * sc,
+                         bx + Math.cos(a) * size * 1.3 * sc, by + Math.sin(a) * size * 1.3 * sc);
+      c.quadraticCurveTo(bx + Math.cos(a + side * 0.4) * size * 0.8 * sc, by + Math.sin(a + side * 0.4) * size * 0.8 * sc, bx, by);
+      c.fillStyle = isShadow ? pal.ambientShadow : `rgba(${fin},0.55)`;
+      c.fill();
+    }
+  }
+
+  // Gövde: yumurta biçimi (öne doğru dolgun)
+  const len = Math.hypot(sp[0].x - sp[3].x, sp[0].y - sp[3].y) + 9 * sc;
+  const cx = (sp[0].x + sp[3].x) / 2 + hx * 2 * sc + ox, cy = (sp[0].y + sp[3].y) / 2 + hy * 2 * sc + oy;
+  const wid = 7.2 * sc * k.fat;
+  c.save();
+  c.translate(cx, cy); c.rotate(head);
+  c.beginPath();
+  c.moveTo(len * 0.55, 0);
+  c.bezierCurveTo(len * 0.55, wid * 1.05, -len * 0.25, wid * 1.15, -len * 0.5, wid * 0.35);
+  c.quadraticCurveTo(-len * 0.58, 0, -len * 0.5, -wid * 0.35);
+  c.bezierCurveTo(-len * 0.25, -wid * 1.15, len * 0.55, -wid * 1.05, len * 0.55, 0);
+  c.closePath();
+  if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); c.restore(); c.restore(); return; }
+  const bg = c.createRadialGradient(len * 0.1, 0, 1, 0, 0, len * 0.62);
+  bg.addColorStop(0, P.belly || P.base); bg.addColorStop(1, P.base);
+  c.fillStyle = bg; c.fill();
+  c.save(); c.clip();
+  if (P.spots) {                                                    // alaca lekeler
+    P.spots.forEach((col, j) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.ellipse(-len * 0.3 + hash2(k.seed, j) * len * 0.7, (hash2(k.seed, j + 9) - 0.5) * wid * 1.4, wid * (0.35 + hash2(k.seed, j + 4) * 0.35), wid * 0.4, j, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+  if (P.cap) {                                                      // oranda başlığı: kabarık, benekli
+    c.fillStyle = P.cap;
+    c.beginPath(); c.ellipse(len * 0.36, 0, len * 0.2, wid * 0.62, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(255,190,140,0.5)";
+    for (let j = 0; j < 7; j++) { c.beginPath(); c.arc(len * (0.26 + hash2(k.seed, j + 20) * 0.2), (hash2(k.seed, j + 30) - 0.5) * wid, 0.9 * sc, 0, Math.PI * 2); c.fill(); }
+  }
+  // pullar: hafif parıltı ve sırt boyunca açık şerit
+  c.strokeStyle = "rgba(255,255,255,0.28)"; c.lineWidth = 2.2 * sc;
+  c.beginPath(); c.moveTo(len * 0.42, 0); c.lineTo(-len * 0.4, 0); c.stroke();
+  c.fillStyle = "rgba(255,255,255,0.10)";
+  for (let j = 0; j < 10; j++) { c.beginPath(); c.arc(-len * 0.35 + j * len * 0.07, (j % 2 ? 1 : -1) * wid * 0.35, 1.3 * sc, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+  // sırt yüzgeci: gövdenin ortasından kuyruğa uzanan ince, dalgalı yelken
+  c.beginPath();
+  const sway = Math.sin(ph - 1) * wid * 0.5;
+  c.moveTo(len * 0.15, 0);
+  c.quadraticCurveTo(-len * 0.3, sway, -len * 0.75, sway * 1.6);
+  c.lineTo(-len * 0.55, sway * 0.4);
+  c.closePath();
+  c.fillStyle = `rgba(${fin},0.6)`; c.fill();
+  // gözler: başın iki yanında, gövdeden taşan iri gözler
+  for (const side of [-1, 1]) {
+    const ex = len * 0.36, ey = side * wid * 0.82;
+    c.fillStyle = P.base === "#22242c" ? "#3a3d48" : "#ffd2a0";
+    c.beginPath(); c.arc(ex, ey, 2.4 * sc, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#111";
+    c.beginPath(); c.arc(ex + 0.3 * sc, ey + side * 0.4 * sc, 1.5 * sc, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.8)";
+    c.beginPath(); c.arc(ex - 0.4 * sc, ey - 0.5 * sc, 0.5 * sc, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+  c.restore();
+}
+
 function drawKoi(c, k, pal, isShadow) {
+  if (k.pattern.fancy) return drawFancy(c, k, pal, isShadow);
   const sp = k.spine;
   const sc = k.scale;
   const ox = isShadow ? 6 : 0;
@@ -875,30 +1071,39 @@ function drawFlow(time, pal) {
   ctx.restore();
 }
 
-// Akvaryum bitki renkleri: açık yeşil, yeşil, koyu yeşil, zeytin, pas, turuncu, kırmızı kahve, sarı; ışığa göre çarpan
-const PLANT_COLORS = ["#b9e04a", "#6fc23d", "#3a9a3c", "#a3a83e", "#c0583a", "#e0873a", "#9c4a3a", "#ecc84e"];
-const PLANT_LUM = { day: [1, 1, 1], sunset: [0.92, 0.8, 0.66], night: [0.42, 0.55, 0.58] };
+// Akvaryum bitki renkleri (tür sırasıyla): açık yeşil, yeşil, koyu yeşil, zeytin, pas, turuncu, kırmızı kahve, sarı yeşil
+const PLANT_COLORS = ["#b5de4c", "#5fb83a", "#2f7f35", "#8f9a3a", "#b8502e", "#e07a2e", "#8a3a30", "#d6d84a"];
+// Işık: taban ve bitkiler çarpanı, su rengi (tint, tintA), ışık oyunu rengi
+const WATER = {
+  day:    { lum: [1, 1, 1],          tint: [0.10, 0.36, 0.40], tintA: 0.26, caus: [1.0, 0.97, 0.86].map(v => v * 0.5) },
+  sunset: { lum: [0.95, 0.82, 0.68], tint: [0.28, 0.17, 0.20], tintA: 0.32, caus: [1.0, 0.78, 0.52].map(v => v * 0.38) },
+  night:  { lum: [0.5, 0.62, 0.7],   tint: [0.02, 0.07, 0.14], tintA: 0.6,  caus: [0.45, 0.8, 1.0].map(v => v * 0.2) }
+};
 function glInit() {
   try {
     gl = glCanvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
     if (!gl) return false;
     const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(sh)); return null; } return sh; };
-    const vs = mk(gl.VERTEX_SHADER, VS), fs = mk(gl.FRAGMENT_SHADER, FS);
-    if (!vs || !fs) { gl = null; return false; }
-    glProg = gl.createProgram();
-    gl.attachShader(glProg, vs); gl.attachShader(glProg, fs); gl.linkProgram(glProg);
-    if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(glProg)); gl = null; return false; }
-    gl.useProgram(glProg);
+    const prog = (fsSrc, names, store) => {
+      const vs = mk(gl.VERTEX_SHADER, VS), fs = mk(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) return null;
+      const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(pr)); return null; }
+      for (const n of names) store[n] = gl.getUniformLocation(pr, n);
+      return pr;
+    };
+    progStatic = prog(FS_STATIC, ["uCss", "uRes", "uSdfN", "uCell", "uSdf", "uPlant", "uLum"], US);
+    progFrame = prog(FS_FRAME, ["uCss", "uRes", "uStatic", "uTime", "uFlow", "uTintA", "uTint", "uCaus"], UF);
+    if (!progStatic || !progFrame) { gl = null; return false; }
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(glProg, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["uCss", "uRes", "uTime", "uFlow", "uSdfN", "uCell", "uSdf", "uDeep", "uMid", "uShallow", "uReef", "uGlow", "uLum", "uPlant", "uSun"]) U[n] = gl.getUniformLocation(glProg, n);
-    sdfTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, sdfTex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    sdfTexW = sdfTexH = 0;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
+    sdfTex = tex(); fboTex = tex(); fbo = gl.createFramebuffer();
+    sdfTexW = sdfTexH = fboW = fboH = 0; staticDirty = true;
     return true;
   } catch (e) { console.error(e); gl = null; return false; }
 }
@@ -909,25 +1114,36 @@ function uploadSDF() {
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   if (sdfTexW !== sdfW || sdfTexH !== sdfH) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, sdfW, sdfH, 0, gl.RED, gl.FLOAT, sdfGrid); sdfTexW = sdfW; sdfTexH = sdfH; }
   else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sdfW, sdfH, gl.RED, gl.FLOAT, sdfGrid);
+  staticDirty = true;
 }
-const _palGL = {};
+const _plantRGB = PLANT_COLORS.flatMap(h => hexToRgb(h).map(v => v / 255));
 function renderGL(time, pal) {
   if (!gl || !sdfW) return;
-  let c = _palGL[params.timeOfDay];
-  if (!c) {
-    const n = a => a.map(v => v / 255);
-    c = _palGL[params.timeOfDay] = { deep: n(pal.deep), mid: n(pal.mid), shallow: n(pal.shallow), reef: n(pal.reef), glow: n(hexToRgb(pal.glow)),
-      plant: PLANT_COLORS.flatMap(h => n(hexToRgb(h))), lum: PLANT_LUM[params.timeOfDay] || [1, 1, 1] };
+  const W2 = glCanvas.width, H2 = glCanvas.height, w = WATER[params.timeOfDay] || WATER.night;
+  if (fboW !== W2 || fboH !== H2) {
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fboTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W2, H2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
+    fboW = W2; fboH = H2; staticDirty = true;
   }
-  gl.viewport(0, 0, glCanvas.width, glCanvas.height);
-  gl.useProgram(glProg);
-  gl.uniform2f(U.uCss, width, height); gl.uniform2f(U.uRes, glCanvas.width, glCanvas.height);
-  gl.uniform1f(U.uTime, time); gl.uniform1f(U.uFlow, Math.min(1.6, params.waveIntensity));
-  gl.uniform2f(U.uSdfN, sdfW, sdfH); gl.uniform1f(U.uCell, SDF_SCALE);
-  gl.uniform3fv(U.uDeep, c.deep); gl.uniform3fv(U.uMid, c.mid); gl.uniform3fv(U.uShallow, c.shallow);
-  gl.uniform3fv(U.uReef, c.reef); gl.uniform3fv(U.uGlow, c.glow); gl.uniform3fv(U.uPlant, c.plant); gl.uniform3fv(U.uLum, c.lum);
-  gl.uniform2f(U.uSun, pal.sunDir[0], pal.sunDir[1]);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex); gl.uniform1i(U.uSdf, 0);
+  gl.viewport(0, 0, W2, H2);
+  if (staticDirty) {                                         // taban ve bitkiler yalnız değişince
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.useProgram(progStatic);
+    gl.uniform2f(US.uCss, width, height); gl.uniform2f(US.uRes, W2, H2);
+    gl.uniform2f(US.uSdfN, sdfW, sdfH); gl.uniform1f(US.uCell, SDF_SCALE);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex); gl.uniform1i(US.uSdf, 0);
+    gl.uniform3fv(US.uPlant, _plantRGB); gl.uniform3fv(US.uLum, w.lum);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    staticDirty = false;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.useProgram(progFrame);
+  gl.uniform2f(UF.uCss, width, height); gl.uniform2f(UF.uRes, W2, H2);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fboTex); gl.uniform1i(UF.uStatic, 1);
+  gl.uniform1f(UF.uTime, time); gl.uniform1f(UF.uFlow, Math.min(1.6, params.waveIntensity));
+  gl.uniform1f(UF.uTintA, w.tintA); gl.uniform3fv(UF.uTint, w.tint); gl.uniform3fv(UF.uCaus, w.caus);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 glCanvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); gl = null; });
@@ -957,24 +1173,6 @@ function renderScene(time) {
     ctx.beginPath();
     ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
     ctx.stroke();
-  }
-
-  // Nilüfer yaprakları
-  const padCol = params.timeOfDay === "night" ? "#1e594e" : params.timeOfDay === "sunset" ? "#4d7a45" : "#3f8f54";
-  for (const lp of lilyPads) {
-    const sv = sampleSDF(lp.x, lp.y);
-    if (sv > -10 || sv < -60) continue;
-    const bob = Math.sin(time * 1.5 + lp.x * 0.05) * 0.06;
-    ctx.save();
-    ctx.translate(lp.x, lp.y);
-    ctx.rotate(lp.rot + bob);
-    ctx.fillStyle = pal.ambientShadow;
-    ctx.beginPath(); ctx.arc(2, 3, lp.r, 0.25, Math.PI * 2 - 0.25); ctx.lineTo(2, 3); ctx.fill();
-    ctx.fillStyle = padCol;
-    ctx.beginPath(); ctx.arc(0, 0, lp.r, 0.22, Math.PI * 2 - 0.22); ctx.lineTo(0, 0); ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 0.7;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-lp.r * 0.8, -lp.r * 0.2); ctx.moveTo(0, 0); ctx.lineTo(-lp.r * 0.3, lp.r * 0.75); ctx.stroke();
-    ctx.restore();
   }
 
   // Balık gölgeleri, balıklar
@@ -1012,7 +1210,7 @@ function handleResize() {
   dpr = Math.min(window.devicePixelRatio || 1, 1.5) * (PREVIEW ? 0.6 : FL.res);
   mainCanvas.width = Math.round(width * dpr);
   mainCanvas.height = Math.round(height * dpr);
-  const gs = Math.min(dpr, 1.0);                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
+  const gs = Math.min(dpr, 1.5);                       // taban ve bitkiler saklandığı için her kare yalnız su ışığı hesaplanır                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
   glCanvas.width = Math.round(width * gs);
   glCanvas.height = Math.round(height * gs);
   generateLilyPads();
@@ -1102,7 +1300,7 @@ const TIME_MODES = ["night", "sunset", "day"];
 
 function applyParams(newParams) {
   if (!newParams || typeof newParams !== "object") return;
-  glDirty = true;
+  glDirty = true; staticDirty = true;
   let needRebuild = false;
   let adaptiveChanged = false;
   for (const k of Object.keys(newParams)) {
