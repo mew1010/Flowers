@@ -270,7 +270,7 @@
     },
     {
       "id": "space",
-      "name": "Space",
+      "name": "Galaxy",
       "desc": "Planets gather under your icons in a black, starry sky, while moons circle them and ships and comets drift by",
       "page": "space.html",
       "status": "ready",
@@ -314,7 +314,7 @@
     },
     {
       "id": "koi",
-      "name": "Osaka Aquarium",
+      "name": "Japanese Aquarium",
       "desc": "Green aquarium plants grow on sand around your icons, among a sunken ship, starfish and treasure; koi, fancy goldfish, bettas, guppies, a school of neon tetras and a pleco live in shimmering light",
       "page": "koi.html",
       "status": "ready",

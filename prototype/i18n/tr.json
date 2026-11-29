@@ -141,7 +141,7 @@
     "desert": {"name": "Fas Vahası", "desc": "Kum tepeleri, palmiyeler ve berrak bir su birikintisi"},
     "nightcity": {"name": "Tokyo Gecesi", "desc": "Yukarıdan sokaklar, ışıklı pencereler ve geçen arabalar"},
     "space": {
-      "name": "Uzay",
+      "name": "Galaksi",
       "desc": "Kapkara, yıldızlı gökyüzünde simgelerinizin altında gezegenler toplanır; çevrelerinde uydular döner, uzay araçları ve kuyruklu yıldızlar süzülür",
       "groups": ["Görünüm", "Canlılık"],
       "params": {
@@ -150,7 +150,7 @@
       }
     },
     "koi": {
-      "name": "Osaka Akvaryumu",
+      "name": "Japon Akvaryumu",
       "desc": "Kumda simgelerinizin çevresinde yeşil akvaryum bitkileri büyür; batık gemi, deniz yıldızı ve hazine sandığı arasında koi, japon balıkları, betalar, lepistesler, bir neon tetra sürüsü ve tabanda bir çöpçü yaşar",
       "groups": ["Görünüm", "Canlılık"],
       "params": {
