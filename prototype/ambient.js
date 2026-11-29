@@ -1,15 +1,15 @@
-/* Tema sesleri: internet yok; sahil ve Maldivler dalgası sounds/sea.mp3, akvaryum fokurtusu sounds/aquarium.mp3 kaydıdır, diğer sesler WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
+/* Tema sesleri: internet yok; sahil, Maldivler ve İzlanda kıyısının dalgası sounds/sea.mp3, akvaryum fokurtusu sounds/aquarium.mp3 kaydıdır, diğer sesler WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'sea' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 180; hp.Q.value = 0.6;
@@ -128,6 +128,47 @@
         tone(t, 0.35, [390, 370], 0.07, out, 'sine', 0.08);
         tone(t + 0.55, 0.7, [380, 400, 345], 0.08, out, 'sine', 0.12);
       }, 8);
+    } else if (theme === 'polar') {                               // buzul lagünü: rüzgâr, uzak kıyı dalgası, buz çatırtısı, kuş, fok ve penguen sesleri
+      ready = recording('sounds/sea.mp3', 0.07, 0.8).catch(err => console.warn('Dalga kaydı yüklenemedi', err));
+      // Rüzgâr: süzgeçten geçen gürültü yavaş salınımlarla kabarıp söner; üstünde ince bir ıslık
+      const wind = ac.createBufferSource(); wind.buffer = white; wind.loop = true;
+      const lfo = (freq, depth, param) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = freq; g.gain.value = depth; o.connect(g).connect(param); o.start(); };
+      const wf = ac.createBiquadFilter(), wg = ac.createGain();
+      wf.type = 'bandpass'; wf.frequency.value = 520; wf.Q.value = 0.8; wg.gain.value = 0.05;
+      lfo(0.07, 0.03, wg.gain); lfo(0.045, 180, wf.frequency);
+      wind.connect(wf).connect(wg).connect(master);
+      const wh = ac.createBiquadFilter(), whg = ac.createGain();
+      wh.type = 'bandpass'; wh.frequency.value = 1500; wh.Q.value = 9; whg.gain.value = 0.012;
+      lfo(0.11, 400, wh.frequency); lfo(0.05, 0.008, whg.gain);
+      wind.connect(wh).connect(whg).connect(master);
+      wind.start(0, rand(0, 4));
+      every(14, 40, 'any', t => {                                 // buz çatırtısı ve iniltisi
+        const out = panned(master, rand(-0.8, 0.8));
+        for (let i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) hit(t + i * rand(0.03, 0.09), rand(0.03, 0.08), rand(1800, 3800), 1.5, rand(0.03, 0.07), out);
+        tone(t + 0.1, rand(0.8, 1.6), [rand(260, 320), rand(200, 230)], 0.012, out, 'sawtooth', 0.2);
+      }, 10);
+      every(60, 120, 'any', t => {                                // uzaktan buzul kopması: gümbürtü ve su sıçraması
+        const out = panned(master, rand(-0.6, 0.6));
+        hit(t, 2.5, 320, 0.7, 0.08, out); hit(t + 0.15, 1.6, 900, 0.8, 0.05, out);
+      }, 40);
+      every(5, 14, 'day', t => {                                  // kutup sumrusu: tiz, cırtlak "kii-ar"
+        const f = ac.createBiquadFilter();
+        f.type = 'bandpass'; f.frequency.value = 3000; f.Q.value = 3; f.connect(panned(master, rand(-0.9, 0.9)));
+        for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) { tone(t, 0.22, [2500, 3300, 2300], rand(0.03, 0.06), f, 'sawtooth', 0.02); t += rand(0.3, 0.5); }
+      }, 3);
+      every(10, 24, 'any', t => gull(t, 1.4), 6);
+      every(12, 30, 'any', t => {                                 // fok: hırıltılı havlama ve inilti
+        const f = ac.createBiquadFilter();
+        f.type = 'bandpass'; f.frequency.value = 650; f.Q.value = 2.5; f.connect(panned(master, rand(-0.8, 0.8)));
+        const base = rand(300, 420);
+        for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) { tone(t, rand(0.25, 0.5), [base, base * 1.25, base * 0.85], rand(0.05, 0.09), f, 'sawtooth', 0.04); t += rand(0.45, 0.8); }
+      }, 8);
+      every(20, 45, 'day', t => {                                 // penguen sürüsü: anıran kısa çağrılar, sonda uzun bir ses
+        const f = ac.createBiquadFilter();
+        f.type = 'bandpass'; f.frequency.value = 1100; f.Q.value = 2; f.connect(panned(master, rand(-0.7, 0.7)));
+        for (let i = 0, n = 4 + Math.floor(Math.random() * 4); i < n; i++, t += 0.16) tone(t, 0.12, [700, 900], 0.03, f, 'sawtooth', 0.01);
+        tone(t + 0.05, 0.55, [750, 950, 800], 0.035, f, 'sawtooth', 0.03);
+      }, 15);
     } else if (theme === 'space') {
       // Uğultu: kabarıp sönen yumuşak akor, arada sessizlik (sürekli ve boğuk katman yok)
       every(15, 24, 'any', t => {

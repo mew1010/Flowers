@@ -139,11 +139,11 @@
     },
     "iceland": {
       "name": "İzlanda Lagünü",
-      "desc": "Simgeleriniz bir buzul lagününde buz kütlelerine dönüşür; buz parçaları akıntıyla sürüklenir, foklar buzda dinlenir, buzul arada bir parça koparır, bir buz kütlesine çarpmış batık bir gemi yatar",
+      "desc": "Simgeleriniz bir buzul lagününde buz kütlelerine dönüşür; buz parçaları akıntıyla sürüklenir, foklar ve penguenler aralarında yüzer, buzul arada bir parça koparır, bir buz kütlesine çarpıp ikiye kırılmış bir gemi yatar",
       "groups": ["Görünüm", "Yaşam"],
       "params": {
         "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece. Gece kutup ışıkları suya yansır", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "lively": {"label": "Canlılık", "hint": "Buz parçası, buzda dinlenen ve yüzen fok, martı ve kutup sumrusu sayısı. Yok seçilince yalnız birkaç buz parçası sürüklenir", "options": ["Yok", "Az", "Normal", "Çok"]}
+        "lively": {"label": "Canlılık", "hint": "Buz parçası, buzda dinlenen ve yüzen fok, penguen, martı ve kutup sumrusu sayısı. Yok seçilince yalnız birkaç buz parçası sürüklenir", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "snowmountain": {"name": "İsviçre Alpleri", "desc": "Karlı zirveler, çam ağaçları ve donmuş bir göl"},
