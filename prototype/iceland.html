@@ -170,7 +170,8 @@ const FS = `#version 300 es
 precision highp float;
 uniform sampler2D uNoise, uFA, uFB;
 uniform vec2 uRes, uGrid, uFlow;
-uniform float uScale, uSeed, uStep, uMix, uTime, uNight, uMist, uSnow, uBeachY;
+uniform float uScale, uSeed, uStep, uMix, uTime, uNight, uMist, uSnow, uGust, uBeachY;
+uniform vec2 uWind;            // rüzgârın biriken kayması (px): esinti hızlanınca kar ve su lekeleri birlikte savrulur
 uniform float uFloeN, uSealN, uBirdN, uRingN, uPengN;
 uniform vec4 uFloe[20];        // buz parçası: x, y, yarıçap, açı
 uniform vec4 uFloe2[20];       // fok (0/1), fokun yönü, tohum, görünürlük
@@ -202,7 +203,7 @@ mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 
 // Buz kütlesine uzaklık: CPU alanı + kıyıyı pürüzlendiren gürültü
 float sField(vec2 q) {
-  return mix(fieldS(uFA, q), fieldS(uFB, q), uMix) + (N(q, 900.0).r - 0.5) * 22.0 + (N(q, 420.0).a - 0.5) * 12.0 + (N(q, 160.0).g - 0.5) * 5.0 + (N(q, 110.0).b - 0.5) * 2.0;
+  return mix(fieldS(uFA, q), fieldS(uFB, q), uMix) + (N(q, 900.0).r - 0.5) * 22.0 + (N(q, 420.0).a - 0.5) * 12.0 + (N(q, 160.0).g - 0.5) * 5.0 + (N(q, 110.0).b - 0.5) * 2.0 + (N(q, 70.0).b - 0.5) * 2.5;
 }
 // Siyah kum kıyıya uzaklık (>0 su tarafı)
 float beachD(vec2 q) {
@@ -226,8 +227,16 @@ vec3 iceSurface(vec2 p, vec2 grad, float d, float cav, float dirt, float g1) {
   float band = sin(d / 7.0 + N(p, 380.0).r * 9.0 + N(p, 110.0).g * 2.5) * 0.5 + 0.5;
   float ash = ss(0.94, 0.995, band) * ss(0.55, 0.75, N(p + 77.0, 800.0).g);
   c = mix(c, c * vec3(0.42, 0.42, 0.44), ash * (0.4 + 0.45 * dirt) * ss(3.0, 10.0, d));
-  // Buz parıltısı: güneşe bakan yüzlerde seyrek nokta
-  c = mix(c, vec3(1.0), step(0.997, g1) * ss(0.75, 0.95, dif) * 0.6);
+  // Duvarda katmanlar: kenara koşut ince açık-koyu bantlar; duvar dibinde ortam gölgesi
+  float wall = 1.0 - ss(1.0, 13.0, d);
+  c *= 1.0 + wall * 0.07 * sin(d * 2.3 + N(p, 140.0).g * 6.0);
+  c *= 1.0 - 0.12 * (1.0 - ss(0.0, 4.0, d));
+  // Rüzgârın üstte biriktirdiği kar şeritleri (kar yağışıyla aynı yönde)
+  vec2 wdir = vec2(0.55, 0.83);
+  float drift = N(vec2(dot(p, vec2(wdir.y, -wdir.x)), dot(p, wdir) * 0.25), 110.0).b;
+  c = mix(c, vec3(0.99, 0.995, 1.0), ss(0.6, 0.8, drift) * 0.22 * ss(6.0, 22.0, d));
+  // Buz parıltısı: güneşe bakan yüzlerde ince kristal noktaları
+  c = mix(c, vec3(1.0), step(0.993, g1) * ss(0.7, 0.95, dif) * 0.65);
   return c;
 }
 // Buz yüksekliği: kenarda dik duvar, üstte geniş sırtlar (komşu piksellerde de ucuzca hesaplanır)
@@ -236,7 +245,7 @@ float iceBase(vec2 q, float sq) {
   return (1.0 - exp(-d / 8.0)) * 1.4 + ((N(q, 300.0).b - 0.5) * 0.9 + (N(q, 140.0).r - 0.5) * 0.15) * ss(6.0, 40.0, d);
 }
 // Buz yüzü: kırılmış düzlemler (her hücre ayrı eğimde) + erime oyukları. x = oyuk derinliği, yz = eğime katkı (çözümsel; hücre araması bir kez)
-vec3 scallop(vec2 q, float d, float cell) {
+vec3 scallop(vec2 q, float d, float cell, float depth) {
   vec2 u = q / cell + 3.7, i = floor(u), f = fract(u);
   vec2 best = vec2(8.0), bc = vec2(0.0);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -246,7 +255,7 @@ vec3 scallop(vec2 q, float d, float cell) {
   }
   float F1 = max(length(best), 1e-4);
   float tt = clamp(F1 / 0.7, 0.0, 1.0), cav = 1.0 - tt * tt * (3.0 - 2.0 * tt), dss = 6.0 * tt * (1.0 - tt) / 0.7;
-  float k = 0.16 * ss(4.0, 16.0, d);
+  float k = depth * ss(4.0, 16.0, d);
   vec2 tilt = (vec2(hash2(bc + 41.0), hash2(bc + 73.0)) - 0.5) * 0.055 * ss(5.0, 20.0, d);   // düzlemin eğimi
   return vec3(cav, 2.0 * k * cav * dss * (-best / F1) / cell + tilt);
 }
@@ -395,6 +404,8 @@ void main() {
     #define RH(q) (N(q + vec2(t * 7.0, t * 3.0), 150.0).b * 0.6 + N(rot(1.3) * (q) - vec2(t * 5.0, -t * 6.0), 110.0).b * 0.4)
     float rh = RH(p);
     w *= 1.0 + (rh - 0.5) * 0.10;
+    // Esinti: rüzgârın pürüzlendirdiği koyu lekeler suyun üstünde rüzgârla kayar
+    w *= 1.0 - 0.07 * ss(0.58, 0.8, N(p * 0.8 - uWind * 1.6, 700.0).g) * (0.3 + 0.7 * uGust);
 
     // Güneş parıltısı: seyrek, yanıp sönen noktalar
     {
@@ -679,7 +690,7 @@ void main() {
       float d = -fd;
       vec2 ex = vec2(1.5, 0.0), ey = vec2(0.0, 1.5);
       float b0 = iceBase(p, fd);
-      vec3 sc0 = scallop(p, d, 40.0);
+      vec3 sc0 = scallop(p, d, 40.0, 0.16);
       vec2 grad = vec2(iceBase(p + ex, bergD(p + ex)) - b0, iceBase(p + ey, bergD(p + ey)) - b0) / 1.5 + sc0.yz;
       solid = iceSurface(p, grad, d, sc0.x, 0.04, g1) * (1.0 - 0.15 * (1.0 - ss(0.0, 2.5, d)));
       float trB = texture(uTrail, p / uRes).a;
@@ -690,9 +701,11 @@ void main() {
       float d = -s;
       vec2 ex = vec2(1.5, 0.0), ey = vec2(0.0, 1.5);
       float b0 = iceBase(p, s);
-      vec3 sc0 = scallop(p, d, 58.0);
-      vec2 grad = vec2(iceBase(p + ex, sField(p + ex)) - b0, iceBase(p + ey, sField(p + ey)) - b0) / 1.5 + sc0.yz;
-      solid = iceSurface(p, grad, d, sc0.x, 0.06, g1);
+      vec3 sc0 = scallop(p, d, 58.0, 0.16);
+      vec3 sc1 = scallop(p + 91.0, d, 19.0, 0.05);                 // ince erime oyukları: ikinci ölçek
+      vec2 grad = vec2(iceBase(p + ex, sField(p + ex)) - b0, iceBase(p + ey, sField(p + ey)) - b0) / 1.5 + sc0.yz + sc1.yz;
+      grad += (vec2(N(p, 90.0).b, N(p + 37.0, 90.0).b) - 0.5) * 0.03 * ss(3.0, 12.0, d);   // buz kristali pürüzü
+      solid = iceSurface(p, grad, d, max(sc0.x, sc1.x * 0.7), 0.06, g1);
       solid *= 1.0 - 0.15 * (1.0 - ss(0.0, 2.5, d));          // ıslak su çizgisi
     }
   }
@@ -778,20 +791,25 @@ void main() {
     float m = ss(0.42, 0.78, N(p * 0.7 - vec2(t * 6.0, t * 1.5), 1700.0).r * 0.7 + N(p - vec2(t * 10.0, 0.0), 500.0).g * 0.3);
     col = mix(col, vec3(0.86, 0.87, 0.89), m * 0.42 * uMist);
   }
-  // ---------- Hafif kar: üç katman, yakındaki taneler iri ve hızlı; yağış gelip gider ----------
+  // ---------- Kar: dört katman, yakındaki taneler iri ve hızlı; yağış gelip gider, arada yoğunlaşır; esintiyle savrulur ----------
   if (uSnow > 0.01) {
     float sn = 0.0;
-    for (int L = 0; L < 3; L++) {
-      float fl = float(L), cs = 34.0 + fl * 22.0;
-      vec2 q = p - vec2(9.0 + fl * 5.0, 14.0 + fl * 8.0) * t;
+    for (int L = 0; L < 4; L++) {
+      if (L == 3 && uSnow < 0.9) break;
+      float fl = float(L), cs = L == 3 ? 95.0 : 34.0 + fl * 22.0;
+      vec2 fall = L == 3 ? vec2(26.0, 44.0) : vec2(9.0 + fl * 5.0, 14.0 + fl * 8.0);
+      vec2 q = p - fall * t - uWind * (0.6 + 0.4 * fl);
       q.x += sin(q.y * 0.02 + fl * 2.0 + t * 0.7) * 6.0;
       vec2 cell = floor(q / cs), f = fract(q / cs) * cs;
-      if (hash2(cell + fl * 17.0) > 0.55 * uSnow + 0.05) continue;
-      vec2 c = vec2(hash2(cell + 3.1), hash2(cell + 5.7)) * (cs - 6.0) + 3.0;
-      float r = 0.6 + fl * 0.55 + hash2(cell + 9.1) * 0.6;
-      sn = max(sn, (1.0 - ss(r * 0.4, r * 1.6, length(f - c))) * (0.55 + 0.15 * fl));
+      float dens = L == 3 ? (uSnow - 0.9) * 0.7 : min(0.92, 0.5 * uSnow + 0.05);
+      if (hash2(cell + fl * 17.0) > dens) continue;
+      vec2 c = vec2(hash2(cell + 3.1), hash2(cell + 5.7)) * (cs - 8.0) + 4.0;
+      float r = L == 3 ? 2.2 + hash2(cell + 9.1) * 1.4 : 0.6 + fl * 0.55 + hash2(cell + 9.1) * 0.6;
+      float soft = L == 3 ? 1.8 : 1.6;
+      sn = max(sn, (1.0 - ss(r * 0.4, r * soft, length(f - c))) * (L == 3 ? 0.5 : 0.55 + 0.15 * fl));
     }
     col = mix(col, vec3(0.97, 0.98, 1.0) * mix(1.0, 0.5, uNight), sn * min(uSnow * 1.5, 1.0));
+    col = mix(col, vec3(0.88, 0.90, 0.93), ss(1.0, 1.6, uSnow) * 0.12);       // yoğun karda görüş azalır
   }
   col *= 1.0 + (g2 - 0.5) * 0.03;
   o = vec4(col, 1.0);
@@ -1109,7 +1127,7 @@ function placeBerg() {
   if (berg && bergFits(berg)) return;
   const rnd = mulberry32(seed * 3 + icons.length);
   for (const k of [1, 0.85, 0.7]) {
-    const r = Math.max(52, Math.min(78, W * 0.04)) * k;
+    const r = Math.max(30, Math.min(40, W * 0.021)) * k;
     for (let i = 0; i < 1500; i++) {
       const b = { x: 60 + rnd() * (W - 120), y: 60 + rnd() * (H - TASKBAR - 120), r, seed: rnd() };
       if (bergFits(b)) { berg = b; bear = { x: b.x, y: b.y, h: rnd() * TAU, ph: 0, walk: false, idle: 3, tx: b.x, ty: b.y, step: 0, foot: 1 }; return; }
@@ -1121,7 +1139,7 @@ function stepBear(dt) {
   if (!bear || !berg) return;
   if (bear.idle > 0) {
     bear.walk = false;
-    if ((bear.idle -= dt) <= 0) { const a = Math.random() * TAU, r = Math.random() * berg.r * 0.5; bear.tx = berg.x + Math.cos(a) * r; bear.ty = berg.y + Math.sin(a) * r; }
+    if ((bear.idle -= dt) <= 0) { const a = Math.random() * TAU, r = Math.random() * berg.r * 0.3; bear.tx = berg.x + Math.cos(a) * r; bear.ty = berg.y + Math.sin(a) * r; }
     return;
   }
   const dx = bear.tx - bear.x, dy = bear.ty - bear.y;
@@ -1288,7 +1306,8 @@ function resize() {
 }
 
 // Gece kendimiz boyarız (kutup ışıkları yansısın diye); akşam sisi daylight.js'in evresinden
-let night = 0, nightTarget = 0, mist = 0, snow = 0;
+let night = 0, nightTarget = 0, mist = 0, snow = 0, gust = 0;
+const windOff = [0, 0];
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };
 
 const T0 = performance.now();
@@ -1311,7 +1330,12 @@ function frame(now) {
   stepWalkers(dt);
   stepBear(dt);
   stepTrail(dt);
-  snow = Math.max(0, Math.min(1, (vnoise(now / 150000, 7.7) - 0.3) * 2.2));   // kar birkaç dakikada bir gelip gider
+  // Kar birkaç dakikada bir gelip gider; yağarken arada yoğunlaşır (en çok 1,6). Esinti ara sıra hızlanır, kar ve su lekeleri savrulur
+  const ts = now / 1000, base = Math.max(0, Math.min(1, (vnoise(ts / 150, 7.7) - 0.3) * 2.2));
+  const burst = Math.max(0, Math.min(1, (vnoise(ts / 35, 3.3) - 0.5) * 2.5));
+  snow = base * (0.55 + 1.05 * burst);
+  gust = Math.pow(vnoise(ts / 9, 1.1), 3) * (0.6 + 0.8 * burst);
+  windOff[0] += (6 + 34 * gust) * dt; windOff[1] += 9 * gust * dt;
   stepBirds(dt);
   for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].a += dt) > 9) rings.splice(i, 1);
   draw(now);
@@ -1353,7 +1377,7 @@ function draw(now) {
   gl.uniform1f(U.uTime, (now - T0) / 1000);
   gl.uniform1f(U.uNight, night);
   gl.uniform1f(U.uMist, mist);
-  gl.uniform1f(U.uSnow, snow);
+  gl.uniform1f(U.uSnow, snow); gl.uniform1f(U.uGust, gust); gl.uniform2f(U.uWind, windOff[0], windOff[1]);
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, trailTex); gl.uniform1i(U.uTrail, 3);
   if (trailDirty && (now - trailUp > 250 || paused)) {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, trail);

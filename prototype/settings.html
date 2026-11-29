@@ -37,6 +37,7 @@
   /* ---------- Üst çubuk: solda ad, sağda genel ayarlar ---------- */
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; padding: 16px 24px; }
   .brand { font-size: 34px; line-height: 1; font-weight: 750; letter-spacing: -1.1px; color: var(--accent); }
+  .beta { margin-left: 7px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 6px; vertical-align: 15px; color: #ff9a3c; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; }
   .top-right { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
   .pref { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
   .pref select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px; cursor: pointer; }
@@ -108,8 +109,9 @@
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
-  .theme-list { scrollbar-width: none; }
-  .theme-list::-webkit-scrollbar { display: none; }
+  .theme-list::-webkit-scrollbar { height: 6px; }
+  .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 3px; }
+  .theme-list::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   .theme {
     position: relative; display: flex; flex: 0 0 150px; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 0;
     border-radius: 14px; border: 1px solid transparent; background: var(--panel); text-align: left; color: inherit; font: inherit; cursor: pointer;
@@ -150,9 +152,9 @@
   .preview iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 
   /* ---------- Sahne ayarları: önizlemenin altında tek sıra; her ayar bir açılır menü ---------- */
-  .controls { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 10px; padding: 10px 14px; border-radius: 14px; }
+  .controls { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 8px; padding: 4px 10px; border-radius: 12px; }
   #barBody { display: contents; }
-  .ghost-btn.reset-all { margin-left: auto; padding: 7px 12px; }
+  .ghost-btn.reset-all { margin-left: auto; padding: 3px 10px; }
   .param { display: flex; align-items: center; gap: 10px; padding: 0; }
   .param .plabel { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12.5px; white-space: nowrap; }
   .param:not(.changed) .plabel .tag { display: none; }
@@ -160,6 +162,8 @@
   .param .value { min-width: 3.2em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .param.changed .plabel > span:nth-child(2)::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
   .param .dd { width: 136px; }
+  .controls .chip { width: 22px; height: 22px; }
+  .controls .chip svg { width: 17px; height: 17px; }
   .param .track { width: 140px; }
 
   /* ---------- Genel ayarlar paneli: önizlemenin sağında (eski çark menüsü) ---------- */
@@ -198,7 +202,7 @@
   .chip svg [fill]:not(.keep) { fill: none; }   /* tüm simgeler aynı çizgi dilinde; seviye çubukları dolu kalır */
   /* açılır menü */
   .dd { position: relative; }
-  .dd-btn { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 10px 7px 8px; font: inherit; font-size: 12.5px; color: var(--text); text-align: left; cursor: pointer;
+  .dd-btn { width: 100%; display: flex; align-items: center; gap: 7px; padding: 2px 8px 2px 6px; font: inherit; font-size: 12.5px; color: var(--text); text-align: left; cursor: pointer;
     background: color-mix(in srgb, var(--panel-2) 80%, #000); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 12px;
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25); transition: border-color .15s, background .15s; }
   .dd-btn:hover { border-color: var(--muted); }
@@ -284,7 +288,7 @@
     .theme-list { padding-top: 6px; }
     .theme .thumb { height: 54px; }
     .preview-card { padding: 8px; }
-    .controls { margin-top: 8px; padding: 6px 10px; }
+    .controls { margin-top: 6px; padding: 3px 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
@@ -293,7 +297,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">Flowers</div>
+  <div class="brand">Flowers<span class="beta">beta</span></div>
   <div class="top-right">
     <div class="stats" id="stats" data-i18n-title="statsTitle" title="">
       <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>

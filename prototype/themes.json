@@ -147,12 +147,12 @@
       ]
     },
     {
-      "id": "forest",
-      "name": "Norwegian Forest",
-      "desc": "Trees stand around your icons while deer, rabbits, foxes, squirrels, birds and butterflies wander the clearings",
-      "page": "forest.html",
+      "id": "iceland",
+      "name": "Iceland Lagoon",
+      "desc": "Your icons become icebergs in a glacier lagoon: penguins waddle on the ice and leave footprints, ice floes drift on the current, seals swim between them, a polar bear roams its own ice floe, snow falls now and then, and a ship broken in two lies against an iceberg",
+      "page": "iceland.html",
       "status": "ready",
-      "thumb": "url(thumbs/forest.webp?v=d70cf321e5) center / cover no-repeat, radial-gradient(ellipse 30% 26% at 48% 52%, #c3d684 92%, transparent 96%), radial-gradient(circle at 14% 22%, #1f5a3a 9%, transparent 10%), radial-gradient(circle at 30% 14%, #4f8f5a 8%, transparent 9%), radial-gradient(circle at 82% 30%, #2f6e6a 10%, transparent 11%), radial-gradient(circle at 70% 86%, #8a9a3a 9%, transparent 10%), radial-gradient(circle at 22% 84%, #3c6f7c 10%, transparent 11%), linear-gradient(160deg, #2d6a45 0%, #3f7f50 50%, #2a5a48 100%)",
+      "thumb": "url(thumbs/iceland.webp?v=2) center / cover no-repeat, linear-gradient(160deg, #eef5fb 0%, #eef5fb 30%, #2f5f6a 32%, #18404c 70%, #121416 72%, #121416 100%)",
       "groups": [
         {
           "name": "Appearance",
@@ -160,25 +160,12 @@
             {
               "key": "time",
               "label": "Light",
-              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
+              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark. At night the northern lights shine on the water",
               "options": [
                 "Auto",
                 "Day",
                 "Evening",
                 "Night"
-              ],
-              "default": 1
-            },
-            {
-              "key": "season",
-              "label": "Season",
-              "hint": "Trees and grass change colour with the season; winter brings snow. Auto follows the calendar",
-              "options": [
-                "Spring",
-                "Summer",
-                "Autumn",
-                "Winter",
-                "Auto"
               ],
               "default": 1
             }
@@ -190,7 +177,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many birds, squirrels, butterflies, fireflies, deer, rabbits, foxes, hedgehogs and owls live in the forest; None keeps it still",
+              "hint": "How many ice floes, seals, swimming and walking penguins, gulls and Arctic terns there are. None keeps only a few floes drifting",
               "options": [
                 "None",
                 "Few",
@@ -248,33 +235,12 @@
       ]
     },
     {
-      "id": "snowmountain",
-      "name": "Swiss Alps",
-      "desc": "Snowy peaks, pines and a frozen lake",
-      "status": "soon",
-      "thumb": "linear-gradient(160deg, #eef6ff 0%, #b9d3ea 45%, #54789c 100%)"
-    },
-    {
-      "id": "desert",
-      "name": "Moroccan Oasis",
-      "desc": "Dunes, palm trees and a pool of clear water",
-      "status": "soon",
-      "thumb": "radial-gradient(circle at 68% 60%, #2fb9a8 0 14%, transparent 15%), linear-gradient(160deg, #f6dca6, #d99a55)"
-    },
-    {
-      "id": "nightcity",
-      "name": "Tokyo Night",
-      "desc": "Streets seen from above, lit windows and passing cars",
-      "status": "soon",
-      "thumb": "radial-gradient(circle at 30% 35%, #ffd36b 0 4%, transparent 5%), radial-gradient(circle at 62% 64%, #ffd36b 0 4%, transparent 5%), radial-gradient(circle at 78% 30%, #8fd0ff 0 4%, transparent 5%), linear-gradient(160deg, #2c3a66, #0b1026)"
-    },
-    {
-      "id": "space",
-      "name": "Galaxy",
-      "desc": "Planets gather under your icons in a black, starry sky, while moons circle them and ships and comets drift by",
-      "page": "space.html",
+      "id": "forest",
+      "name": "Norwegian Forest",
+      "desc": "Trees stand around your icons while deer, rabbits, foxes, squirrels, birds and butterflies wander the clearings",
+      "page": "forest.html",
       "status": "ready",
-      "thumb": "url(thumbs/space.webp?v=a17560c960) center / cover no-repeat, radial-gradient(circle at 68% 42%, #c9a86f 0 18%, transparent 19%), linear-gradient(160deg, #0b0b14, #000)",
+      "thumb": "url(thumbs/forest.webp?v=d70cf321e5) center / cover no-repeat, radial-gradient(ellipse 30% 26% at 48% 52%, #c3d684 92%, transparent 96%), radial-gradient(circle at 14% 22%, #1f5a3a 9%, transparent 10%), radial-gradient(circle at 30% 14%, #4f8f5a 8%, transparent 9%), radial-gradient(circle at 82% 30%, #2f6e6a 10%, transparent 11%), radial-gradient(circle at 70% 86%, #8a9a3a 9%, transparent 10%), radial-gradient(circle at 22% 84%, #3c6f7c 10%, transparent 11%), linear-gradient(160deg, #2d6a45 0%, #3f7f50 50%, #2a5a48 100%)",
       "groups": [
         {
           "name": "Appearance",
@@ -290,6 +256,19 @@
                 "Night"
               ],
               "default": 1
+            },
+            {
+              "key": "season",
+              "label": "Season",
+              "hint": "Trees and grass change colour with the season; winter brings snow. Auto follows the calendar",
+              "options": [
+                "Spring",
+                "Summer",
+                "Autumn",
+                "Winter",
+                "Auto"
+              ],
+              "default": 1
             }
           ]
         },
@@ -299,7 +278,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many moons, ships, comets, shooting stars and twinkling stars there are; drifting star dust, asteroid swarms and a satellite join in. None keeps the sky still",
+              "hint": "How many birds, squirrels, butterflies, fireflies, deer, rabbits, foxes, hedgehogs and owls live in the forest; None keeps it still",
               "options": [
                 "None",
                 "Few",
@@ -357,12 +336,12 @@
       ]
     },
     {
-      "id": "iceland",
-      "name": "Iceland Lagoon",
-      "desc": "Your icons become icebergs in a glacier lagoon: penguins waddle on the ice and leave footprints, ice floes drift on the current, seals swim between them, a polar bear roams its own ice floe, snow falls now and then, and a ship broken in two lies against an iceberg",
-      "page": "iceland.html",
+      "id": "space",
+      "name": "Galaxy",
+      "desc": "Planets gather under your icons in a black, starry sky, while moons circle them and ships and comets drift by",
+      "page": "space.html",
       "status": "ready",
-      "thumb": "url(thumbs/iceland.webp?v=2) center / cover no-repeat, linear-gradient(160deg, #eef5fb 0%, #eef5fb 30%, #2f5f6a 32%, #18404c 70%, #121416 72%, #121416 100%)",
+      "thumb": "url(thumbs/space.webp?v=a17560c960) center / cover no-repeat, radial-gradient(circle at 68% 42%, #c9a86f 0 18%, transparent 19%), linear-gradient(160deg, #0b0b14, #000)",
       "groups": [
         {
           "name": "Appearance",
@@ -370,7 +349,7 @@
             {
               "key": "time",
               "label": "Light",
-              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark. At night the northern lights shine on the water",
+              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
               "options": [
                 "Auto",
                 "Day",
@@ -387,7 +366,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many ice floes, seals, swimming and walking penguins, gulls and Arctic terns there are. None keeps only a few floes drifting",
+              "hint": "How many moons, ships, comets, shooting stars and twinkling stars there are; drifting star dust, asteroid swarms and a satellite join in. None keeps the sky still",
               "options": [
                 "None",
                 "Few",
@@ -399,6 +378,27 @@
           ]
         }
       ]
+    },
+    {
+      "id": "snowmountain",
+      "name": "Swiss Alps",
+      "desc": "Snowy peaks, pines and a frozen lake",
+      "status": "soon",
+      "thumb": "linear-gradient(160deg, #eef6ff 0%, #b9d3ea 45%, #54789c 100%)"
+    },
+    {
+      "id": "desert",
+      "name": "Moroccan Oasis",
+      "desc": "Dunes, palm trees and a pool of clear water",
+      "status": "soon",
+      "thumb": "radial-gradient(circle at 68% 60%, #2fb9a8 0 14%, transparent 15%), linear-gradient(160deg, #f6dca6, #d99a55)"
+    },
+    {
+      "id": "nightcity",
+      "name": "Tokyo Night",
+      "desc": "Streets seen from above, lit windows and passing cars",
+      "status": "soon",
+      "thumb": "radial-gradient(circle at 30% 35%, #ffd36b 0 4%, transparent 5%), radial-gradient(circle at 62% 64%, #ffd36b 0 4%, transparent 5%), radial-gradient(circle at 78% 30%, #8fd0ff 0 4%, transparent 5%), linear-gradient(160deg, #2c3a66, #0b1026)"
     }
   ]
 }
