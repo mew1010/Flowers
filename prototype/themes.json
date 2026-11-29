@@ -359,7 +359,7 @@
     {
       "id": "iceland",
       "name": "Iceland Lagoon",
-      "desc": "Your icons become icebergs in a glacier lagoon: ice floes drift on the current, seals and penguins swim between them, a glacier calves now and then, and a ship broken in two lies against an iceberg",
+      "desc": "Your icons become icebergs in a glacier lagoon: penguins waddle on the ice and leave footprints, ice floes drift on the current, seals swim between them, a polar bear roams its own ice floe, snow falls now and then, and a ship broken in two lies against an iceberg",
       "page": "iceland.html",
       "status": "ready",
       "thumb": "url(thumbs/iceland.webp?v=2) center / cover no-repeat, linear-gradient(160deg, #eef5fb 0%, #eef5fb 30%, #2f5f6a 32%, #18404c 70%, #121416 72%, #121416 100%)",
@@ -387,7 +387,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many ice floes, seals resting on the ice or swimming, penguins, gulls and Arctic terns there are. None keeps only a few floes drifting",
+              "hint": "How many ice floes, seals, swimming and walking penguins, gulls and Arctic terns there are. None keeps only a few floes drifting",
               "options": [
                 "None",
                 "Few",
