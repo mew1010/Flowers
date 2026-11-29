@@ -146,6 +146,15 @@
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
         "lively": {"label": "Canlılık", "hint": "Hareket eden uydu, uzay aracı, kuyruklu yıldız ve pırıldayan yıldız sayısı; Yok seçilince gökyüzü durur", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
+    },
+    "koi": {
+      "name": "Koi",
+      "desc": "Simgelerinizin çevresinde parlayan gece göletinde koi balıkları yüzer; ahşap köprüler, çiçekli adalar ve süzülen fenerler eşlik eder",
+      "groups": ["Görünüm", "Canlılık"],
+      "params": {
+        "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
+        "lively": {"label": "Canlılık", "hint": "Koi, fener ve ateş böceği sayısı; Yok seçilince yalnız gölet kalır", "options": ["Yok", "Az", "Normal", "Çok"]}
+      }
     }
   }
 }

@@ -393,6 +393,50 @@
           ]
         }
       ]
+    },
+    {
+      "id": "koi",
+      "name": "Koi",
+      "desc": "Koi swim through a glowing night pond around your icons, with wooden bridges, blossom islands and floating lanterns",
+      "page": "koi.html",
+      "status": "ready",
+      "thumb": "radial-gradient(ellipse 26% 18% at 32% 40%, rgba(255,148,184,0.68) 0%, rgba(78,242,255,0.22) 60%, transparent 78%), radial-gradient(ellipse 22% 16% at 68% 64%, rgba(255,194,217,0.62) 0%, rgba(28,128,148,0.26) 62%, transparent 80%), linear-gradient(155deg, #07131e 0%, #0f384e 52%, #155c6e 100%)",
+      "groups": [
+        {
+          "name": "Appearance",
+          "params": [
+            {
+              "key": "time",
+              "label": "Time of day",
+              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
+              "options": [
+                "Auto",
+                "Day",
+                "Evening",
+                "Night"
+              ],
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "Life",
+          "params": [
+            {
+              "key": "lively",
+              "label": "Liveliness",
+              "hint": "How many koi, lanterns and fireflies there are; None keeps only the pond",
+              "options": [
+                "None",
+                "Few",
+                "Normal",
+                "Many"
+              ],
+              "default": 2
+            }
+          ]
+        }
+      ]
     }
   ]
 }
