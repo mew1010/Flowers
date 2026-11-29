@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Flowers · Koi</title>
+<title>Flowers · Aquarium</title>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none}
 html,body{width:100%;height:100%;overflow:hidden;background:#07131e;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -35,7 +35,7 @@ canvas{position:fixed;top:0;left:0;width:100%;height:100%;display:block;pointer-
 <div id="ui-layer"></div>
 <div id="ctrl-bar" class="hidden">
   <button id="btnCollapse" class="ctrl-toggle" title="Collapse" aria-expanded="true">‹</button>
-  <span class="ctrl-title"><b>Zen Archipelago</b> <span class="ctrl-item">(Preview)</span></span>
+  <span class="ctrl-title"><b>Aquarium</b> <span class="ctrl-item">(Preview)</span></span>
   <select id="selTime" class="ctrl-item" title="Time of Day">
     <option value="night">Bioluminescent Night</option>
     <option value="sunset">Golden Sunset</option>
@@ -220,6 +220,7 @@ function setIconsInput(rawList) {
         next.push({ ...t, tx: t.x, ty: t.y, tw: t.w, th: t.h, tcx: t.cx, tcy: t.cy, tr: t.r, alpha: 0.05 });
       }
     }
+    for (let i = 0; i < currentIcons.length; i++) if (!used.has(i) && currentIcons[i].alpha > 0.05) next.push({ ...currentIcons[i], dying: true });   // kaybolan simge yavaşça söner
     currentIcons = next;
     terrainDirty = true;
   }
@@ -227,24 +228,24 @@ function setIconsInput(rawList) {
 
 function stepIconInterpolation(dt) {
   let moved = false;
-  const speed = Math.min(1, dt * 12);
-  for (const ic of currentIcons) {
-    if (ic.tx !== undefined) {
-      const dx = ic.tx - ic.x, dy = ic.ty - ic.y, dr = ic.tr - ic.r;
-      if (Math.abs(dx) > 0.35 || Math.abs(dy) > 0.35 || Math.abs(dr) > 0.35 || ic.alpha < 0.99) {
-        ic.x += dx * speed;
-        ic.y += dy * speed;
-        ic.cx = ic.x + ic.w * 0.5;
-        ic.cy = ic.y + ic.h * 0.5;
-        ic.r += dr * speed;
-        ic.alpha = Math.min(1, (ic.alpha || 1) + dt * 3);
-        moved = true;
-      } else {
-        ic.x = ic.tx; ic.y = ic.ty; ic.cx = ic.tcx; ic.cy = ic.tcy; ic.r = ic.tr; ic.alpha = 1;
-      }
+  const ease = 1 - Math.exp(-dt * 2.4);                         // ~1,2 sn'de oturan yumuşak geçiş (sahildeki dalga gibi akıcı)
+  for (let i = currentIcons.length - 1; i >= 0; i--) {
+    const ic = currentIcons[i];
+    if (ic.dying) {                                             // kaybolan simgenin bitkileri küçülüp söner
+      ic.alpha -= dt * 0.7; moved = true;
+      if (ic.alpha <= 0.02) currentIcons.splice(i, 1);
+      continue;
     }
+    if (ic.tx === undefined) continue;
+    const dx = ic.tx - ic.x, dy = ic.ty - ic.y, dr = ic.tr - ic.r;
+    if (Math.abs(dx) > 0.3 || Math.abs(dy) > 0.3 || Math.abs(dr) > 0.3 || ic.alpha < 0.995) {
+      ic.x += dx * ease; ic.y += dy * ease; ic.r += dr * ease;
+      ic.cx = ic.x + ic.w * 0.5; ic.cy = ic.y + ic.h * 0.5;
+      ic.alpha = Math.min(1, (ic.alpha || 1) + dt * 0.7);       // yeni simgenin bitkileri yavaşça büyür
+      moved = true;
+    } else { ic.x = ic.tx; ic.y = ic.ty; ic.cx = ic.tcx; ic.cy = ic.tcy; ic.r = ic.tr; ic.alpha = 1; }
   }
-  if (moved || terrainDirty) { rebuildTerrainCache(); terrainDirty = false; }
+  if (moved || terrainDirty) { rebuildTerrainCache(); terrainDirty = false; glDirty = true; }
 }
 
 /* ============================================================================
@@ -280,7 +281,7 @@ function computeSDF() {
       for (let i = 0; i < currentIcons.length; i++) {
         const ic = currentIcons[i];
         const dx = px - ic.cx, dy = py - ic.cy;
-        const rad = params.islandMargin * (ic.alpha || 1);
+        const al = ic.alpha === undefined ? 1 : ic.alpha, rad = params.islandMargin * al * al * (3 - 2 * al);   // yumuşak büyüme
         const cut = rad + 230;                                      // uzak simgenin etkisi önemsiz
         if (Math.abs(dx) > ic.w * 0.28 + cut || Math.abs(dy) > ic.h * 0.3 + cut) continue;
         const qx = Math.abs(dx) - ic.w * 0.28, qy = Math.abs(dy) - ic.h * 0.30;
@@ -304,31 +305,57 @@ const FS = `#version 300 es
 precision highp float;
 uniform vec2 uCss, uRes; uniform float uTime, uFlow; uniform vec2 uSdfN; uniform float uCell;
 uniform sampler2D uSdf;
-uniform vec3 uDeep, uMid, uShallow, uReef, uGlow; uniform vec3 uMoss[7]; uniform vec2 uSun;
+uniform vec3 uDeep, uMid, uShallow, uReef, uGlow, uLum; uniform vec3 uPlant[8]; uniform vec2 uSun;
 out vec4 o;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h21(i), h21(i + vec2(1., 0.)), f.x), mix(h21(i + vec2(0., 1.)), h21(i + 1.), f.x), f.y); }
 float fbm(vec2 p){ return vn(p) * .55 + vn(p * 2.03) * .3 + vn(p * 4.07) * .15; }
 float sdf(vec2 p){ return textureLod(uSdf, p / (uCell * uSdfN), 0.).r; }
-vec3 moss(float t){ t = clamp(t, 0., .999) * 6.; int i = int(floor(t)); return mix(uMoss[i], uMoss[i + 1], fract(t)); }
-// Ot tutamları: her tutam merkezden yayılan, kavisli, boyu farklı yapraklar (üstten bakış). x: yaprak maskesi, y: uca doğru açılma, z: tutam rastgelesi
-vec3 tuft(vec2 p, float cell, float reach){
-  vec2 g = p / cell, ig = floor(g);
-  float best = 1e9; vec2 bc = vec2(0.); float bh = 0.;
+vec3 pcol(float t){ return uPlant[int(clamp(floor(t * 8.), 0., 7.))] * uLum; }
+// Üstten bakılan akvaryum bitkisi: merkezden yayılan yapraklar. Tür: 0 çim, 1 geniş yaprak rozeti, 2 saplı bitki, 3 püskül, 4 yuvarlak yapraklı halı bitkisi
+float plantMask(vec2 p, vec2 c, float cs, float dens, out vec3 rgb, out float z){
+  float h = h21(c + 3.7);
+  vec2 ctr = (c + .1 + .8 * vec2(h21(c + 1.3), h21(c + 9.1))) * cs;
+  vec2 d = p - ctr; float r = length(d);
+  float reach = cs * (.62 + .5 * h);
+  z = h21(c + 2.2); rgb = vec3(0.);
+  if (r > reach) return 0.;
+  float vc = sdf(ctr) + (vn(ctr * .05) - .5) * 18.;
+  if (h21(c + 6.1) > dens * smoothstep(-16., 18., vc)) return 0.;     // kıyıda seyrek tek tek bitkiler, içeride sık
+  float type = floor(h21(c + 5.5) * 5.);
+  float nb = 6., wk = .3, lenv = .5;
+  if (type < 1.) { nb = 8. + floor(h * 8.); wk = .05; lenv = .85; }
+  else if (type < 2.) { nb = 5. + floor(h * 4.); wk = .3; lenv = .6; }
+  else if (type < 3.) { nb = 12. + floor(h * 8.); wk = .13; lenv = .65; }
+  else if (type < 4.) { nb = 34.; wk = .02; lenv = .9; }
+  else { nb = 6.; wk = .42; lenv = .3; }
+  float a = atan(d.y, d.x) / 6.2832 * nb + h * 13. + r / cs * (h - .5) * 2.4;       // hafif kıvrım
+  float k = floor(a), fr = fract(a) - .5;
+  float lat = abs(sin(fr * 6.2832 / nb)) * r;
+  float len = reach * ((type > 2. && type < 4.) ? .92 : lenv + (1. - lenv) * h21(vec2(k, h * 91.)));
+  float t = r / len;
+  if (t > 1.) return 0.;
+  float lw = (type < 1. ? wk * len * (1. - t) : wk * len * pow(max(sin(3.1416 * t), 0.), type > 3. ? .5 : .8)) + .45;
+  float m = smoothstep(lw, lw * .55, lat);
+  float zone = fbm(ctr * .006 + 7.);
+  rgb = pcol(fract(zone * 2.3 + h * .3));                                            // bölgesel renk: yeşil, kırmızı, turuncu, zeytin
+  rgb *= mix(.66, 1.22, t) * (1. + .2 * smoothstep(lw * .35, 0., lat));
+  if (type > 2. && type < 3.9 && r < cs * .1) { rgb = pcol(.7); m = 1.; }           // püskülün turuncu merkezi
+  rgb *= mix(.7, 1., smoothstep(.15, .75, m));
+  return m;
+}
+vec4 plantLayer(vec2 p, float cs, float dens){
+  vec2 ig = floor(p / cs);
+  vec4 best = vec4(0.); float bz = -1.;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 c = ig + vec2(float(x), float(y)); float h = h21(c + 7.);
-    vec2 pt = c + vec2(.15 + .7 * h21(c + 1.3), .15 + .7 * h21(c + 9.1));
-    float d = distance(g, pt); if (d < best) { best = d; bc = pt; bh = h; }
+    vec3 rgb; float z; float m = plantMask(p, ig + vec2(float(x), float(y)), cs, dens, rgb, z);
+    if (m < .03) continue;
+    float na = best.a + m * (1. - best.a);
+    if (z > bz) { best = vec4(mix(best.rgb, rgb, m), na); bz = z; }
+    else best = vec4((best.rgb * best.a + rgb * m * (1. - best.a)) / na, na);
   }
-  vec2 dv = g - bc;
-  float nb = 5. + floor(bh * 6.);
-  float a = atan(dv.y, dv.x) / 6.2832 * nb + bh * 13. + best * (bh - .5) * 3.2;   // kıvrım
-  float k = floor(a), fr = fract(a);
-  float len = reach * (.35 + .8 * h21(vec2(k, bh * 91.)));                       // kısalı uzunlu
-  float w = .16 * (1. - best / len);
-  float m = best < len ? smoothstep(w, w * .35, abs(fr - .5)) : 0.;
-  return vec3(m, best / len, bh);
+  return best;
 }
 void main(){
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) * (uCss / uRes);
@@ -344,32 +371,20 @@ void main(){
   float l2 = 1. - min(1., abs(vn(q * 2.1 + vec2(9. - t * .7, t * .25)) - vn(q * 2.2 + vec2(70. + t * .4, -t * .5))) / .022);
   float nearK = min(1., d / 40.), farK = 1. - min(.55, max(0., d - 100.) / 220.);
   water += uGlow * (l1 * .07 + l2 * .04) * nearK * farK * uFlow;                           // akan su çizgileri
-  water += uGlow * smoothstep(.58, .9, vn(p * .011 + uTime * vec2(.04, .025))) * .035 * uFlow;   // geniş ışık lekeleri
-  water *= 1. - .4 * exp(min(vv, 0.) / 9.);                                                // yosunun suya düşen koyu gölgesi
-  vec2 sg = floor(p / 3.5);                                                                  // kıyıda yüzen küçük yosun parçaları
-  float band = smoothstep(-34., -4., vv) * (1. - smoothstep(-3., 3., vv));
-  float speck = step(1. - .1 * band, h21(sg + 3.)) * smoothstep(.5, .12, length(fract(p / 3.5) - .5));
-  water = mix(water, moss(.3 + .6 * h21(sg)) * 1.1, speck * .85);
-
-  // Yosun zemini: koyu alt katman + büyük ve küçük ot tutamları (yalnız kara ve kıyı çevresinde hesaplanır; açık su ucuz kalır)
+  water *= 1. - .22 * exp(min(vv, 0.) / 9.);
   vec3 outc = water;
-  if (vv > -12.) {
-    float pch = fbm(p * .011 + 3.);
-    vec3 col = moss(pch * .8) * .7 * (.7 + .3 * fbm(p * .09));
-    vec3 t2 = tuft(p + 40., 7., .9), t1 = tuft(p, 15., .95);
-    vec3 c2 = moss(clamp(pch * 1.1 + t2.z * .45, 0., 1.)) * mix(.85, 1.5, t2.y);
-    vec3 c1 = moss(clamp(pch * 1.15 + t1.z * .5, 0., 1.)) * mix(.75, 1.7, t1.y);
-    float feather = smoothstep(-10., -2., vv);                                                 // tutamlar kıyıdan suya biraz taşar
-    float baseA = smoothstep(-1.5, 2.5, vv);
-    col = mix(col, c2, t2.x * .92);
-    col = mix(col, c1, t1.x);
-    col *= .97 + .06 * h21(floor(p * 1.5));
-    vec2 gd = vec2(sdf(p + vec2(uCell, 0.)) - sdf(p - vec2(uCell, 0.)), sdf(p + vec2(0., uCell)) - sdf(p - vec2(0., uCell)));
-    col *= 1. + dot(normalize(gd + 1e-4), uSun) * .12 * (1. - smoothstep(0., 30., vv));
-    col *= mix(.55, 1., smoothstep(0., 24., vv));                                              // kıyıya doğru koyulaşır
-    outc = mix(water, col, baseA);
-    outc = mix(outc, c2, t2.x * feather * (1. - baseA) * .8);
-    outc = mix(outc, c1, t1.x * feather * (1. - baseA) * .9);
+  if (vv > -14.) {
+    // Zemin: koyu çakıl; bitkilerin arası görünür. Kıyıda zemin yok, bitkiler suyun içinde tek tek durur
+    vec3 sub = mix(vec3(.05, .04, .03), vec3(.15, .12, .09), vn(p * .18)) * (uLum * .8 + .2);
+    outc = mix(water, sub, smoothstep(16., 52., vv) * .92);
+    vec4 b3 = plantLayer(p, 8., .95);                                                   // halı bitkileri
+    vec4 b2 = plantLayer(p, 15., .9);                                                   // orta bitkiler
+    vec4 b1 = plantLayer(p, 28., .8);                                                   // büyük bitkiler
+    outc = mix(outc, b3.rgb * .85, b3.a);
+    outc = mix(outc, outc * .75, b2.a * .5);
+    outc = mix(outc, b2.rgb, b2.a);
+    outc = mix(outc, outc * .7, b1.a * .5);
+    outc = mix(outc, b1.rgb * 1.05, b1.a);
   }
   o = vec4(outc, 1.);
 }`;
@@ -514,7 +529,8 @@ function updateEntities(dt, time) {
   }
 
   // Kabarcıklar: göletin dibinden ve balıkların ağzından çıkar, yukarı yüzeye doğru büyür, savrulur ve patlar
-  if (bubbles.length < 70 && Math.random() < dt * 5) {
+  if (FL.lively === 0) bubbles.length = 0;
+  if (FL.lively > 0 && bubbles.length < 70 && Math.random() < dt * 5) {
     const bx = Math.random() * width, by = Math.random() * height;
     if (sampleSDF(bx, by) < -30) {
       const n = 1 + (Math.random() * 4 | 0);
@@ -549,7 +565,7 @@ function updateEntities(dt, time) {
       const [gx, gy] = sampleSDFGradient(aheadX, aheadY);
       const escapeAng = Math.atan2(-gy, -gx);
       k.targetAng = escapeAng + (Math.sin(time + k.seed) * 0.35);
-    } else if (ptr.on && baits.length === 0 && performance.now() - ptr.seen < 1500 && Math.hypot(k.x - ptr.x, k.y - ptr.y) < 120) {
+    } else if (ptr.on && baits.length === 0 && performance.now() - ptr.seen < 8000 && Math.hypot(k.x - ptr.x, k.y - ptr.y) < 120) {
       // İmleç yaklaşınca koi ürker ve uzaklaşır
       k.targetAng = Math.atan2(k.y - ptr.y, k.x - ptr.x) + Math.sin(time * 2 + k.seed) * 0.25;
       k.scared = 1;
@@ -590,9 +606,12 @@ function updateEntities(dt, time) {
     k.scared = 0;
 
     // Sıkışma: iki ada ya da ada ile ekran kenarı arasında kalan balık 1,5 sn'de yerinden oynamıyorsa açık suya yeniden bırakılır
+    if (k.vis === undefined) k.vis = 1;
+    if (k.rs) { k.vis -= dt * 2.2; if (k.vis <= 0) { respawnKoi(k); k.rs = false; k.vis = 0; } }   // sönerek kaybolur, açık suda belirir
+    else if (k.vis < 1) k.vis = Math.min(1, k.vis + dt * 1.6);
     k.chkT = (k.chkT || 0) + dt;
-    if (k.chkT > 1.5) {
-      if (k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) respawnKoi(k);
+    if (k.chkT > 3) {
+      if (!k.rs && baits.length === 0 && k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) k.rs = true;
       k.chkX = k.x; k.chkY = k.y; k.chkT = 0;
     }
     const prevX = k.x, prevY = k.y;
@@ -692,6 +711,7 @@ function drawKoi(c, k, pal, isShadow) {
   const tailRGB = k.pattern.tail || "255,255,255";
 
   c.save();
+  c.globalAlpha = k.vis === undefined ? 1 : Math.max(0, k.vis);
   c.lineJoin = "round";
   c.lineCap = "round";
   const headAng = Math.atan2(sp[0].y - sp[1].y, sp[0].x - sp[1].x);
@@ -855,6 +875,9 @@ function drawFlow(time, pal) {
   ctx.restore();
 }
 
+// Akvaryum bitki renkleri: açık yeşil, yeşil, koyu yeşil, zeytin, pas, turuncu, kırmızı kahve, sarı; ışığa göre çarpan
+const PLANT_COLORS = ["#b9e04a", "#6fc23d", "#3a9a3c", "#a3a83e", "#c0583a", "#e0873a", "#9c4a3a", "#ecc84e"];
+const PLANT_LUM = { day: [1, 1, 1], sunset: [0.92, 0.8, 0.66], night: [0.42, 0.55, 0.58] };
 function glInit() {
   try {
     gl = glCanvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "low-power" });
@@ -870,7 +893,7 @@ function glInit() {
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(glProg, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["uCss", "uRes", "uTime", "uFlow", "uSdfN", "uCell", "uSdf", "uDeep", "uMid", "uShallow", "uReef", "uGlow", "uMoss", "uSun"]) U[n] = gl.getUniformLocation(glProg, n);
+    for (const n of ["uCss", "uRes", "uTime", "uFlow", "uSdfN", "uCell", "uSdf", "uDeep", "uMid", "uShallow", "uReef", "uGlow", "uLum", "uPlant", "uSun"]) U[n] = gl.getUniformLocation(glProg, n);
     sdfTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, sdfTex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -894,7 +917,7 @@ function renderGL(time, pal) {
   if (!c) {
     const n = a => a.map(v => v / 255);
     c = _palGL[params.timeOfDay] = { deep: n(pal.deep), mid: n(pal.mid), shallow: n(pal.shallow), reef: n(pal.reef), glow: n(hexToRgb(pal.glow)),
-      moss: pal.moss.flatMap(h => n(hexToRgb(h))) };
+      plant: PLANT_COLORS.flatMap(h => n(hexToRgb(h))), lum: PLANT_LUM[params.timeOfDay] || [1, 1, 1] };
   }
   gl.viewport(0, 0, glCanvas.width, glCanvas.height);
   gl.useProgram(glProg);
@@ -902,7 +925,7 @@ function renderGL(time, pal) {
   gl.uniform1f(U.uTime, time); gl.uniform1f(U.uFlow, Math.min(1.6, params.waveIntensity));
   gl.uniform2f(U.uSdfN, sdfW, sdfH); gl.uniform1f(U.uCell, SDF_SCALE);
   gl.uniform3fv(U.uDeep, c.deep); gl.uniform3fv(U.uMid, c.mid); gl.uniform3fv(U.uShallow, c.shallow);
-  gl.uniform3fv(U.uReef, c.reef); gl.uniform3fv(U.uGlow, c.glow); gl.uniform3fv(U.uMoss, c.moss);
+  gl.uniform3fv(U.uReef, c.reef); gl.uniform3fv(U.uGlow, c.glow); gl.uniform3fv(U.uPlant, c.plant); gl.uniform3fv(U.uLum, c.lum);
   gl.uniform2f(U.uSun, pal.sunDir[0], pal.sunDir[1]);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex); gl.uniform1i(U.uSdf, 0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -922,7 +945,7 @@ function generateLilyPads() {
 
 function renderScene(time) {
   const pal = PALETTES[params.timeOfDay] || PALETTES.night;
-  if (gl) renderGL(time, pal);
+  if (gl && (glDirty || (glTick++ & 1) === 0) && (FL.lively > 0 || glDirty)) { renderGL(animT, pal); glDirty = false; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (!gl) { ctx.fillStyle = `rgb(${pal.mid[0]},${pal.mid[1]},${pal.mid[2]})`; ctx.fillRect(0, 0, width, height); }
@@ -986,10 +1009,10 @@ function handleResize() {
   const rect = document.documentElement.getBoundingClientRect();
   width = rect.width || window.innerWidth || 1920;
   height = rect.height || window.innerHeight || 1080;
-  dpr = Math.min(window.devicePixelRatio || 1, 2) * (PREVIEW ? 0.6 : FL.res);
+  dpr = Math.min(window.devicePixelRatio || 1, 1.5) * (PREVIEW ? 0.6 : FL.res);
   mainCanvas.width = Math.round(width * dpr);
   mainCanvas.height = Math.round(height * dpr);
-  const gs = Math.min(dpr, 1.25);                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
+  const gs = Math.min(dpr, 1.0);                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
   glCanvas.width = Math.round(width * gs);
   glCanvas.height = Math.round(height * gs);
   generateLilyPads();
@@ -1033,6 +1056,7 @@ function loop(now) {
   lastFrameTime = now - (elapsed % frameInterval);
 
   const time = (now - startTime) * 0.001;
+  if (FL.lively > 0) animT += dt;
   stepIconInterpolation(dt);
   updateEntities(dt, time);
   renderScene(time);
@@ -1078,6 +1102,7 @@ const TIME_MODES = ["night", "sunset", "day"];
 
 function applyParams(newParams) {
   if (!newParams || typeof newParams !== "object") return;
+  glDirty = true;
   let needRebuild = false;
   let adaptiveChanged = false;
   for (const k of Object.keys(newParams)) {
@@ -1108,8 +1133,9 @@ function applyParams(newParams) {
 // Flowers ayarları: time (Otomatik, Gündüz, Akşam, Gece), lively (Yok, Az, Normal, Çok), fps, cap30, res, sun
 // Varsayılanlar themes.json'daki default değerleriyle aynı kalmalı
 const FL = { time: 3, lively: 2, res: 1 };
+let animT = 0, glDirty = true, glTick = 0;   // animT: su zamanı (Yok seçilince durur)
 const FL_DEFAULTS = Object.assign({}, FL);
-const LIVELY = [{ koiCount: 8 }, { koiCount: 16 }, { koiCount: 28 }, { koiCount: 44 }];
+const LIVELY = [{ koiCount: 0 }, { koiCount: 16 }, { koiCount: 28 }, { koiCount: 44 }];
 let flFps = 30, flCap30 = true;
 function syncPhase() {
   const art = document.getElementById("art");

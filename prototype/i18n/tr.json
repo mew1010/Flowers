@@ -148,12 +148,12 @@
       }
     },
     "koi": {
-      "name": "Koi",
-      "desc": "Karanlık bir gölette koi balıkları yüzer; simgeleriniz yosun kaplı adaların üstünde durur",
+      "name": "Akvaryum",
+      "desc": "Simgelerinizin çevresinde rengârenk akvaryum bitkileri büyür; aralarında koi ve japon balıkları yüzer",
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Günün saati", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "lively": {"label": "Canlılık", "hint": "Gölette yüzen koi sayısı", "options": ["Yok", "Az", "Normal", "Çok"]}
+        "lively": {"label": "Canlılık", "hint": "Akvaryumda yüzen balık sayısı; Yok seçilince yalnız durağan bitkiler kalır", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     }
   }
