@@ -39,6 +39,7 @@
     "updateLatest": "Flowers {version} is up to date.",
     "updateFailedTitle": "Update not completed",
     "updateCheckFailedTitle": "Couldn't check for updates",
+    "previewLabel": "Desktop preview",
     "livePreview": "Live preview",
     "autosave": "Changes are saved automatically and applied to your desktop right away",
     "soundMute": "Mute sound",

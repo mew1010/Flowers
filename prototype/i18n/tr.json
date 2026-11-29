@@ -39,6 +39,7 @@
     "updateLatest": "Flowers {version} güncel.",
     "updateFailedTitle": "Güncelleme tamamlanamadı",
     "updateCheckFailedTitle": "Güncellemeler denetlenemedi",
+    "previewLabel": "Masaüstü önizleme",
     "livePreview": "Canlı önizleme",
     "autosave": "Değişiklikler otomatik kaydedilir ve hemen masaüstünüze uygulanır",
     "soundMute": "Sesi kapat",
