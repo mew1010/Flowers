@@ -31,6 +31,7 @@ canvas{position:fixed;top:0;left:0;width:100%;height:100%;display:block;pointer-
 <body>
 <div id="art"><canvas id="glCanvas"></canvas><canvas id="mainCanvas"></canvas></div>
 <script src="daylight.js"></script>
+<script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
 <div id="ui-layer"></div>
 <div id="ctrl-bar" class="hidden">
@@ -192,8 +193,12 @@ function normalizeIconRect(r, idx) {
   return { id: r.id || `ico_${idx}`, x, y, w, h, cx, cy, r: Math.max(w, h) * 0.48 + params.islandMargin };
 }
 
+let lastIconsKey = "";
 function setIconsInput(rawList) {
   if (!Array.isArray(rawList)) return;
+  const key = rawList.map(r => [r.x, r.y, r.w, r.h].map(v => Math.round(v || 0)).join(",")).join(";");
+  if (key === lastIconsKey && currentIcons.length) return;   // simgeler aynı: yeniden hesaplama yok
+  lastIconsKey = key;
   targetIcons = rawList.map((r, i) => normalizeIconRect(r, i));
   if (currentIcons.length === 0) {
     currentIcons = targetIcons.map(o => ({ ...o, alpha: 1 }));
@@ -298,7 +303,10 @@ function rebuildTerrainCache() { computeSDF(); uploadSDF(); }
 
 /* ---------- WebGL2: su, akış ve yosun ---------- */
 let gl = null, progStatic = null, progFrame = null, sdfTex = null, sdfTexW = 0, sdfTexH = 0;
-let fbo = null, fboTex = null, fboW = 0, fboH = 0, staticDirty = true;
+// Durağan katman iki tampondadır: ekranda öndeki gösterilir, arkadaki şeritler hâlinde birkaç karede çizilir, bitince yer değiştirir.
+// Böylece bitki/kum yeniden çizimi ekran kartını tek karede kilitlemez (balıklar duraklamaz)
+let fbos = [], fboTexs = [], front = 0, fboW = 0, fboH = 0, staticDirty = true, stripJob = -1;
+const STRIPS = 6;
 const US = {}, UF = {};
 const VS = `#version 300 es
 layout(location = 0) in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
@@ -1179,8 +1187,8 @@ function glInit() {
     const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; };
-    sdfTex = tex(); fboTex = tex(); fbo = gl.createFramebuffer();
-    sdfTexW = sdfTexH = fboW = fboH = 0; staticDirty = true;
+    sdfTex = tex(); fboTexs = [tex(), tex()]; fbos = [gl.createFramebuffer(), gl.createFramebuffer()];
+    sdfTexW = sdfTexH = fboW = fboH = 0; staticDirty = true; stripJob = -1; front = 0;
     return true;
   } catch (e) { console.error(e); gl = null; return false; }
 }
@@ -1197,28 +1205,40 @@ const _plantRGB = PLANT_COLORS.flatMap(h => hexToRgb(h).map(v => v / 255));
 function renderGL(time, pal) {
   if (!gl || !sdfW) return;
   const W2 = glCanvas.width, H2 = glCanvas.height, w = WATER[params.timeOfDay] || WATER.night;
+  let first = false;
   if (fboW !== W2 || fboH !== H2) {
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fboTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W2, H2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTex, 0);
-    fboW = W2; fboH = H2; staticDirty = true;
+    for (let i = 0; i < 2; i++) {
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fboTexs[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W2, H2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos[i]);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboTexs[i], 0);
+    }
+    fboW = W2; fboH = H2; staticDirty = true; stripJob = -1; first = true;   // ilk çizim tek seferde (ekran boş kalmasın)
   }
-  gl.viewport(0, 0, W2, H2);
-  if (staticDirty) {                                         // taban ve bitkiler yalnız değişince
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  if (staticDirty && stripJob < 0) { stripJob = 0; staticDirty = false; }
+  if (stripJob >= 0) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos[1 - front]);
+    gl.viewport(0, 0, W2, H2);
     gl.useProgram(progStatic);
     gl.uniform2f(US.uCss, width, height); gl.uniform2f(US.uRes, W2, H2);
     gl.uniform2f(US.uSdfN, sdfW, sdfH); gl.uniform1f(US.uCell, SDF_SCALE);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex); gl.uniform1i(US.uSdf, 0);
     gl.uniform3fv(US.uPlant, _plantRGB); gl.uniform3fv(US.uLum, w.lum);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    staticDirty = false;
+    gl.enable(gl.SCISSOR_TEST);
+    const n = first ? STRIPS : 1;
+    for (let j = 0; j < n && stripJob < STRIPS; j++, stripJob++) {
+      const y0 = Math.floor(H2 * stripJob / STRIPS), y1 = Math.floor(H2 * (stripJob + 1) / STRIPS);
+      gl.scissor(0, y0, W2, y1 - y0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    if (stripJob >= STRIPS) { front = 1 - front; stripJob = -1; }
   }
+  gl.viewport(0, 0, W2, H2);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.useProgram(progFrame);
   gl.uniform2f(UF.uCss, width, height); gl.uniform2f(UF.uRes, W2, H2);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fboTex); gl.uniform1i(UF.uStatic, 1);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fboTexs[front]); gl.uniform1i(UF.uStatic, 1);
   gl.uniform1f(UF.uTime, time); gl.uniform1f(UF.uFlow, Math.min(1.6, params.waveIntensity));
   gl.uniform1f(UF.uTintA, w.tintA); gl.uniform3fv(UF.uTint, w.tint); gl.uniform3fv(UF.uCaus, w.caus);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1241,9 +1261,10 @@ function generateLilyPads() {
 const DECOR_SLOTS = ["ship", "star", "rock", "chest", "wood", "star", "shell", "amphora", "shell", "star", "rock"];
 const DECOR_R = { ship: 150, star: 26, rock: 52, chest: 34, wood: 85, shell: 12, amphora: 40 };
 let decor = [], decorPlanAt = 0;
+const decorCache = new Map();   // yuva başına bir kez çizilir; süs yer değiştirince aynı görsel kullanılır
 // Süs çizimi: nesne gölgesiz çizilir, piksel piksel eskitilir (leke, kir, yosun), sonra kuma düşen gölgeyle birleştirilir
 function sprite(w, h, draw, tex) {
-  const k = 2, W = Math.ceil(w * k), H = Math.ceil(h * k);
+  const k = 1.5, W = Math.ceil(w * k), H = Math.ceil(h * k);
   const obj = document.createElement("canvas"); obj.width = W; obj.height = H;
   const g = obj.getContext("2d");
   g.scale(k, k); g.translate(w / 2, h / 2);
@@ -1297,7 +1318,7 @@ function woodPattern(seed, base) {
 }
 // Kaya: yükseklik haritasından piksel piksel ışıklandırılmış, düzensiz biçimli taşlar; çatlak, mineral damarı, tepede yosun
 function rockSprite(seed, w, h) {
-  const R = rnd(seed), k = 2, W = Math.ceil(w * k), H = Math.ceil(h * k);
+  const R = rnd(seed), k = 1.5, W = Math.ceil(w * k), H = Math.ceil(h * k);
   const n = 2 + ((R() * 3) | 0), bs = [];
   for (let i = 0; i < n; i++) bs.push({ cx: W / 2 + (R() - 0.5) * W * 0.4, cy: H / 2 + (R() - 0.5) * H * 0.35, rx: W * (0.16 + R() * 0.16), ry: H * (0.18 + R() * 0.18), a: R() * 3.14, tone: [[120, 116, 108], [104, 96, 86], [138, 132, 122], [92, 90, 92]][(R() * 4) | 0], s: R() * 100 });
   const hgt = new Float32Array(W * H), owner = new Int8Array(W * H).fill(-1);
@@ -1526,7 +1547,7 @@ function planDecor() {
     for (let a = 0; a < 60; a++) {
       const x = hash2(slot * 97 + a, 811) * width, y = hash2(slot * 97 + a, 812) * height;
       if (decorFits(x, y, r, null)) {
-        decor.push({ slot, type, x, y, r, a: 0, rot: (hash2(slot, a) - 0.5) * 0.6, sp: makeDecor(type, slot * 131 + a * 7 + 3) });
+        decor.push({ slot, type, x, y, r, a: 0, rot: (hash2(slot, a) - 0.5) * 0.6, sp: decorCache.get(slot) || null });
         break;
       }
     }
@@ -1534,8 +1555,12 @@ function planDecor() {
 }
 function updateDecor(dt) {
   if (decorPlanAt && performance.now() > decorPlanAt) { decorPlanAt = 0; planDecor(); }
+  // Görseller karede en çok bir tane üretilir (ana iş parçacığı uzun süre kilitlenmez)
+  const need = decor.find(d => !d.sp && !d.dying);
+  if (need) { if (!decorCache.has(need.slot)) decorCache.set(need.slot, makeDecor(need.type, need.slot * 131 + 3)); need.sp = decorCache.get(need.slot); }
   for (let i = decor.length - 1; i >= 0; i--) {
     const d = decor[i];
+    if (!d.sp) continue;
     d.a = d.dying ? d.a - dt * 1.2 : Math.min(1, d.a + dt * 0.8);
     if (d.dying && d.a <= 0) decor.splice(i, 1);
     else if (!d.dying && (d.type === "ship" || d.type === "chest") && FL.lively > 0 && Math.random() < dt * (d.type === "ship" ? 1.4 : 0.6)) {
@@ -1546,7 +1571,7 @@ function updateDecor(dt) {
 window.__decor = () => decor.map(d => ({ t: d.type, x: d.x, y: d.y, r: d.r }));   // deneme için
 function drawDecor() {
   for (const d of decor) {
-    if (d.a <= 0) continue;
+    if (d.a <= 0 || !d.sp) continue;
     ctx.save();
     ctx.globalAlpha = d.a;
     ctx.translate(d.x, d.y); ctx.rotate(d.rot);
@@ -1557,7 +1582,7 @@ function drawDecor() {
 
 function renderScene(time) {
   const pal = PALETTES[params.timeOfDay] || PALETTES.night;
-  if (gl && (glDirty || (glTick++ & 1) === 0) && (FL.lively > 0 || glDirty)) { renderGL(animT, pal); glDirty = false; }
+  if (gl && (glDirty || stripJob >= 0 || staticDirty || (glTick++ & 1) === 0) && (FL.lively > 0 || glDirty || stripJob >= 0 || staticDirty)) { renderGL(animT, pal); glDirty = false; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (!gl) { ctx.fillStyle = `rgb(${pal.mid[0]},${pal.mid[1]},${pal.mid[2]})`; ctx.fillRect(0, 0, width, height); }
@@ -1608,7 +1633,7 @@ function handleResize() {
   dpr = Math.min(window.devicePixelRatio || 1, 1.5) * (PREVIEW ? 0.6 : FL.res);
   mainCanvas.width = Math.round(width * dpr);
   mainCanvas.height = Math.round(height * dpr);
-  const gs = Math.min(dpr, 1.5);                       // taban ve bitkiler saklandığı için her kare yalnız su ışığı hesaplanır                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
+  const gs = Math.min(dpr, 1.25);                       // taban ve bitkiler saklandığı için her kare yalnız su ışığı hesaplanır                      // su ve yosun gölgelendiricisi en çok 1,25 kat çözünürlükte (iç grafikte yük)
   glCanvas.width = Math.round(width * gs);
   glCanvas.height = Math.round(height * gs);
   generateLilyPads();
@@ -1699,7 +1724,8 @@ const TIME_MODES = ["night", "sunset", "day"];
 
 function applyParams(newParams) {
   if (!newParams || typeof newParams !== "object") return;
-  glDirty = true; staticDirty = true;
+  glDirty = true;
+  const prevTime = params.timeOfDay;
   let needRebuild = false;
   let adaptiveChanged = false;
   for (const k of Object.keys(newParams)) {
@@ -1720,6 +1746,8 @@ function applyParams(newParams) {
   if (adaptiveChanged) {
     setIconsInput(params.adaptive === 0 ? [] : lastHostRawIcons);
   }
+  if (params.timeOfDay !== prevTime) staticDirty = true;   // bitki ve kum rengi yalnız saat değişince yenilenir
+  if (!["islandMargin", "bridgeDistance", "sakuraDensity"].some(k => k in newParams)) needRebuild = false;   // saat değişimi kıyıyı değiştirmez
   if (needRebuild) {
     for (const ic of currentIcons) ic.tr = Math.max(ic.w, ic.h) * 0.48 + params.islandMargin;
     terrainDirty = true;

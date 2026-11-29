@@ -1,15 +1,15 @@
-/* Tema sesleri: internet yok; sahil ve Maldivler dalgası sounds/sea.mp3 kaydıdır, diğer sesler WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
+/* Tema sesleri: internet yok; sahil ve Maldivler dalgası sounds/sea.mp3, akvaryum fokurtusu sounds/aquarium.mp3 kaydıdır, diğer sesler WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = 180; hp.Q.value = 0.6;
@@ -107,6 +107,8 @@
     if (theme === 'sea') {                                        // sahil ve Maldivler
       ready = recording('sounds/sea.mp3', 0.15, 0.87).catch(err => console.warn('Dalga kaydı yüklenemedi', err));
       every(6, 16, 'any', t => gull(t, 2), 4);                    // martılar gece de öter; dalganın üstünde duyulsun
+    } else if (theme === 'aquarium') {                            // akvaryum: hava taşının fokurtusu (motor uğultusu ve vınlama kayıttan ayıklandı)
+      ready = recording('sounds/aquarium.mp3', 0.22, 1).catch(err => console.warn('Akvaryum kaydı yüklenemedi', err));
     } else if (theme === 'meadow') {
       every(1.2, 5, 'day', t => songbird(t, master), 2);
       crickets();
