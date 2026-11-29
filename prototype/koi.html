@@ -106,7 +106,7 @@ let rafId = 0;
 let isHosted = false;
 let width = window.innerWidth || 1920;
 let height = window.innerHeight || 1080;
-let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
 function createGlowSprite(innerColor, midColor, outerColor) {
   const size = 64;
@@ -226,6 +226,7 @@ function setIconsInput(rawList) {
   }
 }
 
+let finePending = false;
 function stepIconInterpolation(dt) {
   let moved = false;
   const speed = Math.min(1, dt * 6.5);
@@ -245,10 +246,8 @@ function stepIconInterpolation(dt) {
       }
     }
   }
-  if (moved || terrainDirty) {
-    rebuildTerrainCache();
-    terrainDirty = false;
-  }
+  if (moved) { rebuildTerrainCache(false); terrainDirty = false; finePending = true; }
+  else if (terrainDirty || finePending) { rebuildTerrainCache(true); terrainDirty = false; finePending = false; }
 }
 
 /* ============================================================================
@@ -269,7 +268,7 @@ function sampleSDFGradient(px, py) {
   return [dx / len, dy / len];
 }
 
-function rebuildTerrainCache() {
+function rebuildTerrainCache(fine = true) {
   if (width <= 0 || height <= 0) return;
   sdfW = Math.ceil(width / SDF_SCALE);
   sdfH = Math.ceil(height / SDF_SCALE);
@@ -304,45 +303,53 @@ function rebuildTerrainCache() {
     }
   }
 
-  // 2. Render Low-Res Pixel Map for Deep Water -> Reef -> Sand -> Mossy Island
+  // 2. Renk haritası: ada hareket ederken hızlı (SDF çözünürlüğü), durulunca ince (2 px; kıyı, yosun ve su bantları keskin)
+  const cs = fine ? 2 : SDF_SCALE;                          // piksel hücresi (CSS px)
+  const pw = Math.ceil(width / cs), ph = Math.ceil(height / cs);
   const offImgCanvas = document.createElement("canvas");
-  offImgCanvas.width = sdfW;
-  offImgCanvas.height = sdfH;
+  offImgCanvas.width = pw;
+  offImgCanvas.height = ph;
   const offCtx = offImgCanvas.getContext("2d");
-  const imgData = offCtx.createImageData(sdfW, sdfH);
+  const imgData = offCtx.createImageData(pw, ph);
   const data = imgData.data;
 
   const sandRGB = hexToRgb(pal.sand);
   const grassOutRGB = hexToRgb(pal.grassOuter);
   const grassInRGB = hexToRgb(pal.grassInner);
+  const inv = 1 / SDF_SCALE;
+  const sdfAt = (u, w) => {                                   // SDF'nin çift doğrusal örneği (u, w: ızgara birimi)
+    const x0 = Math.max(0, Math.min(sdfW - 1, Math.floor(u))), y0 = Math.max(0, Math.min(sdfH - 1, Math.floor(w)));
+    const x1 = Math.min(sdfW - 1, x0 + 1), y1 = Math.min(sdfH - 1, y0 + 1);
+    const fx = Math.max(0, Math.min(1, u - x0)), fy = Math.max(0, Math.min(1, w - y0));
+    const a = sdfGrid[y0 * sdfW + x0], b = sdfGrid[y0 * sdfW + x1], c = sdfGrid[y1 * sdfW + x0], d = sdfGrid[y1 * sdfW + x1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
 
-  for (let gy = 0; gy < sdfH; gy++) {
-    for (let gx = 0; gx < sdfW; gx++) {
-      const idx = gy * sdfW + gx;
-      const v = sdfGrid[idx]; // > 0 is island, < 0 is water
+  for (let py = 0; py < ph; py++) {
+    for (let px = 0; px < pw; px++) {
+      const wx = (px + 0.5) * cs, wy = (py + 0.5) * cs;      // dünya koordinatı (CSS px)
+      const gx = wx * inv, gy = wy * inv;                     // eski SDF hücre birimi: gürültü ölçekleri aynı kalır
+      let v = sdfAt(gx - 0.5, gy - 0.5);                      // > 0 ada, < 0 su
+      if (fine) v += (fbm(wx * 0.05 + 90, wy * 0.05 + 40) - 0.5) * 7 + (valueNoise(wx * 0.22, wy * 0.22) - 0.5) * 2.4;   // kıyı çizgisine ince tırtık
       const n = valueNoise(gx * 0.12, gy * 0.12);
       let r, g, b;
 
       if (v < -95) {
-        // Deep Abyssal Lagoon
         const t = Math.min(1, (-v - 95) / 180);
         r = lerp(pal.mid[0], pal.deep[0], t);
         g = lerp(pal.mid[1], pal.deep[1], t);
         b = lerp(pal.mid[2], pal.deep[2], t);
       } else if (v < -32) {
-        // Mid to Shallow Lagoon
         const t = (v + 95) / 63;
         r = lerp(pal.mid[0], pal.shallow[0], t);
         g = lerp(pal.mid[1], pal.shallow[1], t);
         b = lerp(pal.mid[2], pal.shallow[2], t);
       } else if (v < 0) {
-        // Coral Reef Shelf
         const t = (v + 32) / 32;
         r = lerp(pal.shallow[0], pal.reef[0], t);
         g = lerp(pal.shallow[1], pal.reef[1], t);
         b = lerp(pal.shallow[2], pal.reef[2], t);
       } else if (v < 7) {
-        //Sandy / Pebble Shore
         const t = v / 7;
         r = lerp(pal.reef[0], sandRGB[0], t * 0.85 + 0.15);
         g = lerp(pal.reef[1], sandRGB[1], t * 0.85 + 0.15);
@@ -353,28 +360,34 @@ function rebuildTerrainCache() {
         const f = fbm(gx * 0.075 + 11, gy * 0.075 + 7) * (mn - 1);
         const i0 = Math.min(mn - 2, Math.floor(f)), ft = f - i0;
         const c0 = mossRGB(M, i0), c1 = mossRGB(M, i0 + 1);
-        const grain = (valueNoise(gx * 0.55, gy * 0.55) - 0.5) * 22 + (valueNoise(gx * 1.3 + 40, gy * 1.3) - 0.5) * 12;
-        const edge = Math.min(1, (v - 7) / 24);           // 0: kıyı, 1: iç
+        const grain = (valueNoise(wx * 0.09, wy * 0.09) - 0.5) * 22 + (valueNoise(wx * 0.21 + 40, wy * 0.21) - 0.5) * 12
+          + (fine ? (hash2(px, py) - 0.5) * 14 : 0);
+        const edge = Math.min(1, (v - 7) / 24);
         const dark = lerp(0.55, 1, edge);
         r = (lerp(c0[0], c1[0], ft) + grain) * dark;
         g = (lerp(c0[1], c1[1], ft) + grain) * dark;
         b = (lerp(c0[2], c1[2], ft) + grain * 0.6) * dark;
-        if (v < 14) {                                      // ıslak kıyı şeridi
+        if (v < 14) {
           const w = (14 - v) / 7;
           r = lerp(r, sandRGB[0], w * 0.6); g = lerp(g, sandRGB[1], w * 0.6); b = lerp(b, sandRGB[2], w * 0.6);
         }
       }
 
-      // Subtle directional hill-shading on land
-      if (v > 0 && gx > 0 && gy > 0) {
-        const slope = (sdfGrid[idx] - sdfGrid[ idx - 1 ]) * pal.sunDir[0] + (sdfGrid[idx] - sdfGrid[idx - sdfW]) * pal.sunDir[1];
-        const shade = Math.max(-18, Math.min(18, slope * 2.2));
+      // Kara üstünde yönlü tepe gölgesi
+      if (v > 0) {
+        const ds = SDF_SCALE * 0.5;
+        const sl = (sdfAt(gx - 0.5, gy - 0.5) - sdfAt(gx - 0.5 - 0.5, gy - 0.5)) * pal.sunDir[0] + (sdfAt(gx - 0.5, gy - 0.5) - sdfAt(gx - 0.5, gy - 0.5 - 0.5)) * pal.sunDir[1];
+        const shade = Math.max(-18, Math.min(18, sl * 4.4));
         r = Math.max(0, Math.min(255, r + shade));
         g = Math.max(0, Math.min(255, g + shade));
         b = Math.max(0, Math.min(255, b + shade));
+      } else if (fine && v > -30) {
+        // Sığ suda yumuşak taban dokusu: kum benekleri
+        const sp = (valueNoise(wx * 0.11 + 5, wy * 0.11) - 0.5) * 9 * (1 + v / 30);
+        r += sp * 0.6; g += sp; b += sp * 0.9;
       }
 
-      const p = idx * 4;
+      const p = (py * pw + px) * 4;
       data[p] = r; data[p + 1] = g; data[p + 2] = b; data[p + 3] = 255;
     }
   }
@@ -385,16 +398,16 @@ function rebuildTerrainCache() {
   terrainCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   terrainCtx.imageSmoothingEnabled = true;
   terrainCtx.imageSmoothingQuality = "high";
-  terrainCtx.drawImage(offImgCanvas, 0, 0, width, height);
+  terrainCtx.drawImage(offImgCanvas, 0, 0, pw * cs, ph * cs);
 
   // Yosun tutamları: kara üstüne yüzlerce küçük, farklı yeşil leke (sabit tohum; her kuruluşta aynı)
-  const clumps = Math.min(14000, Math.round(width * height / 220));
+  const clumps = Math.min(30000, Math.round(width * height / (fine ? 90 : 220)));
   for (let i = 0; i < clumps; i++) {
     const px = hash2(i, 301) * width, py = hash2(i, 302) * height;
     const sv = sampleSDF(px, py);
     if (sv < 9) continue;
     const col = pal.moss[Math.floor(hash2(i, 303) * pal.moss.length)];
-    const rad = 1.2 + hash2(i, 304) * 3.6;
+    const rad = 0.9 + hash2(i, 304) * 3.2;
     terrainCtx.globalAlpha = 0.28 + hash2(i, 305) * 0.38;
     terrainCtx.fillStyle = col;
     terrainCtx.beginPath();
@@ -811,57 +824,77 @@ function drawKoi(c, k, pal, isShadow) {
   const sc = k.scale;
   const ox = isShadow ? 6 : 0;
   const oy = isShadow ? 8 : 0;
+  const N = sp.length;
 
   c.save();
-  // Pectoral & Pelvic Fins
+  c.lineJoin = "round";
+  c.lineCap = "round";
+  const headAng = Math.atan2(sp[0].y - sp[1].y, sp[0].x - sp[1].x);
   const finAng = Math.atan2(sp[0].y - sp[2].y, sp[0].x - sp[2].x);
-  const finFlutter = Math.sin(k.swimPhase * 1.3) * 0.22;
-  c.fillStyle = isShadow ? pal.ambientShadow : "rgba(255,255,255,0.65)";
+  const flutter = Math.sin(k.swimPhase * 1.3) * 0.22;
 
+  // Kuyruk: gövde eksenine göre iki loblu, yarı saydam yelpaze
+  const tailAng = Math.atan2(sp[N - 2].y - sp[N - 1].y, sp[N - 2].x - sp[N - 1].x);
+  const sway = Math.sin(k.swimPhase - 2.2) * 5 * sc;
+  const tcx = Math.cos(tailAng), tcy = Math.sin(tailAng);
+  const tx = sp[N - 1].x + ox, ty = sp[N - 1].y + oy;
+  const lobe = (side) => {
+    const ang = tailAng + Math.PI + side * (0.42 + Math.sin(k.swimPhase - 2.2) * 0.12);
+    return { x: tx + Math.cos(ang) * 12 * sc, y: ty + Math.sin(ang) * 12 * sc };
+  };
+  const L1 = lobe(-1), L2 = lobe(1);
+  const tmx = tx - tcx * (7 * sc) - tcy * sway, tmy = ty - tcy * (7 * sc) + tcx * sway;
+  c.beginPath();
+  c.moveTo(sp[N - 2].x + ox, sp[N - 2].y + oy);
+  c.quadraticCurveTo((L1.x + tx) / 2 + tcy * 6 * sc, (L1.y + ty) / 2 - tcx * 6 * sc, L1.x, L1.y);
+  c.quadraticCurveTo(tmx, tmy, L2.x, L2.y);
+  c.quadraticCurveTo((L2.x + tx) / 2 - tcy * 6 * sc, (L2.y + ty) / 2 + tcx * 6 * sc, sp[N - 2].x + ox, sp[N - 2].y + oy);
+  c.closePath();
+  if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); } else {
+    const tg = c.createLinearGradient(tx, ty, tmx, tmy);
+    tg.addColorStop(0, k.pattern.base === "#232a36" ? "rgba(255,120,70,0.92)" : k.pattern.base === "#ff9e2c" ? "rgba(255,170,70,0.92)" : "rgba(255,255,255,0.92)");
+    tg.addColorStop(1, "rgba(255,255,255,0.40)");
+    c.fillStyle = tg; c.fill();
+  }
+
+  // Göğüs yüzgeçleri: kavisli, yarı saydam
   for (const side of [-1, 1]) {
     c.save();
     c.translate(sp[2].x + ox, sp[2].y + oy);
-    c.rotate(finAng + side * (1.1 + finFlutter));
+    c.rotate(finAng + side * (1.0 + flutter));
     c.beginPath();
-    c.ellipse(0, side * 4 * sc, 7.5 * sc, 3.2 * sc, 0, 0, Math.PI * 2);
+    c.moveTo(0, 0);
+    c.quadraticCurveTo(4 * sc, side * 2 * sc, 11 * sc, side * 5 * sc);
+    c.quadraticCurveTo(6 * sc, side * 7 * sc, 0, side * 3 * sc);
+    c.closePath();
+    c.fillStyle = isShadow ? pal.ambientShadow : "rgba(255,255,255,0.58)";
     c.fill();
     c.restore();
   }
 
-  // Compute Left & Right Contour Points along Verlet Spine
-  const leftPts = [], rightPts = [];
-  for (let i = 0; i < sp.length; i++) {
-    let dx, dy;
-    if (i === 0) {
-      dx = sp[0].x - sp[1].x; dy = sp[0].y - sp[1].y;
-    } else {
-      dx = sp[i - 1].x - sp[i].x; dy = sp[i - 1].y - sp[i].y;
-    }
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len, ny = dx / len;
-    const w = BODY_WIDTHS[i] * sc;
-    leftPts.push({ x: sp[i].x + nx * w + ox, y: sp[i].y + ny * w + oy });
-    rightPts.push({ x: sp[i].x - nx * w + ox, y: sp[i].y - ny * w + oy });
+  // Gövde konturu: omurga noktalarından kenar noktaları, yumuşak eğriyle birleştirilir
+  const left = [], right = [];
+  for (let i = 0; i < N; i++) {
+    const a = i === 0 ? sp[0] : sp[i - 1], b = i === 0 ? sp[1] : sp[i];
+    const dx = a.x - b.x, dy = a.y - b.y, len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len, w = BODY_WIDTHS[i] * sc;
+    left.push({ x: sp[i].x + nx * w + ox, y: sp[i].y + ny * w + oy });
+    right.push({ x: sp[i].x - nx * w + ox, y: sp[i].y - ny * w + oy });
   }
-
-  // Draw Body Silhouette
-  c.beginPath();
-  const headAng = Math.atan2(sp[0].y - sp[1].y, sp[0].x - sp[1].x);
-  const noseX = sp[0].x + Math.cos(headAng) * 4.5 * sc + ox;
-  const noseY = sp[0].y + Math.sin(headAng) * 4.5 * sc + oy;
-  c.moveTo(noseX, noseY);
-
-  for (let i = 0; i < leftPts.length; i++) c.lineTo(leftPts[i].x, leftPts[i].y);
-
-  // Flowing Tail Fin
-  const tailAng = Math.atan2(sp[7].y - sp[8].y, sp[7].x - sp[8].x);
-  const tailSway = Math.sin(k.swimPhase - 2.2) * 4 * sc;
-  const tailTipX = sp[8].x - Math.cos(tailAng) * 8 * sc - Math.sin(tailAng) * tailSway + ox;
-  const tailTipY = sp[8].y - Math.sin(tailAng) * 8 * sc + Math.cos(tailAng) * tailSway + oy;
-  c.lineTo(tailTipX, tailTipY);
-
-  for (let i = rightPts.length - 1; i >= 0; i--) c.lineTo(rightPts[i].x, rightPts[i].y);
-  c.closePath();
+  const noseX = sp[0].x + Math.cos(headAng) * 5.5 * sc + ox, noseY = sp[0].y + Math.sin(headAng) * 5.5 * sc + oy;
+  const pts = [{ x: noseX, y: noseY }, ...left, { x: sp[N - 1].x + ox, y: sp[N - 1].y + oy }, ...right.slice().reverse()];
+  const bodyPath = () => {
+    c.beginPath();
+    const m0 = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    c.moveTo(m0.x, m0.y);
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      c.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2);
+    }
+    c.quadraticCurveTo(pts[0].x, pts[0].y, m0.x, m0.y);
+    c.closePath();
+  };
+  bodyPath();
 
   if (isShadow) {
     c.fillStyle = pal.ambientShadow;
@@ -870,30 +903,42 @@ function drawKoi(c, k, pal, isShadow) {
     return;
   }
 
-  c.fillStyle = k.pattern.base;
+  // Gövde: sırtı açık, yanları koyu hafif renk geçişi
+  const bg = c.createLinearGradient(sp[0].x, sp[0].y, sp[N - 1].x, sp[N - 1].y);
+  bg.addColorStop(0, k.pattern.base);
+  bg.addColorStop(1, k.pattern.base);
+  c.fillStyle = bg;
   c.fill();
 
-  // Clip to body and draw procedural Koi spots
   c.save();
   c.clip();
-  if (k.pattern.headSpot) {
-    c.fillStyle = k.pattern.spots[0];
+  // Alacalar: düzensiz, üst üste binen lekeler
+  const spots = (idx, col, rr, off, ex) => {
+    c.fillStyle = col;
     c.beginPath();
-    c.arc(sp[1].x, sp[1].y, 4.5 * sc, 0, Math.PI * 2);
+    c.ellipse(sp[idx].x + off, sp[idx].y, rr * sc, rr * sc * ex, headAng + idx, 0, Math.PI * 2);
     c.fill();
-  }
-  c.fillStyle = k.pattern.spots[0];
+  };
+  if (k.pattern.headSpot) spots(1, k.pattern.spots[0], 4.8, 0, 0.85);
+  spots(3, k.pattern.spots[0], 5.8, 1.5 * sc, 0.9);
+  spots(4, k.pattern.spots[0], 3.6, -2 * sc, 1.2);
+  spots(5, k.pattern.spots[1], 4.4, -1.2 * sc, 0.9);
+  spots(6, k.pattern.spots[1], 3.0, 1.2 * sc, 0.8);
+  // Sırttaki açık şerit ve karın tarafında hafif gölge: hacim verir
+  c.strokeStyle = "rgba(255,255,255,0.22)";
+  c.lineWidth = 2.6 * sc;
   c.beginPath();
-  c.arc(sp[3].x + 1.5 * sc, sp[3].y, 5.2 * sc, 0, Math.PI * 2);
-  c.fill();
-
-  c.fillStyle = k.pattern.spots[1];
+  c.moveTo(sp[0].x, sp[0].y);
+  for (let i = 1; i < N - 1; i++) c.lineTo(sp[i].x, sp[i].y);
+  c.stroke();
+  c.strokeStyle = "rgba(10,30,45,0.14)";
+  c.lineWidth = 1.2 * sc;
   c.beginPath();
-  c.arc(sp[5].x - 1.2 * sc, sp[5].y, 4.0 * sc, 0, Math.PI * 2);
-  c.fill();
+  for (let i = 0; i < N - 1; i++) { if (i === 0) c.moveTo(left[i].x - ox + (right[i].x - left[i].x) * 0, left[i].y - oy); else c.lineTo(left[i].x - ox, left[i].y - oy); }
+  c.stroke();
   c.restore();
 
-  // Dorsal Ridge Fin
+  // Sırt yüzgeci
   c.strokeStyle = "rgba(255,255,255,0.55)";
   c.lineWidth = 1.4 * sc;
   c.beginPath();
@@ -901,40 +946,52 @@ function drawKoi(c, k, pal, isShadow) {
   c.quadraticCurveTo(sp[4].x, sp[4].y, sp[6].x, sp[6].y);
   c.stroke();
 
+  // Gözler
+  const ex = Math.cos(headAng + 1.5708), ey = Math.sin(headAng + 1.5708);
+  c.fillStyle = "#10151c";
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    c.arc(sp[0].x + Math.cos(headAng) * 2.2 * sc + ex * side * 2.7 * sc, sp[0].y + Math.sin(headAng) * 2.2 * sc + ey * side * 2.7 * sc, 0.9 * sc, 0, Math.PI * 2);
+    c.fill();
+  }
+
   c.restore();
 }
 
 // Akan su katmanı: SDF ızgarası çözünürlüğünde, her karede iki kayan gürültünün kesiştiği ince çizgiler; karaya çizilmez
 const flowCanvas = document.createElement("canvas");
 const flowCtx = flowCanvas.getContext("2d");
-let flowImg = null;
+const FLOW_CS = 4;                                   // akış ızgarası: 4 CSS px
+let flowImg = null, flowW = 0, flowH = 0, flowFrame = 0;
 function drawFlow(time, pal) {
   if (sdfW === 0 || params.waveIntensity <= 0.05) return;
-  if (flowCanvas.width !== sdfW || flowCanvas.height !== sdfH || !flowImg) {
-    flowCanvas.width = sdfW; flowCanvas.height = sdfH;
-    flowImg = flowCtx.createImageData(sdfW, sdfH);
+  const fw = Math.ceil(width / FLOW_CS), fh = Math.ceil(height / FLOW_CS);
+  if (flowW !== fw || flowH !== fh || !flowImg) {
+    flowW = fw; flowH = fh; flowCanvas.width = fw; flowCanvas.height = fh;
+    flowImg = flowCtx.createImageData(fw, fh); flowFrame = 0;
   }
-  const d = flowImg.data, col = hexToRgb(pal.glow), amp = Math.min(1.6, params.waveIntensity);
-  const t = time * 0.55;
-  for (let gy = 0; gy < sdfH; gy++) {
-    for (let gx = 0; gx < sdfW; gx++) {
-      const idx = gy * sdfW + gx, p = idx * 4, v = sdfGrid[idx];
-      if (v > -3) { d[p + 3] = 0; continue; }
-      const x = gx * 0.085, y = gy * 0.085;
-      // iki katman: yavaş çapraz akıntı ve ters yönde ince dalgacık
-      const l1 = 1 - Math.min(1, Math.abs(valueNoise(x + t * 0.5, y + t * 0.18) - valueNoise(x * 1.03 - t * 0.3 + 31, y * 1.03 + t * 0.4 + 17)) / 0.045);
-      const l2 = 1 - Math.min(1, Math.abs(valueNoise(x * 2.1 - t * 0.7 + 9, y * 2.1 + t * 0.25) - valueNoise(x * 2.2 + t * 0.4 + 70, y * 2.2 - t * 0.5)) / 0.04);
-      const near = Math.min(1, (-v - 3) / 40);                 // kıyıdan uzaklaştıkça güçlenir
-      const far = 1 - Math.min(0.55, Math.max(0, (-v - 100) / 220));   // derinde biraz sönük
-      const a = (l1 * 0.15 + l2 * 0.08) * near * far * amp;
-      d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = Math.max(0, Math.min(255, a * 255));
+  if (flowFrame++ % 2 === 0) {                         // çizgiler yavaş kaydığı için ızgara kare atlayarak güncellenir
+    const d = flowImg.data, col = hexToRgb(pal.glow), amp = Math.min(1.6, params.waveIntensity);
+    const t = time * 0.55;
+    for (let gy = 0; gy < fh; gy++) {
+      for (let gx = 0; gx < fw; gx++) {
+        const p = (gy * fw + gx) * 4, v = sampleSDF((gx + 0.5) * FLOW_CS, (gy + 0.5) * FLOW_CS);
+        if (v > -3) { d[p + 3] = 0; continue; }
+        const x = gx * 0.057, y = gy * 0.057;             // dünyada eskisiyle aynı ölçek (4 px hücre)
+        const l1 = 1 - Math.min(1, Math.abs(valueNoise(x + t * 0.5, y + t * 0.18) - valueNoise(x * 1.03 - t * 0.3 + 31, y * 1.03 + t * 0.4 + 17)) / 0.04);
+        const l2 = 1 - Math.min(1, Math.abs(valueNoise(x * 2.1 - t * 0.7 + 9, y * 2.1 + t * 0.25) - valueNoise(x * 2.2 + t * 0.4 + 70, y * 2.2 - t * 0.5)) / 0.035);
+        const near = Math.min(1, (-v - 3) / 40);
+        const far = 1 - Math.min(0.55, Math.max(0, (-v - 100) / 220));
+        const a = (l1 * 0.15 + l2 * 0.08) * near * far * amp;
+        d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = Math.max(0, Math.min(255, a * 255));
+      }
     }
+    flowCtx.putImageData(flowImg, 0, 0);
   }
-  flowCtx.putImageData(flowImg, 0, 0);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(flowCanvas, 0, 0, sdfW * SDF_SCALE, sdfH * SDF_SCALE);
+  ctx.drawImage(flowCanvas, 0, 0, fw * FLOW_CS, fh * FLOW_CS);
   ctx.restore();
 }
 
@@ -1145,7 +1202,7 @@ function handleResize() {
   const rect = document.documentElement.getBoundingClientRect();
   width = rect.width || window.innerWidth || 1920;
   height = rect.height || window.innerHeight || 1080;
-  dpr = Math.min(window.devicePixelRatio || 1, 1.5) * (PREVIEW ? 0.6 : FL.res);
+  dpr = Math.min(window.devicePixelRatio || 1, 2) * (PREVIEW ? 0.6 : FL.res);
 
   mainCanvas.width = Math.round(width * dpr);
   mainCanvas.height = Math.round(height * dpr);
