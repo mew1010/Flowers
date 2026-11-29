@@ -106,9 +106,9 @@
   .toast:empty { opacity: 0; }
 
   /* ---------- Sahne: büyük önizleme, altında ayar çubuğu, en altta yatay tema şeridi ---------- */
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "notices" "preview" "bar" "strip"; padding: 0 24px; min-height: 0; }
-  .notices { grid-area: notices; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 316px; grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "notices notices" "preview side" "strip strip"; gap: 0 14px; padding: 0 24px; min-height: 0; }
+  .notices { grid-area: notices; grid-column: 1 / -1; }
 
   /* ---------- Tema şeridi ---------- */
   .themes { grid-area: strip; min-width: 0; margin-top: 14px; }
@@ -152,42 +152,46 @@
   .preview { position: relative; flex: none; overflow: hidden; border-radius: 14px; background: var(--panel-2); }
   .preview iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 
-  /* ---------- Ayar çubuğu: temanın bütün ayarları yan yana ---------- */
-  .controls { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; padding: 8px 10px; border-radius: 14px; }
-  #barBody { display: contents; }
-  #barBody .param { display: flex; align-items: center; gap: 8px; padding: 0; }
-  #barBody .param .row { align-items: center; }
-  #barBody .param:has(.opts.pics) .row { display: none; }
-  #barBody .opts { margin: 0; }
-  #barBody .opts button { flex: none; white-space: nowrap; }
-  #barBody .track { width: 130px; }
-  #barBody input[type=range] { display: block; margin: 0; }
-  .ghost-btn.reset-all { margin-left: auto; padding: 6px 12px; }
-  .param { padding: 6px 0; }
-  .param .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-  .param .label { font-weight: 600; }
-  .param .icon { display: inline-block; width: 22px; font-size: 15px; font-style: normal; }
-  .param .value { color: var(--text); font-variant-numeric: tabular-nums; font-size: 11px; min-width: 44px; text-align: right; white-space: nowrap; }
-  .param.changed .value { color: var(--accent); font-weight: 600; }
-  .param .right { display: flex; align-items: center; gap: 4px; }
-  /* Seçenekler (bölümlü düğme): ör. günün saati */
-  /* Bölümlü düğme: seçili bölümün arkasında kayan, hafif parlayan vurgu; çizgi ikonlar */
-  .opts { position: relative; isolation: isolate; display: flex; gap: 2px; margin: 8px 0 2px; padding: 4px;
-    background: color-mix(in srgb, var(--panel-2) 82%, #000); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-    border-radius: 12px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .28); }
-  .opts .ind { position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0));
-    border-radius: 9px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #fff), var(--accent));
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35);
-    transition: transform .3s cubic-bezier(.3, .75, .2, 1), width .3s cubic-bezier(.3, .75, .2, 1); }
-  .opts.still .ind { transition: none; }
-  .opts button { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px;
-    border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500;
-    cursor: pointer; transition: color .2s, background-color .2s; }
-  .opts button svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .opts button:hover:not(.on) { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
-  .opts button.on { color: var(--accent-ink); font-weight: 600; }
-  .opts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  @media (prefers-reduced-motion: reduce) { .opts .ind { transition: none; } }
+  /* ---------- Ayar paneli: önizlemenin sağında; her ayar bir açılır menü ---------- */
+  .controls { grid-area: side; display: flex; flex-direction: column; min-height: 0; padding: 16px 14px 14px; gap: 10px; }
+  .side-head { display: flex; align-items: center; gap: 9px; padding: 0 4px 10px; border-bottom: 1px solid var(--line); }
+  .side-head h2 { flex: 1; font-size: 14px; font-weight: 700; letter-spacing: .1px; }
+  .side-head .theme-name { color: var(--muted); font-size: 11px; font-weight: 500; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #barBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 2px; }
+  #barBody::-webkit-scrollbar { width: 6px; } #barBody::-webkit-scrollbar-thumb { background: var(--track); border-radius: 3px; }
+  .side-more { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px dashed var(--line); border-radius: 12px; color: var(--faint); font-size: 11px; }
+  .side-more svg { width: 15px; height: 15px; flex: none; }
+  .ghost-btn.reset-all { flex: none; align-self: stretch; margin-top: 2px; padding: 8px 12px; text-align: center; }
+  .param { display: flex; flex-direction: column; gap: 6px; padding: 0; }
+  .param .plabel { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12.5px; }
+  .param .plabel .tag { margin-left: auto; font-size: 10px; font-weight: 600; color: var(--accent); opacity: 0; transition: opacity .15s; }
+  .param.changed .plabel .tag { opacity: 1; }
+  /* renkli simge rozeti: her ayar ve seçenek kendi renk geçişine sahip */
+  .chip { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; color: #fff;
+    background: linear-gradient(145deg, var(--c1, #5aa9ff), var(--c2, #7a6cff)); box-shadow: 0 2px 6px color-mix(in srgb, var(--c2, #7a6cff) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); }
+  .chip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .chip.sm { width: 22px; height: 22px; border-radius: 7px; }
+  .chip.sm svg { width: 13px; height: 13px; }
+  /* açılır menü */
+  .dd { position: relative; }
+  .dd-btn { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 10px 7px 8px; font: inherit; font-size: 12.5px; color: var(--text); text-align: left; cursor: pointer;
+    background: color-mix(in srgb, var(--panel-2) 80%, #000); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 12px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25); transition: border-color .15s, background .15s; }
+  .dd-btn:hover { border-color: var(--muted); }
+  .dd-btn[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), inset 0 1px 3px rgba(0, 0, 0, .25); }
+  .dd-btn .dd-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .dd-btn .chev { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+  .dd-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .dd-list { position: fixed; z-index: 30; margin: 0; padding: 5px; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .45); max-height: 280px; overflow-y: auto; opacity: 0; transform: translateY(-4px) scale(.98); transform-origin: top; pointer-events: none; visibility: hidden;
+    transition: opacity .14s, transform .14s, visibility .14s; }
+  .dd.open .dd-list { opacity: 1; transform: none; pointer-events: auto; visibility: visible; }
+  .dd-list li { display: flex; align-items: center; gap: 9px; padding: 6px 9px 6px 6px; border-radius: 10px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  .dd-list li:hover, .dd-list li.hl { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+  .dd-list li[aria-selected="true"] { color: var(--text); font-weight: 600; background: var(--accent-soft); }
+  .dd-list li .tick { margin-left: auto; width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+  .dd-list li[aria-selected="true"] .tick { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .dd-list, .dd-btn .chev { transition: none; } }
   .track { position: relative; }
   input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 2px 0 0; background: transparent; cursor: pointer; }
   input[type=range]:focus { outline: none; }
@@ -305,10 +309,15 @@
     <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe></div></div>
   </section>
 
-  <section class="card controls" id="controls">
+  <aside class="card controls" id="controls" aria-label="Scene settings">
+    <div class="side-head">
+      <span class="chip" style="--c1:#2ad4c4;--c2:#3f8cff" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>
+      <h2 data-i18n="sideTitle">Scene settings</h2><span class="theme-name" id="sideTheme"></span>
+    </div>
     <div id="barBody"></div>
+    <div class="side-more" id="sideMore"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="sideMore">More options will appear here as scenes grow</span></div>
     <button class="ghost-btn reset-all" id="resetAll" data-i18n="resetAll" data-i18n-title="resetAllTitle">Reset all</button>
-  </section>
+  </aside>
 
   <section class="themes">
     <div class="collection-head">
@@ -492,55 +501,108 @@ $('themes').addEventListener('click', e => {
 
 /* ---------- Parametre denetimleri (listeye göre üretilir; hepsi alt çubukta) ---------- */
 /* Her parametreye küçük simge */
-const ICONS = { time: '🕒', season: '🍂', treeSize: '🌳', sigma: '📏', birds: '🐦', lively: '✨', showCat: '🐈', showDecor: '🌼', showFauna: '🦋', life: '🚶', vehicles: '🚗', boats: '⛵' };
-// Seçenek ikonları: aynı çizgi kalınlığında SVG (emojiler sistemden sisteme farklı görünür)
+// Her ayarın ve seçeneğin rengi ve simgesi: [renk1, renk2, çizgi simgesi]
 const SVG = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>';
-const AUTO = '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V8H16"/><path d="M12 8v4l2.5 2"/>';
-const OPTION_ICONS = {
-  time: [AUTO, SUN, '<path d="M3 17h18M6 21h12"/><path d="M7 17a5 5 0 0 1 10 0"/><path d="M12 3.5v3M4.6 8.6l1.8 1.8M19.4 8.6l-1.8 1.8"/>',
-    '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M17 4.5v2M16 5.5h2"/>'].map(SVG),
-  lively: ['<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>', '<rect x="3" y="14" width="4.4" height="6" rx="1.4" fill="currentColor" stroke="none"/><rect x="9" y="9" width="4.4" height="11" rx="1.4" fill="currentColor" stroke="none" opacity=".28"/><rect x="15" y="4" width="4.4" height="16" rx="1.4" fill="currentColor" stroke="none" opacity=".28"/>', '<rect x="3" y="14" width="4.4" height="6" rx="1.4" fill="currentColor" stroke="none"/><rect x="9" y="9" width="4.4" height="11" rx="1.4" fill="currentColor" stroke="none"/><rect x="15" y="4" width="4.4" height="16" rx="1.4" fill="currentColor" stroke="none" opacity=".28"/>', '<rect x="3" y="14" width="4.4" height="6" rx="1.4" fill="currentColor" stroke="none"/><rect x="9" y="9" width="4.4" height="11" rx="1.4" fill="currentColor" stroke="none"/><rect x="15" y="4" width="4.4" height="16" rx="1.4" fill="currentColor" stroke="none"/>'].map(SVG),   // sinyal çubukları gibi: az, normal, çok
-  season: ['<path d="M12 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M12 8c0-3 2-4.5 2-4.5M12 14v7M9 17.5c-2 0-3.5-1.5-3.5-1.5M15 18c2 0 3.5-1.5 3.5-1.5"/>', SUN,
-    '<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l8-8"/>', '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6"/><path d="M9.5 4l2.5 2 2.5-2M9.5 20l2.5-2 2.5 2"/>', AUTO].map(SVG)
+const G = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  auto: '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V8H16"/><path d="M12 8v4l2.5 2"/>',
+  dusk: '<path d="M3 17h18M6 21h12"/><path d="M7 17a5 5 0 0 1 10 0"/><path d="M12 3.5v3M4.6 8.6l1.8 1.8M19.4 8.6l-1.8 1.8"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  ban: '<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/>',
+  paw: '<circle cx="7" cy="10" r="1.8"/><circle cx="12" cy="7" r="1.8"/><circle cx="17" cy="10" r="1.8"/><path d="M12 12c-3 0-5 2.6-5 4.6 0 1.5 1.3 2.4 2.7 2.1 1-.2 1.7-.5 2.3-.5s1.3.3 2.3.5c1.4.3 2.7-.6 2.7-2.1 0-2-2-4.6-5-4.6z"/>',
+  bars1: '<path d="M7 19v-4M12 19v-8M17 19V7" opacity=".35"/><path d="M7 19v-4"/>',
+  bars2: '<path d="M7 19v-4M12 19v-8M17 19V7" opacity=".35"/><path d="M7 19v-4M12 19v-8"/>',
+  bars3: '<path d="M7 19v-4M12 19v-8M17 19V7"/>',
+  tree: '<path d="M12 21v-6"/><path d="M12 3l5 7h-3l4 6H6l4-6H7z"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeoff: '<path d="M4 4l16 16"/><path d="M9.5 5.9A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.8M6.3 7.6A16 16 0 0 0 2.5 12S6 18.5 12 18.5c1.4 0 2.7-.3 3.8-.8"/>',
+  cat: '<path d="M5 20c-1-4 0-8 3-9l-2-5 4 2h4l4-2-2 5c3 1 4 5 3 9z"/><path d="M9.5 14v.5M14.5 14v.5"/>',
+  flower: '<circle cx="12" cy="12" r="2.4"/><path d="M12 9.6c-1.6-2-1.4-5 0-6.1 1.4 1.1 1.6 4.100 0 6.100zM14.400 12c2-1.600 5-1.400 6.100 0-1.100 1.400-4.100 1.600-6.100 0zM12 14.400c1.600 2 1.400 5 0 6.100-1.400-1.100-1.600-4.100 0-6.100zM9.600 12c-2 1.600-5 1.400-6.100 0 1.100-1.400 4.100-1.600 6.100 0z"/>',
+  fly: '<path d="M12 8v9"/><path d="M12 11C9 5 4 5 3 8c-1 3 3 6 9 3zM12 11c3-6 8-6 9-3 1 3-3 6-9 3z"/><path d="M12 17c-2 3-4 3-5 2 0-2 2-3 5-2zM12 17c2 3 4 3 5 2 0-2-2-3-5-2z"/>',
+  car: '<path d="M4 15v-3l2-5h12l2 5v3"/><path d="M3 15h18v3H3z"/><circle cx="7.5" cy="18" r="1.6"/><circle cx="16.500" cy="18" r="1.6"/>',
+  boat: '<path d="M3 16h18l-2.500 4h-13z"/><path d="M12 3v13M12 4l6 8h-6M12 7l-4 5h4"/>',
+  walk: '<circle cx="13" cy="4.500" r="1.800"/><path d="M10 21l2-6-2.500-2.500 1-4.500 3 2 2.500.5M13 15l3 3v3"/>',
+  leaf: '<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z"/><path d="M5 19l8-8"/>',
+  bird: '<path d="M3 11c3 0 5-2 6-4 1 3 3 4 5 4 2 0 3-1 4-2 0 5-3 9-8 9-3 0-5-2-7-4z"/>',
+  ruler: '<path d="M3 17l14-14 4 4L7 21z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>',
+  fish: '<path d="M3 12c3-5 8-6 12-3l5-3-1.500 6 1.500 6-5-3c-4 3-9 2-12-3z"/><circle cx="8" cy="11" r=".8"/>'
 };
-const icon = key => ICONS[key] ? `<span class="icon" aria-hidden="true">${ICONS[key]}</span>` : '';
+// ayar anahtarı → etiket rozeti
+const KEY_CHIP = {
+  time: ['#5aa9ff', '#7a6cff', G.auto], lively: ['#4cd37f', '#1fa89a', G.paw], treeSize: ['#58c46a', '#2f8f5a', G.tree],
+  showCat: ['#ffb84a', '#ff7a45', G.cat], showDecor: ['#ff8fc4', '#c85cff', G.flower], showFauna: ['#4ce0d0', '#3a8cff', G.fly],
+  vehicles: ['#ff9a4a', '#f0506a', G.car], boats: ['#4cb8ff', '#3a63ff', G.boat], life: ['#ffd04a', '#ff8a3a', G.walk],
+  sigma: ['#9a9aff', '#6a5ae0', G.ruler], birds: ['#6ad0ff', '#4a7aff', G.bird]
+};
+// seçenek rozetleri (sırayla)
+const OPT_CHIPS = {
+  time: [['#5aa9ff', '#7a6cff', G.auto], ['#ffd54a', '#ff9a2e', G.sun], ['#ff9a5a', '#e0507a', G.dusk], ['#6a6ff0', '#2a2f8a', G.moon]],
+  lively: [['#9aa6b8', '#667388', G.ban], ['#7be0a0', '#30b36b', G.bars1], ['#4cd0e8', '#3a8cf0', G.bars2], ['#ff8ad0', '#a85cff', G.bars3]],
+  toggle: [['#9aa6b8', '#667388', G.eyeoff], ['#4cd37f', '#1fa89a', G.eye]],
+  treeSize: [['#8fe08a', '#4cb85a', G.tree], ['#5cc46a', '#2f8f5a', G.tree], ['#3fa862', '#1f6a4a', G.tree]]
+};
+const chipHTML = (c, small) => `<span class="chip${small ? ' sm' : ''}" style="--c1:${c[0]};--c2:${c[1]}" aria-hidden="true">${SVG(c[2])}</span>`;
+const keyChip = key => chipHTML(KEY_CHIP[key] || ['#2ad4c4', '#3f8cff', G.leaf]);
+const optChip = (p, i) => { const a = OPT_CHIPS[p.key] || (isToggle(p) ? OPT_CHIPS.toggle : null); return chipHTML(a && a[i] ? a[i] : ['#6ad0ff', '#4a7aff', G.leaf], true); };
+const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+
 const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
 function paramHTML(p, vals) {
   const changed = vals[p.key] !== p.default;
   const info = p.hint ? `<span class="info" title="${p.hint}" aria-label="${p.hint}">i</span>` : '';
-  const head = right => `<div class="row"><span class="label">${icon(p.key)}${p.label}${info}</span><span class="right">${right}</span></div>`;
+  const head = `<div class="plabel">${keyChip(p.key)}<span>${p.label}</span>${info}<span class="tag">${t('changedTag')}</span></div>`;
   let body;
-  if (isToggle(p)) {
-    body = head(`<label class="switch-row"><input type="checkbox" data-toggle="${p.key}" role="switch" aria-label="${p.label}" ${vals[p.key] === 1 ? 'checked' : ''}><i class="switch" aria-hidden="true"></i></label>`);
-  } else if (p.options) {
-    const pics = OPTION_ICONS[p.key];
-    body = head('') + `<div class="opts${pics ? ' pics' : ''}" data-key="${p.key}" role="radiogroup" aria-label="${p.label}"${pics && p.hint ? ` title="${p.hint}"` : ''}>${p.options.map((o, i) =>
-      `<button data-opt="${i}" class="${vals[p.key] === i ? 'on' : ''}" role="radio" aria-checked="${vals[p.key] === i}">${pics && pics[i] ? pics[i] : ''}${o}</button>`).join('')}<i class="ind"></i></div>`;
+  if (p.options) {
+    const v = vals[p.key];
+    body = head + `<div class="dd" data-key="${p.key}">
+      <button type="button" class="dd-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${p.label}">${optChip(p, v)}<span class="dd-val">${p.options[v] || ''}</span>${CHEV}</button>
+      <ul class="dd-list" role="listbox" aria-label="${p.label}" tabindex="-1">${p.options.map((o, i) =>
+        `<li role="option" data-opt="${i}" aria-selected="${v === i}">${optChip(p, i)}<span>${o}</span>${TICK}</li>`).join('')}</ul></div>`;
   } else {
-    const count = Number.isInteger(p.step) && p.max <= 12;     // sayı yalnız "kaç adet" türü parametrelerde gösterilir
-    body = head(count ? `<span class="value" id="v-${p.key}">${Math.round(vals[p.key])}</span>` : '') + `<div class="track" title="${t('dblclickReset', { v: fmt(p, p.default) })}">
-      <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}"></div>`;
+    const count = Number.isInteger(p.step) && p.max <= 12;
+    body = head + `<div class="track" title="${t('dblclickReset', { v: fmt(p, p.default) })}">
+      <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${p.label}"></div>` + (count ? `<span class="value" id="v-${p.key}">${Math.round(vals[p.key])}</span>` : '');
   }
   return `<div class="param${changed ? ' changed' : ''}" id="p-${p.key}">${body}</div>`;
 }
 function renderControls() {
   const theme = themeById(state.theme), vals = valuesOf(theme);
+  closeDD();
   $('barBody').innerHTML = (theme.groups || []).flatMap(g => g.params).map(p => paramHTML(p, vals)).join('');
   $('barBody').querySelectorAll('input[type=range]').forEach(fill);
-  placeAll(true);
+  $('sideTheme').textContent = theme.name || '';
 }
-// Seçili bölümün vurgusu: düğmenin yerine kayar (ilk çizimde ve pencere boyutu değişince kaymadan konur)
-function placeInd(opts, still) {
-  const b = opts.querySelector('button.on');
-  if (still) opts.classList.add('still');
-  opts.style.setProperty('--x', (b ? b.offsetLeft : 0) + 'px');
-  opts.style.setProperty('--w', (b ? b.offsetWidth : 0) + 'px');
-  if (still) requestAnimationFrame(() => requestAnimationFrame(() => opts.classList.remove('still')));
+// ---- Açılır menü: tıkla ya da oklarla gez, Enter seç, Esc kapat
+let openDD = null;
+function closeDD() { if (openDD) { openDD.classList.remove('open'); const b = openDD.querySelector('.dd-btn'); if (b) b.setAttribute('aria-expanded', 'false'); openDD = null; } }
+function showDD(dd) {
+  if (openDD === dd) return closeDD();
+  closeDD();
+  const btn = dd.querySelector('.dd-btn'), list = dd.querySelector('.dd-list'), r = btn.getBoundingClientRect();
+  list.style.width = r.width + 'px'; list.style.left = r.left + 'px';
+  const h = Math.min(list.scrollHeight + 12, 280), below = innerHeight - r.bottom, up = below < h + 12 && r.top > below;
+  list.style.top = up ? Math.max(8, r.top - h - 6) + 'px' : (r.bottom + 6) + 'px';
+  list.style.transformOrigin = up ? 'bottom' : 'top';
+  dd.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); openDD = dd;
+  const sel = list.querySelector('[aria-selected="true"]'); if (sel) { sel.classList.add('hl'); sel.scrollIntoView({ block: 'nearest' }); }
 }
-function placeAll(still) { document.querySelectorAll('.opts').forEach(o => placeInd(o, still)); }
-addEventListener('resize', () => placeAll(true));
-if (document.fonts) document.fonts.ready.then(() => placeAll(true));
+function moveHL(dd, d) {
+  const items = [...dd.querySelectorAll('li')], cur = items.findIndex(x => x.classList.contains('hl'));
+  const n = Math.max(0, Math.min(items.length - 1, (cur < 0 ? items.findIndex(x => x.getAttribute('aria-selected') === 'true') : cur) + d));
+  items.forEach(x => x.classList.remove('hl')); items[n].classList.add('hl'); items[n].scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('pointerdown', e => { if (openDD && !e.target.closest('.dd')) closeDD(); });
+addEventListener('blur', closeDD); addEventListener('resize', closeDD);
+$('barBody').addEventListener('scroll', closeDD);
+$('controls').addEventListener('keydown', e => {
+  const dd = e.target.closest('.dd'); if (!dd) return;
+  if (e.key === 'Escape') { closeDD(); dd.querySelector('.dd-btn').focus(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (openDD !== dd) showDD(dd); else moveHL(dd, e.key === 'ArrowDown' ? 1 : -1); }
+  else if ((e.key === 'Enter' || e.key === ' ') && openDD === dd) {
+    const hl = dd.querySelector('li.hl'); if (hl) { e.preventDefault(); setParam(dd.dataset.key, +hl.dataset.opt); closeDD(); dd.querySelector('.dd-btn').focus(); }
+  }
+});
 function fill(inp) { inp.style.setProperty('--p', ((inp.value - inp.min) / (inp.max - inp.min) * 100) + '%'); }
 const paramOf = key => themeById(state.theme).groups.flatMap(g => g.params).find(x => x.key === key);
 
@@ -548,12 +610,12 @@ const paramOf = key => themeById(state.theme).groups.flatMap(g => g.params).find
 let pending = {}, scheduled = false;
 function setParam(key, v) {
   const p = paramOf(key);
-  if (isToggle(p)) {
-    const cb = document.querySelector(`input[data-toggle="${key}"]`);
-    if (cb) cb.checked = v === 1;
-  } else if (p.options) {
-    document.querySelectorAll(`.opts[data-key="${key}"] button`).forEach(b => { const on = +b.dataset.opt === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-    document.querySelectorAll(`.opts[data-key="${key}"]`).forEach(o => placeInd(o));
+  if (p.options) {
+    const dd = document.querySelector(`.dd[data-key="${key}"]`);
+    if (dd) {
+      dd.querySelectorAll('li').forEach(li => { li.setAttribute('aria-selected', +li.dataset.opt === v); li.classList.remove('hl'); });
+      dd.querySelector('.dd-btn').innerHTML = optChip(p, v) + `<span class="dd-val">${p.options[v] || ''}</span>` + CHEV;
+    }
   } else {
     const inp = document.querySelector(`input[data-key="${key}"]`);
     if (inp) { if (+inp.value !== v) inp.value = v; fill(inp); }
@@ -566,7 +628,6 @@ function setParam(key, v) {
   if (!scheduled) { scheduled = true; setTimeout(flush, 30); }
 }
 $('controls').addEventListener('input', e => { if (e.target.dataset.key) setParam(e.target.dataset.key, +e.target.value); });
-$('controls').addEventListener('change', e => { if (e.target.dataset.toggle) setParam(e.target.dataset.toggle, e.target.checked ? 1 : 0); });
 // Bu temayı varsayılana döndür
 function resetTheme() {
   pending = {};                                   // henüz gönderilmemiş değişiklikler iptal
@@ -578,8 +639,10 @@ function resetTheme() {
 // Tek ayarı döndürme: sürgüye çift tık
 $('controls').addEventListener('click', e => {
   if (e.target.closest('#resetAll')) { resetTheme(); return; }
-  const o = e.target.closest('[data-opt]');
-  if (o) setParam(o.closest('.opts').dataset.key, +o.dataset.opt);
+  const o = e.target.closest('li[data-opt]');
+  if (o) { const dd = o.closest('.dd'); setParam(dd.dataset.key, +o.dataset.opt); closeDD(); dd.querySelector('.dd-btn').focus(); return; }
+  const b = e.target.closest('.dd-btn');
+  if (b) showDD(b.closest('.dd'));
 });
 $('controls').addEventListener('dblclick', e => {
   const inp = e.target.closest('.track') && e.target.closest('.track').querySelector('input');
