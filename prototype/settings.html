@@ -346,7 +346,7 @@ const LANGS = { 'en': 'English', 'tr': 'Türkçe' };
 const I18N = {};
 let lang = 'en';
 const loadLang = code => I18N[code] ? Promise.resolve() :
-  fetch('i18n/' + code + '.json').then(r => r.json()).then(j => { I18N[code] = j; }).catch(() => { I18N[code] = {}; });
+  fetch('i18n/' + code + '.json', { cache: 'no-store' }).then(r => r.json()).then(j => { I18N[code] = j; }).catch(() => { I18N[code] = {}; });
 // Bir arayüz metni: seçili dil → İngilizce; {ad} yerine vars içindeki değer yazılır
 function t(key, vars) {
   const pick = c => I18N[c] && I18N[c].ui && I18N[c].ui[key];
@@ -746,7 +746,7 @@ function mockHost() {
   setInterval(() => onHost({ t: 'stats', cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }), 2000);   // ana program yok: sahte veri
 }
 
-fetch('themes.json').then(r => r.json()).then(reg => {
+fetch('themes.json', { cache: 'no-store' }).then(r => r.json()).then(reg => {
   state.registry0 = state.registry = reg;
   if (host) {
     host.addEventListener('message', e => onHost(JSON.parse(e.data)));
