@@ -7,14 +7,17 @@
     "shadeTitle": "Simgelerin ve adlarının arkasına yumuşak bir gölge koyar; okumak kolaylaşır",
     "themes": "Temalar",
     "collectionTitle": "Bir tema seçin",
-    "fps": "Akıcılık",
-    "fpsTitle": "60 fps daha akıcıdır ama daha fazla güç ve ekran kartı kullanır; 15 fps fanı ve pili en az yorar. Pille çalışırken ya da 5 dakika dokunulmayınca duvar kâğıdı 15 fps'e iner",
+    "fps": "FPS sınırı",
+    "fpsTitle": "Duvar kâğıdının en yüksek kare hızı. Yalnızca saniyede kaç kare çizileceğini sınırlar. Pille çalışırken ya da 5 dakika dokunulmayınca duvar kâğıdı 15 fps'e iner",
     "quality": "Kalite",
     "qualityTitle": "Duvar kâğıdının çizim çözünürlüğü. Düşük ayarlar ekran kartını daha az yorar, görüntü biraz yumuşar",
     "qualityHigh": "Yüksek",
     "qualityMid": "Orta",
     "qualityLow": "Düşük",
-    "pauseNote": "Tam ekran oyun, video ya da uygulama açıkken ve masaüstü görünmüyorken tüm animasyonlar durur.",
+    "pauseNote": "Tam ekran oyun, video ya da uygulama açıkken ve masaüstü görünmüyorken tüm animasyonlar durur ve kalite Düşük'e iner.",
+    "fpsSlow": "{fps} fps · {why}",
+    "slowBattery": "pilde",
+    "slowIdle": "boşta",
     "language": "Dil",
     "checkUpdates": "Güncellemeleri denetle",
     "versionLabel": "Sürüm {version}",
@@ -58,7 +61,7 @@
     "badgeSoon": "Yakında",
     "dblclickReset": "Sıfırlamak için çift tıklayın ({v})",
     "statsTitle": "Flowers'ın şu an kullandığı kaynaklar (duvar kâğıdı dahil). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
-    "statsHigh": "Kullanım yüksek: akıcılığı, kaliteyi ya da canlılığı düşürün",
+    "statsHigh": "Kullanım yüksek: FPS sınırını, kaliteyi ya da canlılığı düşürün",
     "statsNoGpu": "Ekran kartı verisi bu bilgisayarda alınamıyor"
   },
   "host": {
@@ -96,7 +99,7 @@
       }
     },
     "beach": {
-      "name": "Sahil",
+      "name": "Tayland Sahili",
       "desc": "Dalgalar dosyalarınızın çevresindeki kuma vururken balık sürüleri, yunuslar ve yengeçler eşlik eder",
       "groups": ["Görünüm", "Canlılık"],
       "params": {
@@ -106,7 +109,7 @@
       }
     },
     "meadow": {
-      "name": "Çayır",
+      "name": "İngiliz Kırı",
       "desc": "Mürekkep ve suluboya bir çayır; simgeleriniz koyu yeşil gölgeler düşüren beyaz bulutların içinde saklanır",
       "groups": ["Görünüm", "Yaşam"],
       "params": {
@@ -116,7 +119,7 @@
       }
     },
     "forest": {
-      "name": "Orman",
+      "name": "Norveç Ormanı",
       "desc": "Simgelerinizin çevresindeki açıklıklarda geyikler, tavşanlar, tilkiler, sincaplar, kuşlar ve kelebekler dolaşır",
       "groups": ["Görünüm", "Yaşam"],
       "params": {
@@ -134,9 +137,9 @@
         "lively": {"label": "Canlılık", "hint": "Kasabadaki insan, araba, motosiklet, bisiklet, minibüs, otobüs, tekne, ördek ve kuğu sayısı; güvercin, kırlangıç ve sıcak hava balonu da eşlik eder. Yok seçilince sokaklar boş kalır", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
-    "snowmountain": {"name": "Karlı Dağ", "desc": "Karlı zirveler, çam ağaçları ve donmuş bir göl"},
-    "desert": {"name": "Çöl Vahası", "desc": "Kum tepeleri, palmiyeler ve berrak bir su birikintisi"},
-    "nightcity": {"name": "Gece Şehri", "desc": "Yukarıdan sokaklar, ışıklı pencereler ve geçen arabalar"},
+    "snowmountain": {"name": "İsviçre Alpleri", "desc": "Karlı zirveler, çam ağaçları ve donmuş bir göl"},
+    "desert": {"name": "Fas Vahası", "desc": "Kum tepeleri, palmiyeler ve berrak bir su birikintisi"},
+    "nightcity": {"name": "Tokyo Gecesi", "desc": "Yukarıdan sokaklar, ışıklı pencereler ve geçen arabalar"},
     "space": {
       "name": "Uzay",
       "desc": "Kapkara, yıldızlı gökyüzünde simgelerinizin altında gezegenler toplanır; çevrelerinde uydular döner, uzay araçları ve kuyruklu yıldızlar süzülür",
@@ -147,7 +150,7 @@
       }
     },
     "koi": {
-      "name": "Akvaryum",
+      "name": "Osaka Akvaryumu",
       "desc": "Kumda simgelerinizin çevresinde yeşil akvaryum bitkileri büyür; batık gemi, deniz yıldızı ve hazine sandığı arasında koi, japon balıkları, betalar, lepistesler, bir neon tetra sürüsü ve tabanda bir çöpçü yaşar",
       "groups": ["Görünüm", "Canlılık"],
       "params": {

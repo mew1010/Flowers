@@ -1740,7 +1740,7 @@ function drawDecor() {
 
 function renderScene(time) {
   const pal = PALETTES[params.timeOfDay] || PALETTES.night;
-  const waterLive = FL.lively > 0 && flFps !== 15;               // pil / boşta (15 fps): su ışığı durur, yalnız değişince çizilir
+  const waterLive = FL.lively > 0;
   if (gl && (glDirty || stripJob >= 0 || staticDirty || (waterLive && (glTick++ & 1) === 0))) { renderGL(animT, pal); glDirty = false; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
@@ -1853,7 +1853,7 @@ function loop(now) {
   lastFrameTime = now - (elapsed % frameInterval);
 
   const time = (now - startTime) * 0.001;
-  if (FL.lively > 0 && flFps !== 15) animT += dt;
+  if (FL.lively > 0) animT += dt;
   stepIconInterpolation(dt);
   updateDecor(dt);
   updateEntities(dt, time);

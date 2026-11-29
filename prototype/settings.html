@@ -40,6 +40,8 @@
   .top-right { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px 12px; }
   .pref { display: flex; flex: none; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
   .pref select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px; cursor: pointer; }
+  .fps-note { flex: none; color: #f0b04a; font-size: 12px; white-space: nowrap; }
+  .fps-note[hidden] { display: none; }
   .pref select:hover, .pref select:focus-visible { border-color: var(--accent); }
   .pref select:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
   /* Ayar menüsü: dişli düğmesi, açılır pencere (popover) */
@@ -245,7 +247,6 @@
   .stats b.ok { color: #4ccf7f; }
   .stats b.mid { color: #f0b04a; }
   .stats b.high { color: #ff6b6b; }
-  .stats b.mid::after, .stats b.high::after { content: "!"; margin-left: 3px; font-weight: 800; }
   .stats i { width: 1px; height: 12px; background: var(--line); }
 
   /* ---------- Alt çubuk ---------- */
@@ -301,6 +302,7 @@
     <label class="pref" data-i18n-title="fpsTitle">
       <span data-i18n="fps">Smoothness</span><select id="fps"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
     </label>
+    <span class="fps-note" id="fpsNote" role="status" hidden></span>
     <label class="pref" data-i18n-title="qualityTitle">
       <span data-i18n="quality">Quality</span><select id="res"><option value="100" data-i18n="qualityHigh">High</option><option value="75" data-i18n="qualityMid">Medium</option><option value="50" data-i18n="qualityLow">Low</option></select>
     </label>
@@ -441,6 +443,7 @@ function applyStatic() {
   $('shade').checked = state.shade;
   $('duck').checked = state.duck;
   $('fps').value = state.fps;
+  showSlow();
   $('res').value = state.res;
   showSound();
 }
@@ -692,8 +695,15 @@ function flashSaved() {
 }
 
 // Genel tercih (temadan bağımsız): kare hızı yalnız duvar kâğıdına gider, önizleme 30 fps kalır
-$('fps').addEventListener('change', e => { state.fps = +e.target.value; send({ t: 'pref', key: 'fps', v: state.fps }); flashSaved(); });
+$('fps').addEventListener('change', e => { state.fps = +e.target.value; send({ t: 'pref', key: 'fps', v: state.fps }); showSlow(); flashSaved(); });
 $('res').addEventListener('change', e => { state.res = +e.target.value; send({ t: 'pref', key: 'res', v: state.res }); flashSaved(); });
+
+// Pilde / boşta kare hızı 15'e iner: neden olduğu seçilen sınırın yanında yazılır (sınır zaten 15 ise yazılmaz)
+function showSlow() {
+  const on = !!state.slowWhy && state.fps > 15;
+  $('fpsNote').hidden = !on;
+  if (on) $('fpsNote').textContent = t('fpsSlow', { fps: 15, why: t(state.slowWhy === 'battery' ? 'slowBattery' : 'slowIdle') });
+}
 
 /* ---------- Ses ---------- */
 function showSound() {
@@ -802,7 +812,7 @@ function showTheme() {
   renderThemes();
   renderControls();
   layoutPreview();
-  frame.src = themeById(state.theme).page + '?preview=1&ps=' + (state.previewScale || 0.45).toFixed(2);
+  frame.src = themeById(state.theme).page + '?preview=1&ps=' + ((state.previewScale || 0.45) * 0.7).toFixed(2);   // önizleme çözünürlüğü %30 düşük
 }
 
 /* ---------- Ana programla iletişim ---------- */
@@ -857,6 +867,9 @@ function onHost(m) {
   } else if (m.t === 'autostart') {                           // gerçek durum (tepsiden de değişebilir)
     state.autostart = !!m.v;
     $('autostart').checked = state.autostart;
+  } else if (m.t === 'slow') {                                // pil / boşta: kare hızı düşüşünün nedeni
+    state.slowWhy = m.why || '';
+    showSlow();
   } else if (m.t === 'stats') {
     showStats(m);
   } else if (m.t === 'icons') {

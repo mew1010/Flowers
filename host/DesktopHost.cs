@@ -235,7 +235,11 @@ static class Settings
     }
     // Duvar kâğıdının o anki kare hızı (kaydedilmez, kullanıcının seçimi kalır)
     public static int WallFps { get { return SlowBy != null ? 15 : Fps; } }
-    public static Dictionary<string, object> PrefObj() { int f = WallFps; return Json.Obj("cap30", f != 60, "fps", f, "res", Res, "vol", Mute || Ducked ? 0 : Vol, "shade", Shade ? 1 : 0); }
+    public static bool CoverLow;                       // tam ekran / gizli masaüstü: kalite geçici olarak Düşük (kaydedilmez)
+    public static int WallRes { get { return CoverLow ? 50 : Res; } }
+    // Ayar penceresine: kare hızı neden 15'e indi (battery / idle), anlık kare hızı
+    public static string SlowMsg() { string s = SlowBy; return Json.Stringify(Json.Obj("t", "slow", "why", s == null ? "" : s == "pilde" ? "battery" : "idle", "fps", WallFps)); }
+    public static Dictionary<string, object> PrefObj() { int f = WallFps; return Json.Obj("cap30", f != 60, "fps", f, "res", WallRes, "vol", Mute || Ducked ? 0 : Vol, "shade", Shade ? 1 : 0); }
 
     // Genel tercihler yalnız sabit değerleri kabul eder
     public static bool SetPref(string key, object v)
@@ -712,6 +716,7 @@ class HostContext : ApplicationContext
                     "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun,
                     "shade", Settings.Shade, "duck", Settings.Duck, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
                     "paused", manualPause, "version", CurrentVersion())));
+                settingsWin.Post(Settings.SlowMsg());
                 if (updateStatus != "") PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
                 break;
@@ -939,6 +944,7 @@ class HostContext : ApplicationContext
         form.SettingsJson = SettingsMessage;
         form.HostPause = delegate { return manualPause ? "elle" : hotkey.Locked ? "oturum kilitli" : hotkey.DisplayOff ? "ekran kapalı" : null; };
         form.IconsChanged += delegate(string json) { if (settingsWin != null) settingsWin.Post(json); };
+        form.SlowChanged += delegate(string json) { if (settingsWin != null) settingsWin.Post(json); };
         form.HandleDestroyed += OnFormGone;
         form.Show();
     }
@@ -1299,6 +1305,7 @@ class WallpaperForm : Form
     IntPtr parentHwnd, insertAfter;
     string lastIcons = "";
     int lastPause = -1, lastFps = -1;
+    string lastSlow;                                    // kare hızı düşüşünün nedeni (pilde / boşta / boş)
     bool shuttingDown, memoryLow, memoryUnsupported;
     DateTime pausedAt;
 
@@ -1308,6 +1315,7 @@ class WallpaperForm : Form
     public Func<string> SettingsJson;                   // sayfa hazır olunca ilk gönderilen ayar iletisi
     public Func<string> HostPause;                      // programın duraklatma nedeni (elle, kilit, kapalı ekran); yoksa null
     public event Action<string> IconsChanged;           // simgeler değişince ayar önizlemesine iletilir
+    public event Action<string> SlowChanged;            // kare hızı düşüşü değişince ayar penceresine iletilir
     public string LastIcons { get { return lastIcons; } }
     protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -1424,7 +1432,7 @@ class WallpaperForm : Form
                 if (msg == "pointer") { pointerOn = true; lastPOn = -1; pointerTimer.Start(); return; }   // sayfa imleç konumu ister
                 if (msg != "ready") return;
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
-                lastIcons = ""; lastPause = -1; lastFps = -1; PollIcons(); PollForeground();
+                lastIcons = ""; lastPause = -1; lastFps = -1; lastSlow = null; PollIcons(); PollForeground();
             };
             core.Navigate(PageUrl);
             iconTimer.Start();
@@ -1607,15 +1615,26 @@ class WallpaperForm : Form
     {
         if (web.CoreWebView2 == null) return;
         int fps = Settings.WallFps;                    // fiş takılınca / çekilince kare hızı değişir
-        if (fps != lastFps)
+        string slow = Settings.SlowBy ?? "";
+        if (fps != lastFps || slow != lastSlow)
         {
-            lastFps = fps;
-            Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
+            bool fpsChanged = fps != lastFps;
+            lastFps = fps; lastSlow = slow;
+            if (fpsChanged) Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
+            if (SlowChanged != null) SlowChanged(Settings.SlowMsg());
             Log.Write("Kare hızı: " + fps + (Settings.SlowBy != null ? " (" + Settings.SlowBy + ")" : ""));
             if (shuttingDown) return;                  // gönderim sırasında WebView2 öldüyse pencere kapatıldı
         }
         string why = (HostPause != null ? HostPause() : null) ?? FrontCovers() ?? Occlusion.Find(Screen.PrimaryScreen.WorkingArea);
         int p = why != null ? 1 : 0;
+        bool low = why != null && why != "elle";        // elle duraklatınca kare görünür kalır, kalite düşmez
+        if (low != Settings.CoverLow)
+        {
+            Settings.CoverLow = low;
+            Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
+            Log.Write("Kalite: " + Settings.WallRes + (low ? " (tam ekran / gizli)" : ""));
+            if (shuttingDown) return;
+        }
         if (p != lastPause)
         {
             lastPause = p;
