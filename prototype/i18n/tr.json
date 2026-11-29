@@ -109,7 +109,7 @@
       }
     },
     "meadow": {
-      "name": "İngiliz Kırı",
+      "name": "İrlanda Çayırı",
       "desc": "Mürekkep ve suluboya bir çayır; simgeleriniz koyu yeşil gölgeler düşüren beyaz bulutların içinde saklanır",
       "groups": ["Görünüm", "Yaşam"],
       "params": {
