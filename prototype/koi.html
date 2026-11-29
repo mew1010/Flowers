@@ -363,40 +363,75 @@ void smallLeaf(float s, out float ls, out float asp, out float typ){
   else if (s < 7.5) { ls = 5.; asp = 2.3; }
   else { ls = 4.; asp = 6.; typ = 1.; }
 }
-// Küçük yapraklı küme: yapraklar merkezden dışa doğru, tepedekiler aydınlık
+// Saplı bitki öbeği (üstten): öbekte onlarca sap; her sapın ucu bir yaprak halkası (dış halka yaşlı ve koyu, iç halka genç ve açık).
+// Öbeğin sınırı düzensiz, sapların arası derin ve karanlık; yuvarlak kubbe yok
 vec4 leaves(vec2 p, vec2 cid, vec2 bc, float br, float s, vec3 base, out float bz){
   float ls, asp, typ; smallLeaf(s, ls, asp, typ);
-  vec2 il = floor(p / ls);
-  float cov = 0.; vec3 lc = vec3(0.); bz = -1.;
+  bz = -1.;
+  float rr = length(p - bc) / br + (vn(p * .045 + cid * 3.1) - .5) * .8;
+  if (rr > 1.05) return vec4(0.);
+  float cs = ls * 2.5;
+  vec2 ig = floor(p / cs);
+  vec4 best = vec4(0.);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 c = il + vec2(float(x), float(y));
-    float hl = h21(c + cid * 13.1);
-    vec2 lp = (c + .5 + (vec2(hl, h21(c + 2.7 + cid)) - .5) * .9) * ls;
-    vec2 fc = lp - bc; float rad = length(fc) / br;
-    if (rad > 1.) continue;
-    float ang = atan(fc.y, fc.x) + (hl - .5) * (typ > .5 ? .7 : 2.2);
-    vec2 dir = vec2(cos(ang), sin(ang)), q = p - lp;
-    float L = ls * (1.5 + .9 * hl) * (typ > .5 ? 1.7 : 1.) * (1.15 - .35 * rad);
-    float u = dot(q, dir) / L + .15;
-    if (u < 0. || u > 1.) continue;
-    float wv = L / asp * sin(3.1416 * pow(u, .75)) + .35;
-    float vq = dot(q, vec2(-dir.y, dir.x));
-    float m = smoothstep(wv, wv * .6, abs(vq));
-    if (m < .05) continue;
-    float dome = sqrt(max(0., 1. - rad * rad));
-    float z = dome * br / 44. + hl * .3 + u * .08;
+    vec2 c = ig + vec2(float(x), float(y));
+    float h = h21(c + cid * 3.7);
+    if (h < .1) continue;
+    vec2 sc = (c + .15 + .7 * vec2(h21(c + 1.1 + cid), h21(c + 2.3 + cid))) * cs;
+    float rs = length(sc - bc) / br + (vn(sc * .045 + cid * 3.1) - .5) * .8;
+    if (rs > 1.) continue;
+    float R = cs * (.62 + .5 * h) * (1.1 - .35 * rs);
+    vec2 d = p - sc; float r = length(d);
+    if (r > R) continue;
+    float nb = typ > .5 ? 12. : 5. + floor(h * 4.);
+    float ang = atan(d.y, d.x) / 6.2832 * nb + h * 7.;
+    float t = r / R;
+    float wk = typ > .5 ? .07 : 1.15 / asp;
+    float fr = fract(ang) - .5, lat = abs(sin(fr * 6.2832 / nb)) * r;
+    float w = wk * R * sin(3.1416 * pow(t, .7)) + .35;
+    float m = smoothstep(w, w * .55, lat);
+    float fr2 = fract(ang + .5) - .5, t2 = r / (R * .58), lat2 = abs(sin(fr2 * 6.2832 / nb)) * r;   // iç (genç) halka
+    float w2 = wk * R * .58 * sin(3.1416 * pow(min(t2, 1.), .7)) + .3;
+    float m2 = t2 < 1. ? smoothstep(w2, w2 * .55, lat2) : 0.;
+    float mm = max(m, m2);
+    if (mm < .05) continue;
+    float z = (1. - rs) * .6 + h * .35 + (m2 > .3 ? .3 : 0.) + (1. - t) * .1;
     if (z > bz) {
       bz = z;
-      float side = vq / max(wv, .01);
-      vec3 col = base * (.78 + .44 * hl);
-      col *= .82 + .3 * side * sign(dot(vec2(-dir.y, dir.x), LIGHT.xy) + 1e-3);
-      col *= .82 + .18 * smoothstep(0., .18, abs(side));
-      col *= .8 + .35 * u;
-      col *= .35 + .85 * dome;
-      lc = col; cov = max(cov, m);
+      vec3 col;
+      if (m2 > .3) col = base * mix(1.25, 1.45, t2) * vec3(1.02, 1.06, .9);                     // genç yapraklar açık
+      else {
+        float side = (fr > 0. ? 1. : -1.);
+        col = base * (.55 + .5 * t) * (.86 + .2 * side * sign(dot(normalize(d + 1e-3), LIGHT.xy)));
+        col *= .8 + .2 * smoothstep(0., .25, abs(fr) * 2.);                                   // orta damar
+      }
+      col *= .7 + .45 * (1. - rs);
+      best = vec4(col, mm);
     }
   }
-  return vec4(lc, cov);
+  float gap = smoothstep(1.05, .7, rr);                                                       // sapların arası: derinlik, koyu
+  return vec4(mix(base * .12, best.rgb, best.a), max(best.a, gap * .85));
+}
+// Halı bitkisi (Monte Carlo benzeri): bitki alanının zemininde sık, küçük yuvarlak yapraklar; kenara doğru seyrekleşir
+vec4 carpet(vec2 p, float vv){
+  float amt = smoothstep(-8., 14., vv + (vn(p * .035) - .5) * 22.);
+  if (amt <= .01) return vec4(0.);
+  vec2 g = p / 4.2, ig = floor(g);
+  float f1 = 9.; vec2 id = vec2(0.), off = vec2(0.);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 c = ig + vec2(float(x), float(y));
+    vec2 pt = c + .2 + .6 * vec2(h21(c + 31.), h21(c + 37.));
+    float d = distance(g, pt);
+    if (d < f1) { f1 = d; id = c; off = g - pt; }
+  }
+  float hh = h21(id + 41.);
+  float r = .36 + .2 * hh;
+  float m = smoothstep(r, r * .75, f1) * step(hh * .9, amt);
+  vec3 col = mix(vec3(.30, .62, .20), vec3(.52, .80, .28), h21(id + 43.));
+  vec3 n = normalize(vec3(off / r * .7, 1.));
+  col *= .6 + .55 * max(dot(n, normalize(LIGHT)), 0.);
+  vec3 under = vec3(.10, .18, .06);
+  return vec4(mix(under, col, m), max(m, amt * .9));
 }
 // Uzun yapraklı bitki (üstten): tepeden dışa kavisle uzanan şerit yapraklar; dipte koyu, ortada aydınlık, orta damarlı
 vec4 longLeaves(vec2 p, vec2 cid, vec2 bc, float br, float s, vec3 base, out float bz){
@@ -447,7 +482,6 @@ void layerOver(inout vec4 acc, inout float bz, vec4 c, float z){
 vec4 plants(vec2 p){
   const float BS = 46.;
   vec2 g = p / BS, ig = floor(g);
-  float f1 = 9., f2 = 9.; vec2 c1 = vec2(0.), p1 = vec2(0.), c2 = vec2(0.), p2 = vec2(0.); float s1 = 1., s2 = 1.;
   vec4 acc = vec4(0.); float bz = -1.;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 c = ig + vec2(float(x), float(y));
@@ -457,28 +491,10 @@ vec4 plants(vec2 p){
     if (vc < -4. + h21(c + 6.) * 16.) continue;
     float sz = .6 + .42 * h21(c + 3.3);
     float sp = pickSpecies(h21(c + 5.5));
-    if (sp < 2.5) {
-      float z; vec3 base = speciesColor(sp, h21(c + 4.4)) * (.85 + .3 * h21(c + 8.));
-      vec4 L = longLeaves(p, c, wp, sz * BS, sp, base, z);
-      layerOver(acc, bz, L, z);
-      continue;
-    }
-    float d = distance(g, pt) / sz;
-    if (d < f1) { f2 = f1; c2 = c1; p2 = p1; s2 = s1; f1 = d; c1 = c; p1 = pt; s1 = sz; }
-    else if (d < f2) { f2 = d; c2 = c; p2 = pt; s2 = sz; }
-  }
-  if (f1 < 1.05) {
-    float sp = pickSpecies(h21(c1 + 5.5)), z;
-    vec3 base = speciesColor(sp, h21(c1 + 4.4)) * (.85 + .3 * h21(c1 + 8.));
-    vec4 a = leaves(p, c1, p1 * BS, s1 * BS, sp, base, z);
-    float inner = 1. - smoothstep(.85, 1.02, f1);                // küçük yapraklı kümenin içi karanlık
-    a = vec4(mix(base * .14, a.rgb, a.a), max(a.a, inner * .9));
-    layerOver(acc, bz, a, z);
-  }
-  if (f2 < 1.05) {
-    float sp = pickSpecies(h21(c2 + 5.5)), z;
-    vec3 base = speciesColor(sp, h21(c2 + 4.4)) * (.85 + .3 * h21(c2 + 8.));
-    layerOver(acc, bz, leaves(p, c2, p2 * BS, s2 * BS, sp, base, z), z);
+    vec3 base = speciesColor(sp, h21(c + 4.4)) * (.85 + .3 * h21(c + 8.));
+    float z;
+    vec4 L = sp < 2.5 ? longLeaves(p, c, wp, sz * BS, sp, base, z) : leaves(p, c, wp, sz * BS * 1.1, sp, base, z);
+    layerOver(acc, bz, L, z);
   }
   return acc;
 }
@@ -489,6 +505,8 @@ void main(){
   col *= 1. - .5 * smoothstep(-40., 6., sdf(p - LIGHT.xy * 12.)) * smoothstep(8., -30., v);   // bitkilerin kuma düşen gölgesi
   float caus = 1.;
   if (v > -70.) {
+    vec4 cp = carpet(p, v);
+    col = mix(col, cp.rgb, cp.a);
     vec4 pl = plants(p);
     col = mix(col, pl.rgb, pl.a);
     caus = 1. - pl.a * .7;
@@ -550,12 +568,34 @@ const KOI_PATTERNS = [
   { fancy: true, base: "#f6f1ea", belly: "#ffffff", fin: "255,245,235", cap: "#ff4a14", w: 1.5 },   // beyaz, kırmızı başlıklı oranda
   { fancy: true, base: "#f3eee6", belly: "#ffffff", fin: "255,236,220", spots: ["#ff5a1e", "#ff7a2a"], w: 1.5 },   // kırmızı beyaz
   { fancy: true, base: "#22242c", belly: "#3a3d48", fin: "70,74,88", w: 0.8 },                       // siyah (black moor)
-  { fancy: true, base: "#efe6d8", belly: "#fff8ee", fin: "220,228,240", spots: ["#ff7a2a", "#1e2028", "#5a7ab0"], w: 1 }   // alacalı (calico)
+  { fancy: true, base: "#efe6d8", belly: "#fff8ee", fin: "220,228,240", spots: ["#ff7a2a", "#1e2028", "#5a7ab0"], w: 1 },  // alacalı (calico)
+  { fancy: true, base: "#d4261a", belly: "#f0553a", fin: "235,70,50", w: 1.6 },                        // koyu kırmızı
+  { fancy: true, base: "#f2c22e", belly: "#ffe27a", fin: "255,225,120", w: 1.2 },                      // limon sarısı
+  { fancy: true, base: "#6b3c20", belly: "#8f5a32", fin: "150,95,55", w: 0.8 },                        // çikolata
+  { fancy: true, base: "#5f6f86", belly: "#8494aa", fin: "150,165,190", w: 0.8 },                      // mavi (gri mavi)
+  { fancy: true, base: "#f4f2ee", belly: "#ffffff", fin: "60,60,66", spots: ["#17181c", "#17181c", "#2a2b30"], w: 0.8 },   // panda
+  { fancy: true, base: "#f6e4e0", belly: "#fff4f2", fin: "250,200,200", spots: ["#f08a86", "#f6a39a"], w: 0.9 },  // sakura (pembe beyaz)
+  { fancy: true, base: "#a27a3a", belly: "#c9a160", fin: "200,160,95", w: 0.6 },                       // bronz
+  // Beta: ince gövde, dev yarım ay kuyruk, gövde boyunca dalgalanan etek yüzgeçleri, parıltılı renk
+  { fancy: true, kind: "betta", base: "#1d3fb8", belly: "#3a6cf0", fin: "40,95,240", edge: "130,210,255", sheen: "#7fd4ff", w: 1 },
+  { fancy: true, kind: "betta", base: "#a80f1c", belly: "#d42030", fin: "215,25,40", edge: "255,140,120", sheen: "#ff8a7a", w: 0.9 },
+  { fancy: true, kind: "betta", base: "#4a237f", belly: "#6c36b0", fin: "120,55,200", edge: "220,150,255", sheen: "#c89aff", w: 0.8 },
+  { fancy: true, kind: "betta", base: "#178f95", belly: "#24b7b0", fin: "200,40,60", edge: "255,170,150", sheen: "#8ff0ee", w: 0.6 },
+  { fancy: true, kind: "betta", base: "#efebe4", belly: "#ffffff", fin: "245,240,235", edge: "255,255,255", sheen: "#ffffff", spots: ["#e02a2a", "#20242c"], w: 0.5 },
+  // Lepistes (guppy): küçük gümüş gövde, renkli benekli yelpaze kuyruk
+  { fancy: true, kind: "guppy", base: "#b9c2bd", belly: "#dfe6e2", fin: "255,110,40", tailSpots: "#1a1a1a", w: 1 },
+  { fancy: true, kind: "guppy", base: "#aab6b8", belly: "#d8e2e4", fin: "40,150,230", tailSpots: "#0b2a5a", w: 0.9 },
+  { fancy: true, kind: "guppy", base: "#c2c4b4", belly: "#e6e8da", fin: "250,210,40", tailSpots: "#222", w: 0.7 },
+  { fancy: true, kind: "guppy", base: "#c6b9b4", belly: "#ece0dc", fin: "220,30,40", w: 0.7 },
+  // Neon tetra (sürü) ve çöpçü (pleko); ağırlıksız, ayrıca eklenir
+  { kind: "neon", w: 0 },
+  { kind: "pleco", w: 0 }
 ];
 const KOI_TOTAL_W = KOI_PATTERNS.reduce((a, p) => a + p.w, 0);
+const NEON = KOI_PATTERNS.find(p => p.kind === "neon"), PLECO = KOI_PATTERNS.find(p => p.kind === "pleco");
 
 
-function createKoi(i) {
+function createKoi(i, role) {
   let x = hash2(i, 301) * width;
   let y = hash2(i, 302) * height;
   for (let a = 0; a < 200; a++) {
@@ -565,26 +605,32 @@ function createKoi(i) {
   }
   const ang = Math.random() * Math.PI * 2;
   // Tür: her beşinde bir küçük balık (japon / gümüş yavru), kalanı ağırlıklı koi çeşitleri
-  const fry = hash2(i, 601) < 0.2;
+  const fry = !role && hash2(i, 601) < 0.14;
   let pattern;
-  if (fry) { const fl = KOI_PATTERNS.filter(p => p.fry); pattern = fl[(hash2(i, 602) * fl.length) | 0]; }
+  if (role === "neon") pattern = NEON;
+  else if (role === "pleco") pattern = PLECO;
+  else if (fry) { const fl = KOI_PATTERNS.filter(p => p.fry); pattern = fl[(hash2(i, 602) * fl.length) | 0]; }
   else {
     let r = hash2(i, 603) * KOI_TOTAL_W;
     pattern = KOI_PATTERNS[0];
     for (const p of KOI_PATTERNS) { if (r < p.w) { pattern = p; break; } r -= p.w; }
   }
-  const fancy = !!pattern.fancy;
-  const scale = fry ? 0.4 + hash2(i, 604) * 0.18 : fancy ? 1.0 + Math.pow(hash2(i, 605), 1.2) * 1.1 : 0.75 + Math.pow(hash2(i, 605), 1.2) * 1.05;   // yavrudan iri balığa, çeşitli boylar
+  const fancy = !!pattern.fancy, kind = pattern.kind || (fancy ? "gold" : "koi");
+  const hs = hash2(i, 605);
+  const scale = fry ? 0.4 + hash2(i, 604) * 0.18 : kind === "neon" ? 0.6 + hs * 0.15 : kind === "pleco" ? 1.5 + hs * 0.5
+    : kind === "betta" ? 0.95 + hs * 0.4 : kind === "guppy" ? 0.75 + hs * 0.25 : fancy ? 1.0 + Math.pow(hs, 1.2) * 1.1 : 0.75 + Math.pow(hs, 1.2) * 1.05;   // yavrudan iri balığa
   const spine = [];
-  const segLen = (fancy ? 4.4 : 5.2) * scale;
-  for (let s = 0; s < (fancy ? 12 : 9); s++) {
+  const segLen = (kind === "neon" ? 4 : kind === "pleco" ? 4.6 : kind === "guppy" ? 4 : fancy ? 4.4 : 5.2) * scale;
+  const nseg = kind === "betta" ? 11 : kind === "guppy" ? 10 : kind === "neon" ? 7 : kind === "pleco" ? 10 : fancy ? 12 : 9;
+  for (let s = 0; s < nseg; s++) {
     spine.push({ x: x - Math.cos(ang) * s * segLen, y: y - Math.sin(ang) * s * segLen });
   }
   return {
     x, y, ang,
     targetAng: ang,
-    speed: fry ? 46 + (i % 3) * 8 : fancy ? 20 + (i % 3) * 5 + scale * 4 : (24 + (i % 4) * 7) * Math.max(0.8, Math.min(1.3, scale)),
-    fancy, v: 0, mode: 1, modeT: 2 + hash2(i, 607) * 4, finPh: Math.random() * 6.28, pecPh: Math.random() * 6.28,
+    speed: kind === "neon" ? 44 + hash2(i, 609) * 10 : kind === "pleco" ? 9 : kind === "betta" ? 13 + (i % 3) * 3 : kind === "guppy" ? 30 + (i % 3) * 6
+      : fry ? 46 + (i % 3) * 8 : fancy ? 20 + (i % 3) * 5 + scale * 4 : (24 + (i % 4) * 7) * Math.max(0.8, Math.min(1.3, scale)),
+    fancy: fancy || kind === "pleco", kind, v: 0, mode: 1, modeT: 2 + hash2(i, 607) * 4, finPh: Math.random() * 6.28, pecPh: Math.random() * 6.28,
     scale,
     fat: fancy ? 0.85 + hash2(i, 606) * 0.15 : 0.85 + hash2(i, 606) * 0.4,                  // gövde kalınlığı
     segLen,
@@ -639,9 +685,20 @@ function createPetal(i) {
   };
 }
 
+let fishFor = -1;
 function syncEntityCounts() {
-  while (kois.length < params.koiCount) kois.push(createKoi(kois.length));
-  if (kois.length > params.koiCount) kois.length = params.koiCount;
+  const n = params.koiCount;
+  if (n !== fishFor) {                                       // canlılık değişince akvaryum yeniden kurulur
+    fishFor = n; kois = [];
+    if (n > 0) {
+      for (let i = 0; i < n; i++) kois.push(createKoi(i));
+      kois.push(createKoi(n, "pleco"));                       // tabanda tek çöpçü
+      const neon = Math.round(n * 0.4);                       // neon tetra sürüsü
+      for (let i = 0; i < neon; i++) kois.push(createKoi(n + 1 + i, "neon"));
+      const lead = kois.find(k => k.kind === "neon");          // sürü birlikte başlasın
+      if (lead) for (const k of kois) if (k.kind === "neon" && k !== lead) { const dx = (Math.random() - 0.5) * 60, dy = (Math.random() - 0.5) * 60; for (const p of k.spine) { p.x = lead.x + dx; p.y = lead.y + dy; } k.x = lead.x + dx; k.y = lead.y + dy; k.ang = k.targetAng = lead.ang; }
+    }
+  }
 
   while (lanterns.length < params.lanternCount) lanterns.push(createLantern(lanterns.length));
   if (lanterns.length > params.lanternCount) lanterns.length = params.lanternCount;
@@ -692,12 +749,18 @@ function updateEntities(dt, time) {
   // Update Koi Fish with Island Avoidance & Spine Kinematics
   for (let i = 0; i < kois.length; i++) {
     const k = kois[i];
-    if (k.fancy) {
+    if (k.kind === "pleco") {
+      // Çöpçü: uzun süre tabanda kıpırdamadan durur (yosun kemirir), ara sıra ağır ağır yer değiştirir
+      k.modeT -= dt;
+      if (k.modeT <= 0) { k.mode = k.mode === 0 ? 1 : 0; k.modeT = k.mode === 0 ? 7 + Math.random() * 16 : 3 + Math.random() * 5; if (k.mode) k.targetAng += (Math.random() - 0.5) * 2.4; }
+      k.v += ((k.mode ? k.speed : 0) - k.v) * Math.min(1, dt * 0.8);
+      k.swimPhase += dt * (0.8 + k.v * 0.2); k.finPh += dt * 1.2; k.pecPh += dt * 0.6;
+    } else if (k.fancy) {
       // Japon balığı: asılı kalır (yüzgeçlerle kürek çeker), ağır süzülür, ara sıra kısa atılır; hız yumuşakça değişir
       k.modeT -= dt;
       if (k.modeT <= 0) {
         const r = Math.random();
-        k.mode = r < 0.38 ? 0 : r < 0.92 ? 1 : 2;
+        k.mode = r < (k.kind === "betta" ? 0.6 : 0.38) ? 0 : r < 0.94 ? 1 : 2;
         k.modeT = k.mode === 0 ? 1.5 + Math.random() * 3.5 : k.mode === 1 ? 3 + Math.random() * 6 : 0.8 + Math.random() * 0.6;
         if (k.mode !== 2) k.targetAng += (Math.random() - 0.5) * 1.6;
       }
@@ -719,11 +782,11 @@ function updateEntities(dt, time) {
       const [gx, gy] = sampleSDFGradient(aheadX, aheadY);
       const escapeAng = Math.atan2(-gy, -gx);
       k.targetAng = escapeAng + (Math.sin(time + k.seed) * 0.35);
-    } else if (ptr.on && baits.length === 0 && performance.now() - ptr.seen < 8000 && Math.hypot(k.x - ptr.x, k.y - ptr.y) < 120) {
+    } else if (k.kind !== "pleco" && ptr.on && baits.length === 0 && performance.now() - ptr.seen < 8000 && Math.hypot(k.x - ptr.x, k.y - ptr.y) < 120) {
       // İmleç yaklaşınca koi ürker ve uzaklaşır
       k.targetAng = Math.atan2(k.y - ptr.y, k.x - ptr.x) + Math.sin(time * 2 + k.seed) * 0.25;
       k.scared = 1;
-    } else if (baits.length > 0) {
+    } else if (baits.length > 0 && k.kind !== "pleco") {
       // Swim toward nearest bait
       let nearest = null, bestD = 320;
       for (const b of baits) {
@@ -737,6 +800,21 @@ function updateEntities(dt, time) {
           if (Math.random() < 0.15) addRipple(nearest.x, nearest.y, 22, 0.55);
         }
       }
+    } else if (k.kind === "neon") {
+      // Sürü: komşularla aynı yöne yüzer, sürünün ortasına çekilir, çok yaklaşınca açılır
+      let ax = 0, ay = 0, cx = 0, cy = 0, sx = 0, sy = 0, cnt = 0;
+      for (const o of kois) {
+        if (o === k || o.kind !== "neon") continue;
+        const dx = o.x - k.x, dy = o.y - k.y, d = Math.hypot(dx, dy);
+        if (d > 110) continue;
+        ax += Math.cos(o.ang); ay += Math.sin(o.ang); cx += dx; cy += dy; cnt++;
+        if (d < 14) { sx -= dx / (d + 1); sy -= dy / (d + 1); }
+      }
+      if (cnt) {
+        const vx = ax / cnt * 1.0 + cx / cnt * 0.012 + sx * 1.6 + Math.cos(k.ang) * 0.6, vy = ay / cnt * 1.0 + cy / cnt * 0.012 + sy * 1.6 + Math.sin(k.ang) * 0.6;
+        k.targetAng = Math.atan2(vy, vx);
+      }
+      if (Math.random() < 0.01) k.targetAng += (Math.random() - 0.5) * 0.8;
     } else if (Math.random() < 0.02) {
       k.targetAng += (Math.random() - 0.5) * 1.1;
     }
@@ -765,7 +843,7 @@ function updateEntities(dt, time) {
     else if (k.vis < 1) k.vis = Math.min(1, k.vis + dt * 1.6);
     k.chkT = (k.chkT || 0) + dt;
     if (k.chkT > 3) {
-      if (!k.rs && baits.length === 0 && !(k.fancy && k.mode === 0) && k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) k.rs = true;
+      if (!k.rs && baits.length === 0 && !(k.fancy && k.mode === 0) && k.kind !== "pleco" && k.chkX !== undefined && Math.hypot(k.x - k.chkX, k.y - k.chkY) < 14) k.rs = true;
       k.chkX = k.x; k.chkY = k.y; k.chkT = 0;
     }
     const prevX = k.x, prevY = k.y;
@@ -793,7 +871,7 @@ function updateEntities(dt, time) {
     for (let s = 1; s < k.spine.length; s++) {
       const prev = k.spine[s - 1];
       const cur = k.spine[s];
-      const sway = k.fancy ? Math.sin(k.swimPhase - s * 0.5) * (Math.min(s, 4) * 0.12 * k.scale) : Math.sin(k.swimPhase - s * 0.65) * (s * 0.42 * k.scale);
+      const sway = k.kind === "pleco" ? Math.sin(k.swimPhase - s * 0.5) * s * 0.05 * k.scale : k.fancy ? Math.sin(k.swimPhase - s * 0.5) * (Math.min(s, 4) * 0.12 * k.scale) : Math.sin(k.swimPhase - s * 0.65) * (s * 0.42 * k.scale);
       const dx = cur.x - prev.x;
       const dy = cur.y - prev.y;
       const segAng = Math.atan2(dy, dx);
@@ -858,8 +936,9 @@ const BODY_WIDTHS = [5.5, 6.8, 6.4, 5.4, 4.2, 3.0, 2.0, 1.2, 0.6];
 // Süslü japon balığı (üstten). Gövde omurgayla bükülür; kuyruk omurganın arka kısmını izler (dönüşte kıvrılır, durunca sarkar),
 // yüzgeç zarında kökten uca ilerleyen yavaş dalga vardır; göğüs yüzgeçleri sürekli kürek çeker
 const FANCY_W = [3.6, 5.9, 6.7, 6.3, 4.8, 2.7];
+const BODY_W = { gold: FANCY_W, betta: [3.2, 4.8, 5.2, 4.8, 3.8, 2.4], guppy: [2.4, 3.3, 3.4, 3.0, 2.2, 1.3] };
 function drawFancy(c, k, pal, isShadow) {
-  const sp = k.spine, sc = k.scale, P = k.pattern, N = sp.length;
+  const sp = k.spine, sc = k.scale, P = k.pattern, N = sp.length, kind = k.kind || "gold", BW = BODY_W[kind] || FANCY_W;
   const ox = isShadow ? 9 * Math.min(1.6, sc) : 0, oy = isShadow ? 12 * Math.min(1.6, sc) : 0;
   const fin = P.fin || "255,160,80";
   c.save();
@@ -876,15 +955,17 @@ function drawFancy(c, k, pal, isShadow) {
   for (let i = T0; i < N; i++) {
     const u = (i - T0) / (N - 1 - T0);
     const [, , nx, ny] = nrm(i);
-    const spread = (2.5 + 13.5 * Math.pow(u, 0.75)) * sc * (1 + 0.25 * slow);
-    const wl = Math.sin(k.finPh - u * 3.4) * 0.22 * u, wr = Math.sin(k.finPh - u * 3.4 + 0.9) * 0.22 * u;
+    const spread = (kind === "betta" ? 2.5 + 21 * Math.pow(u, 0.6) : kind === "guppy" ? 1.4 + 12 * Math.pow(u, 1.15) : 2.5 + 13.5 * Math.pow(u, 0.75)) * sc * (1 + 0.25 * slow);
+    const rf = kind === "betta" ? Math.sin(i * 2.7 + k.seed) * 0.07 * u : 0;     // betanın fırfırlı kenarı
+    const wl = Math.sin(k.finPh - u * 3.4) * 0.22 * u + rf, wr = Math.sin(k.finPh - u * 3.4 + 0.9) * 0.22 * u - rf;
     const px = sp[i].x + ox, py = sp[i].y + oy;
     C.push({ x: px, y: py });
     L.push({ x: px + nx * spread * (1 + wl), y: py + ny * spread * (1 + wl) });
     R.push({ x: px - nx * spread * (1 + wr), y: py - ny * spread * (1 + wr) });
   }
   const last = C[C.length - 1], [lx, ly] = nrm(N - 1);
-  const notch = { x: last.x + lx * 7 * sc, y: last.y + ly * 7 * sc };   // iki lob arasındaki çatal
+  const notch = kind === "gold" ? { x: last.x + lx * 7 * sc, y: last.y + ly * 7 * sc }   // iki lob arasındaki çatal (beta ve lepistes kuyruğu tek parça, yuvarlak)
+    : { x: last.x - lx * (kind === "betta" ? 6 : 3) * sc, y: last.y - ly * (kind === "betta" ? 6 : 3) * sc };
   const smooth = (pts) => { for (let j = 1; j < pts.length - 1; j++) c.quadraticCurveTo(pts[j].x, pts[j].y, (pts[j].x + pts[j + 1].x) / 2, (pts[j].y + pts[j + 1].y) / 2); c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); };
   c.beginPath();
   c.moveTo(L[0].x, L[0].y); smooth(L);
@@ -895,8 +976,16 @@ function drawFancy(c, k, pal, isShadow) {
   if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); }
   else {
     const g = c.createLinearGradient(C[0].x, C[0].y, last.x, last.y);
-    g.addColorStop(0, `rgba(${fin},0.95)`); g.addColorStop(0.5, `rgba(${fin},0.78)`); g.addColorStop(1, `rgba(${fin},0.38)`);
+    if (P.edge) { g.addColorStop(0, `rgba(${fin},0.95)`); g.addColorStop(0.7, `rgba(${fin},0.85)`); g.addColorStop(1, `rgba(${P.edge},0.75)`); }
+    else { g.addColorStop(0, `rgba(${fin},0.95)`); g.addColorStop(0.5, `rgba(${fin},0.78)`); g.addColorStop(1, `rgba(${fin},0.38)`); }
     c.fillStyle = g; c.fill();
+    if (P.tailSpots) {                                           // lepistes kuyruğunda benekler
+      c.save(); c.clip(); c.fillStyle = P.tailSpots; c.globalAlpha *= 0.6;
+      for (let j = 0; j < 14; j++) { const t = 0.3 + hash2(k.seed, j) * 0.7, ii = Math.min(C.length - 1, Math.floor(t * (C.length - 1))), side = hash2(k.seed, j + 40) * 2 - 1;
+        const q = { x: C[ii].x + (L[ii].x - C[ii].x) * side, y: C[ii].y + (L[ii].y - C[ii].y) * side };
+        c.beginPath(); c.arc(q.x, q.y, (0.6 + hash2(k.seed, j + 7)) * sc, 0, 6.28); c.fill(); }
+      c.restore();
+    }
     c.strokeStyle = "rgba(110,50,15,0.28)"; c.lineWidth = 0.8; c.stroke();                 // zar kenarı: kumda da seçilsin
     c.strokeStyle = "rgba(255,255,255,0.3)"; c.lineWidth = 0.6 * Math.min(1.5, sc);   // yüzgeç ışınları kuyruğun eğrisini izler
     for (const f of [0.25, 0.5, 0.75, 1]) for (const side of [L, R]) {
@@ -905,8 +994,31 @@ function drawFancy(c, k, pal, isShadow) {
       c.stroke();
     }
   }
+  // Beta: sırt ve anal yüzgeçleri üstten gövdenin iki yanında dalgalanan geniş etek gibi görünür
+  if (kind === "betta") {
+    for (const side of [-1, 1]) {
+      const pts = [], base = [];
+      for (let i = 1; i <= 5; i++) {
+        const [, , nx, ny] = nrm(i), u = (i - 1) / 4;
+        const w = (BW[Math.min(i, BW.length - 1)] + (1.2 + 5 * u) * (0.9 + 0.2 * Math.sin(k.finPh * 0.9 - i * 0.8 + side))) * sc;
+        base.push({ x: sp[i].x + ox, y: sp[i].y + oy });
+        pts.push({ x: sp[i].x + ox + nx * side * w, y: sp[i].y + oy + ny * side * w });
+      }
+      c.beginPath(); c.moveTo(base[0].x, base[0].y);
+      for (const p of pts) c.lineTo(p.x, p.y);
+      for (let j = base.length - 1; j >= 0; j--) c.lineTo(base[j].x, base[j].y);
+      c.closePath();
+      if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); continue; }
+      const g = c.createLinearGradient(base[2].x, base[2].y, pts[2].x, pts[2].y);
+      g.addColorStop(0, `rgba(${fin},0.7)`); g.addColorStop(1, `rgba(${P.edge},0.5)`);
+      c.fillStyle = g; c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.18)"; c.lineWidth = 0.5;
+      c.beginPath(); for (let j = 0; j < pts.length; j++) { c.moveTo(base[j].x, base[j].y); c.lineTo(pts[j].x, pts[j].y); } c.stroke();
+    }
+  }
   // Karın ve göğüs yüzgeçleri: göğüs yüzgeçleri sırayla kürek çeker, karın yüzgeçleri geriye sarkar
-  for (const [i, size, base, ph, amp] of [[1, 12, 1.1, k.pecPh, 0.45], [3, 11, 2.3, k.finPh * 0.8, 0.14]]) {
+  const finSet = kind === "betta" ? [[1, 6, 1.1, k.pecPh, 0.5], [3, 10, 2.7, k.finPh * 0.8, 0.12]] : kind === "guppy" ? [[1, 5, 1.1, k.pecPh, 0.5]] : [[1, 12, 1.1, k.pecPh, 0.45], [3, 11, 2.3, k.finPh * 0.8, 0.14]];
+  for (const [i, size, base, ph, amp] of finSet) {
     const [dx, dy] = nrm(i), head = Math.atan2(dy, dx);
     for (const side of [-1, 1]) {
       const a = head + side * (base + Math.sin(ph + (side > 0 ? 0 : Math.PI)) * amp);
@@ -926,13 +1038,13 @@ function drawFancy(c, k, pal, isShadow) {
   }
   // Gövde: omurgaya göre kenar noktaları, yumuşak eğri
   const left = [], right = [];
-  for (let i = 0; i < FANCY_W.length; i++) {
-    const [, , nx, ny] = nrm(i), w = FANCY_W[i] * sc * k.fat;
+  for (let i = 0; i < BW.length; i++) {
+    const [, , nx, ny] = nrm(i), w = BW[i] * sc * k.fat;
     left.push({ x: sp[i].x + nx * w + ox, y: sp[i].y + ny * w + oy });
     right.push({ x: sp[i].x - nx * w + ox, y: sp[i].y - ny * w + oy });
   }
   const [hx, hy] = nrm(0);
-  const nose = { x: sp[0].x + hx * 6 * sc + ox, y: sp[0].y + hy * 6 * sc + oy };
+  const nose = { x: sp[0].x + hx * (kind === "gold" ? 6 : 4.5) * sc + ox, y: sp[0].y + hy * (kind === "gold" ? 6 : 4.5) * sc + oy };
   const pts = [nose, ...left, ...right.slice().reverse()];
   c.beginPath();
   c.moveTo((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
@@ -958,6 +1070,11 @@ function drawFancy(c, k, pal, isShadow) {
   }
   c.strokeStyle = "rgba(0,0,0,0.13)"; c.lineWidth = 3.2 * sc;       // sırt çizgisi koyu
   c.beginPath(); c.moveTo(sp[0].x, sp[0].y); for (let i = 1; i < 5; i++) c.lineTo(sp[i].x, sp[i].y); c.stroke();
+  if (P.sheen) {                                                  // betanın yanardöner pulları
+    c.strokeStyle = P.sheen; c.globalAlpha *= 0.45; c.lineWidth = 2.2 * sc;
+    for (const side of [-1, 1]) { c.beginPath(); for (let i = 1; i < 5; i++) { const [, , nx, ny] = nrm(i); const q = { x: sp[i].x + nx * side * BW[i] * 0.5 * sc, y: sp[i].y + ny * side * BW[i] * 0.5 * sc }; i === 1 ? c.moveTo(q.x, q.y) : c.lineTo(q.x, q.y); } c.stroke(); }
+    c.globalAlpha /= 0.45;
+  }
   c.fillStyle = "rgba(255,255,255,0.09)";                         // pul parıltısı
   for (let i = 1; i < 5; i++) for (const side of [-1, 1]) {
     const [, , nx, ny] = nrm(i);
@@ -967,21 +1084,117 @@ function drawFancy(c, k, pal, isShadow) {
   // Sırt yüzgeci: sırt boyunca ince, kuyruğa doğru sallanan yelken
   const dl = [];
   for (let i = 1; i <= 5; i++) { const [, , nx, ny] = nrm(i), sw = Math.sin(k.finPh * 0.9 - i * 0.7) * (i - 1) * 0.7 * sc; dl.push({ x: sp[i].x + nx * sw, y: sp[i].y + ny * sw }); }
-  c.strokeStyle = `rgba(${fin},0.85)`; c.lineWidth = 3.4 * sc;
+  c.strokeStyle = `rgba(${fin},0.85)`; c.lineWidth = (kind === "gold" ? 3.4 : 1.6) * sc;
   c.beginPath(); c.moveTo(dl[0].x, dl[0].y); for (const p of dl) c.lineTo(p.x, p.y); c.stroke();
   c.strokeStyle = "rgba(110,50,15,0.25)"; c.lineWidth = 0.6; c.stroke();
   // Gözler: başın yanlarında
   for (const side of [-1, 1]) {
     const [, , nx, ny] = nrm(0);
-    const ex = sp[0].x + hx * 2.2 * sc + nx * side * 4.6 * sc, ey = sp[0].y + hy * 2.2 * sc + ny * side * 4.6 * sc;
-    c.fillStyle = P.base === "#22242c" ? "#4a4d58" : "#e0a060"; c.beginPath(); c.arc(ex, ey, 1.9 * sc, 0, 6.28); c.fill();
-    c.fillStyle = "#0d0d10"; c.beginPath(); c.arc(ex + nx * side * 0.3 * sc, ey + ny * side * 0.3 * sc, 1.3 * sc, 0, 6.28); c.fill();
+    const eo = BW[0] * 1.25 * sc, er = kind === "gold" ? 1 : 0.7;
+    const ex = sp[0].x + hx * 2.2 * sc + nx * side * eo, ey = sp[0].y + hy * 2.2 * sc + ny * side * eo;
+    c.fillStyle = P.base === "#22242c" ? "#4a4d58" : kind === "gold" ? "#e0a060" : "#c9c4a0"; c.beginPath(); c.arc(ex, ey, 1.9 * sc * er, 0, 6.28); c.fill();
+    c.fillStyle = "#0d0d10"; c.beginPath(); c.arc(ex + nx * side * 0.3 * sc, ey + ny * side * 0.3 * sc, 1.3 * sc * er, 0, 6.28); c.fill();
     c.fillStyle = "rgba(255,255,255,0.75)"; c.beginPath(); c.arc(ex - hx * 0.4 * sc, ey - hy * 0.4 * sc, 0.45 * sc, 0, 6.28); c.fill();
   }
   c.restore();
 }
 
+// Omurgadan yumuşak gövde konturu (neon ve çöpçü için)
+function bodyContour(c, sp, W, sc, ox, oy, nose) {
+  const N = W.length, L = [], R = [];
+  for (let i = 0; i < N; i++) {
+    const a = sp[Math.max(0, i - 1)], b = sp[i === 0 ? 1 : i], dx = a.x - b.x, dy = a.y - b.y, l = Math.hypot(dx, dy) || 1;
+    L.push({ x: sp[i].x - dy / l * W[i] * sc + ox, y: sp[i].y + dx / l * W[i] * sc + oy });
+    R.push({ x: sp[i].x + dy / l * W[i] * sc + ox, y: sp[i].y - dx / l * W[i] * sc + oy });
+  }
+  const hx = sp[0].x - sp[1].x, hy = sp[0].y - sp[1].y, hl = Math.hypot(hx, hy) || 1;
+  const pts = [{ x: sp[0].x + hx / hl * nose * sc + ox, y: sp[0].y + hy / hl * nose * sc + oy }, ...L, ...R.reverse()];
+  c.beginPath();
+  c.moveTo((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+  for (let i = 1; i <= pts.length; i++) { const p = pts[i % pts.length], q = pts[(i + 1) % pts.length]; c.quadraticCurveTo(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2); }
+  c.closePath();
+  return { L, R: R.reverse() };
+}
+// Neon tetra (üstten): ince zeytin sırt, iki yanda parlak mavi şerit, arka yarıda kırmızı, saydam küçük kuyruk
+function drawNeon(c, k, pal, isShadow) {
+  const sp = k.spine, sc = k.scale, N = sp.length, ox = isShadow ? 4 : 0, oy = isShadow ? 5 : 0;
+  c.save();
+  c.globalAlpha = (k.vis === undefined ? 1 : Math.max(0, k.vis)) * (isShadow ? 0.45 : 1);
+  const tA = Math.atan2(sp[N - 2].y - sp[N - 1].y, sp[N - 2].x - sp[N - 1].x), sw = Math.sin(k.swimPhase - 2) * 0.3;
+  const tx = sp[N - 1].x + ox, ty = sp[N - 1].y + oy;
+  c.beginPath(); c.moveTo(sp[N - 2].x + ox, sp[N - 2].y + oy);
+  for (const s of [-1, 1]) { const a = tA + Math.PI + s * 0.45 + sw; c.lineTo(tx + Math.cos(a) * 6 * sc, ty + Math.sin(a) * 6 * sc); }
+  c.closePath();
+  c.fillStyle = isShadow ? pal.ambientShadow : "rgba(220,230,235,0.45)"; c.fill();
+  const W = [2.2, 3.0, 3.1, 2.8, 2.2, 1.4, 0.7];
+  const { L, R } = bodyContour(c, sp, W, sc, ox, oy, 3);
+  if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); c.restore(); return; }
+  c.fillStyle = "#3e4a40"; c.fill();
+  c.save(); c.clip();
+  c.lineWidth = 1.9 * sc;
+  for (const side of [L, R]) {                                   // yanlarda neon mavi şerit
+    const g = c.createLinearGradient(side[0].x, side[0].y, side[5].x, side[5].y);
+    g.addColorStop(0, "#4fe0ff"); g.addColorStop(0.6, "#1fa8ff"); g.addColorStop(1, "rgba(31,168,255,0.2)");
+    c.strokeStyle = g; c.beginPath(); c.moveTo(side[0].x, side[0].y); for (let i = 1; i < 6; i++) c.lineTo(side[i].x, side[i].y); c.stroke();
+  }
+  c.strokeStyle = "#e3262f"; c.lineWidth = 1.6 * sc;              // arka yarıda kırmızı
+  for (const side of [L, R]) { c.beginPath(); c.moveTo(side[3].x, side[3].y); for (let i = 4; i < N; i++) c.lineTo(side[i].x, side[i].y); c.stroke(); }
+  c.restore();
+  c.fillStyle = "#111"; for (const side of [L, R]) { c.beginPath(); c.arc((side[0].x * 2 + sp[0].x) / 3, (side[0].y * 2 + sp[0].y) / 3, 0.8 * sc, 0, 6.28); c.fill(); }
+  c.restore();
+}
+// Çöpçü (pleko, üstten): yassı geniş baş, koyu kahve üstünde açık kıvrımlı benekler, yanlara açılan iri göğüs yüzgeçleri, sırtta yelken, çatallı kuyruk
+const PLECO_W = [5.6, 7.6, 7.8, 6.8, 5.6, 4.4, 3.4, 2.5, 1.7, 1.0];
+function drawPleco(c, k, pal, isShadow) {
+  const sp = k.spine, sc = k.scale, N = sp.length, ox = isShadow ? 2 : 0, oy = isShadow ? 3 : 0;   // tabanda: gölge çok yakın
+  c.save();
+  c.globalAlpha = (k.vis === undefined ? 1 : Math.max(0, k.vis)) * (isShadow ? 0.7 : 1);
+  const nrm = i => { const a = sp[Math.max(0, i - 1)], b = sp[i === 0 ? 1 : i], dx = a.x - b.x, dy = a.y - b.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l, -dy / l, dx / l]; };
+  const spots = (x, y, r, seed, n, col) => { c.fillStyle = col; for (let j = 0; j < n; j++) { c.beginPath(); c.arc(x + (hash2(seed, j) - 0.5) * r * 2, y + (hash2(seed, j + 50) - 0.5) * r * 2, (0.4 + hash2(seed, j + 90) * 0.5) * sc, 0, 6.28); c.fill(); } };
+  // kuyruk: çatallı
+  const [tx, ty] = nrm(N - 1), e = sp[N - 1];
+  c.beginPath(); c.moveTo(sp[N - 2].x + ox, sp[N - 2].y + oy);
+  for (const s of [-1, 1]) { const a = Math.atan2(-ty, -tx) + s * 0.42 + Math.sin(k.swimPhase) * 0.1; c.lineTo(e.x + ox + Math.cos(a) * 11 * sc, e.y + oy + Math.sin(a) * 11 * sc); if (s < 0) c.lineTo(e.x + ox - tx * 4 * sc, e.y + oy - ty * 4 * sc); }
+  c.closePath();
+  c.fillStyle = isShadow ? pal.ambientShadow : "#3a2c20"; c.fill();
+  // göğüs ve karın yüzgeçleri: yanlara açık, yuvarlak, benekli
+  for (const [i, r, base] of [[1, 9, 1.35], [4, 6, 1.75]]) {
+    const [dx, dy, nx, ny] = nrm(i), h = Math.atan2(dy, dx);
+    for (const side of [-1, 1]) {
+      const a = h + side * (base + Math.sin(k.pecPh + side) * 0.06), bx = sp[i].x + nx * side * PLECO_W[i] * 0.7 * sc + ox, by = sp[i].y + ny * side * PLECO_W[i] * 0.7 * sc + oy;
+      c.beginPath(); c.moveTo(bx, by);
+      c.quadraticCurveTo(bx + Math.cos(a - side * 0.6) * r * sc, by + Math.sin(a - side * 0.6) * r * sc, bx + Math.cos(a) * r * 1.2 * sc, by + Math.sin(a) * r * 1.2 * sc);
+      c.quadraticCurveTo(bx + Math.cos(a + side * 0.5) * r * 0.9 * sc, by + Math.sin(a + side * 0.5) * r * 0.9 * sc, bx, by);
+      c.fillStyle = isShadow ? pal.ambientShadow : "rgba(60,46,32,0.92)"; c.fill();
+      if (!isShadow) spots(bx + Math.cos(a) * r * 0.6 * sc, by + Math.sin(a) * r * 0.6 * sc, r * 0.35 * sc, k.seed + i * 7 + side, 6, "rgba(225,205,160,0.6)");
+    }
+  }
+  bodyContour(c, sp, PLECO_W, sc, ox, oy, 3);
+  if (isShadow) { c.fillStyle = pal.ambientShadow; c.fill(); c.restore(); return; }
+  const g = c.createLinearGradient(sp[0].x, sp[0].y, sp[N - 1].x, sp[N - 1].y);
+  g.addColorStop(0, "#4a3a2a"); g.addColorStop(1, "#2e241a");
+  c.fillStyle = g; c.fill();
+  c.save(); c.clip();
+  for (let i = 0; i < N; i++) spots(sp[i].x, sp[i].y, PLECO_W[i] * sc, k.seed + i, 7, "rgba(222,200,150,0.55)");   // açık benekler
+  c.strokeStyle = "rgba(15,10,5,0.45)"; c.lineWidth = 1.2 * sc;       // zırh plakaları
+  for (let i = 2; i < N - 1; i++) { const [, , nx, ny] = nrm(i); c.beginPath(); c.moveTo(sp[i].x + nx * PLECO_W[i] * sc, sp[i].y + ny * PLECO_W[i] * sc); c.quadraticCurveTo(sp[i - 1].x * 0.3 + sp[i].x * 0.7, sp[i - 1].y * 0.3 + sp[i].y * 0.7, sp[i].x - nx * PLECO_W[i] * sc, sp[i].y - ny * PLECO_W[i] * sc); c.stroke(); }
+  c.restore();
+  // sırt yüzgeci: yatık yelken
+  c.beginPath(); c.moveTo(sp[2].x, sp[2].y);
+  const [, , nx4, ny4] = nrm(4), sail = Math.sin(k.finPh * 0.4) * 2 * sc;
+  c.quadraticCurveTo(sp[4].x + nx4 * (4 * sc + sail), sp[4].y + ny4 * (4 * sc + sail), sp[6].x, sp[6].y);
+  c.lineTo(sp[4].x, sp[4].y); c.closePath();
+  c.fillStyle = "rgba(70,55,38,0.9)"; c.fill();
+  // gözler: başın üstünde
+  const [hx, hy, nx0, ny0] = nrm(1);
+  c.fillStyle = "#d8c8a0"; for (const s of [-1, 1]) { c.beginPath(); c.arc(sp[1].x + hx * 1.5 * sc + nx0 * s * 3 * sc, sp[1].y + hy * 1.5 * sc + ny0 * s * 3 * sc, 1.1 * sc, 0, 6.28); c.fill(); }
+  c.fillStyle = "#0c0c0c"; for (const s of [-1, 1]) { c.beginPath(); c.arc(sp[1].x + hx * 1.5 * sc + nx0 * s * 3 * sc, sp[1].y + hy * 1.5 * sc + ny0 * s * 3 * sc, 0.6 * sc, 0, 6.28); c.fill(); }
+  c.restore();
+}
+
 function drawKoi(c, k, pal, isShadow) {
+  if (k.kind === "neon") return drawNeon(c, k, pal, isShadow);
+  if (k.kind === "pleco") return drawPleco(c, k, pal, isShadow);
   if (k.pattern.fancy) return drawFancy(c, k, pal, isShadow);
   const sp = k.spine;
   const sc = k.scale;
@@ -1568,6 +1781,7 @@ function updateDecor(dt) {
     }
   }
 }
+window.__fish = () => kois.map(k => ({ t: k.kind, x: k.x, y: k.y }));   // deneme için
 window.__decor = () => decor.map(d => ({ t: d.type, x: d.x, y: d.y, r: d.r }));   // deneme için
 function drawDecor() {
   for (const d of decor) {
@@ -1599,8 +1813,9 @@ function renderScene(time) {
   drawDecor();
 
   // Balık gölgeleri, balıklar
-  for (const k of kois) drawKoi(ctx, k, pal, true);
-  for (const k of kois) drawKoi(ctx, k, pal, false);
+  for (const k of kois) if (k.kind === "pleco") { drawKoi(ctx, k, pal, true); drawKoi(ctx, k, pal, false); }   // çöpçü tabanda, diğerlerinin altında
+  for (const k of kois) if (k.kind !== "pleco") drawKoi(ctx, k, pal, true);
+  for (const k of kois) if (k.kind !== "pleco") drawKoi(ctx, k, pal, false);
 
   for (const b of baits) {
     ctx.fillStyle = "#ffd27d";
