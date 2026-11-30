@@ -990,34 +990,40 @@ const cracks = [], crackBuf = new Float32Array(256);
 function makeCracks() {
   cracks.length = 0;
   if (!FB || !icons.length) return;
-  const rnd = mulberry32(seed + 7 + icons.length), starts = [];
+  // Çatlaklar ekrana sabitlenmiş ızgara hücrelerinden doğar (hash ile sıralı öncelik); bir simge değişince yalnız o bölgenin buzu değişir,
+  // diğer çatlaklar aynı yerde kalır (eskiden her değişimde tohum yeniden kurulup hepsi yer değiştiriyordu)
+  const hsh = (a, b) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(seed, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   const gradS = (x, y) => { const gx = finS(x + 4, y) - finS(x - 4, y), gy = finS(x, y + 4) - finS(x, y - 4), l = Math.hypot(gx, gy) || 1; return [gx / l, gy / l]; };
-  for (let y = 20; y < H - TASKBAR - 20; y += 23) for (let x = 20; x < W - 20; x += 23) {
+  const starts = [];
+  for (let iy = 0, y = 20; y < H - TASKBAR - 20; y += 23, iy++) for (let ix = 0, x = 20; x < W - 20; x += 23, ix++) {
     const v = finS(x, y);
-    if (v < -2 && v > -10) starts.push([x + (rnd() - 0.5) * 10, y + (rnd() - 0.5) * 10]);
+    if (v < -2 && v > -10) starts.push({ x: x + (hsh(ix, iy) - 0.5) * 10, y: y + (hsh(ix + 999, iy) - 0.5) * 10, pr: hsh(ix, iy + 777), id: ix * 4099 + iy });
   }
+  starts.sort((a, b) => a.pr - b.pr);
   const want = Math.max(3, Math.min(6, Math.round(icons.length * 0.2))), used = [];
-  for (let n = 0; n < 400 && used.length < want && starts.length; n++) {
-    const [sx, sy] = starts[Math.floor(rnd() * starts.length)];
-    if (used.some(([ux, uy]) => Math.hypot(ux - sx, uy - sy) < 140)) continue;
-    used.push([sx, sy]);
-    const trace = (x, y, dx, dy, len, zig = 1) => {
-      for (let L = 0; L < len && cracks.length < 64; L += 10) {
-        const [gx, gy] = gradS(x, y);
-        let nx = dx * 0.55 - gx * 0.45, ny = dy * 0.55 - gy * 0.45;
-        const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
-        dx = nx; dy = ny;
-        zig = -zig;                                                 // her adımda yön kırılır: keskin zikzak
-        const a = zig * (0.35 + rnd() * 0.45), ca = Math.cos(a), sa = Math.sin(a), step = 7 + rnd() * 7;
-        const zx = nx * ca - ny * sa, zy = nx * sa + ny * ca, x2 = x + zx * step, y2 = y + zy * step;
-        if (finS(x2, y2) > -5) break;
-        cracks.push([x, y, x2, y2]);
-        if (L > 30 && rnd() < 0.05) { const sg = rnd() < 0.5 ? 1 : -1; trace(x2, y2, zx * 0.5 + zy * sg, zy * 0.5 - zx * sg, 16 + rnd() * 18, zig); }   // seyrek kısa yan dal, ana çatlaktan açıyla ayrılır
-        x = x2; y = y2;
-      }
-    };
-    const [gx, gy] = gradS(sx, sy);
-    trace(sx + gx * 4, sy + gy * 4, -gx, -gy, 90 + rnd() * 110);
+  let rnd = mulberry32(seed);
+  const trace = (x, y, dx, dy, len, zig = 1) => {
+    for (let L = 0; L < len && cracks.length < 64; L += 10) {
+      const [gx, gy] = gradS(x, y);
+      let nx = dx * 0.55 - gx * 0.45, ny = dy * 0.55 - gy * 0.45;
+      const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      dx = nx; dy = ny;
+      zig = -zig;                                                 // her adımda yön kırılır: keskin zikzak
+      const a = zig * (0.35 + rnd() * 0.45), ca = Math.cos(a), sa = Math.sin(a), step = 7 + rnd() * 7;
+      const zx = nx * ca - ny * sa, zy = nx * sa + ny * ca, x2 = x + zx * step, y2 = y + zy * step;
+      if (finS(x2, y2) > -5) break;
+      cracks.push([x, y, x2, y2]);
+      if (L > 30 && rnd() < 0.05) { const sg = rnd() < 0.5 ? 1 : -1; trace(x2, y2, zx * 0.5 + zy * sg, zy * 0.5 - zx * sg, 16 + rnd() * 18, zig); }   // seyrek kısa yan dal, ana çatlaktan açıyla ayrılır
+      x = x2; y = y2;
+    }
+  };
+  for (const st of starts) {
+    if (used.length >= want) break;
+    if (used.some(([ux, uy]) => Math.hypot(ux - st.x, uy - st.y) < 140)) continue;
+    used.push([st.x, st.y]);
+    rnd = mulberry32(seed + st.id * 31 + 5);                    // her çatlağın kendi tohumu: şekli yalnız kendi bölgesindeki buza bağlı
+    const [gx, gy] = gradS(st.x, st.y);
+    trace(st.x + gx * 4, st.y + gy * 4, -gx, -gy, 90 + rnd() * 110);
   }
 }
 console.assert((() => { const b = FB; FB = null; makeCracks(); FB = b; return cracks.length === 0; })(), 'çatlak: buz yokken çizgi yok');

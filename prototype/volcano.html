@@ -454,6 +454,7 @@ function adaptStream(st, now) {
     const rdist = (p.x > -50 && p.x < W + 50 && p.y > -50 && p.y < H + 50) ? roadDist(p.x, p.y) : 1e9, onRoad = rdist < V.roadW * 3.4;
     let w = W0 * fSlope * fClear * pulse * (st.taper ? 1 - 0.5 * clamp(i / 700, 0, 1) : 1) * (onRoad ? 1.8 : 1);
     w *= 0.5 + 0.5 * clamp((st.reach - base[p.bi].s) / (140 * us), 0, 1);     // ucu incelir
+    if (i < 14) w *= 0.4 + 0.6 * sstep(0, 1, i / 14);                       // kraterden çıkarken ağız yuvarlanır
     w = Math.min(w, Math.max(2.4 * us, 1.7 * (clear - 3 * us)));
     p.w = w;
     const v = vb * (0.45 + 0.85 * sstep(0.05, 1.2, p.slope)) * (1 + 0.5 * (1 - fClear)) * (onRoad ? 0.55 : 1);
@@ -478,6 +479,7 @@ function adaptStream(st, now) {
   for (let i = 0; i < pts.length; i++) if (arr[i] <= now) { const k = pts[i].bi; if (st.cOf[2 * k] !== st.cOf[2 * k]) { st.cOf[2 * k] = V.cx; st.cOf[2 * k + 1] = V.cy; } }
   const mm = pts.length, last = pts[mm - 1];
   const tipInside = last && last.x > 10 && last.x < W - 10 && last.y > 10 && last.y < H - 10;
+  if (tipInside) { const K = Math.min(26, mm); for (let k = 0; k < K; k++) pts[mm - 1 - k].w *= 0.22 + 0.78 * sstep(0, 1, k / K); }       // uç yuvarlanıp incelir: kütük gibi düz kesilmez
   if (last && tipInside && (cut >= 0 || n < n0 || supplyCut)) pools.push({ x: last.x, y: last.y, R: Math.max(W0 * 1.6, 22 * us), i: mm - 1, dx: last.dx, dy: last.dy, tArr: 0 });
   for (const q of pools) q.tArr = arr[q.i];
   st.pts = pts; st.offs = offs; st.arrAbs = arr; st.pools = pools;
@@ -573,7 +575,7 @@ function rasterizeLava(nowS) {
       const gx0 = Math.max(0, Math.floor((p.x - R) / CELL)), gx1 = Math.min(GW - 1, Math.ceil((p.x + R) / CELL));
       const gy0 = Math.max(0, Math.floor((p.y - R) / CELL)), gy1 = Math.min(GH - 1, Math.ceil((p.y + R) / CELL));
       const tArr = st.arrAbs[i] - epoch, tCool = st.tEnd + (st.arrAbs[i] - st.t0) * 0.12 - epoch;
-      let tTube = NONE; for (const tb of st.tubes) if (i >= tb.iA && i <= tb.iB) tTube = tb.t - epoch;
+      let tTube = NONE; for (const tb of st.tubes) if (i >= tb.iA && i <= tb.iB) tTube = tb.t - epoch + Math.max(0, 14 - Math.min(i - tb.iA, tb.iB - i)) * 2.2;
       for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
         const cx = (gx + 0.5) * CELL - p.x, cy = (gy + 0.5) * CELL - p.y;
         if (Math.abs(cx * p.dx + cy * p.dy) > CELL * 1.05) continue;
@@ -800,7 +802,7 @@ void main() {
   vec4 A = texture(uLA, uv), B = texture(uLB, uv);
   float edgeN = N1(p, 90.0) * 0.55 + N1(p + 11.0, 35.0) * 0.45;
   float age = uTrel - A.g;
-  float m = (1.0 - rockM) * ss(0.10, 0.24, A.r + (edgeN - 0.5) * 0.32) * ss(0.0, 1.2, age + (edgeN - 0.5) * 4.0) * (1.0 - ss(520.0, 640.0, uTrel - A.b));
+  float m = (1.0 - rockM) * ss(0.05, 0.32, A.r + (edgeN - 0.5) * 0.20) * ss(0.0, 1.2, age + (edgeN - 0.5) * 4.0) * (1.0 - ss(520.0, 640.0, uTrel - A.b));
   float lakeMask = 1.0 - ss(lakeR - 2.0, lakeR + 2.0, cr + (N1(p, 300.0) - 0.5) * 9.0);
   vec3 emitAcc = vec3(0.0);
   if (m > 0.004) {
@@ -815,25 +817,26 @@ void main() {
     vec3 vo = vor(q);
     float edge = vo.y - vo.x;
     float front = 1.0 - ss(0.0, 14.0, age);
+    float thinK = 1.0 - ss(6.0, 14.0, halfW);                                  // ince kollar birkaç hücre genişliğinde: ayrıntı yerine yumuşak boncuklu parlama
     float crustF = clamp(0.04 + 0.46 * edgeK + 0.40 * cool + 0.26 * distK - 0.25 * front, 0.0, 1.0);
+    crustF = mix(crustF, 0.96, roof);                                          // tünel çatısı: kabuk kapanır, çatlaklar daralır
     float crack = 1.0 - ss(0.0, mix(0.20, 0.03, crustF), edge);
+    float bead = ss(0.35, 0.85, 0.5 + 0.5 * sin(s * 0.085 + N1(p, 300.0) * 8.0)) * (1.0 - 0.55 * abs(u)) * (1.0 - 0.6 * crustF);
+    crack = mix(crack, bead, thinK);
     float Tcore = 1015.0 - 110.0 * (1.0 - ss(3.0, 22.0, halfW)) - 95.0 * distK - 330.0 * cool + 35.0 * front + (N1(p, 380.0) - 0.5) * 150.0 + (N1(p + 70.0, 1500.0) - 0.5) * 110.0;
-    float Tplate = Tcore - 250.0 - 80.0 * vo.z - 110.0 * edgeK;
+    float Tplate = Tcore - 250.0 - 80.0 * vo.z - 110.0 * edgeK - 40.0 * roof;
     vec3 em = emitC(Tcore) * crack + emitC(Tplate) * (1.0 - crack);
     // kabuk plakası: koyu, hafif parlak; soğuyunca cam gibi siyah
     vec3 plateA = vec3(1.0, 0.97, 0.94) * mix(0.022, 0.046, vo.z) * (0.75 + 0.5 * N1(p, 110.0));
     plateA *= 1.0 - 0.4 * ss(0.0, 0.25, edge) * 0.0;
     float rope = 0.82 + 0.18 * sin(s * 0.42 + N1(p, 450.0) * 7.0);
-    plateA *= mix(1.0, rope, cool);
-    vec3 lava = plateA * (lightC + lavaL * 0.6) + em * (1.0 - 0.97 * roof);
+    plateA *= mix(1.0, rope, cool * (1.0 - thinK));
+    vec3 lava = plateA * (lightC + lavaL * 0.6) + em * (1.0 - 0.75 * roof);
     lava += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, H2), 0.0), 22.0) * 0.22 * cool * sunI * shadow;     // taze bazalt camı
     // kanal kenarındaki soğumuş dolgu (levee): pürüzlü, koyu
-    float levee = ss(0.80, 0.96, abs(u) + (N1(p, 60.0) - 0.5) * 0.22);
+    float levee = ss(0.80, 0.96, abs(u) + (N1(p, 60.0) - 0.5) * 0.22) * (1.0 - thinK);
     vec3 leveeA = vec3(0.055, 0.050, 0.047) * (0.5 + N1(p, 80.0));
     lava = mix(lava, leveeA * (lightC + lavaL) + em * 0.04, levee);
-    // tünel çatısı: koyu, hafif kabartılı; yalnız sızan zayıf ışık
-    vec3 roofC = vec3(0.020, 0.018, 0.018) * (0.6 + 0.8 * N1(p, 140.0)) * (lightC + lavaL) + emitC(Tplate - 60.0) * 0.015 * crack;
-    lava = mix(lava, roofC, roof * (1.0 - levee * 0.0));
     // gökpencere: çatı açık, içeride akan lav
     float sk = ss(0.25, 0.75, B.a) * roof;
     if (sk > 0.002) {
@@ -845,19 +848,20 @@ void main() {
       lava *= 1.0 - 0.7 * collar * (1.0 - sk);
     }
     col = mix(col, lava, m);
-    emitAcc += em * m * (1.0 - roof);
+    emitAcc += em * m * (1.0 - 0.75 * roof);
   }
   // --- krater gölü ---
   if (lakeMask > 0.002) {
-    vec2 dir = normalize(cv + 1e-4);
-    vec2 qv = cv / uCr * 5.0 - dir * uT * (0.10 + 0.05 * uLake);              // plakalar ortadan kenara doğru kayar
-    qv += (vec2(N1(p, 500.0), N1(p + 3.0, 500.0)) - 0.5) * 0.9;
+    float dang = 0.9 + 0.5 * sin(uT * 0.03);                                    // plakalar bir yöne doğru yavaşça sürüklenir ve dönerek parçalanır
+    vec2 drift = vec2(cos(dang), sin(dang));
+    vec2 qv = cv / uCr * 3.4 + (vec2(N1(cv + 11.0, 700.0), N1(cv + 40.0, 700.0)) - 0.5) * 1.6 - drift * uT * (0.03 + 0.02 * uLake);
     vec3 vo = vor(qv);
     float edge = vo.y - vo.x;
-    float crack = 1.0 - ss(0.0, 0.30 - 0.06 * uLake, edge);
+    float crack = 1.0 - ss(0.0, 0.16 - 0.05 * uLake, edge);
     float rr = cr / lakeR;
-    float Tc = 1000.0 + 25.0 * uLake + 45.0 * uFount, Tp = 870.0 + 70.0 * (1.0 - rr) + 45.0 * uLake - 70.0 * vo.z;
+    float Tc = 960.0 + 25.0 * uLake + 45.0 * uFount, Tp = 840.0 + 60.0 * uLake - 100.0 * vo.z + 50.0 * (N1(cv, 400.0) - 0.5);
     vec3 lake = emitC(Tc) * crack + emitC(Tp) * (1.0 - crack);
+    lake *= 1.0 - 0.55 * ss(0.80, 1.0, rr);                                      // kıyıda kabuk kalınlaşır
     lake += emitC(1100.0) * 0.5 * ss(0.78, 1.0, rr) * (0.5 + 0.5 * sin(uT * 1.1 + hash12(floor(p / 14.0)) * 40.0)) * uLake;   // kıyıda sıçrayan lav
     col = mix(col, lake, lakeMask);
     emitAcc += lake * lakeMask;
@@ -930,7 +934,7 @@ void main() {
   vec2 r = vec2(c.x * ca + c.y * sa, -c.x * sa + c.y * ca);
   if (vType < 0.5) {                                   // kor: ısındıkça sarı-beyaz, soğudukça kızıl
     r.x /= vMid.y;
-    float d = length(r), core = exp(-d * d * 5.0), halo = exp(-d * d * 1.6) * 0.35;
+    float d = length(r), fall = 1.0 - ss(0.55, 1.0, length(c)), core = exp(-d * d * 5.0) * fall, halo = exp(-d * d * 1.6) * 0.35 * fall;   // sprite kenarında sıfıra iner: kare kenar görünmez
     float T = vMid.z;
     vec3 colr = mix(vec3(0.85, 0.12, 0.02), vec3(1.0, 0.72, 0.30), T) * (core * 3.2 + halo) + vec3(1.0, 0.95, 0.8) * pow(core, 4.0) * T * 2.0;
     float a = vMid.w * (core + halo);
@@ -942,7 +946,7 @@ void main() {
     float a = (1.0 - ss(0.1, 1.0, d)) * vMid.w;
     vec3 dayC = mix(vec3(0.70, 0.70, 0.72), vec3(0.30, 0.27, 0.25), vMid.y), nightC = mix(vec3(0.16, 0.15, 0.16), vec3(0.04, 0.035, 0.035), vMid.y);
     vec3 base = vType > 2.5 ? vec3(0.0) : mix(dayC, nightC, uNight) * (0.7 + 0.5 * n);
-    vec3 lit = vec3(1.0, 0.35, 0.08) * vMid.z * (1.0 - ss(0.0, 0.9, d));    // dipte lavla aydınlanır
+    vec3 lit = vec3(1.0, 0.35, 0.08) * vMid.z * 0.55 * (1.0 - ss(0.0, 0.9, d));    // dipte lavla aydınlanır
     o = vec4((base + lit) * a, a);
     if (a < 0.003) discard;
   } else {                                              // Pele'nin saçı: ince altın tel

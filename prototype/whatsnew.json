@@ -49,5 +49,15 @@
       "Hawaii Volcano now adapts to your icons: lava bends slowly around rocks, and the volcano glides away if an icon lands on it",
       "New: varied lava arms, small rocks, a wider road, burnt houses"
     ]
+  },
+  "0.2.9": {
+    "tr": [
+      "Volkan düzeltmeleri: ince akıntılardaki örgü deseni, kraterdeki çiçek deseni, kare kor parlamaları ve kütük gibi kesik uçlar giderildi",
+      "İzlanda: simge değişince buz çatlakları artık yer değiştirmiyor"
+    ],
+    "en": [
+      "Volcano fixes: braided look on thin flows, flower pattern in the crater, square ember glows and blunt flow ends",
+      "Iceland: ice cracks no longer jump when you move an icon"
+    ]
   }
 }
