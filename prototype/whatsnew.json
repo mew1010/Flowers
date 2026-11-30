@@ -69,5 +69,15 @@
       "No more jumps when icons change: palms, seal herd, ship and iceberg stay put or glide",
       "Volcano: lava no longer jumps after a pause, and changing Activity keeps the lava"
     ]
+  },
+  "0.2.11": {
+    "tr": [
+      "Hawai Volkanı: tema her açılışta sessiz bir volkanla başlar; deprem, yükselen lav gölü ve patlamanın ardından lav kraterden yavaşça akar",
+      "Lav akıntıları artık hep kraterden doğar; soğuyan akıntının kaynağı önce kaybolmuyor, kenarlardaki turuncu çizgi giderildi"
+    ],
+    "en": [
+      "Hawaii Volcano: each time the theme opens, a quiet volcano rumbles, its lava lake rises, it erupts and lava slowly pours out of the crater",
+      "Lava flows always start at the crater now; cooling flows no longer lose their source first, and the orange outline on cold lava is gone"
+    ]
   }
 }
