@@ -222,5 +222,13 @@
       "New theme: Australian Ants",
       "Your icons become food; ants wear curving lanes to them and find the new way when you move an icon"
     ]
+  },
+  "0.2.27": {
+    "tr": [
+      "Avustralya Karıncaları: karıncaların birkaç dakika sonra yuvada kalıp kaybolması düzeltildi"
+    ],
+    "en": [
+      "Australian Ants: fixed ants staying in the nest and disappearing after a few minutes"
+    ]
   }
 }

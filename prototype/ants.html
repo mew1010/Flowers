@@ -728,7 +728,7 @@ function makeAnts(n) {
   }
   for (let i = n; i < old.length; i++) if (old[i].st !== IN) { const a = old[i]; a.retire = true; ants.push(a); }   // fazlası yuvaya dönüp kaybolur
 }
-let rainK = 0, wet = 0, nightK = 0;
+let rainK = 0, wet = 0, nightK = 0, emitAcc = 0;
 const visitors = [], leaves = [], drops = [];
 
 function steer(ant, want, rate, dt) { ant.a += clamp(wrapA(want - ant.a), -rate * dt, rate * dt); }
@@ -777,12 +777,12 @@ function stepAnts(dt, t) {
   const target = rain ? 0 : Math.round(COUNTS[P.count] * (1 - 0.5 * nightK));
   let active = 0;
   for (const a of ants) if (a.st !== IN) active++;
-  let emit = dt * 10;
+  emitAcc = Math.min(emitAcc + dt * 10, 10);                   // çıkış kotası kareler arasında birikir (30 fps'te kare başına 1'in altında)
   for (const a of ants) {
     if (a.st !== IN) continue;
     a.t -= dt;
-    if (a.retire || a.t > 0 || emit < 1 || active >= target) continue;
-    emit--; active++;
+    if (a.retire || a.t > 0 || emitAcc < 1 || active >= target) continue;
+    emitAcc--; active++;
     a.x = nest.x + rand(-2, 2); a.y = nest.y + rand(-2, 2); a.a = rand(0, TAU); a.dist = 0; a.search = 0; a.give = rand(70, 160); a.dir = rand(0, TAU);
     a.tgt = a.sol ? null : chooseSource();
     a.st = a.sol ? PATROL : OUT; a.t = a.sol ? rand(60, 140) : 0;
