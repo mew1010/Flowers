@@ -10,7 +10,7 @@
   - Tema ve parametreler themes.json'dan gelir, denetimler listeye göre kendiliğinden üretilir
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / pause {v} / autostartWarnSeen / lang {v} / updateCheck / updateProgram
+      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / pause {v} / autostartWarnSeen / whatsNewSeen / lang {v} / updateCheck / updateProgram
       alınan: init {theme,params,screen,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v}
               / icons {vis,r} / updateState {version,status,error} (status: checking / available / installing / latest / error)
               / stats {cpu,ram,gpu} (2 saniyede bir, WebView2 alt süreçleri dahil; cpu ve gpu yüzde, ram MB, -1 = alınamadı)
@@ -78,6 +78,11 @@
   /* Yeni sürüm popup'ı; sürüm bilgisi ana programdan gelir. */
   .update-pop { width: 340px; max-width: calc(100% - 32px); padding: 22px; text-align: center; background: var(--panel); color: var(--text);
     border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+  .whatsnew-pop { width: 400px; text-align: left; }
+  .whatsnew-pop .update-symbol, .whatsnew-pop b, .whatsnew-pop #whatsNewVersion { text-align: center; }
+  .whatsnew-pop ul { list-style: disc; margin: 14px 0 0 18px; padding: 0; max-height: 46vh; overflow: auto; font-size: 13px; line-height: 1.5; user-select: text; }
+  .whatsnew-pop li { margin-top: 5px; }
+  .whatsnew-pop li::marker { color: var(--accent); }
   .update-pop::backdrop { background: rgba(5, 12, 22, .6); }
   .update-pop .update-symbol { margin: 0 auto 12px; }
   .update-pop b { display: block; font-size: 15px; }
@@ -376,6 +381,13 @@
     <button class="ghost-btn" data-i18n="close">Close</button>
     <button type="button" class="ghost-btn update-action" id="updateProgram" autofocus></button>
   </form>
+</dialog>
+
+<dialog class="update-pop whatsnew-pop" id="whatsNewPop" aria-labelledby="whatsNewTitle">
+  <span class="update-symbol" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg></span>
+  <b id="whatsNewTitle" data-i18n="whatsNewTitle">Flowers updated</b><p id="whatsNewVersion"></p>
+  <ul id="whatsNewList"></ul>
+  <form method="dialog"><button class="ghost-btn update-action" id="whatsNewOk" data-i18n="gotIt" autofocus>Got it</button></form>
 </dialog>
 
 <script>
@@ -732,6 +744,15 @@ function showAutostartWarn() {
   $('autostartWarn').hidden = !state.autostartWarn;
 }
 
+/* ---------- Güncelleme sonrası yenilikler: ana program sürüm farkını bulur, maddeleri gönderir ---------- */
+function showWhatsNew(items) {
+  if (!Array.isArray(items) || !items.length || $('whatsNewPop').open) return;
+  $('whatsNewVersion').textContent = t('whatsNewVersion', { version: state.version });
+  $('whatsNewList').replaceChildren(...items.map(text => Object.assign(document.createElement('li'), { textContent: String(text) })));
+  $('whatsNewPop').showModal();
+}
+$('whatsNewPop').addEventListener('close', () => send({ t: 'whatsNewSeen' }));
+
 /* ---------- Program güncellemesi: sürüm, aşama ve hata ana programdan gelir ---------- */
 function showUpdate() {
   // Yalnız metinler; popup'ı updateState iletisi açıp kapatır (dil değişince yeniden açılmasın)
@@ -842,6 +863,7 @@ function onHost(m) {
       showAutostartWarn();
       showUpdate();
       showTheme();
+      showWhatsNew(m.whatsNew);
       document.documentElement.classList.add('ready');
     });
   } else if (m.t === 'themeChanged') {

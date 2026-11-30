@@ -54,12 +54,13 @@ const PREVIEW = QS.has('preview');
 const PREVIEW_SCALE = Math.min(0.6, Math.max(0.2, +QS.get('ps') || 0.45));   // önizleme kutusunun ekrandaki gerçek boyutu (ayar sayfası verir)
 // Varsayılanlar themes.json'daki İzlanda temasının default değerleriyle aynı kalmalı
 // Canlılık düzeyleri (Yok, Az, Normal, Çok): kuş, buz parçası, üstünde fok yatan parça, yüzen fok
+// herd: sağ alt kumda yatan fok sürüsü (fok sayısı)
 // peng: yüzen penguen grubu (1-4 penguen, dağınık), walk: buzda ve kumda yürüyen penguen grubu (1-9 penguen)
 const LIVELY = [
-  { birds: 0, floes: 6, seals: 0, swim: 0, peng: 0, walk: 0 },
-  { birds: 2, floes: 10, seals: 2, swim: 1, peng: 2, walk: 2 },
-  { birds: 4, floes: 14, seals: 4, swim: 2, peng: 3, walk: 3 },
-  { birds: 7, floes: 20, seals: 7, swim: 4, peng: 4, walk: 5 },
+  { birds: 0, floes: 6, seals: 0, swim: 0, peng: 0, walk: 0, herd: 0 },
+  { birds: 2, floes: 10, seals: 2, swim: 1, peng: 2, walk: 2, herd: 3 },
+  { birds: 4, floes: 14, seals: 4, swim: 2, peng: 3, walk: 3, herd: 5 },
+  { birds: 7, floes: 20, seals: 7, swim: 4, peng: 4, walk: 5, herd: 8 },
 ];
 const P = { time: 1, lively: 2, sigma: 54, warp: 72, quality: 2, cap30: true };   // warp: buz simgeleri birebir izlemez, esnek kalır
 const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
@@ -177,6 +178,8 @@ uniform vec4 uFloe[20];        // buz parçası: x, y, yarıçap, açı
 uniform vec4 uFloe2[20];       // fok (0/1), fokun yönü, tohum, görünürlük
 uniform vec4 uPeng[16];        // yüzen penguen: x, y, yön, sıçrama evresi (0: yüzüyor)
 uniform vec4 uSeal[4];         // yüzen fok: x, y, yön, görünürlük
+uniform float uHerdN;
+uniform vec4 uHerd[8];         // kumda yatan fok: x, y, yön, evre
 uniform vec4 uBird[8];         // x, y, yön, kanat açıklığı (eksi: sumru)
 uniform vec4 uRing[4];         // dalga halkası: x, y, yaş (sn), boy
 uniform vec4 uShip;            // batık gemi: x, y, açı, boy (0: yok)
@@ -688,6 +691,29 @@ void main() {
         gem = mix(gem, vec3(1.0), (1.0 - ss(0.0, 1.2, length(d + vec2(r * 0.35, r * 0.4)))) * 0.8);
         sand = mix(sand, gem, ss(0.6, -0.6, sd) * 0.92);
       }
+      // Sağ alttaki kumda yatan fok sürüsü: gövde, ön yüzgeçler, arada başını kaldırır, nefesle hafifçe kabarır
+      for (int i = 0; i < 8; i++) {
+        if (float(i) >= uHerdN) break;
+        vec4 hs = uHerd[i];
+        vec2 d0 = p - hs.xy;
+        if (dot(d0, d0) > 1600.0) continue;
+        vec2 q = rot(-hs.z) * d0 / 1.7;
+        vec2 qs = rot(-hs.z) * (d0 - vec2(3.0, 4.5)) / 1.7;
+        float lift = ss(0.6, 1.0, sin(t * 0.3 + hs.w * 9.0));
+        float br = 1.0 + 0.03 * sin(t * 1.3 + hs.w * 7.0);
+        sand *= 1.0 - 0.38 * ss(0.8, -0.8, (length(qs / vec2(8.6 * br, 3.6)) - 1.0) * 3.5);
+        float body = (length(q / vec2(8.6 * br, 3.5 * br)) - 1.0) * 3.5;
+        float head = length(q - vec2(8.4 + lift * 1.4, lift * 0.6 * sin(t * 0.8 + hs.w * 5.0))) - 2.4;
+        float rear = max(abs(q.y) - 0.6 - (-q.x - 8.0) * 0.55, max(-q.x - 11.0, q.x + 7.5));
+        vec2 mq = vec2(q.x - 3.0 - 0.5 * sin(t * 0.9 + hs.w * 3.0), abs(q.y) - 3.2);
+        float fore = (length(mq / vec2(1.8, 0.9)) - 1.0) * 0.9;
+        float seal = min(min(body, head), min(rear, fore));
+        vec3 sc = mix(vec3(0.60, 0.57, 0.53), vec3(0.34, 0.33, 0.32), ss(1.6, 0.0, abs(q.y)));
+        sc *= 1.0 - 0.25 * ss(0.6, 0.75, N(q * 2.0 + hs.w * 40.0, 10.0).r);
+        sc = mix(sc, vec3(0.80, 0.82, 0.84), ss(0.5, 0.0, length(q - vec2(-3.0 + lift, -1.0)) - 2.6) * 0.15);
+        sc = mix(sc, vec3(0.08, 0.08, 0.08), ss(0.6, 0.2, length(q - vec2(10.0 + lift * 1.4, 0.0))));
+        sand = mix(sand, sc, ss(0.5, -0.5, seal));
+      }
       solid = sand;
     } else if (fd <= s) {
       // ---------- Ayının sabit buz kütlesi: yassı, kalın; üstünde kutup ayısı ----------
@@ -796,9 +822,10 @@ void main() {
     vec2 rp = p + vec2(N(p + vec2(t * 6.0, 0.0), 80.0).r - 0.5, N(p + vec2(0.0, t * 5.0), 80.0).g - 0.5) * 26.0;
     float ax = rp.x * 0.0021 + t * 0.010;
     float aur = 0.0, top = 0.0;
-    for (int k = 0; k < 2; k++) {
+    float surge = 0.85 + 0.35 * sin(t * 0.13) * sin(t * 0.047 + 1.0);   // ışık arada kabarır, arada sönükleşir
+    for (int k = 0; k < 3; k++) {
       float fk = float(k);
-      float cy = uRes.y * (0.30 + 0.30 * fk) + sin(ax * 3.1 + fk * 2.0) * uRes.y * 0.09 + sin(ax * 1.4 + t * 0.03 + fk) * uRes.y * 0.07
+      float cy = uRes.y * (0.26 + 0.24 * fk) + sin(ax * 3.1 + fk * 2.0) * uRes.y * 0.09 + sin(ax * 1.4 + t * 0.03 + fk) * uRes.y * 0.07
                + (N(vec2(rp.x * 0.5, t * 2.0 + fk * 50.0), 1400.0).r - 0.5) * uRes.y * 0.12;
       float dy = rp.y - cy;
       float ribbon = exp(-dy * dy / (2600.0 + fk * 1400.0)) * (1.0 - fk * 0.35);
@@ -806,12 +833,12 @@ void main() {
       aur += ribbon * rays;
       top += exp(-pow(dy + 70.0, 2.0) / 3000.0) * (1.0 - fk * 0.35) * rays;
     }
-    vec3 aurC = vec3(0.20, 0.95, 0.55) * aur + vec3(0.55, 0.25, 0.80) * top * 0.45;
+    vec3 aurC = (vec3(0.20, 0.95, 0.55) * aur + vec3(0.55, 0.25, 0.80) * top * 0.45) * surge;
     float onWater = ss(-0.8, 0.8, wd);
     // durgun suda yıldız yansımaları
     vec2 sc = floor(p / 9.0);
     float star = step(0.985, hash2(sc + 3.7)) * (1.0 - ss(0.2, 0.9, length(fract(p / 9.0) - 0.5) * 9.0)) * (0.6 + 0.4 * sin(t * 2.0 + hash2(sc) * 40.0));
-    nc += aurC * mix(0.22, 0.5, onWater) + vec3(0.75, 0.82, 1.0) * star * 0.5 * onWater;
+    nc += aurC * mix(0.30, 0.68, onWater) + vec3(0.75, 0.82, 1.0) * star * 0.5 * onWater;
     col = mix(col, nc, uNight);
   }
   // ---------- Akşam / sabah alçak sis ----------
@@ -1085,6 +1112,23 @@ function stepFloes(dt) {
 /* ======================================================================
    Yüzen foklar: başları suyun üstünde gezinir, arada dalar, başka yerde çıkar
    ====================================================================== */
+// Sağ alt kumda yatan fok sürüsü: yer yalnız ekran boyutuna, simgelere ve sürü büyüklüğüne bağlı (her karede aynı)
+const herd = [];
+let herdKey = '';
+function layoutHerd() {
+  const key = [W, H, P.herd, icons.map(i => [i.x, i.y, i.w, i.h].join()).join(';')].join('|');
+  if (key === herdKey || !NI) return;
+  herdKey = key; herd.length = 0;
+  const rnd = mulberry32(seed + 91), cx = W * 0.8, cy = H - TASKBAR - 55;
+  const clear = (x, y) => icons.every(ic => Math.hypot(Math.max(ic.x - x, 0, x - ic.x - ic.w), Math.max(ic.y - y, 0, y - ic.y - ic.h)) > 36);
+  for (let t = 0; t < 400 && herd.length < P.herd; t++) {
+    const x = cx + (rnd() - 0.3) * W * 0.28, y = cy + (rnd() - 0.5) * 90;
+    if (x > W - 30 || y > H - TASKBAR - 18 || y < beachTop(x) + 34 || !clear(x, y)) continue;
+    if (herd.some(h => Math.hypot(h.x - x, h.y - y) < 34)) continue;
+    // sürü gevşek bir öbek: biri öbekten uzaksa yaklaştırılır; çoğu denize doğru ya da yan döner
+    herd.push({ x, y, h: -0.6 + rnd() * 1.4 + (rnd() < 0.3 ? Math.PI : 0), ph: rnd() * 6 });
+  }
+}
 const seals = [];
 function spawnSeal() {
   for (let t = 0; t < 300; t++) {
@@ -1383,7 +1427,7 @@ window.flowersNight = on => { nightTarget = on ? 1 : 0; };
 
 const T0 = performance.now();
 let lastT = 0, frameN = 0;
-const floeBuf = new Float32Array(80), floe2Buf = new Float32Array(80), pengBuf = new Float32Array(64), walkBuf = new Float32Array(96), sealBuf = new Float32Array(16), birdBuf = new Float32Array(32), ringBuf = new Float32Array(16);
+const floeBuf = new Float32Array(80), floe2Buf = new Float32Array(80), pengBuf = new Float32Array(64), walkBuf = new Float32Array(96), sealBuf = new Float32Array(16), herdBuf = new Float32Array(32), birdBuf = new Float32Array(32), ringBuf = new Float32Array(16);
 let paused = false;
 function frame(now) {
   if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }
@@ -1413,8 +1457,10 @@ function frame(now) {
   if (++frameN % 90 === 0) { syncFloes(); syncSeals(); syncPengs(); syncWalkers(); }
 }
 function draw(now) {
+  layoutHerd();
   floeBuf.fill(0); floe2Buf.fill(0);
   floes.forEach((f, i) => { floeBuf.set([f.x, f.y, f.r, f.a], i * 4); floe2Buf.set([f.seal ? 1 : 0, f.sealH, f.seed, f.fade], i * 4); });
+  herdBuf.fill(0); herd.forEach((h, i) => herdBuf.set([h.x, h.y, h.h, h.ph], i * 4));
   sealBuf.fill(0);
   seals.forEach((s, i) => sealBuf.set([s.x, s.y, s.h, s.vis], i * 4));
   birdBuf.fill(0);
@@ -1462,7 +1508,7 @@ function draw(now) {
   gl.uniform4f(U.uBear, bear ? bear.x : 0, bear ? bear.y : 0, bear ? bear.h : 0, bear && bear.walk ? bear.ph : -1);
   gl.uniform1f(U.uBeachY, SC.beachY);
   gl.uniform1f(U.uFloeN, floes.length); gl.uniform4fv(U.uFloe, floeBuf); gl.uniform4fv(U.uFloe2, floe2Buf);
-  gl.uniform1f(U.uSealN, seals.length); gl.uniform4fv(U.uSeal, sealBuf);
+  gl.uniform1f(U.uHerdN, herd.length); gl.uniform4fv(U.uHerd, herdBuf); gl.uniform1f(U.uSealN, seals.length); gl.uniform4fv(U.uSeal, sealBuf);
   gl.uniform1f(U.uBirdN, birds.length); gl.uniform4fv(U.uBird, birdBuf);
   gl.uniform1f(U.uRingN, rings.length); gl.uniform4fv(U.uRing, ringBuf);
   gl.uniform1f(U.uPengN, pn); gl.uniform4fv(U.uPeng, pengBuf);

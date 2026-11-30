@@ -326,36 +326,84 @@ function meadowPalPick(c,area,others,random,minFar,maxFar,r) {
   }
   return null;
 }
-function meadowPalWalkTo(c,t,fast) {
-  c.state='walk';c.tx=t.x;c.ty=t.y;c.pace=fast?2.6:1;c.frame=2;c.squash=1;
+function meadowPalWalkTo(c,t,gait) {                    // gait 0 yürüyüş, 1 tırıs, 2 koşu
+  c.state='walk';c.tx=t.x;c.ty=t.y;c.pace=[1,2.6,8][gait|0];c.frame=2;c.squash=1;
 }
 function meadowPalSit(c,random,long) {
   c.state='sit';c.left=(long?10:5)+random()*(long?10:9);c.tailT=1.3+random()*2;c.clock=0;c.a0=c.a;c.frame=6;c.squash=1;
 }
-// Bir iş bitince sıradakini seçer: oturur, uyur, gezinir, koşar ya da av kollar
+// Bir iş bitince sıradakini seçer: oturur, uyur, gezinir, koşar, başka kediyi ziyaret eder ya da av kollar
 function meadowPalNext(c,area,others,random,sq) {
-  const r=random();
-  if(r<.28){meadowPalSit(c,random,false);return;}
-  if(r<.45){meadowPalRest(c,random);return;}
-  if(r<.7){                                             // pusu: yakındaki sincap ya da boş bir nokta
+  const r=random(),near=others.filter(o=>o!==c&&['rest','sit','walk','stretch'].includes(o.state));
+  if(r<.16){meadowPalSit(c,random,false);return;}
+  if(r<.26){meadowPalRest(c,random);return;}
+  if(r<.40){                                            // pusu: yakındaki sincap ya da boş bir nokta
     const prey=sq.filter(s=>s.grow>.8&&Math.hypot(s.x-c.x,s.y-c.y)<260&&Math.hypot(s.x-c.x,s.y-c.y)>70);
     const t=prey.length&&random()<.6?prey[Math.floor(random()*prey.length)]:meadowPalPick(c,area,others,random,70,170,c.size*.5);
     if(t){c.state='stalk';c.tx=t.x;c.ty=t.y;c.prey=prey.indexOf(t)>=0?t:null;c.frame=8;c.squash=1;c.clock=0;return;}
   }
+  if(r<.56&&near.length){                               // başka bir kediyi ziyaret eder
+    const o=near[Math.floor(random()*near.length)];
+    c.state='visit';c.other=o;c.role='visitor';c.clock=0;c.frame=2;c.squash=1;return;
+  }
+  if(r<.70){                                            // uzun gezi: haritanın öbür ucuna kadar birkaç durak
+    const t=meadowPalPick(c,area,others,random,220,650,c.size*.5)||meadowPalPick(c,area,others,random,100,300,c.size*.5);
+    if(t){c.trek=2+Math.floor(random()*4);meadowPalWalkTo(c,t,0);return;}
+  }
+  if(r<.82){                                            // koşturma: iki üç hızlı koşu
+    const t=meadowPalPick(c,area,others,random,160,420,c.size*.5);
+    if(t){c.zoom=1+Math.floor(random()*3);meadowPalWalkTo(c,t,2);return;}
+  }
   const t=meadowPalPick(c,area,others,random,60,260,c.size*.5);
-  if(t)meadowPalWalkTo(c,t,random()<.22);else meadowPalRest(c,random);
+  if(t)meadowPalWalkTo(c,t,random()<.2?1:0);else meadowPalRest(c,random);
 }
 function stepMeadowPal(c,dt,area,others,random,sq) {
   c.left-=dt;c.clock=(c.clock||0)+dt;
   const base=MEADOW_PAL_SPEED*(c.pace||1)*c.temper;
   if(c.state==='walk'||c.state==='dash'){
     const dx=c.tx-c.x,dy=c.ty-c.y,d=Math.hypot(dx,dy),dash=c.state==='dash';
-    if(d<2||(dash&&c.left<=0)){if(dash)meadowPalSit(c,random,true);else meadowPalNext(c,area,others,random,sq);return;}
+    if(d<2||(dash&&c.left<=0)){
+      if(dash){meadowPalSit(c,random,true);return;}
+      if(c.zoom>0){c.zoom--;const t=meadowPalPick(c,area,others,random,140,380,c.size*.5);if(t){meadowPalWalkTo(c,t,2);return;}}
+      if(c.trek>0){c.trek--;const t=meadowPalPick(c,area,others,random,200,600,c.size*.5)||meadowPalPick(c,area,others,random,90,260,c.size*.5);if(t){meadowPalWalkTo(c,t,0);return;}}
+      c.zoom=c.trek=0;
+      if(c.pace>5)meadowPalSit(c,random,false);      // koşudan sonra soluklanır
+      else meadowPalNext(c,area,others,random,sq);
+      return;
+    }
     if(meadowPalTurn(c,dx,dy,dt,dash?6:2.4)>(dash?1.2:.6))return;     // önce döner, sonra yürür: yan yan kaymaz
     const speed=dash?85:base,go=Math.min(d,speed*dt),x=c.x+dx/d*go,y=c.y+dy/d*go;
     // Başka kedi yola çıktıysa durur
     if(others.some(o=>o!==c&&Math.hypot(o.x-x,o.y-y)<c.size&&Math.hypot(o.x-x,o.y-y)<Math.hypot(o.x-c.x,o.y-c.y))){meadowPalSit(c,random,false);return;}
-    c.x=x;c.y=y;c.walked+=go;c.frame=2+Math.floor(c.walked/(dash||c.pace>1.5?6:3.5))%4;
+    c.x=x;c.y=y;c.walked+=go;c.frame=2+Math.floor(c.walked/(c.pace>5||dash?9:c.pace>1.5?6:3.5))%4;
+    return;
+  }
+  if(c.state==='visit'||c.state==='chase'){            // başka kediye yürür; yetişince selamlaşır ya da kovalamaca biter
+    const o=c.other,dx=o.x-c.x,dy=o.y-c.y,d=Math.hypot(dx,dy),chase=c.state==='chase';
+    if(chase?((d<c.size*.95&&c.clock>1.5)||c.left<=0):d<c.size*1.15){
+      if(chase){meadowPalSit(c,random,false);return;}
+      c.state='greet';c.left=3+random()*3.5;c.clock=0;c.tailT=1.2+random();c.frame=6;
+      if(['rest','sit','stretch'].includes(o.state)){o.state='greet';o.other=c;o.role='host';o.left=c.left;o.clock=0;o.tailT=1.5+random();o.frame=6;o.squash=1;}
+      return;
+    }
+    if(!chase&&c.clock>40){meadowPalSit(c,random,false);return;}
+    if(d<.01)return;                                    // üst üste binen kedilerde sıfıra bölme olmasın
+    if(meadowPalTurn(c,dx,dy,dt,chase?6:2.8)>.7)return;
+    const speed=chase?62*c.temper:base*1.7,go=Math.min(d,speed*dt);
+    c.x+=dx/d*go;c.y+=dy/d*go;c.walked+=go;c.frame=2+Math.floor(c.walked/(chase?9:4))%4;
+    return;
+  }
+  if(c.state==='greet'){                                // burun buruna selam: yüz yüze oturur, kuyruk sallanır
+    c.frame=Math.floor(c.clock/c.tailT)%2?9:6;
+    meadowPalTurn(c,c.other.x-c.x,c.other.y-c.y,dt,2.2);
+    if(c.left<=0){
+      const o=c.other;
+      if(c.role==='visitor'&&random()<.45){             // oyun: biri kaçar, öteki kovalar
+        const t=meadowPalPick(c,area,others,random,160,380,c.size*.5);
+        if(t&&['greet','sit','rest'].includes(o.state)){meadowPalWalkTo(c,t,2);c.zoom=0;o.state='chase';o.other=c;o.clock=0;o.left=4+random()*3;o.frame=2;o.walked=0;return;}
+      }
+      meadowPalSit(c,random,false);
+    }
     return;
   }
   if(c.state==='stalk'){                                // yere yapışıp yavaşça sokulur

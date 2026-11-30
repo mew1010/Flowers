@@ -4,7 +4,7 @@
 - Derleme: `powershell -ExecutionPolicy Bypass -File host\build.ps1`; çıktı `host/bin/Flowers.exe`.
 - Önizleme: `node prototype\serve.mjs`, `http://localhost:5178/settings.html`.
 - Tema HTML/JS değişikliği derleme gerektirmez; programı kapatıp açmak yeter.
-- Tepsideki "Güncelle" yeni sürümü `tools/version.json` numarasından anlar; yayımlarken numarayı artır.
+- Tepsideki "Güncelle" yeni sürümü `tools/version.json` numarasından anlar; yayımlarken numarayı artır ve `prototype/whatsnew.json`'a o sürümün maddelerini (tr + en) ekle; güncellemeden sonra popup'ta gösterilir.
 - `themes.json`, parametre varsayılanları ve `i18n/*.json` tutarlı kalmalı.
 - Duvar kâğıdı arka planda çalışır; hedef tümleşik grafikte 30 fps.
 - `prototype/thumbs/` elle tasarlanmıştır; istenmeden yeniden üretilmez.

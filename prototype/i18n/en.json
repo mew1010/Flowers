@@ -26,6 +26,8 @@
     "autostartBlocked": "Start with Windows may have been blocked",
     "autostartWarnSw": "Flowers didn't start automatically this time — {sw} may have blocked it. Open {sw}, find Flowers in its startup manager and set it to Allow.",
     "autostartWarnGeneric": "Flowers didn't start automatically this time — your security software or the Windows Startup apps setting may have blocked it. Turn Flowers on in your security software's startup manager, or in Windows Settings → Apps → Startup.",
+    "whatsNewTitle": "Flowers updated",
+    "whatsNewVersion": "Version {version}: what's new",
     "gotIt": "Got it",
     "updateAvailable": "Update available",
     "updateVersion": "Flowers {version} is ready. Your current theme and settings will be kept.",

@@ -212,6 +212,7 @@ static class Settings
 {
     static readonly string FilePath = Path.Combine(Log.DataDir, "settings.json");
     public static string Theme = "beach";
+    public static string SeenVersion = "";            // yenilikleri gösterilmiş son sürüm (boşsa ilk kurulum: popup çıkmaz)
     public static string Lang = "auto";                // arayüz dili: "auto" ya da I18n.Supported içinden biri
     public static Dictionary<string, Dictionary<string, object>> Params = new Dictionary<string, Dictionary<string, object>>();
     public static int Fps = 30;                        // genel tercih: kare hızı (15 / 30 / 60)
@@ -266,6 +267,8 @@ static class Settings
             object v;
             if (root.TryGetValue("theme", out v) && v is string) Theme = (string)v;
             if (root.TryGetValue("lang", out v) && v is string) Lang = (string)v;
+            SeenVersion = "0.2.3";                            // ayar dosyası var ama kayıt yok: bu özellikten önceki sürümden güncelleme
+            if (root.TryGetValue("seen", out v) && v is string) SeenVersion = (string)v;
             if (root.TryGetValue("fps", out v)) SetPref("fps", v);
             if (root.TryGetValue("res", out v)) SetPref("res", v);
             if (root.TryGetValue("vol", out v)) SetPref("vol", v);
@@ -289,7 +292,7 @@ static class Settings
         {
             Directory.CreateDirectory(Log.DataDir);
             string tmp = FilePath + ".tmp";               // önce geçici dosya: yarıda kesilen yazma ayarları bozmasın
-            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0, "params", Params)), new UTF8Encoding(false));
+            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "seen", SeenVersion, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0, "params", Params)), new UTF8Encoding(false));
             if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
@@ -359,6 +362,7 @@ class HostContext : ApplicationContext
         typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic);
 
     readonly string pageDir;
+    List<string> whatsNew;                              // güncelleme sonrası gösterilecek yenilikler (yoksa null)
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem pauseItem, muteItem, autoStartItem, settingsItem, updateItem, exitItem;
     readonly ResourceMonitor monitor = new ResourceMonitor();
@@ -394,6 +398,7 @@ class HostContext : ApplicationContext
         if (showSettings) autoStartSw = AutoStartCheck.Detect(IsAutoStart());
         Settings.Load();
         I18n.Load(pageDir, Settings.Lang);
+        PrepareWhatsNew();
         exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ExitEventName);
         menuEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.MenuEventName);
         settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.SettingsEventName);
@@ -456,7 +461,7 @@ class HostContext : ApplicationContext
         updateTimer.Tick += delegate { updateTimer.Interval = 3600000; CheckForUpdates(true, true); };
         updateTimer.Start();
         StartForm();
-        if (showSettings) OpenSettings();                // kullanıcı programı elle açtı: ayarları göster
+        if (showSettings || whatsNew != null) OpenSettings();   // elle açıldı ya da güncelleme sonrası yenilikler var: ayarları göster
     }
 
     // Dil değişince tepsi menüsü metinleri de değişir
@@ -504,6 +509,36 @@ class HostContext : ApplicationContext
         if (form != null) form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Settings.PrefObj())));
         if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "sound", "vol", Settings.Vol, "mute", Settings.Mute)));
         Log.Write(Settings.Mute ? "Ses kapatıldı" : "Ses açıldı");
+    }
+
+    // Güncellemeden sonraki ilk açılışta prototype/whatsnew.json içinden, görülen sürümden yeni olanların maddeleri toplanır.
+    // İlk kurulumda (görülen sürüm boş) popup çıkmaz; yeni sürüm kaydı yapılır.
+    void PrepareWhatsNew()
+    {
+        string cur = CurrentVersion(), seen = Settings.SeenVersion;
+        if (seen == cur) return;
+        if (seen != "")
+        {
+            try
+            {
+                var root = Json.Parse(File.ReadAllText(Path.Combine(pageDir, "whatsnew.json"), Encoding.UTF8)) as Dictionary<string, object>;
+                var versions = new List<string>();
+                if (root != null) foreach (string k in root.Keys) if (IsNewer(k, seen) && !IsNewer(k, cur)) versions.Add(k);
+                versions.Sort((a, b) => IsNewer(a, b) ? -1 : 1);       // yenisi üstte
+                var items = new List<string>();
+                foreach (string v in versions)
+                {
+                    var entry = root[v] as Dictionary<string, object>;
+                    object list;
+                    if (entry == null || (!entry.TryGetValue(I18n.Code, out list) && !entry.TryGetValue("en", out list))) continue;
+                    var arr = list as System.Collections.IEnumerable;
+                    if (arr != null) foreach (object o in arr) if (o is string) items.Add((string)o);
+                }
+                if (items.Count > 0) whatsNew = items;
+            }
+            catch (Exception ex) { Log.Write("Yenilikler okunamadı: " + ex.Message); }
+        }
+        if (whatsNew == null) { Settings.SeenVersion = cur; SaveSoon(); }
     }
 
     // Ayar penceresi
@@ -715,7 +750,7 @@ class HostContext : ApplicationContext
 
     void SaveSoon() { saveDue = DateTime.Now.AddMilliseconds(600); }
 
-    // Ayar sayfasından gelen iletiler: hello / set / reset / theme / pref / pause / autostartWarnSeen / lang / updateCheck / updateProgram
+    // Ayar sayfasından gelen iletiler: hello / set / reset / theme / pref / pause / autostartWarnSeen / whatsNewSeen / lang / updateCheck / updateProgram
     public void OnSettingsMessage(string s)
     {
         var m = Json.Parse(s) as Dictionary<string, object>;
@@ -732,7 +767,8 @@ class HostContext : ApplicationContext
                     "langEff", I18n.Code, "langSys", I18n.Sys,
                     "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun,
                     "shade", Settings.Shade, "duck", Settings.Duck, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
-                    "paused", manualPause, "version", CurrentVersion())));
+                    "paused", manualPause, "version", CurrentVersion(),
+                    "whatsNew", whatsNew)));
                 settingsWin.Post(Settings.SlowMsg());
                 if (updateStatus != "") PostUpdateState();
                 if (form != null && form.LastIcons != "") settingsWin.Post(form.LastIcons);
@@ -793,6 +829,11 @@ class HostContext : ApplicationContext
                 if (m.TryGetValue("v", out v) && v is int) SetPause((int)v == 1);
                 break;
             }
+            case "whatsNewSeen":
+                whatsNew = null;
+                Settings.SeenVersion = CurrentVersion();
+                SaveSoon();
+                break;
             case "autostartWarnSeen":
                 autoStartSw = null;
                 break;

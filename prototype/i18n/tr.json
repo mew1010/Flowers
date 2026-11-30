@@ -26,6 +26,8 @@
     "autostartBlocked": "Windows ile başlatma engellenmiş olabilir",
     "autostartWarnSw": "Flowers bu kez otomatik başlamadı; {sw} engellemiş olabilir. {sw} uygulamasını açın, başlangıç yöneticisinde Flowers'ı bulun ve izin verin.",
     "autostartWarnGeneric": "Flowers bu kez otomatik başlamadı; güvenlik yazılımınız veya Windows başlangıç uygulamaları ayarı engellemiş olabilir. Flowers'ı güvenlik yazılımınızın başlangıç yöneticisinden ya da Windows Ayarlar → Uygulamalar → Başlangıç bölümünden etkinleştirin.",
+    "whatsNewTitle": "Flowers güncellendi",
+    "whatsNewVersion": "Sürüm {version}: yenilikler",
     "gotIt": "Anladım",
     "updateAvailable": "Güncelleme var",
     "updateVersion": "Flowers {version} hazır. Mevcut temanız ve ayarlarınız korunacak.",

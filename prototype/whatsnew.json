@@ -1,0 +1,28 @@
+{
+  "0.2.4": {
+    "tr": [
+      "Sahil ve Maldivler güncellendi: palmiyeler artık Az canlılıkta bile bol; canlılık ayarı çoğunlukla balık miktarını belirliyor",
+      "İzlanda güncellendi: kumsal %20 büyüdü, solda kum yok, sağ alt köşede kum yükseliyor",
+      "Çayır güncellendi: kediler yeniden çizildi ve yeni hareketler kazandı (gerinme, pusu, atılma)",
+      "Çayıra sincaplar ve toprak yuvaları eklendi"
+    ],
+    "en": [
+      "Beach and Maldives updated: palms stay plentiful even at Few; Liveliness now mostly changes the fish count",
+      "Iceland updated: the beach is 20% bigger, with no sand on the left and more sand rising in the bottom-right corner",
+      "Meadow updated: cats were redrawn with new moves (stretching, stalking, pouncing)",
+      "Squirrels and their burrows were added to the meadow"
+    ]
+  },
+  "0.2.5": {
+    "tr": [
+      "Çayır güncellendi: kediler artık koşuyor, birbirini ziyaret edip selamlaşıyor, kovalamaca oynuyor ve haritada uzun uzun geziyor",
+      "İzlanda güncellendi: sağ alttaki kumda fok sürüsü yatıyor, gece kuzey ışıkları daha canlı",
+      "Güncellemeden sonra yenilikleri gösteren bu pencere eklendi"
+    ],
+    "en": [
+      "Meadow updated: cats now run, visit and greet each other, play chase and take long walks across the map",
+      "Iceland updated: a herd of seals rests on the sand in the bottom-right, and the northern lights are livelier at night",
+      "Added this window that lists what's new after each update"
+    ]
+  }
+}
