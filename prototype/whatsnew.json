@@ -258,5 +258,15 @@
     "en": [
       "Australian Ants: ants no longer get stuck circling a leaf blown by the wind, they walk over it"
     ]
+  },
+  "0.2.31": {
+    "tr": [
+      "Avustralya Karıncaları: yapraklar yalnız ağaçlardan süzülerek düşer, yerde birden belirmez",
+      "Birkaç dakikada bir hafif çiseleme; gece yarasa ve geko gelir; kuş, kertenkele ve saksağan tema açılınca daha erken görünür"
+    ],
+    "en": [
+      "Australian Ants: leaves only drift down from the trees, they never pop up on the ground",
+      "A light drizzle every few minutes; bats and geckos at night; birds, lizards and magpies show up sooner after opening"
+    ]
   }
 }

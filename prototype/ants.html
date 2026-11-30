@@ -559,7 +559,7 @@ void magpie(vec2 p, vec2 Sl, float ph, float z, float peck) {
 // Kertenkele: kıvrılan omurga boyunca kalınlaşıp incelen gövde, dört yana açık bacak (still: 1 iken güneşlenir)
 float lizR(float x) { return x > .42 ? mix(.045, .012, (x - .42) / .08) : x > .34 ? .045 : x > .3 ? .036 : x > -.02 ? .06 : mix(.045, .005, (-.02 - x) / .48); }
 float lizY(float x, float ph, float A) { return A * sin(x * 7. - ph) * (.35 + .65 * smoothstep(.4, -.5, x)); }
-void lizard(vec2 p, vec2 Sl, float ph, float still) {
+void lizard(vec2 p, vec2 Sl, float ph, float still, float gecko) {
   float A = .05 * (1. - still) + .012;
   vec3 lc = vec3(.40, .34, .26);
   // bacaklar (gövdenin altında)
@@ -586,13 +586,14 @@ void lizard(vec2 p, vec2 Sl, float ph, float still) {
     vec2 q = (p - bp) / br;
     float zq = sqrt(max(0., 1. - dot(q, q)));
     vec3 n = normalize(vec3(q * .9, zq + .2));
-    vec3 col = vec3(.58, .50, .38);
+    vec3 col = mix(vec3(.58, .50, .38), vec3(.80, .72, .64), gecko);   // geko: soluk pembemsi, bantlı
     float yl = p.y - lizY(p.x, ph, A);
     col = mix(col, vec3(.36, .30, .22), step(.55, fract(bx * 15.)) * smoothstep(.035, .015, abs(abs(yl) - .022)) * step(bx, .34));   // sırt lekeleri
     col = mix(col, vec3(.72, .66, .52), smoothstep(.01, .0, abs(yl)) * step(-.3, bx) * step(bx, .3) * .7);                          // açık sırt çizgisi
+    col = mix(col, vec3(.5, .42, .36), gecko * step(.5, fract(bx * 9.)) * .5);
     col *= .5 + .6 * max(0., dot(n, L3));
     over(col, a);
-    if (bx > .38) { ell(p, vec2(.43, lizY(.43, ph, A) + .028), vec2(.008), vec3(.05), .9); ell(p, vec2(.43, lizY(.43, ph, A) - .028), vec2(.008), vec3(.05), .9); }
+    if (bx > .38) { float er = .008 + .007 * gecko; ell(p, vec2(.43, lizY(.43, ph, A) + .028), vec2(er), vec3(.05), .9); ell(p, vec2(.43, lizY(.43, ph, A) - .028), vec2(er), vec3(.05), .9); }
   }
 }
 void main() {
@@ -614,7 +615,7 @@ void main() {
   else if (ty == 3) spider(p, Sl, vB.x);
   else if (ty == 6) alate(p, Sl, vB.x, zz);
   else if (ty == 7) magpie(p, Sl, vB.x, vB.w, vB.z);
-  else if (ty == 8) lizard(p, Sl, vB.x, vB.z);
+  else if (ty == 8) lizard(p, Sl, vB.x, vB.z, vB.w);
   else beetle(p, Sl, vB.x, ty == 9);
   if (acc.a < .003) discard;
   o = acc;
@@ -1027,8 +1028,8 @@ function lane(a, dt, k) {
 }
 
 function stepAnts(dt, t) {
-  const slow = 1 - 0.4 * nightK, rain = rainK > 0.05;
-  const kf = Math.exp(-dt / (rain ? 5 : 40)), kh = Math.exp(-dt / (rain ? 5 : 22));
+  const slow = 1 - 0.4 * nightK, rain = rainK > 0.6;                // yalnız sağanakta yuvaya kaçarlar; çiselemede çalışırlar
+  const kf = Math.exp(-dt / (rain ? 5 : 40 - 30 * rainK)), kh = Math.exp(-dt / (rain ? 5 : 22 - 15 * rainK));
   for (let i = 0; i < phF.length; i++) { phF[i] *= kf; phH[i] *= kh; }
   // Yuvadan çıkış: etkin karınca sayısı gece yarıya iner, yağmurda sıfırlanır
   const target = rain ? 0 : Math.round(COUNTS[P.count] * (1 - 0.5 * nightK));
@@ -1207,7 +1208,7 @@ function stepAnts(dt, t) {
 }
 
 // ---- Ziyaretçiler, yapraklar, yağmur ----
-let nextVisitor = 0, nextLeaf = 0, nextRain = 0, rainEnd = -1;
+let nextVisitor = 0, nextLeaf = 0, nextRain = 0, rainEnd = -1, rainPeak = 0.4;
 function spawnVisitor(t) {
   const type = [2, 3, 4][Math.floor(Math.random() * 3)], len = { 2: 13, 3: 21, 4: 17 }[type];
   const side = Math.floor(Math.random() * 4), m = 30;
@@ -1229,12 +1230,14 @@ function stepVisitors(dt, t) {
   for (let i = visitors.length - 1; i >= 0; i--) if (visitors[i].gone) visitors.splice(i, 1);
 }
 // ---- Yapraklar ve rüzgâr: yerdeki yapraklar sürekli hafifçe kıpırdar, esintide savrulur ----
+let leafTarget = 0;
 function makeGroundLeaves() {
   leaves.length = 0;
   const rng = mulberry(Math.round(W) * 7 + Math.round(H) * 13);
   for (let i = 0, n = Math.round(W * H / 14000); i < n; i++)
     leaves.push({ x: rng() * W, y: rng() * H, a: rng() * TAU, len: 24 + rng() * 26, z: 0, seed: rng(), life: Infinity, alpha: 1, base: true,
       k: 0.5 + rng() * 0.8, vx: 0, vy: 0, va: 0, fresh: 0 });
+  leafTarget = leaves.length;
 }
 let gust = null;
 function startGust() {
@@ -1246,9 +1249,11 @@ function startGust() {
 }
 function stepLeaves(dt, t) {
   if (t > nextLeaf) {
-    if (nextLeaf && rainK < 0.5) {
-      const x = rand(0.05, 0.95) * W, y = rand(0.05, 0.85) * (H - TASKBAR);
-      leaves.push({ x, y, a: rand(0, TAU), len: rand(32, 48), z: 1, dur: rand(5, 8), seed: Math.random(), life: rand(240, 480), alpha: 0, fvx: rand(-14, 14), fvy: rand(-6, 10),
+    if (nextLeaf && leaves.length < leafTarget + 4) {             // ağaç taçlarından: ekranın kenarından süzülerek girer, yere iner
+      const dur = rand(6, 9), side = Math.floor(Math.random() * 4), len = rand(32, 48);
+      const x = side === 0 ? -len : side === 1 ? W + len : rand(0.1, 0.9) * W, y = side === 2 ? -len : side === 3 ? H + len : rand(0.1, 0.85) * (H - TASKBAR);
+      const tx = clamp(x + (side === 0 ? 1 : side === 1 ? -1 : 0) * rand(120, 320), 20, W - 20), ty = clamp(y + (side === 2 ? 1 : side === 3 ? -1 : 0) * rand(100, 260), 20, H - TASKBAR - 20);
+      leaves.push({ x, y, a: rand(0, TAU), len, z: 1, dur, seed: Math.random(), life: Infinity, alpha: 1, fvx: (tx - x) / dur, fvy: (ty - y) / dur,
         k: rand(0.6, 1.2), vx: 0, vy: 0, va: 0, fresh: 0, falling: true });
     }
     nextLeaf = t + rand(45, 110);
@@ -1266,7 +1271,7 @@ function stepLeaves(dt, t) {
     if (L.z > 0 && L.falling) {
       L.z = Math.max(0, L.z - dt / L.dur);
       L.alpha = Math.min(1, L.alpha + dt * 1.5);
-      L.x += (L.fvx + Math.sin(t * 1.9 + L.seed * 50) * 18) * dt * L.z; L.y += L.fvy * dt * L.z; L.a += Math.sin(t * 1.3 + L.seed * 9) * 1.2 * dt * L.z;
+      L.x += (L.fvx + Math.sin(t * 1.9 + L.seed * 50) * 18 * L.z) * dt; L.y += L.fvy * dt; L.a += Math.sin(t * 1.3 + L.seed * 9) * 1.2 * dt * L.z;
       if (L.z === 0) { L.falling = false; L.fresh = 60; }
       continue;
     }
@@ -1290,10 +1295,8 @@ function stepLeaves(dt, t) {
   }
   for (let i = leaves.length - 1; i >= 0; i--) {
     const L = leaves[i];
-    if (L.life <= 0 || (!L.base && (L.x < -80 || L.x > W + 80 || L.y < -80 || L.y > H + 80))) leaves.splice(i, 1);
-    else if (L.base && (L.x < -40 || L.x > W + 40 || L.y < -40 || L.y > H + 40)) { L.x = (L.x + W + 40) % (W + 80) - 40; L.y = (L.y + H + 40) % (H + 80) - 40; }   // esintiyle çıkan yaprak öbür kenardan gelir
+    if (!L.falling && (L.x < -60 || L.x > W + 60 || L.y < -60 || L.y > H + 60)) leaves.splice(i, 1);   // savrulup çıkan gider; yerine ağaçtan yenisi düşer
   }
-  while (leaves.filter(L => !L.base).length > 12) leaves.splice(leaves.findIndex(L => !L.base), 1);
   for (const d of dust) { d.age += dt / 1.4; d.x += d.vx * dt; d.y += d.vy * dt; }
   for (let i = dust.length - 1; i >= 0; i--) if (dust[i].age >= 1) dust.splice(i, 1);
   if (dust.length > 400) dust.splice(0, dust.length - 400);
@@ -1350,18 +1353,18 @@ function startPuddles() {
   }
 }
 function stepPuddles(dt) {
-  if (rainK > 0.05) { if (!puddles.length) startPuddles(); for (const p of puddles) p.r = Math.min(p.max, p.r + dt * p.max / 40 * rainK); }
+  if (rainK > 0.05) { if (!puddles.length) startPuddles(); for (const p of puddles) p.r = Math.min(p.max * Math.min(1, rainK * 2), p.r + dt * p.max / 40 * rainK); }
   else for (const p of puddles) p.r -= dt * p.max / 300;
   for (let i = puddles.length - 1; i >= 0; i--) if (puddles[i].r <= 0 && rainK <= 0.05) puddles.splice(i, 1);
 }
 
 // ---- Olaylar: kuş ve bulut gölgesi, saksağan, kertenkele, birlikte taşıma, kanatlı karınca uçuşu, esinti ----
 const EVENTS = {                                                 // aralık (sn); gündüz: yalnız gündüz
-  bird: { every: [60, 150], day: true, start: startBird },
+  bird: { every: [60, 150], first: [20, 40], start: startBird },     // gece: yarasa
   cloud: { every: [60, 150], day: true, start: startCloud },
   carry: { every: [150, 300], start: startCarry },
-  lizard: { every: [300, 600], day: true, start: startLizard },
-  magpie: { every: [300, 600], day: true, start: startMagpie },
+  lizard: { every: [300, 600], first: [60, 180], start: startLizard },   // gece: geko
+  magpie: { every: [300, 600], first: [60, 180], day: true, start: startMagpie },
   flight: { every: [7200, 14400], first: [900, 2700], day: true, start: startFlight },
   gust: { every: [30, 90], start: startGust },
 };
@@ -1372,7 +1375,7 @@ function stepEvents(dt, t) {
     const e = EVENTS[k];
     if (evNext[k] === undefined) { evNext[k] = t + (forced.includes(k) ? 3 : rand(...(e.first || e.every))); continue; }
     if (t < evNext[k]) continue;
-    const ok = !(e.day && nightK > 0.5) && rainK < 0.05 && e.start(t);
+    const ok = !(e.day && nightK > 0.5) && rainK < 0.6 && e.start(t);
     evNext[k] = t + (ok ? rand(...e.every) : 20);
   }
 }
@@ -1389,7 +1392,8 @@ let bird = null, cloud = null, magpie = null, lizard = null;
 function startBird() {
   if (bird || magpie) return false;
   const [x, y, a] = fromEdge(W / 2 + rand(-W / 4, W / 4), H / 2 + rand(-H / 4, H / 4), Math.hypot(W, H) * 0.7);
-  bird = { x, y, a: a + rand(-0.3, 0.3), span: rand(90, 130), flap: 0, life: 0, id: Math.random() };
+  const bat = nightK > 0.5;
+  bird = { x, y, a: a + rand(-0.3, 0.3), span: bat ? rand(45, 60) : rand(90, 130), flap: 0, life: 0, id: Math.random(), bat };
   return true;
 }
 function startCloud() {
@@ -1400,7 +1404,9 @@ function startCloud() {
 }
 function stepSky(dt, t) {
   if (bird) {
-    bird.x += Math.cos(bird.a) * 270 * dt; bird.y += Math.sin(bird.a) * 270 * dt; bird.flap += dt * (Math.sin(t * 0.7) > 0 ? 9 : 0); bird.life += dt;
+    if (bird.bat) bird.a += Math.sin(t * 3.1 + bird.id * 40) * 2.2 * dt;   // yarasa: zikzak, hızlı kanat
+    const bv = bird.bat ? 210 : 270;
+    bird.x += Math.cos(bird.a) * bv * dt; bird.y += Math.sin(bird.a) * bv * dt; bird.flap += dt * (bird.bat ? 22 : Math.sin(t * 0.7) > 0 ? 9 : 0); bird.life += dt;
     if (bird.life > 1 && (bird.x < -300 || bird.x > W + 300 || bird.y < -300 || bird.y > H + 300)) bird = null;
   }
   if (cloud) { cloud.x += cloud.sp * dt; cloud.k = Math.min(1, cloud.k + dt / 4); if (cloud.x - cloud.r * 1.4 > W) cloud = null; }
@@ -1416,7 +1422,7 @@ function startMagpie(t) {
     const x = nest.x + (bx - nest.x) * u - (by - nest.y) / L * off, y = nest.y + (by - nest.y) * u + (bx - nest.x) / L * off;
     if (clearance(x, y) > 40 && x > 40 && x < W - 40 && y > 40 && y < H - TASKBAR - 40) spot = [x, y];
   }
-  spot = spot || openSpot(50, nest.R + 80);
+  spot = spot || openSpot(50, nest.R + 80) || openSpot(25, nest.R + 60);
   if (!spot) return false;
   const [x, y, a] = fromEdge(spot[0], spot[1], 520);
   magpie = { x, y, a, tx: spot[0], ty: spot[1], z: 1, mode: 'in', t: 0, hop: null, hopT: rand(1, 2), peck: 0, flap: 0, len: 88 };
@@ -1455,14 +1461,19 @@ function stepMagpie(dt, t) {
 function startLizard() {
   if (lizard) return false;
   let spot = null;
-  const m = Math.min(W, H), cl = [[W * 0.5, H * 0.55, m * 0.3], [W * 0.08, H * 0.95, m * 0.25]];   // gölge geçişindeki açıklıklar
-  for (let i = 0; i < 40 && !spot; i++) {
-    const c = cl[i % 2], an = rand(0, TAU), r = rand(0, c[2]), x = c[0] + Math.cos(an) * r, y = c[1] + Math.sin(an) * r;
-    if (x > 50 && x < W - 50 && y > 50 && y < H - TASKBAR - 50 && clearance(x, y) >= 60 && Math.hypot(x - nest.x, y - nest.y) > nest.R + 80) spot = [x, y];
+  const m = Math.min(W, H), cl = [[W * 0.5, H * 0.55, m * 0.3], [W * 0.08, H * 0.95, m * 0.25]];   // gündüz: gölge geçişindeki açıklıklar
+  const gecko = nightK > 0.5;
+  for (const need of [60, 35, 15]) {                             // kalabalık masaüstünde koşul gevşer
+    for (let i = 0; i < 40 && !spot; i++) {
+      const c = cl[i % 2], an = rand(0, TAU), r = rand(0, c[2]);
+      const x = gecko || need < 35 ? rand(60, W - 60) : c[0] + Math.cos(an) * r, y = gecko || need < 35 ? rand(60, H - TASKBAR - 60) : c[1] + Math.sin(an) * r;
+      if (x > 50 && x < W - 50 && y > 50 && y < H - TASKBAR - 50 && clearance(x, y) >= need && Math.hypot(x - nest.x, y - nest.y) > nest.R + 60) spot = [x, y];
+    }
+    if (spot) break;
   }
   if (!spot) return false;
   const [x, y, a] = fromEdge(spot[0], spot[1], Math.hypot(W, H) * 0.6);
-  lizard = { x, y, a, tx: spot[0], ty: spot[1], mode: 'in', t: 0, phase: 0, still: 0, len: 78, wob: rand(0, 100) };
+  lizard = { x, y, a, tx: spot[0], ty: spot[1], mode: 'in', t: 0, phase: 0, still: 0, len: gecko ? 62 : 78, wob: rand(0, 100), gecko };
   return true;
 }
 function stepLizard(dt, t) {
@@ -1576,11 +1587,11 @@ function buildAvoid(t) {
   if (bird) for (const a of ants) if (a.st !== IN && a.st !== HOLD && a.froze !== bird.id && Math.hypot(a.x - bird.x, a.y - bird.y) < bird.span * 0.35) { a.froze = bird.id; if (Math.random() < 0.6) a.pause = rand(0.3, 0.7); }
 }
 function stepRain(dt, t) {                                       // çok seyrek, kısa sağanak
-  if (!nextRain) nextRain = t + (QS.has('rain') ? 3 : rand(20, 45) * 60);
-  if (t > nextRain && rainEnd < 0) rainEnd = t + rand(50, 100);
+  if (!nextRain) nextRain = t + (QS.has('rain') ? 3 : rand(60, 180));
+  if (t > nextRain && rainEnd < 0) { rainEnd = t + rand(40, 90); rainPeak = rand(0.3, 0.5); }
   const on = rainEnd > 0 && t < rainEnd;
-  if (rainEnd > 0 && t >= rainEnd) { rainEnd = -1; nextRain = t + rand(60, 150) * 60; }
-  rainK = clamp(rainK + (on ? dt / 8 : -dt / 10), 0, 1);
+  if (rainEnd > 0 && t >= rainEnd) { rainEnd = -1; nextRain = t + rand(120, 300); }   // birkaç dakikada bir hafif çiseleme
+  rainK = on ? Math.min(rainPeak, rainK + dt / 8) : Math.max(0, rainK - dt / 10);
   wet = wet + ((rainK * 0.9) - wet) * Math.min(1, dt * (rainK * 0.9 > wet ? 0.3 : 0.025));
   let n = rainK * 70 * dt * (W * H / 2e6);
   while (n > 0 && drops.length < 500) { if (Math.random() < n) drops.push({ x: rand(0, W), y: rand(0, H), age: 0, size: rand(6, 10), seed: Math.random() }); n -= 1; }
@@ -1659,7 +1670,7 @@ function draw(t) {
   critData = grow(critData, ants.length + visitors.length + alates.length + preys.length + 4);
   const C8 = (...v) => { critData.set(v, nc * 8); nc++; };
   for (const p of preys) if (p.beetle) C8(p.x, p.y, p.a, p.len * (p.done ? 0.6 + 0.4 * p.alpha : 1), 0, 9, 0, 0);
-  if (lizard) C8(lizard.x, lizard.y, lizard.a, lizard.len, lizard.phase, 8, lizard.still, 0);
+  if (lizard) C8(lizard.x, lizard.y, lizard.a, lizard.len, lizard.phase, 8, lizard.still, lizard.gecko ? 1 : 0);
   for (const a of ants) {
     if (a.st === IN) continue;
     C8(a.x, a.y, a.a, a.len, a.phase, a.sol ? 1 : 0, a.load + Math.min(a.touch, 0.99), a.wob % 1);
@@ -1672,7 +1683,7 @@ function draw(t) {
   puddles.slice(0, 6).forEach((p, i) => pudData.set([p.x, p.y, Math.max(0, p.r), p.seed], i * 4));
   let bA = 0, bB = [0, 0, 0, 1], bC = [0, 0, 0, 0];
   if (magpie && magpie.z > 0.02) { const z = magpie.z; bA = 0.75 * clamp(1.6 - z, 0, 1); bB = [magpie.x + z * 70, magpie.y + z * 95, magpie.a, magpie.len * 1.55 * (1 + Math.min(z, 1) * 0.5)]; bC = [bA, magpie.flap, 2 + z * 8, 0]; }
-  else if (bird) { bB = [bird.x, bird.y, bird.a, bird.span]; bC = [0.9, bird.flap, 7, 0]; }
+  else if (bird) { bB = [bird.x, bird.y, bird.a, bird.span]; bC = bird.bat ? [0.45, bird.flap, 3, 0] : [0.9, bird.flap, 7, 0]; }   // yarasa: ay ışığında soluk ve keskin
   gl.viewport(0, 0, cv.width, cv.height);
   gl.disable(gl.BLEND);
   gl.useProgram(PM.p);
