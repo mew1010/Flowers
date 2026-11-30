@@ -278,14 +278,14 @@ void main() {
     if (dot(dd, dd) > (P.z + 20.) * (P.z + 20.)) continue;
     vec2 de = rot(-P.w * 6.28) * dd * vec2(.75, 1.25);                       // çukur boyunca uzamış
     float dist = length(de) - P.z + (fbm(p + P.w * 500., 9.) - .5) * P.z * 2.;   // konuma bağlı gürültü: loblu, dikişsiz kıyı
-    c *= 1. - .3 * smoothstep(18., 0., dist);                              // ıslak kenar
+    c *= 1. - .2 * smoothstep(8., 0., dist);                               // dar ıslak kenar
     c = mix(c, c * .6, smoothstep(3., 0., abs(dist)) * .5);               // çamurlu kıyı
     float in_ = smoothstep(.5, -1.5, dist);
     if (in_ > 0.) {
       vec2 u = dd / P.z;
       float deep = smoothstep(0., -14., dist);
-      vec3 water = mix(c * .55, vec3(.30, .25, .19), .5 + .3 * deep);     // bulanık, toprak renkli su
-      water = mix(water, vec3(.62, .66, .70), .16 + .1 * deep);           // hafif gökyüzü yansıması
+      vec3 water = mix(c * vec3(.62, .6, .57), vec3(.30, .25, .19), .25 + .35 * deep);   // sığ, saydam: dipte toprak görünür
+      water = mix(water, vec3(.62, .66, .70), .08 + .08 * deep);          // hafif gökyüzü yansıması
       water += .14 * exp(-dot(u - vec2(-.3, -.35), u - vec2(-.3, -.35)) * 7.) * deep;
       c = mix(c, water, in_);
     }
@@ -627,7 +627,7 @@ layout(location = 0) in vec4 aA; layout(location = 1) in vec4 aB;
 uniform vec2 uRes; uniform float uScale, uMaxPt;
 out vec4 vA; out vec4 vB;
 void main() {
-  float ty = aB.x, K = ty < 4.5 ? 1.5 : ty < 5.5 ? 1.25 + 1.6 * aB.w : 1.2;
+  float ty = aB.x, K = ty < 4.5 ? 1.5 : ty < 5.5 ? 1.25 + 1.6 * aB.w : ty > 9.5 ? 1.1 : 1.3;
   gl_Position = vec4(aA.x / uRes.x * 2. - 1., 1. - aA.y / uRes.y * 2., 0., 1.);
   gl_PointSize = min(aA.w * K * uScale, uMaxPt);
   vA = vec4(aA.z, aA.w, K, 0.); vB = aB;
@@ -736,12 +736,21 @@ void main() {
     if (a > 0.) over(vec3(.72, .60, .45) * (.82 + .3 * s) * (1. + .35 * dot(normalize(p + 1e-4), Ll) * smoothstep(-.2, 0., d)), a);
   } else if (ty == 8) {                                 // esintide savrulan toz
     over(vec3(.80, .72, .60), .22 * smoothstep(.5, 0., length(p)));
-  } else {                                              // yağmur damlası: ıslak leke + halka
-    float age = vB.w, r = length(p);
-    float spot = .45 * (.55 + .45 * min(1., age * 5.));
-    over(vec3(.12, .09, .07), .42 * (1. - smoothstep(.55, 1., age)) * smoothstep(spot, spot - .08, r));
-    float rr = .1 + age * 3.5;
-    over(vec3(1.), .22 * max(0., 1. - age * 6.) * exp(-pow((r - rr) / .05, 2.)));
+  } else if (ty == 10) {                                // düşen yağmur çizgisi: başı parlak, kuyruğu söner (boy = çizgi uzunluğu)
+    float w = 1.3 / vA.y, along = clamp(p.x + .5, 0., 1.);            // 1,3 px genişlik
+    float d = max(abs(p.y) - w * .5, abs(p.x) - .5);
+    over(vec3(.88, .92, .97), .5 * along * clamp(.5 - d / PX, 0., 1.));
+  } else {                                              // damla izi: değdiği an sıçrama halkası, sonra 40 sn'de kuruyan düzensiz ıslak leke
+    float age = vB.w, sec = age * 40., r = length(p);
+    float an = atan(p.y, p.x), rr = .4 * (1. + .07 * sin(an * 2. + s * 20.) + .05 * sin(an * 5. + s * 7.));   // yuvarlağa yakın
+    float grow = .6 + .4 * min(1., sec * 4.), fade = 1. - smoothstep(.2, 1., age);
+    over(vec3(.12, .09, .065), .3 * fade * smoothstep(rr * grow, rr * grow * .55, r));                // yumuşak kenarlı ıslak leke
+    over(vec3(.08, .06, .045), .18 * fade * smoothstep(rr * grow * .6, 0., r));                       // ortası biraz daha koyu
+    if (sec < .35) {
+      float k = sec / .35;
+      over(vec3(.9, .92, .95), .35 * (1. - k) * exp(-pow((r - (.15 + k * .5)) / .05, 2.)));   // sıçrama halkası
+      over(vec3(.9, .92, .95), .5 * (1. - k) * smoothstep(.12, .0, r));                          // değen damla
+    }
   }
   acc *= vB.z;
   if (acc.a < .003) discard;
@@ -986,7 +995,7 @@ function makeAnts(n) {
   }
 }
 let rainK = 0, wet = 0, nightK = 0, emitAcc = 0, windK = 1;
-const visitors = [], leaves = [], drops = [], pellets = [], dust = [], puddles = [], preys = [], alates = [];
+const visitors = [], leaves = [], drops = [], streaks = [], pellets = [], dust = [], puddles = [], preys = [], alates = [];
 let threats = [], obst = [];                                   // her karede: kaçılacak canlılar, etrafından dolaşılacak engeller
 
 function steer(ant, want, rate, dt) { ant.a += clamp(wrapA(want - ant.a), -rate * dt, rate * dt); }
@@ -1353,7 +1362,7 @@ function startPuddles() {
   }
 }
 function stepPuddles(dt) {
-  if (rainK > 0.05) { if (!puddles.length) startPuddles(); for (const p of puddles) p.r = Math.min(p.max * Math.min(1, rainK * 2), p.r + dt * p.max / 40 * rainK); }
+  if (rainK > 0.05) { if (!puddles.length) startPuddles(); for (const p of puddles) { p.cap = Math.max(p.cap || 0, p.max * Math.min(1, rainK * 2)); p.r = Math.min(p.cap, p.r + dt * p.max / 40 * rainK); } }   // dinerken küçülmez, sonra kurur
   else for (const p of puddles) p.r -= dt * p.max / 300;
   for (let i = puddles.length - 1; i >= 0; i--) if (puddles[i].r <= 0 && rainK <= 0.05) puddles.splice(i, 1);
 }
@@ -1592,10 +1601,20 @@ function stepRain(dt, t) {                                       // çok seyrek,
   const on = rainEnd > 0 && t < rainEnd;
   if (rainEnd > 0 && t >= rainEnd) { rainEnd = -1; nextRain = t + rand(120, 300); }   // birkaç dakikada bir hafif çiseleme
   rainK = on ? Math.min(rainPeak, rainK + dt / 8) : Math.max(0, rainK - dt / 10);
-  wet = wet + ((rainK * 0.9) - wet) * Math.min(1, dt * (rainK * 0.9 > wet ? 0.3 : 0.025));
-  let n = rainK * 70 * dt * (W * H / 2e6);
-  while (n > 0 && drops.length < 500) { if (Math.random() < n) drops.push({ x: rand(0, W), y: rand(0, H), age: 0, size: rand(6, 10), seed: Math.random() }); n -= 1; }
-  for (const d of drops) d.age += dt / 7;
+  wet = wet + ((rainK * 0.9) - wet) * Math.min(1, dt * (rainK * 0.9 > wet ? 0.03 : 0.02));   // önce tek tek damla izleri, toprak zamanla koyulaşır
+  // düşen çizgiler: rüzgâr yönünde eğik, 0,2 sn'de yere değer ve damla izi bırakır
+  const ra = 1.15 + Math.sin(t * 0.05) * 0.15, rc = Math.cos(ra), rs = Math.sin(ra);
+  let n = rainK * 900 * dt * (W * H / 2e6);
+  while (n > 0 && streaks.length < 600) {
+    if (Math.random() < n) { const x = rand(-40, W), y = rand(-60, H), life = rand(0.2, 0.32), v = rand(800, 1000); streaks.push({ x: x - rc * v * life, y: y - rs * v * life, vx: rc * v, vy: rs * v, t: life, len: rand(28, 48), mark: Math.random() < 0.3 }); }
+    n -= 1;
+  }
+  for (const r of streaks) {
+    r.x += r.vx * dt; r.y += r.vy * dt; r.t -= dt;
+    if (r.t <= 0 && r.mark && drops.length < 1500) drops.push({ x: r.x, y: r.y, age: 0, size: rand(5, 11), seed: Math.random() });
+  }
+  for (let i = streaks.length - 1; i >= 0; i--) if (streaks[i].t <= 0) streaks.splice(i, 1);
+  for (const d of drops) d.age += dt / 40;
   for (let i = drops.length - 1; i >= 0; i--) if (drops[i].age >= 1) drops.splice(i, 1);
   if (window.flowersRain && (frameN % 15 === 0)) window.flowersRain(rainK);
 }
@@ -1654,7 +1673,7 @@ function draw(t) {
   // sprite verisi: önce yerdekiler, sonra canlılar, en son düşen yapraklar
   let np = 0;
   const nCr = sources.reduce((s, x) => s + x.crumbs.length, 0);
-  pieceData = grow(pieceData, nCr + greens.length + leaves.length + drops.length + pellets.length + dust.length + preys.length + 4);
+  pieceData = grow(pieceData, nCr + greens.length + leaves.length + drops.length + streaks.length + pellets.length + dust.length + preys.length + 4);
   const P8 = (x, y, ang, size, ty, seed, al, z) => { pieceData.set([x, y, ang, size, ty, seed, al, z], np * 8); np++; };
   for (const g of greens) P8(g.x, g.y, g.a, g.len, 9, g.id, 1, 0);
   for (const p of pellets) if (p.a > 0.01) P8(nest.x + p.dx, nest.y + p.dy, p.seed * 6, p.size, 7, p.seed, p.a, 0);
@@ -1665,6 +1684,7 @@ function draw(t) {
     P8(L.x + Math.sin(t * 1.3 + L.seed * 17) * 0.3, L.y, L.a + Math.sin(t * 1.9 + L.seed * 40) * 0.03, L.len, 5, L.seed, L.alpha, L.z);
   for (const d of dust) P8(d.x, d.y, 0, d.size, 8, 0, Math.sin(Math.PI * d.age), 0);
   const nGround = np;
+  for (const r of streaks) P8(r.x, r.y, Math.atan2(r.vy, r.vx), r.len, 10, 0, 1, 0);
   for (const L of leaves) if (L.falling) P8(L.x, L.y, L.a, L.len * (1 + L.z * 0.6), 5, L.seed, L.alpha, L.z);
   let nc = 0;
   critData = grow(critData, ants.length + visitors.length + alates.length + preys.length + 4);

@@ -204,13 +204,27 @@
       wf.type = 'bandpass'; wf.frequency.value = 2200; wf.Q.value = 0.7; wg.gain.value = 0.018;
       lfo(0.09, 0.012, wg.gain); lfo(0.05, 600, wf.frequency);
       wind.connect(wf).connect(wg).connect(master);
-      const rf = ac.createBiquadFilter(), rg = ac.createGain();             // yağmur hışırtısı: sayfa flowersRain(k) ile açar
-      rf.type = 'highpass'; rf.frequency.value = 1500; rg.gain.value = 0;
-      wind.connect(rf).connect(rg).connect(master);
+      // Yağmur: kısık, yumuşak hışırtı yatağı + yapraklara sık ve kısık tıpırtı + arada yapraktan düşen iri damla ("plip")
+      const rl = ac.createBiquadFilter(), rh = ac.createBiquadFilter(), rg = ac.createGain();
+      rl.type = 'lowpass'; rl.frequency.value = 3800; rl.Q.value = 0.5; rh.type = 'highpass'; rh.frequency.value = 450; rg.gain.value = 0;
+      wind.connect(rl).connect(rh).connect(rg).connect(master);
       wind.start(0, rand(0, 4));
       let rain = 0;
-      window.flowersRain = k => { rain = k; rg.gain.setTargetAtTime(0.09 * k, ac.currentTime, 1); };
-      every(0.05, 0.25, 'any', t => { if (rain > 0.05) hit(t, rand(0.01, 0.03), rand(2500, 6000), 4, rand(0.01, 0.04) * rain, panned(master, rand(-0.9, 0.9))); }, 0.3);
+      window.flowersRain = k => { rain = k; rg.gain.setTargetAtTime(0.05 * k, ac.currentTime, 1.5); };
+      const tap = (t, out) => {                                   // tek damla: çok kısa, yumuşak süzgeçli tık
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), d = rand(0.008, 0.02);
+        src.buffer = white; f.type = 'bandpass'; f.frequency.value = rand(1800, 4200); f.Q.value = 1.2;
+        g.gain.setValueAtTime(rand(0.004, 0.012) * (0.4 + rain), t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        src.connect(f).connect(g).connect(out); src.start(t, rand(0, 4)); src.stop(t + d + 0.01);
+      };
+      every(0.25, 0.25, 'any', t => {
+        if (rain < 0.03) return;
+        for (let i = 0, n = Math.round(rain * 14 * rand(0.6, 1.4)); i < n; i++) tap(t + rand(0, 0.25), panned(master, rand(-0.9, 0.9)));
+        if (Math.random() < rain * 0.5) {                         // iri damla
+          const tt = t + rand(0, 0.25), out = panned(master, rand(-0.8, 0.8));
+          tone(tt, rand(0.05, 0.08), [rand(1500, 2300), rand(650, 950)], rand(0.008, 0.016), out, 'sine', 0.003);
+        }
+      }, 0.3);
       const magpieSong = t => {                                   // saksağan: flüt gibi, arada iki sesli, inip çıkan ötüş
         const out = panned(master, rand(-0.8, 0.8)), level = rand(0.02, 0.04);
         for (let i = 0, n = 4 + Math.floor(Math.random() * 6); i < n; i++) {
