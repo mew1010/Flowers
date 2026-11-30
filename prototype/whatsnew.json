@@ -230,5 +230,15 @@
     "en": [
       "Australian Ants: fixed ants staying in the nest and disappearing after a few minutes"
     ]
+  },
+  "0.2.28": {
+    "tr": [
+      "Avustralya Karıncaları: tükenmeyen yiyecek, hafif dalgalı arazi, kazıcılarla büyüyen höyük",
+      "Esintide savrulan yapraklar, birlikte taşıma, saksağan, kertenkele, kanatlı karınca uçuşu, kuş ve bulut gölgeleri, yağmur sonrası su birikintileri"
+    ],
+    "en": [
+      "Australian Ants: endless food, gently rolling ground, a mound that grows as ants dig",
+      "Leaves stirring in the breeze, team carrying, magpies, lizards, winged ant flights, bird and cloud shadows, puddles after rain"
+    ]
   }
 }

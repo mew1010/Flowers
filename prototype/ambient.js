@@ -211,7 +211,7 @@
       let rain = 0;
       window.flowersRain = k => { rain = k; rg.gain.setTargetAtTime(0.09 * k, ac.currentTime, 1); };
       every(0.05, 0.25, 'any', t => { if (rain > 0.05) hit(t, rand(0.01, 0.03), rand(2500, 6000), 4, rand(0.01, 0.04) * rain, panned(master, rand(-0.9, 0.9))); }, 0.3);
-      every(6, 18, 'day', t => {                                  // saksağan: flüt gibi, arada iki sesli, inip çıkan ötüş
+      const magpieSong = t => {                                   // saksağan: flüt gibi, arada iki sesli, inip çıkan ötüş
         const out = panned(master, rand(-0.8, 0.8)), level = rand(0.02, 0.04);
         for (let i = 0, n = 4 + Math.floor(Math.random() * 6); i < n; i++) {
           const f = pick([523, 587, 659, 784, 880, 988, 1175, 1319]) * rand(0.98, 1.02), d = rand(0.08, 0.28);
@@ -219,7 +219,13 @@
           if (Math.random() < 0.35) tone(t, d, [f * 1.5, f * 1.4], level * 0.5, out, 'sine', 0.02);
           t += d + rand(0.02, 0.12);
         }
-      }, 4);
+      };
+      every(6, 18, 'day', magpieSong, 4);
+      window.flowersCall = () => magpieSong(ac.currentTime + 0.05);      // sayfa: saksağan inince ve kalkınca
+      window.flowersGust = () => {                                // sayfa: esinti geçerken hışırtı kabarır
+        const now = ac.currentTime;
+        wg.gain.cancelScheduledValues(now); wg.gain.setTargetAtTime(0.055, now, 0.5); wg.gain.setTargetAtTime(0.018, now + 2.5, 1.2);
+      };
       every(4, 12, 'day', t => songbird(t, master), 3);
       every(60, 150, 'day', t => {                                // uzak kookaburra kahkahası: alçak kıkırtı, sonra yükselip alçalan "ha"lar
         const f = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
