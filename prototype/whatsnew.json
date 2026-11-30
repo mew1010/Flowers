@@ -165,5 +165,15 @@
       "Volcano: lava no longer curls back; it always runs downhill with gentle bends; shorter wait between eruptions",
       "A new winding road coming from the top right and joining the main road"
     ]
+  },
+  "0.2.21": {
+    "tr": [
+      "Volkan: yeni yolun kenarında yanmış evler ve çiftlikler (kahve, ananas tarlası, ahır, silo)",
+      "Yollarda kaya kalmıyor: yeni yol simgelerden kaçarak güzergâh değiştirir, kaçamazsa kayaların arasından açılmış görünür"
+    ],
+    "en": [
+      "Volcano: burned houses and farms (coffee and pineapple fields, barn, silo) along the new road",
+      "No more boulders on roads: the new road reroutes around icons, and where it cannot, it is cut through the rocks"
+    ]
   }
 }

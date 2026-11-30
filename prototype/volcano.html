@@ -222,14 +222,17 @@ function buildSmallRocks() {
   const r = mulberry32(seed + 555), us = unitScale(), want = Math.max(24, Math.round(46 * (W * H) / (1920 * 1080)));
   for (let k = 0; k < want * 5 && smallRocks.length < want; k++) {
     const x = 30 + r() * (W - 60), y = 30 + r() * (H - 60), rad = (7 + r() * r() * 20) * us;
-    if (Math.hypot(x - V.cx, y - V.cy) < V.cr * 2.2) continue;
+    if (Math.hypot(x - V.cx, y - V.cy) < V.cr * 2.2 || roadDist(x, y) < V.roadW * 2.2 + rad) continue;      // yolun üstüne kaya konmaz
     smallRocks.push({ x, y, r: rad, b: [[0, 0, 1], [(r() - 0.5) * rad * 1.1, (r() - 0.5) * rad * 1.1, 0.6 + r() * 0.3], [(r() - 0.5) * rad * 1.4, (r() - 0.5) * rad * 1.4, 0.45 + r() * 0.3]] });
   }
 }
 function composeRocks() {
   rock = Float32Array.from(rockI);
   for (const sr of smallRocks) {
-    const f = sstep(V.cr * 1.0, V.cr * 1.9, Math.hypot(sr.x - V.cx, sr.y - V.cy));
+    let f = sstep(V.cr * 1.0, V.cr * 1.9, Math.hypot(sr.x - V.cx, sr.y - V.cy));
+    f *= sstep(V.roadW + sr.r, V.roadW * 1.8 + sr.r, roadDist(sr.x, sr.y));                   // yol, tarla ve ev üstünde kaya olmaz (yol kayınca da)
+    for (const fm of farms) if (fm.x !== undefined) f *= sstep(75 * fm.sc, 95 * fm.sc, Math.hypot(sr.x - fm.x, sr.y - fm.y));
+    for (const h of houses) f *= sstep(26 * h.sc, 36 * h.sc, Math.hypot(sr.x - h.x, sr.y - h.y));
     if (f < 0.02) continue;
     const R = sr.r * 1.6 + 2 * CELL, x0 = Math.max(0, Math.floor((sr.x - R) / CELL)), x1 = Math.min(GW - 1, Math.ceil((sr.x + R) / CELL));
     const y0 = Math.max(0, Math.floor((sr.y - R) / CELL)), y1 = Math.min(GH - 1, Math.ceil((sr.y + R) / CELL));
@@ -290,15 +293,51 @@ function buildRoad() {
   for (let i = 0; i < 6; i++) { const x = -60 + (W + 120) * i / 5; V.road.push([x, ay + Math.sin(i * 0.9 + ph) * amp, 0]); }
   let acc = 0; for (let i = 1; i < V.road.length; i++) { acc += Math.hypot(V.road[i][0] - V.road[i - 1][0], V.road[i][1] - V.road[i - 1][1]); V.road[i][2] = acc; }
   V.roadLen = acc; V.roadW = 22 * us;
-  // ikinci yol: sağ üst köşeden kıvrılarak iner, ana yola T kavşakla bağlanır (kübik Bezier, 10 nokta)
-  const jx = W * 0.80, J = roadAt(clamp(V.roadLen * (jx + 60) / (W + 120), 0, V.roadLen));
-  const B0 = [W + 50, -40], B1 = [W * 0.70, H * 0.22], B2 = [W * 1.02, H * 0.50], B3 = [J.x, J.y - V.roadW * 0.6];
-  V.road2 = []; let a2 = 0;
-  for (let i = 0; i < 10; i++) {
-    const t = i / 9, u = 1 - t, x = u * u * u * B0[0] + 3 * u * u * t * B1[0] + 3 * u * t * t * B2[0] + t * t * t * B3[0], y = u * u * u * B0[1] + 3 * u * u * t * B1[1] + 3 * u * t * t * B2[1] + t * t * t * B3[1];
-    if (i) a2 += Math.hypot(x - V.road2[i - 1][0], y - V.road2[i - 1][1]);
-    V.road2.push([x, y, a2]);
+  V.road2 = road2Cand(0, 0, 0, 1); V.road2T = V.road2.map(q => q.slice());
+}
+// İkinci yol: sağ üstten kıvrılarak iner, ana yola T kavşakla bağlanır (kübik Bezier, 20 nokta: virajlar köşeli görünmez). k0: başlangıç, k1/k2: virajlar, kj: kavşak
+function road2Cand(k0, k1, k2, kj) {
+  const jx = W * (0.72 + 0.08 * kj), J = roadAt(clamp(V.roadLen * (jx + 60) / (W + 120), 0, V.roadLen));
+  const B0 = [W + 50 - k0 * W * 0.09, -40], B1 = [W * [0.70, 0.60, 0.80][k1], H * 0.22], B2 = [W * (1.02 - 0.07 * k2), H * 0.50], B3 = [J.x, J.y - V.roadW * 0.6];
+  const R = []; let a2 = 0;
+  for (let i = 0; i < 20; i++) {
+    const t = i / 19, u = 1 - t, x = u * u * u * B0[0] + 3 * u * u * t * B1[0] + 3 * u * t * t * B2[0] + t * t * t * B3[0], y = u * u * u * B0[1] + 3 * u * u * t * B1[1] + 3 * u * t * t * B2[1] + t * t * t * B3[1];
+    if (i) a2 += Math.hypot(x - R[i - 1][0], y - R[i - 1][1]);
+    R.push([x, y, a2]);
   }
+  return R;
+}
+// Simgeler değişince: simge kayalarına ve kratere en az değen güzergâh hedeflenir; yol oraya yavaşça kayar (evler, çiftlikler de onunla)
+function pickRoad2() {
+  let best = null, bs = 1e9;
+  for (let k0 = 0; k0 < 4; k0++) for (let k1 = 0; k1 < 3; k1++) for (let k2 = 0; k2 < 3; k2++) for (let kj = 0; kj < 3; kj++) {
+    const R = road2Cand(k0, k1, k2, kj); let sc = (k0 + k1 + k2 + Math.abs(kj - 1)) * 0.5;     // varsayılana yakın olan yeğlenir
+    for (let i = 1; i < R.length; i++) for (let f = 0; f < 1; f += 0.2) {
+      const x = lerp(R[i - 1][0], R[i][0], f), y = lerp(R[i - 1][1], R[i][1], f);
+      if (x < 0 || x > W || y < 0 || y > H) continue;
+      sc += sampleG(rockI, x, y) * 20 + (Math.hypot(x - V.cx, y - V.cy) < V.cr * 2.5 ? 6 : 0);
+    }
+    if (sc < bs) { bs = sc; best = R; }
+  }
+  V.road2T = best;
+}
+function stepRoad2(dt) {
+  const go = 40 * unitScale() * dt; let a2 = 0, moved = false;
+  for (let i = 0; i < V.road2.length; i++) {
+    const q = V.road2[i], t = V.road2T[i], dx = t[0] - q[0], dy = t[1] - q[1], d = Math.hypot(dx, dy);
+    if (d > 0.3) { const g = Math.min(d, go); q[0] += dx / d * g; q[1] += dy / d * g; moved = true; }
+    if (i) a2 += Math.hypot(q[0] - V.road2[i - 1][0], q[1] - V.road2[i - 1][1]);
+    q[2] = a2;
+  }
+  return moved;
+}
+function road2At(f) {                              // ikinci yolda uzunluğun f kesrindeki nokta ve teğet
+  const R = V.road2, s = f * R[R.length - 1][2];
+  for (let i = 1; i < R.length; i++) if (s <= R[i][2] + 1e-6) {
+    const l = R[i][2] - R[i - 1][2] || 1, t = (s - R[i - 1][2]) / l, dx = R[i][0] - R[i - 1][0], dy = R[i][1] - R[i - 1][1], dl = Math.hypot(dx, dy) || 1;
+    return { x: R[i - 1][0] + dx * t, y: R[i - 1][1] + dy * t, tx: dx / dl, ty: dy / dl };
+  }
+  const q = R[R.length - 1]; return { x: q[0], y: q[1], tx: 0, ty: 1 };
 }
 function roadAt(s) {                               // yol üzerinde s uzaklığındaki nokta ve birim teğet
   const R = V.road; s = clamp(s, 0, V.roadLen);
@@ -310,7 +349,7 @@ function roadAt(s) {                               // yol üzerinde s uzaklığ�
 }
 function roadDist(x, y) {
   let best = 1e9;
-  for (const R of [V.road, V.road2]) for (let i = 1; i < R.length; i++) {
+  for (const R of [V.road, V.road2 || []]) for (let i = 1; i < R.length; i++) {
     const ax = R[i - 1][0], ay = R[i - 1][1], bx = R[i][0], by = R[i][1], dx = bx - ax, dy = by - ay;
     const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
     best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
@@ -333,10 +372,27 @@ function buildHouses() {
     if (houses.some(h => Math.hypot(h.tx - sl.x, h.ty - sl.y) < 170 * us)) continue;
     houses.push({ x: sl.x, y: sl.y, tx: sl.x, ty: sl.y, ang: sl.ang, tang: sl.ang, sc: (1.35 + r() * 0.45) * us }); k++;
   }
+  for (const q of ROAD2_HOUSES) houses.push({ r2: q, x: 0, y: 0, tx: 0, ty: 0, ang: 0, tang: 0, sc: (1.3 + r() * 0.4) * us });
+  placeRoad2Things();
+}
+// İkinci yolun yanında: yanmış evler ve çiftlikler (kahve ve ananas tarlası, çit, paslı çatılı ahır, silo); yolla birlikte kayarlar
+const ROAD2_HOUSES = [{ f: 0.16, side: -1 }, { f: 0.47, side: 1 }, { f: 0.83, side: 1 }];
+const farms = [{ f: 0.30, side: 1, type: 0 }, { f: 0.64, side: -1, type: 1 }];
+function placeRoad2Things() {
+  const us = unitScale();
+  for (const h of houses) if (h.r2) {
+    const p = road2At(h.r2.f), off = V.roadW * 2.7 * h.r2.side;
+    h.x = h.tx = p.x - p.ty * off; h.y = h.ty = p.y + p.tx * off; h.ang = h.tang = Math.atan2(p.ty, p.tx);
+  }
+  for (const fm of farms) {
+    const p = road2At(fm.f), hh = 36 * 1.3 * us, off = (V.roadW * 1.7 + hh) * fm.side;
+    fm.x = p.x - p.ty * off; fm.y = p.y + p.tx * off; fm.ang = Math.atan2(p.ty, p.tx); fm.sc = 1.3 * us; fm.flip = fm.side;
+  }
 }
 function updateHouses(dt, relocate) {
   const us = unitScale();
   if (relocate) for (const h of houses) {
+    if (h.r2) continue;
     if (sdfAt(h.tx, h.ty) >= 34 * us) continue;     // kayaya yakın: boş bir yuvaya geç
     let best = null, bd = 1e9;
     for (const sl of houseSlots) {
@@ -346,6 +402,7 @@ function updateHouses(dt, relocate) {
     if (best) { h.tx = best.x; h.ty = best.y; h.tang = best.ang; }
   }
   for (const h of houses) {
+    if (h.r2) continue;
     const dx = h.tx - h.x, dy = h.ty - h.y, d = Math.hypot(dx, dy);
     if (d > 0.3) { const go = Math.min(d, 26 * us * dt); h.x += dx / d * go; h.y += dy / d * go; }
     h.ang += Math.atan2(Math.sin(h.tang - h.ang), Math.cos(h.tang - h.ang)) * Math.min(1, dt * 2);
@@ -704,9 +761,11 @@ uniform vec2 uRes, uGrid, uShake, uCrater;
 uniform float uScale, uT, uTrel, uNight, uLake, uFount, uCr, uHsc, uFlowLen, uRoadW;
 uniform vec2 uLavaOff;
 uniform vec3 uRoad[6];
-uniform vec3 uRoad2[10];
+uniform vec3 uRoad2[20];
 uniform vec3 uMI;                  // dağ ızgarası: (hücre px, RM, hücre sayısı)
-uniform vec4 uHouse[6];
+uniform vec4 uHouse[10];
+uniform vec4 uFarm[2];               // x, y, açı, tür (0 kahve, 1 ananas)
+uniform vec2 uFarmS[2];              // ölçek, yön (yolun hangi yanı)
 uniform float uHouseN;
 out vec4 o;
 
@@ -807,7 +866,7 @@ void main() {
     float rt = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), d = length(pa - ba * rt);
     if (d < rd) { rd = d; rs = uRoad[ri].z + rt * length(ba); }
   }
-  for (int ri = 0; ri < 9; ri++) {
+  for (int ri = 0; ri < 19; ri++) {
     vec2 ra = uRoad2[ri].xy, rb = uRoad2[ri + 1].xy, pa = p - ra, ba = rb - ra;
     float rt = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), d = length(pa - ba * rt);
     if (d < rd) { rd = d; rs = uRoad2[ri].z + rt * length(ba) + 7.0; }
@@ -818,7 +877,36 @@ void main() {
   alb = mix(alb, vec3(0.30, 0.22, 0.03) * 0.5, ss(1.7, 0.8, rd) * step(fract(rs / (uRoadW * 3.4)), 0.55) * roadM);
   alb = mix(alb, vec3(0.20, 0.20, 0.19) * 0.6, ss(1.1, 0.4, abs(rd - uRoadW * 0.86)) * roadM);
   // yanmış evler: kurum lekesi, beton temel, kömürleşmiş duvar kalıntıları, kül, baca
-  for (int hi = 0; hi < 6; hi++) {
+  // çiftlikler: sıra sıra kahve fidanları ya da ananas sıraları, kenarda çit; yola bakan köşede paslı oluklu çatılı ahır ve silo
+  for (int fi = 0; fi < 2; fi++) {
+    vec4 F = uFarm[fi]; vec2 fd = p - F.xy; float fsc = uFarmS[fi].x;
+    if (dot(fd, fd) > 9000.0 * fsc * fsc) continue;
+    float fc = cos(F.z), fsn = sin(F.z);
+    vec2 q = vec2(fc * fd.x + fsn * fd.y, -fsn * fd.x + fc * fd.y) / fsc;
+    q.y *= uFarmS[fi].y;                                                   // yerel y: yoldan uzağa doğru artı
+    vec2 hb = vec2(62.0, 34.0), aq = abs(q) - hb;
+    float dF = length(max(aq, 0.0)) + min(max(aq.x, aq.y), 0.0);
+    float inF = ss(0.8, -0.8, dF);
+    vec3 soilF = vec3(0.105, 0.068, 0.045) * (0.8 + 0.4 * m0);                               // sürülmüş kızıl toprak
+    float rowP = F.w < 0.5 ? 7.5 : 5.0, row = 0.5 + 0.5 * cos(q.y / rowP * 6.2832);
+    float plant = F.w < 0.5
+      ? ss(0.45, 0.85, row) * ss(0.25, 0.65, 0.5 + 0.5 * cos(q.x / 6.5 * 6.2832 + floor(q.y / rowP) * 1.7))   // kahve: sıralarda tek tek fidan
+      : ss(0.40, 0.80, row);                                                                                  // ananas: kesintisiz gri-yeşil sıra
+    vec3 cropC = F.w < 0.5 ? vec3(0.028, 0.060, 0.018) : vec3(0.060, 0.078, 0.045);
+    vec3 fieldC = mix(soilF, cropC * (0.8 + 0.4 * N1(p, 40.0)), plant);
+    fieldC = mix(fieldC, soilF * 0.5, ss(0.62, 0.8, N1(p + 17.0, 160.0)) * 0.7);                           // yer yer kül ve kavrulmuş leke
+    alb = mix(alb, fieldC, inF);
+    alb = mix(alb, vec3(0.14, 0.12, 0.095) * (0.7 + 0.4 * m0), ss(1.1, 0.35, abs(dF + 0.4)) * 0.85);          // çit
+    vec2 bq = q - vec2(hb.x - 18.0, -hb.y + 13.0), ba = abs(bq) - vec2(11.0, 7.5);
+    float dBarn = length(max(ba, 0.0)) + min(max(ba.x, ba.y), 0.0);
+    alb *= 1.0 - 0.5 * ss(6.0, 0.0, dBarn) * step(0.0, dBarn);                                              // ahır gölgesi
+    vec3 roofC = mix(vec3(0.17, 0.065, 0.035), vec3(0.11, 0.050, 0.032), step(0.0, bq.y)) * (0.8 + 0.4 * N1(p, 25.0)) * (0.88 + 0.12 * sin(bq.x * 2.4));
+    alb = mix(alb, roofC, ss(0.6, -0.6, dBarn));
+    vec2 sq = q - vec2(hb.x - 38.0, -hb.y + 10.0);
+    float silo = ss(5.0, 4.2, length(sq));
+    alb = mix(alb, vec3(0.15, 0.15, 0.145) * (0.6 + 0.6 * ss(5.0, -2.0, sq.x + sq.y)), silo);
+  }
+  for (int hi = 0; hi < 10; hi++) {
     if (float(hi) >= uHouseN) break;
     vec4 hs0 = uHouse[hi]; vec2 hd = p - hs0.xy;
     if (dot(hd, hd) > 4900.0 * hs0.w * hs0.w) continue;
@@ -837,21 +925,21 @@ void main() {
     vec2 cq = abs(q - vec2(-10.0, -5.5)) - vec2(2.6, 2.6);
     hcol = mix(hcol, vec3(0.14, 0.06, 0.045) * (0.7 + 0.5 * m0), ss(0.5, -0.5, length(max(cq, 0.0))));
     alb = mix(alb, hcol, slab);
-    alb = mix(alb, vec3(0.030), step(0.984, hash12(floor(p / 3.0) + float(hi) * 13.0)) * ss(11.0, 2.0, dBox) * 0.9 * (1.0 - slab));
-  }                                                          // parlayan cam taneleri
+  }
   float spec = 0.04;
 
   // simge kayaları: kırık bazalt blokları
-  if (rockM > 0.001) {
+  float rockV = rockM * (1.0 - roadM * 0.95) * (1.0 - 0.6 * ss(uRoadW * 1.8, uRoadW, rd));     // yol kayaların arasından açılmış: asfalt görünür, kenarda moloz
+  if (rockV > 0.001) {
     vec3 v1 = vor(p / 31.0 + 3.0 + (vec2(N1(p, 260.0), N1(p + 4.0, 260.0)) - 0.5) * 0.9);
     vec2 rn = (hash22(vec2(v1.z * 91.7, v1.z * 13.3)) - 0.5) * 1.5;
     vec3 nf = normalize(vec3(rn, 1.0));
-    n = normalize(mix(n, vec3(n.xy + rn * 0.9, n.z), rockM * 0.8));
+    n = normalize(mix(n, vec3(n.xy + rn * 0.9, n.z), rockV * 0.8));
     float facet = 0.8 + 0.4 * v1.z;
     vec3 ralb = vec3(1.0, 0.94, 0.88) * mix(0.030, 0.062, facet * (0.6 + 0.5 * m0)) * (0.8 + 0.4 * N1(p, 45.0));      // koyu, pürüzlü bazalt bloğu
     ralb *= 1.0 - 0.4 * (1.0 - ss(0.0, 0.07, v1.y - v1.x));                                        // bloklar arası koyu çatlak
     ralb = mix(ralb, vec3(0.13, 0.09, 0.06), ss(0.75, 0.95, N1(p + 9.0, 310.0)) * 0.45);           // oksitli kahve lekeler
-    alb = mix(alb, ralb, rockM); spec = mix(spec, 0.02, rockM);
+    alb = mix(alb, ralb, rockV); spec = mix(spec, 0.02, rockV);
   }
 
   // --- aydınlatma ---
@@ -1147,10 +1235,10 @@ function sizeCanvas() {
   cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
 }
 let sceneReady = false, geomReady = false, adaptDirty = false, iconsDirty = false, iconsApplied = false;
-let lastRaster = 0, lastCompose = 0, lastPrune = 0, wasMoving = false;
+let road2Was = false, lastRaster = 0, lastCompose = 0, lastPrune = 0, wasMoving = false;
 const rasterC = [0, 0];
-let flowLen = 900, roadFlat = new Float32Array(18), road2Flat = new Float32Array(30);
-const houseData = new Float32Array(24);
+let flowLen = 900, roadFlat = new Float32Array(18), road2Flat = new Float32Array(60);
+const houseData = new Float32Array(40), farmData = new Float32Array(8), farmSData = new Float32Array(4);
 
 // Yalnız boyut değişince: dağ, yol, evler, küçük kayalar, ilk akıntılar
 function initGeometry() {
@@ -1181,6 +1269,7 @@ function rasterNow(t) {
 function onIconsChanged(first) {
   buildIconRocks(); composeRocks(); pickTarget();
   if (first) { V.cx = V.tx; V.cy = V.ty; V.vx = V.vy = 0; composeRocks(); resetStreams(); }       // açılışta kayma yok; eski lav yeni yerde baştan kurulur
+  pickRoad2(); if (first) { V.road2 = V.road2T.map(q => q.slice()); placeRoad2Things(); }
   uploadTerrain(); updateHouses(0, true); adaptDirty = true;
 }
 function tickWorld(dt, t) {
@@ -1193,6 +1282,10 @@ function tickWorld(dt, t) {
   }
   wasMoving = moving;
   updateHouses(dt, false);
+  const r2m = stepRoad2(dt);
+  if (r2m) { placeRoad2Things(); road2Flat = new Float32Array(V.road2.flat()); }
+  if ((r2m && t - lastCompose > 0.5) || (!r2m && road2Was)) { lastCompose = t; composeRocks(); uploadTerrain(); adaptDirty = true; }
+  road2Was = r2m;
   if (t - lastPrune > 30) { lastPrune = t; if (streams.some(s => t > s.tEnd + 1900)) adaptDirty = true; }
   if (streams.some(s => !s.sealed && t > s.tEnd + 5)) adaptDirty = true;       // ölen akıntı bir kez daha uyarlanır (kısalır) ve donar
   if (adaptDirty && t - lastRaster > 0.2) {
@@ -1361,8 +1454,10 @@ function draw(t) {
   const U = PR.U;
   gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uLA, 1); gl.uniform1i(U.uLB, 2); gl.uniform1i(U.uTR, 3); gl.uniform1i(U.uGlow, 4); gl.uniform1i(U.uMtn, 5);
   gl.uniform3f(U.uMI, MC, RM, MW);
-  houseData.fill(0); houses.slice(0, 6).forEach((h, i) => houseData.set([h.x, h.y, h.ang, h.sc], i * 4));
-  gl.uniform4fv(U.uHouse, houseData); gl.uniform1f(U.uHouseN, Math.min(6, houses.length));
+  houseData.fill(0); houses.slice(0, 10).forEach((h, i) => houseData.set([h.x, h.y, h.ang, h.sc], i * 4));
+  gl.uniform4fv(U.uHouse, houseData); gl.uniform1f(U.uHouseN, Math.min(10, houses.length));
+  farms.forEach((f, i) => { farmData.set([f.x, f.y, f.ang, f.type], i * 4); farmSData.set([f.sc, f.flip], i * 2); });
+  gl.uniform4fv(U.uFarm, farmData); gl.uniform2fv(U.uFarmS, farmSData);
   gl.uniform2f(U.uRes, cv.width / cv._scale, cv.height / cv._scale);
   gl.uniform2f(U.uGrid, GW, GH);
   gl.uniform2f(U.uShake, shake[0], shake[1]);
