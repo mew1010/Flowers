@@ -149,6 +149,17 @@
         "lively": {"label": "Canlılık", "hint": "Buz parçası, fok, yüzen ve yürüyen penguen, martı ve kutup sumrusu sayısı. Yok seçilince yalnız birkaç buz parçası sürüklenir", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
+    "volcano": {
+      "name": "Hawai Volkanı",
+      "desc": "Yukarıdan görünen dev, etkin bir kalkan volkan: lav nehirleri, simgelerinizin kaya kümelerine dönüştüğü siyah bazalt üzerinde aralarından süzülür; lav tünelleri gökpencerelerden parlar, krater gölü fışkırır ve zemin titrer; kor, Pele'nin saçı ve sağ üste savrulan bir duman eşlik eder",
+      "groups": ["Görünüm", "Yaşam", "Patlama"],
+      "params": {
+        "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece. Lav en parlak halini gece gösterir", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
+        "lively": {"label": "Canlılık", "hint": "Kor, duman, Pele'nin saçı ve lav tüneli gökpencerelerinin sayısı. Yok seçilince yalnız lav akar", "options": ["Yok", "Az", "Normal", "Çok"]},
+        "activity": {"label": "Aktivite", "hint": "Volkanın ne sıklıkla patladığı ve aynı anda kaç lav nehrinin aktığı", "options": ["Sakin", "Normal", "Coşkulu"]},
+        "shake": {"label": "Titreme", "hint": "Patlama sırasında görüntünün ne kadar sarsıldığı. Rahatsız ediyorsa kapatın", "options": ["Kapalı", "Az", "Çok"]}
+      }
+    },
     "snowmountain": {"name": "İsviçre Alpleri", "desc": "Karlı zirveler, çam ağaçları ve donmuş bir göl"},
     "desert": {"name": "Fas Vahası", "desc": "Kum tepeleri, palmiyeler ve berrak bir su birikintisi"},
     "nightcity": {"name": "Tokyo Gecesi", "desc": "Yukarıdan sokaklar, ışıklı pencereler ve geçen arabalar"},

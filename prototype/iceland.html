@@ -212,9 +212,9 @@ float sField(vec2 q) {
 }
 // Siyah kum kıyıya uzaklık (>0 su tarafı)
 float beachD(vec2 q) {
-  float u = q.x / uRes.x;   // sol kenarda kum yok (simgeler orada); sağ alt köşede kum yukarı doğru yükselir (JS'teki beachShape ile aynı)
+  float u = q.x / uRes.x;   // sol kenara kadar uzanır, buzulla birleşir; sağ alt köşede kum yukarı doğru yükselir (JS'teki beachShape ile aynı)
   float top = uBeachY + (N(vec2(q.x, 3.0), 1800.0).b - 0.5) * 120.0 + (N(vec2(q.x, 29.0), 760.0).b - 0.5) * 30.0 + (N(vec2(q.x, 61.0), 260.0).b - 0.5) * 6.0
-    + ss(0.30, 0.14, u) * 320.0 - pow(ss(0.55, 1.0, u), 1.6) * uRes.y * 0.15;
+    + ss(0.07, 0.0, u) * 90.0 - pow(ss(0.55, 1.0, u), 1.6) * uRes.y * 0.15;
   return top - q.y;
 }
 // Buz yüzeyi: grad yükseklik eğimi (erime oyukları dahil), d kenardan içeri uzaklık, cav oyuk derinliği (0-1), dirt kirlilik
@@ -750,7 +750,7 @@ void main() {
       if (cd < 16.0) {
         // Buz devri çatlağı: zikzaklı, derin; içi karanlık, ışık alan duvar mavi, karşı duvar gölgede, ağzında keskin beyaz dudak
         cd += (N(p, 110.0).b - 0.5) * 1.4;
-        float wdt = mix(1.0, 8.0, pow(1.0 - ss(0.0, 110.0, d), 1.4));                // içeride kıl gibi, denize doğru açılır
+        float wdt = mix(0.5, 4.0, pow(1.0 - ss(0.0, 110.0, d), 1.4));                // içeride kıl gibi, denize doğru açılır
         float tq = cd / wdt;
         vec2 nrm = normalize(vec2(-cdir.y, cdir.x));
         float lit = sign(dot(p - cp, nrm) + 1e-4) * sign(dot(nrm, LDIR.xy) + 1e-4);
@@ -761,6 +761,12 @@ void main() {
         solid *= 1.0 - 0.2 * (1.0 - ss(wdt + 0.5, wdt + 6.0, cd)) * (lit > 0.0 ? 0.3 : 1.0);
       }
       solid *= 1.0 - 0.15 * (1.0 - ss(0.0, 2.5, d));          // ıslak su çizgisi
+      // Kum ile simge buzulu kavuştuğu yerde: eriyen buz suyu kumu koyulaştırır, buz yanda kırık bir dudak bırakır
+      if (bd < 0.0 && s < 0.0) {
+        float seam = abs(bd - s) + (N(p, 70.0).b - 0.5) * 8.0, sandSide = bd <= s ? 1.0 : 0.0;
+        solid = mix(solid, vec3(0.035, 0.06, 0.075), (1.0 - ss(0.0, 20.0, seam)) * mix(0.18, 0.6, sandSide));
+        solid = mix(solid, vec3(0.86, 0.92, 0.97), (1.0 - ss(0.0, 2.2, abs(seam))) * (1.0 - sandSide) * 0.55);
+      }
     }
   }
   vec3 col = mix(solid, w, ss(-0.8, 0.8, wd));
@@ -1180,7 +1186,7 @@ function spawnPengs() {
     const n = 1 + Math.floor(Math.random() * 4), m = [];
     for (let i = 0; i < n; i++) m.push({ dx: (Math.random() - 0.5) * 50, dy: (Math.random() - 0.5) * 44,
       ph: Math.random() * TAU, jump: 0, jt: 2 + Math.random() * 7 });
-    return { x, y, h: Math.random() * TAU, v: 24 + Math.random() * 8, wander: Math.random() * 100, m };
+    return { x, y, h: Math.random() * TAU, v: 13 + Math.random() * 6, w: 0, wander: Math.random() * 100, m };
   }
   return null;
 }
@@ -1191,18 +1197,19 @@ function syncPengs() {
 }
 function stepPengs(dt) {
   pengs.forEach((g, i) => {
-    g.wander += dt * 0.35;
-    let turn = (vnoise(g.wander, i * 11 + 5) - 0.5) * 1.6;
+    g.wander += dt * 0.22;
+    let turn = (vnoise(g.wander, i * 11 + 5) - 0.5) * 0.9;
     const ax = g.x + Math.cos(g.h) * 70, ay = g.y + Math.sin(g.h) * 70;
     if (waterD(ax, ay) < 55) {
       const gx = curS(ax + 8, ay) - curS(ax - 8, ay) + (W / 2 - g.x) * 0.01, gy = curS(ax, ay + 8) - curS(ax, ay - 8) + ((H - TASKBAR) / 2 - g.y) * 0.01;
       const d = Math.atan2(Math.sin(Math.atan2(gy, gx) - g.h), Math.cos(Math.atan2(gy, gx) - g.h));
-      turn = Math.sign(d) * 1.6;
+      turn = Math.sign(d) * 0.8;
     }
-    g.h += turn * dt;
+    g.w += (turn - g.w) * Math.min(1, dt * 1.1);       // dönüş hızı yumuşar: ani yön değişimi yok
+    g.h += g.w * dt;
     g.x += Math.cos(g.h) * g.v * dt; g.y += Math.sin(g.h) * g.v * dt;
     for (const m of g.m) {
-      m.ph += dt * 2.2;
+      m.ph += dt * 0.9;
       if (m.jump > 0) { m.jump += dt / 0.75; if (m.jump >= 1) { m.jump = 0; m.jt = 3 + Math.random() * 8; } }
       else if ((m.jt -= dt) <= 0) m.jump = 0.001;
     }
@@ -1221,7 +1228,7 @@ function Nc(x, y, scale, ch) {
   return (at(iu, iv) * (1 - fu) + at(iu + 1, iv) * fu) * (1 - fv) + (at(iu, iv + 1) * (1 - fu) + at(iu + 1, iv + 1) * fu) * fv;
 }
 const ssJS = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const beachShape = x => ssJS(0.30, 0.14, x / W) * 320 - Math.pow(ssJS(0.55, 1.0, x / W), 1.6) * H * 0.15;
+const beachShape = x => ssJS(0.07, 0.0, x / W) * 90 - Math.pow(ssJS(0.55, 1.0, x / W), 1.6) * H * 0.15;
 const beachTop = x => SC.beachY + (Nc(x, 3, 1800, 2) - 0.5) * 120 + (Nc(x, 29, 760, 2) - 0.5) * 30 + (Nc(x, 61, 260, 2) - 0.5) * 6 + beachShape(x);
 
 /* ======================================================================
@@ -1469,8 +1476,9 @@ function draw(now) {
   let pn = 0;
   for (const g of pengs) for (const m of g.m) {
     if (pn >= 16) break;
-    const c = Math.cos(g.h), sn = Math.sin(g.h), wob = Math.sin(m.ph) * 2;
-    pengBuf.set([g.x + c * m.dx - sn * (m.dy + wob), g.y + sn * m.dx + c * (m.dy + wob), g.h + Math.sin(m.ph * 0.4 + m.dx) * 0.45, m.jump], pn++ * 4);   // her biri kendi yönünde salınır
+    const c = Math.cos(g.h), sn = Math.sin(g.h), wob = Math.sin(m.ph) * 1.5, mi = pn;
+    const dx = m.dx + (vnoise(g.wander * 1.5, mi * 7 + 3) - 0.5) * 16, dy = m.dy + wob + (vnoise(g.wander * 1.5, mi * 7 + 40) - 0.5) * 12;   // üyeler grup içinde yavaşça kayar
+    pengBuf.set([g.x + c * dx - sn * dy, g.y + sn * dx + c * dy, g.h + Math.sin(m.ph * 0.5 + m.dx) * 0.16 + g.w * 0.25, m.jump], pn++ * 4);   // dönüş yönüne hafifçe yatar   // her biri kendi yönünde salınır
   }
   walkBuf.fill(0);
   walkers.slice(0, 24).forEach((w, i) => walkBuf.set([w.x, w.y, w.h, w.ph], i * 4));

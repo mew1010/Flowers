@@ -191,6 +191,77 @@
       ]
     },
     {
+      "id": "volcano",
+      "name": "Hawaii Volcano",
+      "desc": "A huge active shield volcano seen from above: lava rivers creep down the black basalt between your icons, which turn into boulder fields; lava tubes glow through skylights, the crater lake fountains and the ground trembles, with embers, Pele's hair and a plume of smoke drifting to the upper right",
+      "page": "volcano.html",
+      "status": "ready",
+      "thumb": "url(thumbs/volcano.webp?v=1) center / cover no-repeat, radial-gradient(circle at 52% 50%, #ffb44a 0%, #e0561a 6%, #3a1a10 22%, #0d0807 60%)",
+      "groups": [
+        {
+          "name": "Appearance",
+          "params": [
+            {
+              "key": "time",
+              "label": "Light",
+              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark. Lava glows brightest at night",
+              "options": [
+                "Auto",
+                "Day",
+                "Evening",
+                "Night"
+              ],
+              "default": 3
+            }
+          ]
+        },
+        {
+          "name": "Life",
+          "params": [
+            {
+              "key": "lively",
+              "label": "Liveliness",
+              "hint": "How many embers, smoke puffs, Pele's hair strands and lava tube skylights there are. None keeps only the lava flowing",
+              "options": [
+                "None",
+                "Few",
+                "Normal",
+                "Many"
+              ],
+              "default": 2
+            }
+          ]
+        },
+        {
+          "name": "Eruption",
+          "params": [
+            {
+              "key": "activity",
+              "label": "Activity",
+              "hint": "How often the volcano erupts and how many lava rivers flow at once",
+              "options": [
+                "Calm",
+                "Normal",
+                "Lively"
+              ],
+              "default": 1
+            },
+            {
+              "key": "shake",
+              "label": "Shaking",
+              "hint": "How much the picture trembles during an eruption. Turn it off if it bothers you",
+              "options": [
+                "Off",
+                "Low",
+                "High"
+              ],
+              "default": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "italy",
       "name": "Italian Town",
       "desc": "Little houses grow under your icons while people, cars, bicycles, boats, ducks and a hot-air balloon bring the town to life",

@@ -2,17 +2,17 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 180; hp.Q.value = 0.6;
+    hp.type = 'highpass'; hp.frequency.value = theme === 'volcano' ? 45 : 180; hp.Q.value = 0.6;   // volkanın gümbürtüsü alçak kalır
     master.connect(hp).connect(trim).connect(ac.destination);
 
     // 5 sn'lik döngülü gürültü; sonu başına karıştırılır, döngü yerinde tık duyulmaz
@@ -128,6 +128,34 @@
         tone(t, 0.35, [390, 370], 0.07, out, 'sine', 0.08);
         tone(t + 0.55, 0.7, [380, 400, 345], 0.08, out, 'sine', 0.12);
       }, 8);
+    } else if (theme === 'volcano') {                             // Hawai volkanı: derin gümbürtü, çıtırdayan lav, uzak rüzgâr, patlamada gürleme
+      const lfo = (freq, depth, param) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = freq; g.gain.value = depth; o.connect(g).connect(param); o.start(); };
+      const rumble = ac.createBufferSource(); rumble.buffer = white; rumble.loop = true;
+      const rf = ac.createBiquadFilter(), rg = ac.createGain();
+      rf.type = 'lowpass'; rf.frequency.value = 95; rg.gain.value = 0.2;
+      rumble.connect(rf).connect(rg).connect(master); rumble.start(0, rand(0, 4));
+      const sub = ac.createOscillator(), sg = ac.createGain();
+      sub.frequency.value = 36; sg.gain.value = 0.06; lfo(0.07, 0.03, sg.gain);
+      sub.connect(sg).connect(master); sub.start();
+      const wind = ac.createBufferSource(); wind.buffer = white; wind.loop = true;
+      const wf = ac.createBiquadFilter(), wg = ac.createGain();
+      wf.type = 'bandpass'; wf.frequency.value = 600; wf.Q.value = 0.7; wg.gain.value = 0.03;
+      lfo(0.06, 0.018, wg.gain); lfo(0.05, 220, wf.frequency);
+      wind.connect(wf).connect(wg).connect(master); wind.start(0, rand(0, 4));
+      every(0.12, 0.8, 'any', t => hit(t, rand(0.006, 0.022), rand(2000, 6500), rand(3, 8), rand(0.012, 0.045), panned(master, rand(-0.9, 0.9))), 0.5);   // lavın çıtırtısı
+      every(8, 22, 'any', t => {                                  // uzaktan küçük gürleme
+        const out = panned(master, rand(-0.5, 0.5));
+        hit(t, rand(0.8, 1.6), rand(110, 190), 0.8, 0.07, out); tone(t, 0.5, [52, 34], 0.05, out, 'sine', 0.05);
+      }, 6);
+      window.flowersBoom = k => {                                 // sayfa fıskiyeyi başlatınca: gürültü süpürmesi + alçak vuruş
+        const t = ac.currentTime + 0.02, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = white; f.type = 'lowpass'; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(70, t + 2.6);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * k, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+        src.connect(f).connect(g).connect(master); src.start(t, rand(0, 4)); src.stop(t + 3);
+        tone(t, 0.7, [46, 26], 0.32 * k, master, 'sine', 0.01);
+        for (let i = 0; i < 14; i++) hit(t + 0.3 + i * rand(0.04, 0.2), rand(0.01, 0.03), rand(1800, 5500), 5, rand(0.02, 0.06), panned(master, rand(-0.9, 0.9)));
+      };
+      window.flowersRumble = (drive, lake) => rg.gain.setTargetAtTime(0.16 + 0.34 * drive + 0.08 * lake, ac.currentTime, 0.5);
     } else if (theme === 'polar') {                               // buzul lagünü: rüzgâr, uzak kıyı dalgası, buz çatırtısı, kuş, fok ve penguen sesleri
       ready = recording('sounds/sea.mp3', 0.07, 0.8).catch(err => console.warn('Dalga kaydı yüklenemedi', err));
       // Rüzgâr: süzgeçten geçen gürültü yavaş salınımlarla kabarıp söner; üstünde ince bir ıslık

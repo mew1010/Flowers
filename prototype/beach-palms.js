@@ -116,14 +116,14 @@ function chooseMaldivesPalms() {
   while (order.length < 24) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
   // Uygun kum alanının tamamından eşit olasılıkla seçilir, hep aynı kıyı uzaklığına yığılmaz; sabit tohum kareden kareye sıçramayı önler.
   for (const variant of order) {
-    const style = BEACH_PALM_STYLES[variant], spacing = 42 + random() * 24;let selected = null;
+    const style = BEACH_PALM_STYLES[variant], spacing = 48 + random() * 48;let selected = null;
     // Yalnız normal boy denenir; kum ya da simge aralığı yetmezse ağaç atlanır, küçültülmez.
     for (const baseScale of [.62]) {
       const scale = baseScale * .80 * (style.size || 1);
       const radius = style.radius * scale, offsetX = random() * 13, offsetY = random() * 13;let best = null, candidates = 0;
       for (let y = 100 * scale + offsetY; y < H - TASKBAR - 55 * scale; y += 13) for (let x = radius + 5 + offsetX; x < W - radius - 5; x += 13) {
         const shore = sampleArr(FB.s, x, y);
-        const band = typeof PALM_SHORE !== 'undefined' ? PALM_SHORE : [-75, -25];   // tema kendi aralığını verebilir (Miami: kuru kum)
+        const band = typeof PALM_SHORE !== 'undefined' ? PALM_SHORE : [-130, -24];   // tema kendi aralığını verebilir (Miami: kuru kum)
         if (shore > band[1] || shore < band[0]) continue;
         if (chosen.some(q => Math.hypot(q.x - x, q.y - y) < spacing)) continue;
         // Eğik gövdeli tür kökünden aynalanır, eğim kıyı çizgisine uyup suya bakar; ağacın dikey bakışı döndürülmez.

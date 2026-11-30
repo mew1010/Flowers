@@ -24,5 +24,21 @@
       "Iceland updated: a herd of seals rests on the sand in the bottom-right, and the northern lights are livelier at night",
       "Added this window that lists what's new after each update"
     ]
+  },
+  "0.2.6": {
+    "tr": [
+      "Yeni tema: Hawai Volkanı. Yukarıdan görünen dev, etkin bir volkan; lav nehirleri siyah bazaltta simgelerinizin kaya kümeleri arasından süzülür ve ekran dışına akar",
+      "Hawai Volkanı: lav tünelleri ve gökpencereleri, krater gölü, kor ve Pele'nin saçı, sağ üste savrulan duman, ısı kırılması ve patlama anında gürleyen sesler",
+      "Hawai Volkanı ayarları: Işık, Canlılık, Aktivite ve Titreme (titreme tamamen kapatılabilir)",
+      "İzlanda güncellendi: buz çatlakları %50 inceldi, kum sola uzanıp simgelerin buzuluyla birleşiyor, penguenler daha yavaş ve yumuşak yüzüyor",
+      "Sahil ve Maldivler güncellendi: palmiyeler daha dağınık yerleşiyor"
+    ],
+    "en": [
+      "New theme: Hawaii Volcano. A huge active volcano seen from above; lava rivers wind through your icons' boulder fields over black basalt and flow off the screen",
+      "Hawaii Volcano: lava tubes with skylights, a crater lake, embers and Pele's hair, a smoke plume drifting to the upper right, heat shimmer and eruption sounds",
+      "Hawaii Volcano settings: Light, Liveliness, Activity and Shaking (shaking can be turned off completely)",
+      "Iceland updated: ice cracks are 50% narrower, the sand reaches the left edge and merges with the icons' glaciers, penguins swim slower and smoother",
+      "Beach and Maldives updated: palms are scattered more widely"
+    ]
   }
 }
