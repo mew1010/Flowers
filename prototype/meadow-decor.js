@@ -76,6 +76,21 @@ const meadowDecor = (() => {
       if (t) { trees.push(t); solids.push(t); }
     }
 
+    // Sincap yuvaları: birer ağacın dibinde (taç dışında), simgelerden uzak
+    const nests = [];
+    for (let i = 0; trees.length && i < 2; i++) {
+      const tr = trees[Math.floor(rnd() * trees.length)];
+      let best = null, bestScore = 8;
+      for (let k = 0; k < 60; k++) {
+        const a = rnd() * TAU, d = tr.r + 20 + rnd() * 36;
+        const x = tr.x + Math.cos(a) * d, y = tr.y + Math.sin(a) * d * 0.85;
+        if (x < 24 || x > W - 24 || y < 24 || y > ground - 24) continue;
+        const score = Math.min(iconDist(x, y), solidDist(x, y) + 6, 50) + rnd() * 5;
+        if (score > bestScore) { best = { x, y, r: 16 }; bestScore = score; }
+      }
+      if (best) { nests.push(best); solids.push(best); }
+    }
+
     // Patika: bir kenardan karşı kenara; simgelerin ve büyük öğelerin en az üstünden geçen seçilir
     let path = null, pathScore = Infinity;
     for (let i = 0; i < 90; i++) {
@@ -114,7 +129,7 @@ const meadowDecor = (() => {
     };
     const area = Math.max(0.5, W * ground / (1920 * 1032));
     return {
-      rnd, unit, pond, trees, path,
+      rnd, unit, pond, trees, nests, path,
       flowers: scatter(Math.round(24 * area), 30),
       stones: scatter(Math.round(12 * area), 16),
       tufts: scatter(Math.round(150 * area), 6),
@@ -140,6 +155,34 @@ const meadowDecor = (() => {
   const dot = (ctx, x, y, rx, ry, color, rot = 0) => {
     ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, TAU); ctx.fill();
   };
+  // Sincap yuvası: toprak höyük, koyu delik, çevresinde meşe palamudu ve kabuk kırıntıları
+  function drawNest(ctx, n, rnd) {
+    const snow = look.snow, st = (rnd() * 1e9) | 0;
+    ctx.fillStyle = 'rgba(40,30,16,0.24)'; blob(ctx, n.x + 3, n.y + 5, 17, 11, 0.25, rng(st), 12); ctx.fill();
+    const g = ctx.createRadialGradient(n.x - 4, n.y - 4, 2, n.x, n.y, 17);
+    if (snow) { g.addColorStop(0, '#fbfcfe'); g.addColorStop(1, '#cfd9e4'); }
+    else { g.addColorStop(0, look.leaves ? '#9a7447' : '#a8854f'); g.addColorStop(1, look.leaves ? '#6c4c2b' : '#7a5c35'); }
+    ctx.fillStyle = g; blob(ctx, n.x, n.y, 16, 10.5, 0.2, rng(st), 12); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,40,20,0.45)'; ctx.lineWidth = 0.9; ctx.stroke();
+    const h = ctx.createRadialGradient(n.x, n.y + 1, 1, n.x, n.y + 1, 6.5);
+    h.addColorStop(0, '#120a05'); h.addColorStop(1, '#2d1d10');
+    ctx.fillStyle = h; ctx.beginPath(); ctx.ellipse(n.x, n.y + 1, 6.4, 4.4, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(190,160,110,0.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(n.x, n.y + 0.4, 6.8, 4.7, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+    for (let i = 0; i < 5; i++) {                                    // delik kenarında çalı çırpı
+      const a = rnd() * TAU, r = 8 + rnd() * 7;
+      ctx.strokeStyle = 'rgba(92,66,36,0.8)'; ctx.lineWidth = 1.1; ctx.beginPath();
+      ctx.moveTo(n.x + Math.cos(a) * r, n.y + Math.sin(a) * r * 0.7); ctx.lineTo(n.x + Math.cos(a + 0.35) * (r + 6), n.y + Math.sin(a + 0.35) * (r + 6) * 0.7); ctx.stroke();
+    }
+    for (let i = 0; i < 4; i++) {                                    // palamutlar
+      const a = rnd() * TAU, r = 14 + rnd() * 9, x = n.x + Math.cos(a) * r, y = n.y + Math.sin(a) * r * 0.75;
+      dot(ctx, x + 1, y + 1.5, 3.2, 1.6, 'rgba(40,30,16,0.28)');
+      dot(ctx, x, y, 3.1, 3.9, '#b07a34', rnd() * 3); dot(ctx, x, y - 2.2, 3.4, 2, '#6e4a1e');
+    }
+    for (let i = 0; i < 7; i++) {                                    // kırık kabuk parçaları
+      const a = rnd() * TAU, r = 10 + rnd() * 16;
+      dot(ctx, n.x + Math.cos(a) * r, n.y + Math.sin(a) * r * 0.75, 1.5, 0.9, snow ? '#e8e1d2' : '#d2b277', rnd() * 3);
+    }
+  }
   function drawPath(ctx, s) {
     const { path, rnd } = s;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -337,6 +380,7 @@ const meadowDecor = (() => {
         for (let i = 0; i < n; i++) stone(g, p.x + (rnd() - 0.5) * 30, p.y + (rnd() - 0.5) * 18, (i ? 3 : 7) + rnd() * 6, rnd);
       }
       if (scene.pond) drawPond(g, scene);
+      for (const n of scene.nests) drawNest(g, n, rnd);                 // ağaç gölgesi ve taç üstüne binebilsin diye ağaçtan önce
       scene.trees.forEach((t, i) => drawTree(g, t, rnd, i));
       if (look.flowers) scene.flowers.forEach((p, i) => { if (i % look.flowers === 0) flowerCluster(f, p.x, p.y, rnd); });
     }
@@ -400,10 +444,11 @@ const meadowDecor = (() => {
       return Object.assign({ textures, look, season, pond: p ? [p.x, p.y, p.rx, p.ry] : [-1e4, -1e4, 1, 1], signature }, animate(t, night));
     },
     // Kedinin yatacağı yer sudan ve ağaçlardan uzak olmalı
-    obstacles() {
+    obstacles(withNests = true) {
       if (!scene || P.showDecor !== 1) return [];
-      return scene.trees.concat(scene.pond ? [scene.pond] : []);
+      return scene.trees.concat(scene.pond ? [scene.pond] : [], withNests ? scene.nests : []);
     },
+    nests() { return scene && P.showDecor === 1 ? scene.nests : []; },
     get signature() { return signature; },
   };
 })();

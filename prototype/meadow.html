@@ -324,9 +324,9 @@ uniform vec4 uCatRect;
 uniform vec2 uCatShadow;
 uniform float uCatTail, uCatLod;
 uniform int uCatOn;
-uniform sampler2D uPals;            // renkli kedilerin atlası (alfa önceden çarpılmış), 6 sütun x 4 satır
-uniform vec4 uPal[4];               // (x, y, yön, yan ölçek: yuvarlanma)
-uniform vec2 uPalPose[4];           // (kare, renk)
+uniform sampler2D uPals;            // renkli kedilerin ve sincapların atlası (alfa önceden çarpılmış), 10 sütun x 6 satır
+uniform vec4 uPal[8];               // (x, y, yön, yan ölçek: yuvarlanma)
+uniform vec3 uPalPose[8];           // (kare, satır, boy çarpanı; ~0 = yuvada, görünmez)
 uniform int uPalN;
 uniform float uPalSize, uPalLod;
 // Çevre ayrıntıları (meadow-decor.js)
@@ -359,9 +359,10 @@ vec4 catColor(vec2 uv) {
   return vec4((body.rgb*body.a+tail.rgb*tail.a)/max(alpha,.001),min(alpha,1.));
 }
 float inUnit(vec2 uv) { return step(0.,uv.x)*step(0.,uv.y)*step(uv.x,1.)*step(uv.y,1.); }
-vec4 palColor(vec2 v, float squash, vec2 pose) {
-  vec2 uv = vec2(v.x / squash, v.y) / uPalSize + 0.5;
-  return inUnit(uv) > 0.0 ? textureLod(uPals, (uv + pose) / vec2(6.0, 4.0), uPalLod) : vec4(0.0);
+vec4 palColor(vec2 v, float squash, vec3 pose) {
+  if (pose.z < 0.02) return vec4(0.0);
+  vec2 uv = vec2(v.x / squash, v.y) / (uPalSize * pose.z) + 0.5;
+  return inUnit(uv) > 0.0 ? textureLod(uPals, (uv + pose.xy) / vec2(10.0, 6.0), uPalLod) : vec4(0.0);
 }
 
 // vektörü küçük nesnenin kendi eksenlerine döndürür (yön a, baş -y)
@@ -955,7 +956,7 @@ function draw(now) {
     gl.uniform1f(U.uCatTail, cat.tail);
     gl.uniform1f(U.uCatLod, Math.max(0, Math.log2(384 / (cat.rect[2] * cv._scale))));
     gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, cat.pals.texture);
-    gl.uniform4fv(U.uPal, cat.pals.data); gl.uniform2fv(U.uPalPose, cat.pals.pose);
+    gl.uniform4fv(U.uPal, cat.pals.data); gl.uniform3fv(U.uPalPose, cat.pals.pose);
     gl.uniform1f(U.uPalSize, cat.pals.size);
     gl.uniform1f(U.uPalLod, Math.max(0, Math.log2(MEADOW_PAL_CELL / (cat.pals.size * cv._scale))));
   }

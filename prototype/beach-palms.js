@@ -113,7 +113,7 @@ function chooseMaldivesPalms() {
   const random = mulberry32((seed ^ 0x41fc72) >>> 0), chosen = [], order = BEACH_PALM_STYLES.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {const j = Math.floor(random() * (i + 1));[order[i], order[j]] = [order[j], order[i]];}
   const styleRandom = mulberry32((seed ^ 0x6ac309) >>> 0);
-  while (order.length < 20) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
+  while (order.length < 24) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
   // Uygun kum alanının tamamından eşit olasılıkla seçilir, hep aynı kıyı uzaklığına yığılmaz; sabit tohum kareden kareye sıçramayı önler.
   for (const variant of order) {
     const style = BEACH_PALM_STYLES[variant], spacing = 42 + random() * 24;let selected = null;
@@ -145,7 +145,7 @@ function drawMaldivesPalms(now, pass, configurePass, context) {
   if (!FB || !beachPalmImages.every(image => image.complete && image.naturalWidth)) return;
   if (!beachPalmsScene) beachPalmsScene = {atlas: makeMaldivesPalmAtlas(), palms: [], previous: now};
   const scene = beachPalmsScene, dt = Math.max(0, Math.min(.1, (now - scene.previous) / 1000));scene.previous = now;
-  const count = Math.max(0, Math.min(20, Math.round(P.palms)));
+  const count = Math.max(0, Math.min(24, Math.round(P.palms)));
   const layoutChanged = scene.field !== FB || scene.seed !== seed || scene.width !== W || scene.height !== H;
   if (layoutChanged || scene.count !== count) {
     if (layoutChanged || !scene.placements) scene.placements = count ? chooseMaldivesPalms() : null;

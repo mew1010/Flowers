@@ -32,7 +32,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many palms, gulls, fish schools, dolphins, crabs, jellyfish, sharks, manta rays, octopuses and fishing boats live here; None keeps the beach still",
+              "hint": "How many gulls, fish schools, dolphins, crabs, jellyfish, sharks, manta rays, octopuses and fishing boats live here (palms stay plentiful, only slightly fewer or more); None keeps the beach still",
               "options": [
                 "None",
                 "Few",
@@ -76,7 +76,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "How many palms, gulls, fish schools, turtles, manta rays and fishing boats there are; seaplanes pass by. None keeps the lagoon still",
+              "hint": "How many fish schools, turtles, manta rays, gulls and fishing boats there are; palms stay plentiful even at Few; seaplanes pass by. None keeps the lagoon still",
               "options": [
                 "None",
                 "Few",
@@ -133,7 +133,7 @@
             {
               "key": "lively",
               "label": "Liveliness",
-              "hint": "The cat and its friends, butterflies, bird flocks, night fireflies, and the path, pond, trees, stones and flowers; None leaves a bare meadow",
+              "hint": "The cats and the squirrels with their burrows, butterflies, bird flocks, night fireflies, and the path, pond, trees, stones and flowers; None leaves a bare meadow",
               "options": [
                 "None",
                 "Few",

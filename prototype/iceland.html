@@ -209,7 +209,9 @@ float sField(vec2 q) {
 }
 // Siyah kum kıyıya uzaklık (>0 su tarafı)
 float beachD(vec2 q) {
-  float top = uBeachY + (N(vec2(q.x, 3.0), 1800.0).b - 0.5) * 120.0 + (N(vec2(q.x, 29.0), 760.0).b - 0.5) * 30.0 + (N(vec2(q.x, 61.0), 260.0).b - 0.5) * 6.0;
+  float u = q.x / uRes.x;   // sol kenarda kum yok (simgeler orada); sağ alt köşede kum yukarı doğru yükselir (JS'teki beachShape ile aynı)
+  float top = uBeachY + (N(vec2(q.x, 3.0), 1800.0).b - 0.5) * 120.0 + (N(vec2(q.x, 29.0), 760.0).b - 0.5) * 30.0 + (N(vec2(q.x, 61.0), 260.0).b - 0.5) * 6.0
+    + ss(0.30, 0.14, u) * 320.0 - pow(ss(0.55, 1.0, u), 1.6) * uRes.y * 0.15;
   return top - q.y;
 }
 // Buz yüzeyi: grad yükseklik eğimi (erime oyukları dahil), d kenardan içeri uzaklık, cav oyuk derinliği (0-1), dirt kirlilik
@@ -940,12 +942,12 @@ function refresh() {
    Sahne düzeni: siyah kum altta; akıntı ekranın üstünden kıyıya
    ====================================================================== */
 const SC = { beachY: 900, flow: [1.0, 4.8] };
-function layoutScene() { SC.beachY = H - TASKBAR - 72; }   // kumun ortalama sınırı; gölgelendiricide burun ve koy
+function layoutScene() { SC.beachY = H - TASKBAR - 86; }   // eskisi 72: kumsal ~%20 büyük   // kumun ortalama sınırı; gölgelendiricide burun ve koy
 // Katı kenara (buz kütlesi, ayının buzu, kum) uzaklık; gölgelendiricideki gürültü payı kadar pay bırakılır
 let curMix = 1;
 const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
 const finS = (x, y) => FB ? sampleArr(FB.s, x, y) : 999;
-const beD = (x, y) => (NI ? beachTop(x) - 8 : SC.beachY - 85) - y;
+const beD = (x, y) => (NI ? beachTop(x) - 8 : SC.beachY + beachShape(x) - 85) - y;
 const waterD = (x, y, s = curS) => Math.min(s(x, y), beD(x, y), bergDist(x, y));
 
 /* ======================================================================
@@ -1174,7 +1176,9 @@ function Nc(x, y, scale, ch) {
   const at = (a, b) => NI.d[((((b % S) + S) % S) * S + (((a % S) + S) % S)) * 4 + ch] / 255;
   return (at(iu, iv) * (1 - fu) + at(iu + 1, iv) * fu) * (1 - fv) + (at(iu, iv + 1) * (1 - fu) + at(iu + 1, iv + 1) * fu) * fv;
 }
-const beachTop = x => SC.beachY + (Nc(x, 3, 1800, 2) - 0.5) * 120 + (Nc(x, 29, 760, 2) - 0.5) * 30 + (Nc(x, 61, 260, 2) - 0.5) * 6;
+const ssJS = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const beachShape = x => ssJS(0.30, 0.14, x / W) * 320 - Math.pow(ssJS(0.55, 1.0, x / W), 1.6) * H * 0.15;
+const beachTop = x => SC.beachY + (Nc(x, 3, 1800, 2) - 0.5) * 120 + (Nc(x, 29, 760, 2) - 0.5) * 30 + (Nc(x, 61, 260, 2) - 0.5) * 6 + beachShape(x);
 
 /* ======================================================================
    Ayı buz kütlesi: denizde sabit, büyük; üstünde kutup ayısı dolaşır, izi kalır
