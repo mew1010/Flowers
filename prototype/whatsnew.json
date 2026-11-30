@@ -203,5 +203,13 @@
       "Theme previews in the settings window render at much lower detail, so the window is lighter",
       "New Maldives thumbnail showing the beaches and a palm island"
     ]
+  },
+  "0.2.25": {
+    "tr": [
+      "Hawai Volkanı küçük resmi yenilendi: gece, kraterden taşan lav kolları"
+    ],
+    "en": [
+      "New Hawaii Volcano thumbnail: night, lava branches spilling from the crater"
+    ]
   }
 }

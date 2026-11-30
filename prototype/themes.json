@@ -196,7 +196,7 @@
       "desc": "A huge active shield volcano seen from above: lava rivers creep down the black basalt between your icons, which turn into boulder fields; lava tubes glow through skylights, the crater lake fountains and the ground trembles, with embers, Pele's hair and a plume of smoke drifting to the upper right",
       "page": "volcano.html",
       "status": "ready",
-      "thumb": "url(thumbs/volcano.webp?v=1) center / cover no-repeat, radial-gradient(circle at 52% 50%, #ffb44a 0%, #e0561a 6%, #3a1a10 22%, #0d0807 60%)",
+      "thumb": "url(thumbs/volcano.webp?v=8d2481de0e) center / cover no-repeat, radial-gradient(circle at 52% 50%, #ffb44a 0%, #e0561a 6%, #3a1a10 22%, #0d0807 60%)",
       "groups": [
         {
           "name": "Appearance",
