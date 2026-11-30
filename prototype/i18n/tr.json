@@ -161,7 +161,7 @@
     },
     "ants": {
       "name": "Avustralya Karıncaları",
-      "desc": "Yukarıdan görünen hafif dalgalı Avustralya toprağında siyah bir karınca kolonisi: her simge tükenmeyen bir yiyecek olur, işçiler büyüyen höyüklerine kıvrılan izler açar, iri bir lokmayı birlikte sürükler; bir simgeyi taşıdığınızda eski iz söner ve yenisi bulunur. Yapraklar esintide kıpırdar, saksağan iner, kertenkele güneşlenir, kanatlı karıncalar havalanır, bulut ve kuş gölgeleri geçer, sağanak kuruyan su birikintileri bırakır",
+      "desc": "Okaliptüs ağaçlarının sallanan benekli gölgesi altında, yukarıdan görünen hafif dalgalı Avustralya toprağında siyah bir karınca kolonisi: her simge tükenmeyen bir yiyecek olur, işçiler büyüyen höyüklerine kıvrılan izler açar, iri bir lokmayı birlikte sürükler, kesiciler büyük yeşil yapraklardan parça koparır; bir simgeyi taşıdığınızda eski iz söner ve yenisi bulunur. Yapraklar esintide kıpırdar, saksağan iner, kertenkele güneşlenir, kanatlı karıncalar havalanır, bulut ve kuş gölgeleri geçer, sağanak kuruyan su birikintileri bırakır",
       "groups": ["Görünüm", "Koloni"],
       "params": {
         "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece. Gece koloninin yarısı yuvada kalır, kalanlar yavaşlar", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},

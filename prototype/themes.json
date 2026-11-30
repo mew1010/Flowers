@@ -436,10 +436,10 @@
     {
       "id": "ants",
       "name": "Australian Ants",
-      "desc": "A colony of black ants on gently rolling Australian soil seen from above: every icon becomes endless food, foragers wear curving trails to their growing mound and team up to drag big finds home; when you move an icon the old trail fades and a new one is found. Leaves stir in the breeze, magpies land, lizards bask, winged ants take flight, clouds and birds cast shadows, and showers leave puddles that slowly dry",
+      "desc": "A colony of black ants on gently rolling Australian soil under the swaying, dappled shade of eucalyptus trees: every icon becomes endless food, foragers wear curving trails to their growing mound and team up to drag big finds home while leaf-cutters snip pieces from big green leaves; when you move an icon the old trail fades and a new one is found. Leaves stir in the breeze, magpies land, lizards bask, winged ants take flight, clouds and birds cast shadows, and showers leave puddles that slowly dry",
       "page": "ants.html",
       "status": "ready",
-      "thumb": "url(thumbs/ants.webp?v=6e509bb701) center / cover no-repeat, radial-gradient(circle at 66% 48%, #d8c09a 0%, #b89a74 5%, #a3876a 12%, #8f7458 60%)",
+      "thumb": "url(thumbs/ants.webp?v=ebb6cca382) center / cover no-repeat, radial-gradient(circle at 66% 48%, #d8c09a 0%, #b89a74 5%, #a3876a 12%, #8f7458 60%)",
       "groups": [
         {
           "name": "Appearance",

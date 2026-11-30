@@ -240,5 +240,15 @@
       "Australian Ants: endless food, gently rolling ground, a mound that grows as ants dig",
       "Leaves stirring in the breeze, team carrying, magpies, lizards, winged ant flights, bird and cloud shadows, puddles after rain"
     ]
+  },
+  "0.2.29": {
+    "tr": [
+      "Avustralya Karıncaları: ekranın çoğunu örten, sürekli sallanan ağaç gölgesi; büyük yeşil yapraklardan parça kesen karıncalar",
+      "Tema açılınca karıncalar yuvadan çıkar; sayı azaltılınca fazlası kaybolur, kalanlar işine devam eder"
+    ],
+    "en": [
+      "Australian Ants: swaying tree shade over most of the screen; ants cutting pieces from big green leaves",
+      "Ants now stream out of the nest when the theme opens; lowering the count removes the extras while the rest keep working"
+    ]
   }
 }
