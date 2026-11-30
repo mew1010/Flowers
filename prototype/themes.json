@@ -216,23 +216,6 @@
           ]
         },
         {
-          "name": "Life",
-          "params": [
-            {
-              "key": "lively",
-              "label": "Liveliness",
-              "hint": "How many embers, smoke puffs, Pele's hair strands and lava tube skylights there are. None keeps only the lava flowing",
-              "options": [
-                "None",
-                "Few",
-                "Normal",
-                "Many"
-              ],
-              "default": 2
-            }
-          ]
-        },
-        {
           "name": "Eruption",
           "params": [
             {

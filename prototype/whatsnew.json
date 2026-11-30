@@ -109,5 +109,15 @@
       "Volcano cycle: the crater lake slowly rises, erupts when brim-full and spills lava through notches into branching flows, then drains",
       "Lava lakes show black crust with thin glowing cracks instead of a giraffe pattern; thin flows visibly move; no old lava trails at start"
     ]
+  },
+  "0.2.15": {
+    "tr": [
+      "Volkan: krater kayınca akıntılar onunla birlikte taşınır, bağ kopmaz; top gibi kalan lav birikintileri ve pikselli kenarlar giderildi",
+      "Daha belirgin dağ (oluklar, yükseklik pusu); yeni taşmalar eski kanalları da kullanır, küçük kollar kuruyup iz bırakır; Canlılık ayarı kaldırıldı"
+    ],
+    "en": [
+      "Volcano: flows move with the crater when it shifts and stay connected; leftover lava balls and pixelated edges fixed",
+      "A more readable mountain (gullies, height haze); new overflows reuse old channels, small branches dry up and leave traces; Liveliness setting removed"
+    ]
   }
 }
