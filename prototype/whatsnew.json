@@ -175,5 +175,15 @@
       "Volcano: burned houses and farms (coffee and pineapple fields, barn, silo) along the new road",
       "No more boulders on roads: the new road reroutes around icons, and where it cannot, it is cut through the rocks"
     ]
+  },
+  "0.2.22": {
+    "tr": [
+      "Volkan: soğuyan lavdaki kabuk deseni artık geri kaymıyor; lav yavaş ve ağır, hep kraterden dışa iner",
+      "Akan lavın ucundaki bozulmalar, kurumuş lavdaki pikselli kenarlar ve yuvarlak kalıntılar giderildi"
+    ],
+    "en": [
+      "Volcano: the crust pattern on cooling lava no longer slides backwards; lava moves slow and heavy, always away from the crater",
+      "Glitches at the advancing tip, pixelated edges on cooled lava and leftover round blobs fixed"
+    ]
   }
 }

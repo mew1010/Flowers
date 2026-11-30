@@ -418,10 +418,10 @@ let supplyEnd = -1e9;
 const routes = [];                                   // ana akıntıların yolları (gedik açısı, kıvrım evresi): sonraki taşmalar bunları yeniden kullanabilir                                // gölün taşması bu ana dek sürer: akıntılar ancak o zamana dek beslenir
 // Sınıflar: iri nehir, orta, ince kol, damla (çok zayıf); hepsi dağın eğiminden yalnız aşağı (dışa) akar
 const CLASSES = [
-  { name: 'big',     p: 0.22, w: [42, 60], speed: [8, 11], reach: [2200, 4200], life: [300, 420], meander: 0.10, cool: 0 },
-  { name: 'medium',  p: 0.36, w: [24, 36], speed: [6, 9],  reach: [1100, 3200], life: [240, 340], meander: 0.14, cool: 0 },
-  { name: 'thin',    p: 0.26, w: [9, 15],  speed: [4, 7],  reach: [450, 1400],  life: [180, 280], meander: 0.20, cool: -50 },
-  { name: 'trickle', p: 0.16, w: [4, 7],   speed: [3, 5],  reach: [220, 720],   life: [120, 200], meander: 0.24, cool: -90 },
+  { name: 'big',     p: 0.22, w: [42, 60], speed: [5.5, 7.5], reach: [2200, 4200], life: [300, 420], meander: 0.10, cool: 0 },
+  { name: 'medium',  p: 0.36, w: [24, 36], speed: [4.2, 6.2], reach: [1100, 3200], life: [240, 340], meander: 0.14, cool: 0 },
+  { name: 'thin',    p: 0.26, w: [9, 15],  speed: [3, 4.8], reach: [450, 1400],  life: [180, 280], meander: 0.20, cool: -50 },
+  { name: 'trickle', p: 0.16, w: [4, 7],   speed: [2.2, 3.5], reach: [220, 720],   life: [120, 200], meander: 0.24, cool: -90 },
 ];
 // Taban yol: yalnız dağa göre (yerel çerçeve), engelsiz; dışa bileşeni her adımda en az 0.72 (hep yokuş aşağı, geri dönmez)
 function traceBase(o) {
@@ -436,8 +436,8 @@ function traceBase(o) {
     let nx = dx * 0.82 + (-gx / gl) * 0.17 + ox * 0.05 + (-dy) * wob * o.meander * 0.6, ny = dy * 0.82 + (-gy / gl) * 0.17 + oy * 0.05 + dx * wob * o.meander * 0.6;
     let nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
     const out = nx * ox + ny * oy;
-    // dağdan dışa (aşağı) en çok ~44° sapar: geri kıvrılan kanca yok
-    if (out < 0.72) { nx += ox * (0.72 - out) * 1.8; ny += oy * (0.72 - out) * 1.8; nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; }
+    // dağdan dışa (aşağı, ekran kenarlarına doğru) en çok ~37° sapar: geri kıvrılan kanca yok
+    if (out < 0.8) { nx += ox * (0.8 - out) * 1.8; ny += oy * (0.8 - out) * 1.8; nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; }
     dx = nx; dy = ny; x += dx * STEP; y += dy * STEP; s += STEP;
     pts.push({ lx: x, ly: y, dx, dy, slope, s });
     if (Math.hypot(x, y) > maxR) break;
@@ -537,7 +537,7 @@ function adaptStream(st, now) {
       const old = st.arrAbs && i < st.arrAbs.length ? st.arrAbs[i] : Infinity;
       arr[i] = old <= now ? Math.max(old, arr[i - 1]) : arr[i - 1] + STEP / v;       // varmış lav yerinde kalır; yalnız henüz varmamış kesim yeniden zamanlanır
     }
-    if (!roadPool && st.roadPool && rdist < V.roadW * 1.2) {                       // yolun üstünde lav dağılır ve birikir
+    if (false && !roadPool && st.roadPool && rdist < V.roadW * 1.2) {             // birikinti diski kuruyunca yuvarlak leke bırakıyordu: kapalı                       // yolun üstünde lav dağılır ve birikir
       roadPool = true;
       pools.push({ x: p.x, y: p.y, R: Math.max(W0 * 1.15, 18 * us), i, dx: p.dx, dy: p.dy, tArr: 0 });
     }
@@ -658,8 +658,9 @@ function rasterizeLava(nowS) {
         const k = (gy * GW + gx) * 4;
         if (th <= la[k] - 0.02 && tArr > la[k + 1]) continue;
         if (th < la[k] && la[k + 1] <= tArr) { /* eskinin kenarı */ if (la[k] > 0.3) continue; }
+        const under = tArr > 0 && la[k] > 0.05 && (la[k + 1] <= 0 || lb[k + 3] >= 1.5);      // altta varmış eski lav var, yeni lav henüz gelmedi
         la[k] = th; la[k + 1] = tArr; la[k + 2] = tCool; la[k + 3] = tTube;
-        lb[k] = p.s / 1024; lb[k + 1] = u; lb[k + 2] = hw / 32;
+        lb[k] = (p.s + cx * p.dx + cy * p.dy) / 1024; lb[k + 1] = u; lb[k + 2] = hw / 32; lb[k + 3] = under ? 2 : 0;   // s: hücre merkezinin kendi yay uzunluğu (noktanınki basamak yapıyordu)
       }
     }
     // birikintiler: boğazların önünde ya da ilerleyemeyen ucunda lav yavaşça birikir, kenardan içe doğru yavaşça soğur
@@ -707,7 +708,7 @@ function dilateLava() {
       else if (y > 0 && src[k - GW * 4 + 2] !== NONE) j = k - GW * 4; else if (y < GH - 1 && src[k + GW * 4 + 2] !== NONE) j = k + GW * 4;
       if (j < 0) continue;
       la[k] = Math.max(-1, Math.min(src[j], 0) - CELL / (lb[j + 2] > 0 ? lb[j + 2] * 32 + CELL * 0.5 : CELL * 3)); la[k + 1] = src[j + 1]; la[k + 2] = src[j + 2]; la[k + 3] = src[j + 3];   // kenar dışında kalınlık eksiye doğrusal sürer
-      lb[k] = lb[j]; lb[k + 1] = lb[j + 1] < 0 ? -1 : 1; lb[k + 2] = lb[j + 2];
+      lb[k] = lb[j]; lb[k + 1] = lb[j + 1] < 0 ? -1 : 1; lb[k + 2] = lb[j + 2]; lb[k + 3] = lb[j + 3] >= 1.5 ? 2 : 0;
     }
   }
 }
@@ -725,32 +726,49 @@ void main() {
 // Lav ızgarası örneklemesi: kalınlık doğrusal süzülür; zamanlar (varış/soğuma/tünel) ve LB yalnız baskın hücreyle aynı akıntıdan
 // (varışı 25 sn içinde) olan komşulardan karıştırılır. Yoksa eski soğuk lavla henüz gelmemiş lavın sınırında ara zamanlar oluşur
 // ve lav varmadan yol çizilmiş, çevresi parlıyormuş gibi görünür.
-const LAFN = `vec4 laB;
-vec4 laS(vec2 uv, bool wantB) {
-  vec2 g = uv * uGrid - 0.5, fl = floor(g), f = g - fl;
+const LAFN = `
+// Akış kayması: soğuyan lavda kabuk hızı v0*(1 - soğuma) olur. Kayma hızın zamanla integralidir; "hız x mutlak zaman" yazılırsa
+// soğurken hız düştükçe desen saniyede onlarca piksel GERİ atar (lav geri akıyormuş gibi görünür). x: soğumanın başlangıcından beri sn
+float flowT(float t, float x) { float xc = clamp(x, 0.0, 75.0); return t - (xc * xc / 150.0 + max(x - 75.0, 0.0)); }
+// Lav ızgarası: dört komşu hücrenin her biri için anlamlı büyüklükler (varmış mı, soğuma, solma, kayma...) ayrı ayrı hesaplanıp
+// bunlar karıştırılır. Ham zamanlar hiç karıştırılmaz: iki akıntının zamanlarının ortalaması anlamsızdır (önceden çizilmiş yol, kare kare bozulma).
+float Lth, Lvis, Lcool, Lfade, Lroof, Lfront, Ltoe, Lcf, Lglow, Lflow, Ls, Lu, Lhw, Lsky, Lpool;
+void laS(vec2 uv, bool full) {
+  vec2 g = uv * uRes / uCell - 0.5, fl = floor(g), f = g - fl;                // hücre merkezleri (i + 0.5) * CELL pikselde
   ivec2 i0 = ivec2(fl), mx = ivec2(uGrid) - 1;
-  ivec2 c0 = clamp(i0, ivec2(0), mx), c1 = clamp(i0 + ivec2(1, 0), ivec2(0), mx), c2 = clamp(i0 + ivec2(0, 1), ivec2(0), mx), c3 = clamp(i0 + ivec2(1, 1), ivec2(0), mx);
-  vec4 a0 = texelFetch(uLA, c0, 0), a1 = texelFetch(uLA, c1, 0), a2 = texelFetch(uLA, c2, 0), a3 = texelFetch(uLA, c3, 0);
-  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-  vec4 th = vec4(a0.r, a1.r, a2.r, a3.r), sc = w * (th + 0.05);
-  float ref = a0.g, b = sc.x;
-  if (sc.y > b) { b = sc.y; ref = a1.g; } if (sc.z > b) { b = sc.z; ref = a2.g; } if (sc.w > b) ref = a3.g;
-  float refB = ref == a0.g ? a0.b : ref == a1.g ? a1.b : ref == a2.g ? a2.b : a3.b;
-  vec4 gg = vec4(a0.g, a1.g, a2.g, a3.g), bb = vec4(a0.b, a1.b, a2.b, a3.b);
-  vec4 both = step(gg, vec4(uTrel - 20.0)) * step(ref, uTrel - 20.0) * step(abs(bb - refB), vec4(60.0));   // ikisi de çoktan varmış, soğumaları yakın: kesintisiz geçiş
-  vec4 ok = w * max(step(abs(gg - ref), vec4(25.0)), both);
-  float ws = max(dot(ok, vec4(1.0)), 1e-5);
-  vec4 r = (a0 * ok.x + a1 * ok.y + a2 * ok.z + a3 * ok.w) / ws;
-  r.r = dot(w, th);
-  if (wantB) laB = (texelFetch(uLB, c0, 0) * ok.x + texelFetch(uLB, c1, 0) * ok.y + texelFetch(uLB, c2, 0) * ok.z + texelFetch(uLB, c3, 0) * ok.w) / ws;
-  return r;
+  Lth = 0.0; Lvis = 0.0; Lcool = 0.0; Lfade = 0.0; Lroof = 0.0; Lfront = 0.0; Ltoe = 0.0; Lcf = 0.0; Lglow = 0.0; Lflow = 0.0; Ls = 0.0; Lu = 0.0; Lhw = 0.0; Lsky = 0.0; Lpool = 0.0;
+  float ws = 0.0;
+  for (int k = 0; k < 4; k++) {
+    ivec2 o = ivec2(k & 1, k >> 1);
+    float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+    ivec2 c = clamp(i0 + o, ivec2(0), mx);
+    vec4 a = texelFetch(uLA, c, 0);
+    Lth += w * a.r;
+    if (a.r <= -0.99) continue;                                     // lav yok
+    vec4 b = full ? texelFetch(uLB, c, 0) : vec4(0.0);
+    float under = full ? step(1.5, b.a) : 0.0;                     // üstüne henüz varmamış yeni akıntı yazılmış eski soğuk lav
+    float age = uTrel - a.g - (full ? 5.0 * pow(abs(b.g), 3.0) : 0.0);   // kenarlar ortadan biraz geride: küt, yuvarlak ön uç
+    float arr = ss(0.0, 1.2, age), x = uTrel - a.b, ul = under * (1.0 - arr);
+    float tube = ss(0.0, 6.0, uTrel - a.a) * arr;
+    ws += w;
+    Lvis += w * max(arr, under);
+    Lcool += w * mix(ss(0.0, 75.0, x), 1.0, ul);
+    Lfade += w * mix(1.0 - ss(900.0, 1800.0, x), 1.0, ul);
+    Lroof += w * ss(0.0, 7.0, uTrel - a.a) * (1.0 - ul);
+    Lfront += w * (1.0 - ss(0.0, 14.0, age)) * arr;
+    Ltoe += w * (1.0 - ss(2.0, 12.0, age)) * arr;
+    Lcf += w * ss(2.5, 0.0, age) * arr;
+    Lglow += w * arr * exp(-max(x, 0.0) / 38.0) * (1.0 - 0.8 * tube);
+    Lflow += w * flowT(uT, mix(x, uTrel + 1e4, ul));
+    if (full) { Ls += w * b.r; Lu += w * b.g; Lhw += w * b.b; Lsky += w * clamp(b.a, 0.0, 1.0) * (1.0 - under); Lpool += w * step(b.a, -0.3); }
+  }
+  if (ws > 1e-5) { float iw = 1.0 / ws; Lvis *= iw; Lcool *= iw; Lfade *= iw; Lroof *= iw; Lfront *= iw; Ltoe *= iw; Lcf *= iw; Lglow *= iw; Lflow *= iw; Ls *= iw; Lu *= iw; Lhw *= iw; Lsky *= iw; Lpool *= iw; }
 }
 `;
 const HOTFN_SRC = `// Bir noktadaki lavın "sıcaklık yoğunluğu" (ışık ve ısı kırılması için): kalınlık x henüz soğumamış olma
 float hot(vec2 uv) {
-  vec4 a = laS(uv, false);
-  float age = uTrel - a.g, cool = uTrel - a.b, tube = ss(0.0, 6.0, uTrel - a.a);
-  return ss(0.02, 0.20, a.r) * ss(0.0, 2.5, age) * exp(-max(cool, 0.0) / 38.0) * (1.0 - 0.8 * tube) * max(a.r, 0.0);
+  laS(uv, false);
+  return ss(0.02, 0.20, Lth) * Lglow * max(Lth, 0.0);
 }
 
 `;
@@ -760,6 +778,7 @@ uniform sampler2D uNoise, uLA, uLB, uTR, uGlow, uMtn;
 uniform vec2 uRes, uGrid, uShake, uCrater;
 uniform float uScale, uT, uTrel, uNight, uLake, uFount, uCr, uHsc, uFlowLen, uRoadW;
 uniform vec2 uLavaOff;
+uniform float uCell;
 uniform vec3 uRoad[6];
 uniform vec3 uRoad2[20];
 uniform vec3 uMI;                  // dağ ızgarası: (hücre px, RM, hücre sayısı)
@@ -809,9 +828,7 @@ void main() {
   float lakeGlow = exp(-max(cr - lakeR, 0.0) / (uCr * 1.7)) * (0.55 + 0.7 * uLake + 0.9 * uFount);
   g2 += lakeGlow * 0.55; gdir += normalize(-cv + 1e-4) * lakeGlow * 2.0;
   float heat = g1 * 0.5 + g2 * 0.7;
-  // --- ısı kırılması: sıcak yerlerin üstünde görüntü yukarı kıvrılan dalgalarla titrer ---
-  vec2 sh = (vec2(N1(p * vec2(1.0, 0.6) + vec2(0.0, uT * 10.0), 330.0), N1(p.yx * vec2(1.0, 0.6) + vec2(uT * 7.0, 0.0), 330.0)) - 0.5) * 1.5 * min(heat, 1.4);
-  p += sh; uv = p / uRes; cv = p - uCrater; cr = length(cv);
+  // (ısı kırılması kaldırıldı: tepeden bakışta lav kenarlarını alev gibi dalgalandırıp bozuk gösteriyordu)
 
   // --- arazi ---
   vec4 T = texture(uTR, uv);
@@ -969,34 +986,32 @@ void main() {
   col = mix(col, mix(vec3(0.060, 0.068, 0.085), vec3(0.006, 0.008, 0.016), uNight), hazeK);
 
   // --- lav ---
-  vec4 A = laS((p - uLavaOff) / uRes, true), B = laB;
+  laS((p - uLavaOff) / uRes, true);
   float edgeN = N1(p, 90.0) * 0.55 + N1(p + 11.0, 35.0) * 0.45;
-  float age = uTrel - A.g;
-  float m = (1.0 - rockM) * ss(-0.02, 0.06, A.r + (edgeN - 0.5) * 0.10) * ss(0.0, 1.2, age - 5.0 * pow(abs(B.g), 3.0) + (edgeN - 0.5) * 3.0) * (1.0 - ss(900.0, 1800.0, uTrel - A.b));
+  float m = (1.0 - rockM) * ss(-0.02, 0.06, Lth + (edgeN - 0.5) * 0.10) * ss(0.30, 0.70, Lvis + (edgeN - 0.5) * 0.30) * Lfade;
   float lakeMask = 1.0 - ss(lakeR - 2.0, lakeR + 2.0, cr + (N1(p, 300.0) - 0.5) * 9.0);
   vec3 emitAcc = vec3(0.0);
   if (m > 0.004) {
-    float s = B.r * 1024.0, u = B.g, halfW = B.b * 32.0;
-    float cool = ss(0.0, 75.0, uTrel - A.b);
-    float roof = ss(0.0, 7.0, uTrel - A.a);
+    float s = Ls * 1024.0, u = Lu, halfW = Lhw * 32.0;
+    float cool = Lcool, roof = Lroof;
     float distK = clamp(s / uFlowLen, 0.0, 1.0);
     float edgeK = ss(0.30, 1.0, abs(u));
-    float vplate = 4.5 * (1.0 - 0.5 * distK) * (1.0 - 0.9 * cool);           // ağır akan kaya: kabuk plakaları yavaş sürüklenir
-    vec2 q = vec2((s - vplate * uT) / 44.0, u * max(halfW, 4.0) / 24.0);
+    float vplate = 4.5 * (1.0 - 0.5 * distK);                                  // ağır akan kaya: kabuk plakaları yavaş sürüklenir, soğudukça durur (hep aşağı)
+    vec2 q = vec2((s - vplate * Lflow) / 44.0, u * max(halfW, 4.0) / 24.0);
     q += (vec2(N1(p, 600.0), N1(p + 5.0, 600.0)) - 0.5) * 0.8;
     vec3 vo = vor(q);
     float edge = vo.y - vo.x;
-    float front = 1.0 - ss(0.0, 14.0, age);
+    float front = Lfront;
     float thinK = 1.0 - ss(6.0, 14.0, halfW);                                  // ince kollar birkaç hücre genişliğinde: ayrıntı yerine yumuşak boncuklu parlama
     float crustF = clamp(0.16 + 0.46 * edgeK + 0.40 * cool + 0.26 * distK - 0.25 * front, 0.0, 1.0);
-    crustF = clamp(crustF + 0.35 * ss(-0.3, -0.9, B.a), 0.0, 1.0);             // göllenen lav: kalın kabuk, ince çatlak
-    crustF = max(crustF, ss(2.5, 0.0, age) * 0.85);                            // en öndeki kenar: soğuk kabuk ve moloz, sıcak lav hemen arkasında
+    crustF = clamp(crustF + 0.35 * Lpool, 0.0, 1.0);             // göllenen lav: kalın kabuk, ince çatlak
+    crustF = max(crustF, Lcf * 0.85);                            // en öndeki kenar: soğuk kabuk ve moloz, sıcak lav hemen arkasında
     crustF = mix(crustF, 0.96, roof);                                          // tünel çatısı: kabuk kapanır, çatlaklar daralır
     float crack = 1.0 - ss(0.0, mix(0.20, 0.03, crustF), edge);
     // ince kol (pahoehoe kolu/lobu): yüzey kabukla kaplı; kabuğun yırtıldığı dar dikişler akışla sürüklenir, yalnız ilerleyen uç (aktif lob) bütünüyle kızgın
-    float seamN = N1(vec2(s - uT * 3.0 * (1.0 - cool), u * 9.0), 38.0) * 0.65 + N1(vec2(s * 1.7 - uT * 3.0, u * 4.0) + 50.0, 22.0) * 0.35;
+    float seamN = N1(vec2(s - 3.0 * Lflow, u * 9.0), 38.0) * 0.65 + N1(vec2(s * 1.7 - 3.0 * Lflow, u * 4.0) + 50.0, 22.0) * 0.35;
     float seam = (1.0 - ss(0.018, 0.055, abs(seamN - 0.5))) * (1.0 - ss(0.25, 0.85, abs(u))) * (1.0 - cool);
-    float toe = (1.0 - ss(2.0, 12.0, age)) * (1.0 - ss(0.35, 0.95, abs(u)));
+    float toe = 0.5 * Ltoe * (1.0 - ss(0.35, 0.95, abs(u)));                   // ilerleyen uç: kabuğu yırtılan sıcak lob (alev gibi değil, ölçülü)
     float bead = max(seam * 0.85, toe);
     crack = mix(crack, bead, thinK);
     crustF = max(crustF, 0.75 * thinK * (1.0 - toe));                          // ince kolda kabuk hücreleri koyu (turuncu sıvı gibi parlamaz)
@@ -1015,12 +1030,12 @@ void main() {
     vec3 leveeA = vec3(0.055, 0.050, 0.047) * (0.5 + N1(p, 80.0));
     lava = mix(lava, leveeA * (lightC + lavaL) + em * 0.04, levee);
     // gökpencere: çatı açık, içeride akan lav
-    float sk = ss(0.25, 0.75, B.a) * roof * (1.0 - cool);      // soğumuş tünelin gökpenceresi kararır
+    float sk = ss(0.25, 0.75, Lsky) * roof * (1.0 - cool);      // soğumuş tünelin gökpenceresi kararır
     if (sk > 0.002) {
-      vec3 vs = vor(vec2(s / 7.0 - uT * 0.7, u * 3.0 + N1(p, 200.0)));
+      vec3 vs = vor(vec2(s / 7.0 - Lflow * 0.7, u * 3.0 + N1(p, 200.0)));
       float ce = 1.0 - ss(0.0, 0.22, vs.y - vs.x);
       vec3 inner = emitC(1050.0 - 50.0 * vs.z) * (0.45 + 0.55 * ce) ;
-      float collar = ss(0.2, 0.55, B.a) * (1.0 - ss(0.55, 0.9, B.a));
+      float collar = ss(0.2, 0.55, Lsky) * (1.0 - ss(0.55, 0.9, Lsky));
       lava = mix(lava, inner, sk);
       lava *= 1.0 - 0.7 * collar * (1.0 - sk);
     }
@@ -1078,7 +1093,7 @@ void main() {
 const FS = FS_MAIN.replace('HOTFN', LAFN);
 const FS_G = `#version 300 es
 precision highp float;
-uniform sampler2D uLA, uLB; uniform vec2 uRes, uSize, uGrid, uLavaOff; uniform float uTrel;
+uniform sampler2D uLA, uLB; uniform vec2 uRes, uSize, uGrid, uLavaOff; uniform float uTrel, uT, uCell;
 out vec4 o;
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 `+LAFN+HOTFN_SRC+`
@@ -1202,6 +1217,12 @@ function sizeGlow() {
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
 }
+function uploadRGBA32F(unit, tex, data) {        // lav dokuları: tam duyarlık, yalnız texelFetch ile okunur
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, GW, GH, 0, gl.RGBA, gl.FLOAT, data);
+}
 function uploadRGBA16F(unit, tex, data) {
   gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -1262,7 +1283,7 @@ function resetStreams() {
 }
 function rasterNow(t) {
   rasterizeLava(t); dilateLava();
-  uploadRGBA16F(1, texLA, laData); uploadRGBA16F(2, texLB, lbData);
+  uploadRGBA32F(1, texLA, laData); uploadRGBA32F(2, texLB, lbData);
   lastRaster = t; adaptDirty = false; rasterC[0] = V.cx; rasterC[1] = V.cy;
 }
 // Simgeler değişti: kayalar yeniden kurulur, volkan gerekirse yavaşça kayar; akıntılar baştan çizilmez, yalnız engellerin etrafından uyarlanır
@@ -1413,11 +1434,12 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  const dtR = lastT ? Math.min((now - lastT) / 1000, 1.0) : 0.03;      // evreler gerçek saatle: yavaş makinede göl ile lav beslemesi ayrışmaz
   lastT = now;
   if (!geomReady) initGeometry();
   if (iconsDirty) { iconsDirty = false; onIconsChanged(!iconsApplied); iconsApplied = true; }
   nightV = frameN < 3 ? nightTarget : nightV + (nightTarget - nightV) * Math.min(1, dt * 0.5);
-  stepPhase(dt);
+  stepPhase(dtR);
   stepParticles(dt);
   // akıntıların yenilenmesi: biten akıntılar yerine yenisi, her 10-25 sn'de kontrol
   const t = nowS();
@@ -1446,7 +1468,7 @@ function draw(t) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, glowFbo);
   gl.viewport(0, 0, glowW, glowH);
   gl.useProgram(PG.p);
-  gl.uniform1i(PG.U.uLA, 1); gl.uniform1i(PG.U.uLB, 2); gl.uniform2f(PG.U.uLavaOff, V.cx - rasterC[0], V.cy - rasterC[1]); gl.uniform2f(PG.U.uGrid, GW, GH); gl.uniform2f(PG.U.uRes, W, H); gl.uniform2f(PG.U.uSize, glowW, glowH); gl.uniform1f(PG.U.uTrel, t - epoch);
+  gl.uniform1i(PG.U.uLA, 1); gl.uniform1i(PG.U.uLB, 2); gl.uniform1f(PG.U.uCell, CELL); gl.uniform1f(PG.U.uT, t % 259200); gl.uniform2f(PG.U.uLavaOff, V.cx - rasterC[0], V.cy - rasterC[1]); gl.uniform2f(PG.U.uGrid, GW, GH); gl.uniform2f(PG.U.uRes, W, H); gl.uniform2f(PG.U.uSize, glowW, glowH); gl.uniform1f(PG.U.uTrel, t - epoch);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.viewport(0, 0, cv.width, cv.height);
@@ -1459,7 +1481,7 @@ function draw(t) {
   farms.forEach((f, i) => { farmData.set([f.x, f.y, f.ang, f.type], i * 4); farmSData.set([f.sc, f.flip], i * 2); });
   gl.uniform4fv(U.uFarm, farmData); gl.uniform2fv(U.uFarmS, farmSData);
   gl.uniform2f(U.uRes, cv.width / cv._scale, cv.height / cv._scale);
-  gl.uniform2f(U.uGrid, GW, GH);
+  gl.uniform2f(U.uGrid, GW, GH); gl.uniform1f(U.uCell, CELL);
   gl.uniform2f(U.uShake, shake[0], shake[1]);
   gl.uniform2f(U.uCrater, V.cx, V.cy); gl.uniform2f(U.uLavaOff, V.cx - rasterC[0], V.cy - rasterC[1]);
   gl.uniform1f(U.uScale, cv._scale);
