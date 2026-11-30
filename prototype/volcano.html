@@ -55,9 +55,9 @@ const LIVELY = [
 ];
 // Aktivite (Sakin, Normal, Coşkulu): sakin evre (göl yavaşça yükselir), fıskiye, taşma (göl ağzına kadar dolu, gediklerden lav akar) süreleri (sn), eşzamanlı akıntı
 const ACTIVITY = [
-  { calm: 200, parox: 8, flow: 100, streams: 3 },
-  { calm: 130, parox: 14, flow: 150, streams: 4 },
-  { calm: 70, parox: 20, flow: 210, streams: 6 },
+  { calm: 90, parox: 8, flow: 100, streams: 3 },
+  { calm: 60, parox: 14, flow: 150, streams: 4 },
+  { calm: 35, parox: 20, flow: 210, streams: 6 },
 ];
 const SHAKE_PX = [0, 2.4, 5.5];                   // Titreme: Yok, Az, Çok (tepe piksel)
 const P = { time: 3, lively: 3, activity: 1, shake: 1, quality: 1.5, cap30: true };   // quality 1.5: %150'ye kadar ölçekli ekranlarda gerçek pikselle çizer (1 iken büyütülüp pikselli görünüyordu)
@@ -136,7 +136,7 @@ let rockI, rock, sdf;
 let smallRocks = [];
 // Dağ ızgarası (volkanın çerçevesinde)
 let MC = 6, MW = 8, RM = 1000, hM = null;
-const V = { cx: 0, cy: 0, tx: 0, ty: 0, vx: 0, vy: 0, cr: 40, U: 1000, rift: [0, 0], breach: [], road: [], roadW: 20, roadLen: 1 };
+const V = { cx: 0, cy: 0, tx: 0, ty: 0, vx: 0, vy: 0, cr: 40, U: 1000, rift: [0, 0], breach: [], road: [], road2: [], roadW: 20, roadLen: 1 };
 
 function setGrid() {
   CELL = Math.max(2.5, Math.round(Math.max(W, H) / 720));
@@ -290,6 +290,15 @@ function buildRoad() {
   for (let i = 0; i < 6; i++) { const x = -60 + (W + 120) * i / 5; V.road.push([x, ay + Math.sin(i * 0.9 + ph) * amp, 0]); }
   let acc = 0; for (let i = 1; i < V.road.length; i++) { acc += Math.hypot(V.road[i][0] - V.road[i - 1][0], V.road[i][1] - V.road[i - 1][1]); V.road[i][2] = acc; }
   V.roadLen = acc; V.roadW = 22 * us;
+  // ikinci yol: sağ üst köşeden kıvrılarak iner, ana yola T kavşakla bağlanır (kübik Bezier, 10 nokta)
+  const jx = W * 0.80, J = roadAt(clamp(V.roadLen * (jx + 60) / (W + 120), 0, V.roadLen));
+  const B0 = [W + 50, -40], B1 = [W * 0.70, H * 0.22], B2 = [W * 1.02, H * 0.50], B3 = [J.x, J.y - V.roadW * 0.6];
+  V.road2 = []; let a2 = 0;
+  for (let i = 0; i < 10; i++) {
+    const t = i / 9, u = 1 - t, x = u * u * u * B0[0] + 3 * u * u * t * B1[0] + 3 * u * t * t * B2[0] + t * t * t * B3[0], y = u * u * u * B0[1] + 3 * u * u * t * B1[1] + 3 * u * t * t * B2[1] + t * t * t * B3[1];
+    if (i) a2 += Math.hypot(x - V.road2[i - 1][0], y - V.road2[i - 1][1]);
+    V.road2.push([x, y, a2]);
+  }
 }
 function roadAt(s) {                               // yol üzerinde s uzaklığındaki nokta ve birim teğet
   const R = V.road; s = clamp(s, 0, V.roadLen);
@@ -301,8 +310,8 @@ function roadAt(s) {                               // yol üzerinde s uzaklığ�
 }
 function roadDist(x, y) {
   let best = 1e9;
-  for (let i = 1; i < V.road.length; i++) {
-    const ax = V.road[i - 1][0], ay = V.road[i - 1][1], bx = V.road[i][0], by = V.road[i][1], dx = bx - ax, dy = by - ay;
+  for (const R of [V.road, V.road2]) for (let i = 1; i < R.length; i++) {
+    const ax = R[i - 1][0], ay = R[i - 1][1], bx = R[i][0], by = R[i][1], dx = bx - ax, dy = by - ay;
     const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
     best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
   }
@@ -357,7 +366,7 @@ const CLASSES = [
   { name: 'thin',    p: 0.26, w: [9, 15],  speed: [4, 7],  reach: [450, 1400],  life: [180, 280], meander: 0.20, cool: -50 },
   { name: 'trickle', p: 0.16, w: [4, 7],   speed: [3, 5],  reach: [220, 720],   life: [120, 200], meander: 0.24, cool: -90 },
 ];
-// Taban yol: yalnız dağa göre (yerel çerçeve), engelsiz; dışa bileşeni her adımda en az 0.4 (asla volkana dönmez)
+// Taban yol: yalnız dağa göre (yerel çerçeve), engelsiz; dışa bileşeni her adımda en az 0.72 (hep yokuş aşağı, geri dönmez)
 function traceBase(o) {
   const r = o.rnd, STEP = CELL * 0.9, maxR = RM * 0.96;
   let x = o.lx, y = o.ly, dx = Math.cos(o.a), dy = Math.sin(o.a), s = 0;
@@ -366,11 +375,12 @@ function traceBase(o) {
     const [gx, gy] = gradMtn(x, y), gl = Math.hypot(gx, gy) || 1e-9;
     let ox = x, oy = y; const ol = Math.hypot(ox, oy) || 1; ox /= ol; oy /= ol;
     const slope = gl * V.U;
-    const wob = (vnoise(i * 0.03 + wphase, 3.3, 5) - 0.5) * 2;
-    let nx = dx * 0.86 + (-gx / gl) * 0.12 + ox * 0.03 + (-dy) * wob * o.meander, ny = dy * 0.86 + (-gy / gl) * 0.12 + oy * 0.03 + dx * wob * o.meander;
+    const wob = (vnoise(s * 0.006 + wphase, 3.3, 5) - 0.5) * 2;           // kıvrım boyu piksel cinsinden (ızgara inceldikçe kıvrımlar sıklaşmasın)
+    let nx = dx * 0.82 + (-gx / gl) * 0.17 + ox * 0.05 + (-dy) * wob * o.meander * 0.6, ny = dy * 0.82 + (-gy / gl) * 0.17 + oy * 0.05 + dx * wob * o.meander * 0.6;
     let nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
     const out = nx * ox + ny * oy;
-    if (out < 0.4) { nx += ox * (0.4 - out) * 1.8; ny += oy * (0.4 - out) * 1.8; nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; }
+    // dağdan dışa (aşağı) en çok ~44° sapar: geri kıvrılan kanca yok
+    if (out < 0.72) { nx += ox * (0.72 - out) * 1.8; ny += oy * (0.72 - out) * 1.8; nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl; }
     dx = nx; dy = ny; x += dx * STEP; y += dy * STEP; s += STEP;
     pts.push({ lx: x, ly: y, dx, dy, slope, s });
     if (Math.hypot(x, y) > maxR) break;
@@ -509,7 +519,7 @@ function makeStream(now, age, gen, parent, forcedClass) {
       }
       a = best + (r() - 0.5) * 0.10; a0 = a; lx = Math.cos(a) * V.cr * 0.38; ly = Math.sin(a) * V.cr * 0.38;   // göl kıyısının içi: kanal gölden kopuk görünmez
     }
-  } else { lx = parent.lx; ly = parent.ly; a = parent.ang + (r() < 0.5 ? -1 : 1) * (0.30 + r() * 0.5); a0 = parent.a0; }
+  } else { lx = parent.lx; ly = parent.ly; a = parent.ang + (r() < 0.5 ? -1 : 1) * (0.18 + r() * 0.3); a0 = parent.a0; }
   const w0 = (cls.w[0] + r() * (cls.w[1] - cls.w[0])) * (parent ? 0.62 : 1), speed = (cls.speed[0] + r() * (cls.speed[1] - cls.speed[0])) * (parent ? 0.85 : 1);
   const reach = (cls.reach[0] + r() * (cls.reach[1] - cls.reach[0])) * us * (parent ? 0.7 : 1);
   const tph = route ? route.wphase + (r() - 0.5) * 0.4 : r() * 100;
@@ -694,6 +704,7 @@ uniform vec2 uRes, uGrid, uShake, uCrater;
 uniform float uScale, uT, uTrel, uNight, uLake, uFount, uCr, uHsc, uFlowLen, uRoadW;
 uniform vec2 uLavaOff;
 uniform vec3 uRoad[6];
+uniform vec3 uRoad2[10];
 uniform vec3 uMI;                  // dağ ızgarası: (hücre px, RM, hücre sayısı)
 uniform vec4 uHouse[6];
 uniform float uHouseN;
@@ -795,6 +806,11 @@ void main() {
     vec2 ra = uRoad[ri].xy, rb = uRoad[ri + 1].xy, pa = p - ra, ba = rb - ra;
     float rt = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), d = length(pa - ba * rt);
     if (d < rd) { rd = d; rs = uRoad[ri].z + rt * length(ba); }
+  }
+  for (int ri = 0; ri < 9; ri++) {
+    vec2 ra = uRoad2[ri].xy, rb = uRoad2[ri + 1].xy, pa = p - ra, ba = rb - ra;
+    float rt = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), d = length(pa - ba * rt);
+    if (d < rd) { rd = d; rs = uRoad2[ri].z + rt * length(ba) + 7.0; }
   }
   float roadM = ss(uRoadW + 1.2, uRoadW - 1.2, rd);
   alb = mix(alb, vec3(0.075, 0.068, 0.060), ss(uRoadW * 2.1, uRoadW, rd) * (1.0 - roadM) * 0.8);
@@ -1133,7 +1149,7 @@ function sizeCanvas() {
 let sceneReady = false, geomReady = false, adaptDirty = false, iconsDirty = false, iconsApplied = false;
 let lastRaster = 0, lastCompose = 0, lastPrune = 0, wasMoving = false;
 const rasterC = [0, 0];
-let flowLen = 900, roadFlat = new Float32Array(18);
+let flowLen = 900, roadFlat = new Float32Array(18), road2Flat = new Float32Array(30);
 const houseData = new Float32Array(24);
 
 // Yalnız boyut değişince: dağ, yol, evler, küçük kayalar, ilk akıntılar
@@ -1144,7 +1160,7 @@ function initGeometry() {
   buildIconRocks(); buildSmallRocks(); composeRocks(); uploadTerrain();
   buildHouses();
   flowLen = 0.9 * Math.hypot(W, H) * 0.6;
-  roadFlat = new Float32Array(V.road.flat());
+  roadFlat = new Float32Array(V.road.flat()); road2Flat = new Float32Array(V.road2.flat());
   geomReady = true;
   resetStreams();
   if (iconsSeen) { iconsDirty = true; iconsApplied = false; }       // yeniden boyutlanınca simgelere göre yer yeniden seçilir (yeni ileti beklenmez)
@@ -1358,7 +1374,7 @@ function draw(t) {
   gl.uniform1f(U.uLake, ph.lake); gl.uniform1f(U.uFount, ph.fount);
   gl.uniform1f(U.uCr, V.cr); gl.uniform1f(U.uHsc, 1.0 * V.U);
   gl.uniform1f(U.uFlowLen, flowLen);
-  gl.uniform3fv(U.uRoad, roadFlat); gl.uniform1f(U.uRoadW, V.roadW);
+  gl.uniform3fv(U.uRoad, roadFlat); gl.uniform3fv(U.uRoad2, road2Flat); gl.uniform1f(U.uRoadW, V.roadW);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   // parçacıklar
   const n = buildParticles();

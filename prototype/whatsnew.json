@@ -155,5 +155,15 @@
     "en": [
       "Volcano: pixel steps along lava edges fixed; sharper rendering on scaled (high-DPI) screens"
     ]
+  },
+  "0.2.20": {
+    "tr": [
+      "Volkan: lav artık geri kıvrılmıyor, hep yokuş aşağı hafif kıvrımlarla iner; patlamalar arası bekleme kısaldı",
+      "Sağ üstten virajlarla inip ana yola bağlanan yeni yol"
+    ],
+    "en": [
+      "Volcano: lava no longer curls back; it always runs downhill with gentle bends; shorter wait between eruptions",
+      "A new winding road coming from the top right and joining the main road"
+    ]
   }
 }
