@@ -194,6 +194,7 @@ function buildMountain() {
 /* ---------- Kayalar ---------- */
 function buildIconRocks() {
   rockI = new Float32Array(GW * GH);
+  const RAMP = 4 * CELL;                             // kenar eğimi: maske ikili değil, ızgara süzülünce merdiven yapmaz
   for (const ic of icons) {
     const r = mulberry32(seed + Math.round(ic.w) * 131 + Math.round(ic.h) * 17);      // kaya şekli simgenin boyutundan gelir: başka simge eklenince ya da kalkınca diğerleri değişmez
     // Her simge: üst üste binen 8-12 kaya bloğu; simgenin dikdörtgenini örter ve çevresine taşar
@@ -207,10 +208,11 @@ function buildIconRocks() {
       let m = 0;
       for (const b of blobs) {
         const wob = 1 + (vnoise(px * 0.05, py * 0.05, 91) - 0.5) * 0.35;
-        m = Math.max(m, clamp((b.r * wob - Math.hypot(px - b.x, py - b.y)) / 6, 0, 1));
+        m = Math.max(m, clamp(0.5 + (b.r * wob - Math.hypot(px - b.x, py - b.y)) / RAMP, 0, 1));
       }
-      const inside = px > ic.x - 4 && px < ic.x + ic.w + 4 && py > ic.y - 4 && py < ic.y + ic.h + 4;
-      rockI[gy * GW + gx] = Math.max(rockI[gy * GW + gx], inside ? 1 : m);
+      const qx = Math.max(Math.abs(px - ic.x - ic.w / 2) - ic.w / 2 - 4 + 10, 0), qy = Math.max(Math.abs(py - ic.y - ic.h / 2) - ic.h / 2 - 4 + 10, 0);
+      m = Math.max(m, clamp(0.5 - (Math.hypot(qx, qy) - 10) / RAMP, 0, 1));           // simgenin altı her zaman kaya (yuvarlatılmış dikdörtgen)
+      rockI[gy * GW + gx] = Math.max(rockI[gy * GW + gx], m);
     }
   }
 }
@@ -229,11 +231,11 @@ function composeRocks() {
   for (const sr of smallRocks) {
     const f = sstep(V.cr * 1.0, V.cr * 1.9, Math.hypot(sr.x - V.cx, sr.y - V.cy));
     if (f < 0.02) continue;
-    const R = sr.r * 1.6, x0 = Math.max(0, Math.floor((sr.x - R) / CELL)), x1 = Math.min(GW - 1, Math.ceil((sr.x + R) / CELL));
+    const R = sr.r * 1.6 + 2 * CELL, x0 = Math.max(0, Math.floor((sr.x - R) / CELL)), x1 = Math.min(GW - 1, Math.ceil((sr.x + R) / CELL));
     const y0 = Math.max(0, Math.floor((sr.y - R) / CELL)), y1 = Math.min(GH - 1, Math.ceil((sr.y + R) / CELL));
     for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
       const px = (gx + 0.5) * CELL, py = (gy + 0.5) * CELL;
-      let m = 0; for (const [bx, by, bk] of sr.b) m = Math.max(m, clamp((sr.r * bk - Math.hypot(px - sr.x - bx, py - sr.y - by)) / 4, 0, 1));
+      let m = 0; for (const [bx, by, bk] of sr.b) m = Math.max(m, clamp(0.5 + (sr.r * bk - Math.hypot(px - sr.x - bx, py - sr.y - by)) / (3 * CELL), 0, 1));
       const i = gy * GW + gx; rock[i] = Math.max(rock[i], m * f);
     }
   }
@@ -584,7 +586,7 @@ function rasterizeLava(nowS) {
         if (Math.abs(cx * p.dx + cy * p.dy) > CELL * 1.05) continue;
         const lat = cx * nxv + cy * nyv, u = lat / (hw + CELL * 0.5);
         if (Math.abs(u) >= 1) continue;
-        if (rock[gy * GW + gx] > 0.3) continue;                    // kayanın üstüne lav yazılmaz
+        if (rock[gy * GW + gx] > 0.45) continue;                   // kayanın üstüne lav yazılmaz
         const th = Math.pow(1 - u * u, 0.5);
         const k = (gy * GW + gx) * 4;
         if (th <= la[k] - 0.02 && tArr > la[k + 1]) continue;
@@ -751,11 +753,15 @@ void main() {
   float lap = mxp + mxm + myp + mym - 4.0 * hm;
   vec3 n = normalize(vec3(-((mxp - mxm) / (2.0 * uMI.x) + 0.10 * (rxp - rxm) / (2.0 * cellpx.x)) * uHsc, -((myp - mym) / (2.0 * uMI.x) + 0.10 * (ryp - rym) / (2.0 * cellpx.y)) * uHsc, 1.0));
   float ash = ss(0.30, 0.95, hm) * (0.45 + 0.55 * N1(p + 3.0, 500.0));
+  // toprak: yamaçlarda kızıl-kahve cüruf/kül toprağı (zirve çıplak bazalt); kipuka: eski toprak adacıklarında ohia ormanı
+  float soilN = N1(p + 70.0, 900.0) * 0.6 + N1(p + 20.0, 240.0) * 0.4;
+  float soilK = 0.8 * ss(0.46, 0.64, soilN + (1.0 - ss(0.15, 0.75, hm)) * 0.22) * (1.0 - ss(0.55, 0.85, hm));
+  float vegK = ss(0.60, 0.68, N1(p + 300.0, 1500.0) * 0.75 + N1(p + 90.0, 420.0) * 0.25) * (1.0 - ss(0.32, 0.55, hm)) * soilK;
   // mikro kabartı (bazalt yüzey pürüzü)
   vec2 q1 = p * 1.0;
   float m0 = dot(Nv(q1, 300.0), vec4(0.4, 0.3, 0.2, 0.1)), mx = dot(Nv(q1 + vec2(1.3, 0.0), 300.0), vec4(0.4, 0.3, 0.2, 0.1)), my = dot(Nv(q1 + vec2(0.0, 1.3), 300.0), vec4(0.4, 0.3, 0.2, 0.1));
   float b0 = dot(Nv(q1, 1200.0), vec4(0.35, 0.3, 0.2, 0.15));
-  n = normalize(n + vec3(-(mx - m0), -(my - m0), 0.0) * 5.0);
+  n = normalize(n + vec3(-(mx - m0), -(my - m0), 0.0) * 5.0 * (1.0 - 0.65 * soilK));           // toprak bazalttan pürüzsüz
 
   float rockM = ss(0.40, 0.58, rk + (N1(p, 130.0) - 0.5) * 0.42 + (N1(p, 410.0) - 0.5) * 0.2);
   // zemin rengi (doğrusal): koyu bazalt, ince değişimler
@@ -765,6 +771,17 @@ void main() {
   alb *= mix(1.0, 0.72, ss(0.55, 0.95, crease) * ss(0.4, 0.6, zone));
   alb = mix(alb, vec3(0.26, 0.125, 0.075) * (0.55 + 0.7 * m0), ss(0.86, 0.95, N1(p + 30.0, 1500.0)) * 0.4);   // oksitlenmiş kırmızımsı lekeler
   alb = mix(alb, vec3(0.165, 0.150, 0.130) * (0.6 + 0.8 * m0), ash * (0.35 + 0.5 * b0));                    // kül ve tefra
+  vec3 soilC = mix(vec3(0.058, 0.040, 0.030), vec3(0.088, 0.060, 0.042), N1(p, 130.0)) * (0.7 + 0.6 * m0);
+  soilC = mix(soilC, vec3(0.090, 0.082, 0.072) * (0.7 + 0.5 * m0), ss(0.45, 0.8, N1(p + 44.0, 600.0)) * 0.45);   // yer yer açık kül
+  alb = mix(alb, soilC, soilK);
+  if (vegK > 0.002) {                                                                           // ağaç tepeleri: tek tek yuvarlak, aralarında koyu gölge
+    vec3 tv = vor(p / 13.0 + 50.0 + (vec2(N1(p, 90.0), N1(p + 3.0, 90.0)) - 0.5) * 1.0);
+    float crown = ss(0.62, 0.20, tv.x) * step(0.25, tv.z);
+    vec3 vegC = mix(vec3(0.011, 0.018, 0.008), mix(vec3(0.020, 0.034, 0.013), vec3(0.040, 0.056, 0.020), tv.z) * (0.75 + 0.5 * (1.0 - tv.x)), crown);
+    alb = mix(alb, vegC, vegK);                                                  // kesintisiz orman örtüsü, tepeler arası gölgeli
+    n = normalize(mix(n, vec3(0.0, 0.0, 1.0), vegK * 0.5));
+  }
+  alb *= 0.55 + 0.45 * ss(0.0, 14.0, T.b * 64.0);                                             // kayaların dibinde gölgelenme: kaya zemine oturur
   float rim = ss(uCr * 1.9, uCr * 1.25, cr) * ss(uCr * 0.9, uCr * 1.15, cr);
   alb = mix(alb, vec3(0.46, 0.34, 0.10) * (0.4 + 0.8 * m0), rim * ss(0.5, 0.8, N1(p, 240.0)) * 0.22);          // kükürt lekeleri
   alb *= 1.0 + 1.1 * ss(0.30, 0.95, h);                                                     // zirvede açık tefra: dağ formu okunur
@@ -811,10 +828,10 @@ void main() {
     vec2 rn = (hash22(vec2(v1.z * 91.7, v1.z * 13.3)) - 0.5) * 1.5;
     vec3 nf = normalize(vec3(rn, 1.0));
     n = normalize(mix(n, vec3(n.xy + rn * 0.9, n.z), rockM * 0.8));
-    float facet = 0.6 + 0.8 * v1.z;
-    vec3 ralb = vec3(1.0, 0.96, 0.92) * mix(0.028, 0.075, facet * (0.55 + 0.6 * m0));
+    float facet = 0.8 + 0.4 * v1.z;
+    vec3 ralb = vec3(1.0, 0.94, 0.88) * mix(0.030, 0.062, facet * (0.6 + 0.5 * m0)) * (0.8 + 0.4 * N1(p, 45.0));      // koyu, pürüzlü bazalt bloğu
     ralb *= 1.0 - 0.4 * (1.0 - ss(0.0, 0.07, v1.y - v1.x));                                        // bloklar arası koyu çatlak
-    ralb = mix(ralb, vec3(0.20, 0.17, 0.14), ss(0.8, 0.95, N1(p + 9.0, 310.0)) * 0.5);
+    ralb = mix(ralb, vec3(0.13, 0.09, 0.06), ss(0.75, 0.95, N1(p + 9.0, 310.0)) * 0.45);           // oksitli kahve lekeler
     alb = mix(alb, ralb, rockM); spec = mix(spec, 0.02, rockM);
   }
 

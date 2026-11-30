@@ -119,5 +119,15 @@
       "Volcano: flows move with the crater when it shifts and stay connected; leftover lava balls and pixelated edges fixed",
       "A more readable mountain (gullies, height haze); new overflows reuse old channels, small branches dry up and leave traces; Liveliness setting removed"
     ]
+  },
+  "0.2.16": {
+    "tr": [
+      "Volkan: kayalar ve simge kayaları artık pürüzsüz kenarlı, yuvarlak ve zemine oturuyor",
+      "Gerçekçi zemin: zirvede çıplak bazalt ve kül, yamaçlarda koyu kahve volkanik toprak, alçakta ohia ormanı adacıkları (kipuka)"
+    ],
+    "en": [
+      "Volcano: boulders and icon rocks now have smooth edges, look rounded and sit on the ground",
+      "Realistic ground: bare basalt and ash at the summit, dark brown volcanic soil on the slopes, islands of ohia forest (kipuka) lower down"
+    ]
   }
 }
