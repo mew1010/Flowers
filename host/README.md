@@ -33,7 +33,7 @@ Derleme betiği Windows ile gelen C# derleyicisini kullanır; ilk derlemede sabi
 - Ayarlar `%LOCALAPPDATA%\Flowers\settings.json` dosyasına, günlük aynı klasördeki `host.log` dosyasına yazılır.
 - Güneş saati ve yarımküre yalnız Windows ülke/bölge ayarı ile saat diliminden hesaplanır: ağ ve konum izni yoktur, konum dosyaya ya da günlüğe yazılmaz.
 - İmlecin yeri yalnız boş masaüstündeyken, kaydedilmeden duvar kâğıdı sayfasına iletilir.
-- Hesap girişi yoktur. Güncelleme için ağa yalnız "Güncellemeleri denetle" seçildiğinde ve `tools\update.ps1 -Install` ile kurulan oturum açılışı kısayolu çalıştığında çıkılır.
+- Hesap girişi yoktur. Güncelleme için ağa yalnız "Güncellemeleri denetle" seçildiğinde çıkılır.
 - Tema sayfası değişince programı kapatıp yeniden açın; C# kodu değişince kapatıp yeniden derleyin.
 
 Deneme için `FLOWERS_PROFILE_DIR` ortam değişkenine tam yol verilebilir: ayarlar, WebView2 önbelleği ve tek örnek olayları ayrılır, açılışta başlatma kaydı yazılmaz. Normal kullanımda bu değişken ayarlanmaz.

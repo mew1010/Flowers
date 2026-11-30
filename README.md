@@ -39,20 +39,14 @@ Gerekenler: git. Klasör `git clone` ile alınmalı; ZIP olarak indirilen kopya 
 git clone https://github.com/mew1010/Flowers
 ```
 
-Klasörün içinde bir kez kısayolları kurun:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\update.ps1 -Install
-```
-
-Sonra masaüstündeki **Flowers güncelle** kısayolunu çalıştırın (ilk seferde programı derleyip açar) ve tepsi
-simgesinin menüsünden (ya da ayar penceresindeki dişli menüsünden) **Windows ile başlat** seçeneğini açın.
+Programı bir kez derleyip açın (`host\build.ps1`), sonra tepsi simgesinin menüsünden (ya da ayar penceresindeki dişli menüsünden)
+**Windows ile başlat** seçeneğini açın.
 
 Tepsi simgesindeki menüden (ya da dişli menüsünden) **Güncellemeleri denetle** de seçilebilir: GitHub'daki sürüm numarası denetlenir; yeni sürüm yoksa
 sürümün güncel olduğu bildirilir. Yeni sürüm varsa ayar penceresinde **Şimdi güncelle** düğmeli bir pencere çıkar; tepsi menüsünden denetlenince program
 doğrudan güncellenip yeniden açılır.
 
-Her oturum açılışında son sürüm çekilir; masaüstündeki **Flowers güncelle** kısayolu aynı işi elle yapar. Sonuç
+Güncelleme sonucu
 `%LOCALAPPDATA%\Flowers\update.log` içindedir. Bu klasörde kaydedilmemiş bir değişiklik ya da gönderilmemiş bir commit
 güncellemeyle çakışırsa güncelleme alınmaz, eldeki sürüm çalışır.
 
