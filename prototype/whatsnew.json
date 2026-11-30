@@ -39,5 +39,15 @@
       "Hawaii Volcano revamped: mountain shape, slow lava, lava over roads, realistic crater",
       "Lava flicker fixed"
     ]
+  },
+  "0.2.8": {
+    "tr": [
+      "Hawai Volkanı artık simgelere uyum sağlıyor: lav kayaların etrafından yavaşça kıvrılıyor, simge üstüne gelirse volkan kayarak yer değiştiriyor",
+      "Yeni: çeşitli lav kolları, küçük kayalar, genişleyen yol, yanmış evler"
+    ],
+    "en": [
+      "Hawaii Volcano now adapts to your icons: lava bends slowly around rocks, and the volcano glides away if an icon lands on it",
+      "New: varied lava arms, small rocks, a wider road, burnt houses"
+    ]
   }
 }
