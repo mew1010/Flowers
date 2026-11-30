@@ -51,7 +51,7 @@ const LIVELY = [
   { ember: 0, smoke: 0, hair: 0, sky: 0 },
   { ember: 4, smoke: 8, hair: 10, sky: 2 },
   { ember: 9, smoke: 15, hair: 25, sky: 3 },
-  { ember: 14, smoke: 18, hair: 14, sky: 2 },      // tema hep bu düzeyde çalışır (Canlılık ayarı kaldırıldı)
+  { ember: 9, smoke: 18, hair: 5, sky: 2 },       // tema hep bu düzeyde çalışır (Canlılık ayarı kaldırıldı)
 ];
 // Aktivite (Sakin, Normal, Coşkulu): sakin evre (göl yavaşça yükselir), fıskiye, taşma (göl ağzına kadar dolu, gediklerden lav akar) süreleri (sn), eşzamanlı akıntı
 const ACTIVITY = [
@@ -668,7 +668,10 @@ vec4 laS(vec2 uv, bool wantB) {
   vec4 th = vec4(a0.r, a1.r, a2.r, a3.r), sc = w * (th + 0.05);
   float ref = a0.g, b = sc.x;
   if (sc.y > b) { b = sc.y; ref = a1.g; } if (sc.z > b) { b = sc.z; ref = a2.g; } if (sc.w > b) ref = a3.g;
-  vec4 ok = w * step(abs(vec4(a0.g, a1.g, a2.g, a3.g) - ref), vec4(25.0));
+  float refB = ref == a0.g ? a0.b : ref == a1.g ? a1.b : ref == a2.g ? a2.b : a3.b;
+  vec4 gg = vec4(a0.g, a1.g, a2.g, a3.g), bb = vec4(a0.b, a1.b, a2.b, a3.b);
+  vec4 both = step(gg, vec4(uTrel - 20.0)) * step(ref, uTrel - 20.0) * step(abs(bb - refB), vec4(60.0));   // ikisi de çoktan varmış, soğumaları yakın: kesintisiz geçiş
+  vec4 ok = w * max(step(abs(gg - ref), vec4(25.0)), both);
   float ws = max(dot(ok, vec4(1.0)), 1e-5);
   vec4 r = (a0 * ok.x + a1 * ok.y + a2 * ok.z + a3 * ok.w) / ws;
   r.r = dot(w, th);
@@ -886,8 +889,13 @@ void main() {
     crustF = max(crustF, ss(2.5, 0.0, age) * 0.85);                            // en öndeki kenar: soğuk kabuk ve moloz, sıcak lav hemen arkasında
     crustF = mix(crustF, 0.96, roof);                                          // tünel çatısı: kabuk kapanır, çatlaklar daralır
     float crack = 1.0 - ss(0.0, mix(0.20, 0.03, crustF), edge);
-    float bead = (1.0 - ss(0.15, 0.75, abs(u))) * (0.45 + 0.55 * ss(0.35, 0.75, N1(vec2(s - uT * 5.0 * (1.0 - cool), u * 6.0), 70.0))) * (1.0 - 0.6 * crustF);   // ince kol: sürekli sıcak çekirdek, üstünde akan düzensiz kabuk lekeleri
+    // ince kol (pahoehoe kolu/lobu): yüzey kabukla kaplı; kabuğun yırtıldığı dar dikişler akışla sürüklenir, yalnız ilerleyen uç (aktif lob) bütünüyle kızgın
+    float seamN = N1(vec2(s - uT * 3.0 * (1.0 - cool), u * 9.0), 38.0) * 0.65 + N1(vec2(s * 1.7 - uT * 3.0, u * 4.0) + 50.0, 22.0) * 0.35;
+    float seam = (1.0 - ss(0.018, 0.055, abs(seamN - 0.5))) * (1.0 - ss(0.25, 0.85, abs(u))) * (1.0 - cool);
+    float toe = (1.0 - ss(2.0, 12.0, age)) * (1.0 - ss(0.35, 0.95, abs(u)));
+    float bead = max(seam * 0.85, toe);
     crack = mix(crack, bead, thinK);
+    crustF = max(crustF, 0.75 * thinK * (1.0 - toe));                          // ince kolda kabuk hücreleri koyu (turuncu sıvı gibi parlamaz)
     float Tcore = 1015.0 - 110.0 * (1.0 - ss(3.0, 22.0, halfW)) - 95.0 * distK - 330.0 * cool + 10.0 * front + (N1(p, 380.0) - 0.5) * 150.0 + (N1(p + 70.0, 1500.0) - 0.5) * 110.0;
     float Tplate = Tcore - 120.0 - 300.0 * crustF - 60.0 * vo.z - 40.0 * roof;     // kabuk yüzeyi koyu; yalnız açık kanalda sıcak
     vec3 em = emitC(Tcore) * crack + emitC(Tplate) * (1.0 - crack);
@@ -917,17 +925,28 @@ void main() {
   }
   // --- krater gölü ---
   if (lakeMask > 0.002) {
-    float dang = 0.9 + 0.5 * sin(uT * 0.03);                                    // plakalar bir yöne doğru yavaşça sürüklenir ve dönerek parçalanır
-    vec2 drift = vec2(cos(dang), sin(dang));
-    vec2 qv = cv / uCr * 5.0 + (vec2(N1(cv + 11.0, 700.0), N1(cv + 40.0, 700.0)) - 0.5) * 1.6 - drift * uT * (0.03 + 0.02 * uLake);
-    vec3 vo = vor(qv);
-    float edge = vo.y - vo.x;
-    float crack = 1.0 - ss(0.0, 0.05 + 0.03 * uLake + 0.04 * uFount, edge + (N1(cv * 3.0, 90.0) - 0.5) * 0.05);       // ince zikzak çatlaklar
-    float rr = cr / lakeR;
-    float Tc = 960.0 + 25.0 * uLake + 45.0 * uFount, Tp = 600.0 + 120.0 * uLake + 150.0 * uFount - 100.0 * vo.z + 60.0 * (N1(cv, 400.0) - 0.5);
-    vec3 lake = emitC(Tc) * crack + (emitC(Tp) + vec3(0.024, 0.022, 0.021) * (0.6 + 0.8 * vo.z) * (lightC + lavaL)) * (1.0 - crack);   // siyah, hafif parlak kabuk plakaları
-    lake *= 1.0 - 0.55 * ss(0.80, 1.0, rr);                                      // kıyıda kabuk kalınlaşır
-    lake += emitC(1100.0) * 0.5 * ss(0.78, 1.0, rr) * (0.5 + 0.5 * sin(uT * 1.1 + hash12(floor(p / 14.0)) * 40.0)) * uLake;   // kıyıda sıçrayan lav
+    // gerçek lav gölü: göl içindeki kabarma noktasından taze lav yükselir, kabuk plakaları kıyıya doğru sürüklenip orada batar.
+    // Akış haritası: iki fazlı kaydırma, biri silinirken öteki baştan başlar (desen sonsuza dek gerilmez)
+    vec2 src = uCr * 0.25 * vec2(cos(uT * 0.011 + 1.0), sin(uT * 0.008));
+    vec2 vel = (cv - src) / uCr * (0.10 + 0.06 * uLake);
+    float ph1 = fract(uT * 0.035), ph2 = fract(uT * 0.035 + 0.5), wb = abs(1.0 - 2.0 * ph1);
+    vec2 qb = cv / uCr * 5.5 + (vec2(N1(cv + 11.0, 300.0), N1(cv + 40.0, 300.0)) - 0.5) * 0.9;
+    vec3 voA = vor(qb - vel * ph1 * 9.0), voB = vor(qb - vel * ph2 * 9.0 + 7.3);
+    float edgeA = voA.y - voA.x, edgeB = voB.y - voB.x;
+    float rr = cr / lakeR, srcK = 1.0 - ss(0.0, uCr * 0.35, length(cv - src));
+    float cw = 0.035 + 0.03 * uLake + 0.04 * uFount + 0.10 * srcK;               // kabarma noktasında kabuk ince, çatlaklar geniş
+    float jag = (N1(cv * 3.0, 70.0) - 0.5) * 0.05;
+    float crack = mix(1.0 - ss(0.0, cw, edgeB + jag), 1.0 - ss(0.0, cw, edgeA + jag), wb);
+    float pz = mix(voB.z, voA.z, wb);
+    float Tc = 905.0 + 35.0 * uLake + 70.0 * uFount + 60.0 * srcK + 40.0 * (N1(cv + 5.0, 200.0) - 0.5);
+    float Tp = 560.0 + 90.0 * uLake + 160.0 * uFount + 180.0 * srcK - 90.0 * pz + 50.0 * (N1(cv, 400.0) - 0.5);
+    vec3 crustC = vec3(0.022, 0.021, 0.021) * (0.6 + 0.8 * pz) * (lightC + lavaL);
+    crustC += vec3(0.6, 0.62, 0.66) * pow(max(dot(normalize(vec3((pz - 0.5) * 0.3, 0.1, 1.0)), H2), 0.0), 30.0) * 0.03 * sunI;   // taze kabuğun gümüşi parlaklığı
+    vec3 lake = emitC(Tc) * crack + (emitC(Tp) + crustC) * (1.0 - crack);
+    // kıyı: plakalar batarken yırtılır, parlak kızıl bir şerit; yer yer sıçrama (yumuşak gürültüyle, kare blok yok)
+    float shore = ss(0.84, 0.97, rr) * (1.0 - ss(0.97, 1.02, rr));
+    float splash = ss(0.62, 0.85, N1(vec2(atan(cv.y, cv.x) * uCr * 0.9, uT * 6.0), 60.0));
+    lake = mix(lake, emitC(990.0 + 80.0 * splash * uLake), shore * (0.45 + 0.55 * splash) * (0.4 + 0.6 * uLake));
     col = mix(col, lake, lakeMask);
     emitAcc += lake * lakeMask;
   }
@@ -1017,7 +1036,7 @@ void main() {
   } else {                                              // Pele'nin saçı: ince altın tel
     float along = ss(1.0, 0.5, abs(r.x)), across = ss(0.12, 0.0, abs(r.y));
     float a = along * across * vMid.w;
-    o = vec4(vec3(1.0, 0.82, 0.45) * a * 1.5, 0.0);
+    o = vec4(vec3(1.0, 0.70, 0.35) * a * 0.7, 0.0);
     if (a < 0.004) discard;
   }
 }`;
@@ -1227,7 +1246,7 @@ function stepParticles(dt) {
     // sürekli ufak fışkırma + fıskiye
     ambientT += dt * (P.ember * (0.6 + 0.8 * ph.lake)) + 0;
     while (ambientT > 1) { ambientT -= 1; spawnEmber(0.35 + 0.35 * Math.random(), false); }
-    const nF = f * (30 + 55 * Pl) * dt;
+    const nF = f * (25 + 25 * Pl) * dt;
     for (let i = 0, n = Math.floor(nF + Math.random()); i < n; i++) spawnEmber(0.55 + f * 1.0, true);
     if (ph.name === 'parox' && Math.random() < dt * P.hair * 0.5 * f) for (let k = 0; k < 3; k++) spawnHair();
     smokeT += dt * (P.smoke / 10) * (0.7 + 1.6 * f + 0.4 * ph.lake);

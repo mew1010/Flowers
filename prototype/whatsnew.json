@@ -129,5 +129,15 @@
       "Volcano: boulders and icon rocks now have smooth edges, look rounded and sit on the ground",
       "Realistic ground: bare basalt and ash at the summit, dark brown volcanic soil on the slopes, islands of ohia forest (kipuka) lower down"
     ]
+  },
+  "0.2.17": {
+    "tr": [
+      "Volkan: ince kollar artık turuncu sıvı gibi değil; koyu kabuk, akan parlak dikişler ve kızgın ilerleyen uç",
+      "Krater gölü gerçekçi: kabarma noktasından kıyıya sürüklenen siyah plakalar, kızıl çatlaklar, parlayan kıyı; göl kenarındaki kare bloklar giderildi"
+    ],
+    "en": [
+      "Volcano: thin branches no longer look like orange liquid; dark crust, moving glowing seams and an incandescent advancing toe",
+      "Realistic crater lake: black plates drifting from an upwelling to the shore, red cracks and a glowing shoreline; square blocks at the lake edge fixed"
+    ]
   }
 }
