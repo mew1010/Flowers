@@ -1163,13 +1163,19 @@ function stepAnts(dt, t) {
       const dx = a.x - th.x, dy = a.y - th.y, d = Math.hypot(dx, dy);
       if (d < th.r) { steer(a, Math.atan2(dy, dx), 6, dt); v *= th.fast || 1; }
     }
-    for (const o of obst) {
+    // engel çevresinde 2 sn'den uzun dönen karınca 4 sn engeli yok sayar: hedefi engelin ardında ya da içindeyse halka olup dönmez
+    let inObst = false;
+    if (!(a.obSkip > 0)) for (const o of obst) {
       const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy);
       if (d < o.r && d > 0.01 && a.st !== GO && a.st !== DIG && a.st !== GRAB) {
+        inObst = true;
         const out = Math.atan2(dy, dx);
         steer(a, d < o.r * 0.7 ? out : out + (wrapA(a.a - out) > 0 ? Math.PI / 2 : -Math.PI / 2), 6, dt);
       }
     }
+    a.obT = inObst ? (a.obT || 0) + dt : 0;
+    if (a.obT > 2) { a.obSkip = 4; a.obT = 0; }
+    if (a.obSkip > 0) a.obSkip -= dt;
     // engebe: yokuş yukarı yavaşlar, aşağı biraz hızlanır; dik tümseğin alçak yanına kıvrılır
     {
       const g = slopeAt(a.x, a.y, true), c = Math.cos(a.a), sn = Math.sin(a.a);
@@ -1333,7 +1339,7 @@ function startPuddles() {
     }
     if (!low) continue;
     const x = i * CELL, y = j * CELL;
-    if (y > H - TASKBAR - 20 || clearance(x, y) < 30 || Math.hypot(x - nest.x, y - nest.y) < nest.R + 60) continue;
+    if (y > H - TASKBAR - 20 || clearance(x, y) < 75 || Math.hypot(x - nest.x, y - nest.y) < nest.R + 110) continue;   // simge ve yuvadan uzakta: yolu kesmesin
     cand.push({ x, y, h });
   }
   cand.sort((p, q) => p.h - q.h);
@@ -1564,7 +1570,6 @@ function buildAvoid(t) {
   if (lizard) threats.push({ x: lizard.x + Math.cos(lizard.a) * 15, y: lizard.y + Math.sin(lizard.a) * 15, r: 38 });
   if (magpie && magpie.mode === 'ground') threats.push({ x: magpie.x, y: magpie.y, r: 110, fast: 1.5 });
   obst = [];
-  for (const L of leaves) if (L.fresh > 0 && L.z < 0.05) obst.push({ x: L.x, y: L.y, r: L.len * 0.42 + 3 });
   for (const p of puddles) if (p.r > 4) obst.push({ x: p.x, y: p.y, r: p.r * 1.1 + 5 });
   for (const p of preys) obst.push({ x: p.x, y: p.y, r: p.len * 0.45 });
   // kuş gölgesi geçerken altındaki karıncalar bir an donar

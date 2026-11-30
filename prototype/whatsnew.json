@@ -250,5 +250,13 @@
       "Australian Ants: swaying tree shade over most of the screen; ants cutting pieces from big green leaves",
       "Ants now stream out of the nest when the theme opens; lowering the count removes the extras while the rest keep working"
     ]
+  },
+  "0.2.30": {
+    "tr": [
+      "Avustralya Karıncaları: karıncalar rüzgârla kayan bir yaprağın çevresinde halka olup takılmaz, üstünden geçer"
+    ],
+    "en": [
+      "Australian Ants: ants no longer get stuck circling a leaf blown by the wind, they walk over it"
+    ]
   }
 }
