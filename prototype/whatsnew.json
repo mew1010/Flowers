@@ -99,5 +99,15 @@
       "Volcano: paths no longer appear and glow before the lava gets there; flows now branch and bud short lobes",
       "Erupts 3 s after the theme opens; lava moves heavy, crusted, with blunt fronts; more realistic fountain and spatter"
     ]
+  },
+  "0.2.14": {
+    "tr": [
+      "Volkan döngüsü: krater gölü yavaşça yükselir, ağzına dolunca patlar ve gediklerden taşan lav kollar oluşturur; sonra göl çekilir",
+      "Lav göllerinde zürafa deseni yerine siyah kabuk ve ince parlak çatlaklar; ince kollarda akış görünür; açılışta eski lav izi yok"
+    ],
+    "en": [
+      "Volcano cycle: the crater lake slowly rises, erupts when brim-full and spills lava through notches into branching flows, then drains",
+      "Lava lakes show black crust with thin glowing cracks instead of a giraffe pattern; thin flows visibly move; no old lava trails at start"
+    ]
   }
 }

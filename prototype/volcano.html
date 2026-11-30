@@ -53,11 +53,11 @@ const LIVELY = [
   { ember: 9, smoke: 15, hair: 25, sky: 3 },
   { ember: 16, smoke: 26, hair: 50, sky: 5 },
 ];
-// Aktivite (Sakin, Normal, Coşkulu): sakin evre süresi (sn), fıskiye süresi (sn), eşzamanlı akıntı
+// Aktivite (Sakin, Normal, Coşkulu): sakin evre (göl yavaşça yükselir), fıskiye, taşma (göl ağzına kadar dolu, gediklerden lav akar) süreleri (sn), eşzamanlı akıntı
 const ACTIVITY = [
-  { calm: 200, parox: 8, streams: 3 },
-  { calm: 130, parox: 14, streams: 4 },
-  { calm: 70, parox: 20, streams: 6 },
+  { calm: 200, parox: 8, flow: 100, streams: 3 },
+  { calm: 130, parox: 14, flow: 150, streams: 4 },
+  { calm: 70, parox: 20, flow: 210, streams: 6 },
 ];
 const SHAKE_PX = [0, 2.4, 5.5];                   // Titreme: Yok, Az, Çok (tepe piksel)
 const P = { time: 3, lively: 2, activity: 1, shake: 1, quality: 1, cap30: true };   // quality 1: yüksek DPI ekranlarda mantıksal pikselle çizilir (tümleşik grafikte 30 fps için)
@@ -346,6 +346,7 @@ function updateHouses(dt, relocate) {
    ====================================================================== */
 const streams = [];
 let streamId = 0;
+let supplyEnd = -1e9;                                // gölün taşması bu ana dek sürer: akıntılar ancak o zamana dek beslenir
 // Sınıflar: iri nehir, orta, ince kol, damla (çok zayıf); hepsi dağın eğiminden yalnız aşağı (dışa) akar
 const CLASSES = [
   { name: 'big',     p: 0.22, w: [42, 60], speed: [8, 11], reach: [2200, 4200], life: [300, 420], meander: 0.10, cool: 0 },
@@ -510,7 +511,7 @@ function makeStream(now, age, gen, parent, forcedClass) {
   if (base.length < 12) return null;
   const life = cls.life[0] + r() * (cls.life[1] - cls.life[0]), t0 = now - age;
   const st = { id: streamId++, parentSt: parent ? parent.st : null, parentIdx: parent ? parent.idx : 0, cls: cls.name, a0, gen, base, reach, W0: w0, speed, wphase: r() * 100, pref: r() < 0.5 ? 1 : -1, shift: parent ? parent.shift : null, taper: !!parent,
-    t0, tEnd: t0 + life, tubes: [], sky: [], skyOK: [], cool: cls.cool, roadPool: r() < 0.6, pts: [], pools: [], arrAbs: null };
+    t0, tEnd: Math.min(t0 + life, supplyEnd), tubes: [], sky: [], skyOK: [], cool: cls.cool, roadPool: r() < 0.6, pts: [], pools: [], arrAbs: null };
   if (parent) st.tEnd = Math.min(st.tEnd, parent.st.tEnd);      // dal ana koldan beslenir: ana kol kuruyunca o da kurur
   streams.push(st);
   adaptStream(st, now);
@@ -725,7 +726,7 @@ void main() {
   float g1 = gm.r, g2 = gm.g; vec2 gdir = (gm.ba * 2.0 - 1.0) * 2.0;
   // krater gölünün ışığı
   vec2 cv = p - uCrater; float cr = length(cv);
-  float lakeR = uCr * (0.50 + 0.30 * uLake) * (0.80 + 0.40 * N1(normalize(cv + 1e-4) * 500.0 + 9.0, 1300.0));   // gölün kıyısı düzensiz
+  float lakeR = uCr * (0.30 + 0.66 * uLake) * (0.90 + 0.20 * N1(normalize(cv + 1e-4) * 500.0 + 9.0, 1300.0));   // gölün kıyısı düzensiz
   float lakeGlow = exp(-max(cr - lakeR, 0.0) / (uCr * 1.7)) * (0.55 + 0.7 * uLake + 0.9 * uFount);
   g2 += lakeGlow * 0.55; gdir += normalize(-cv + 1e-4) * lakeGlow * 2.0;
   float heat = g1 * 0.5 + g2 * 0.7;
@@ -863,10 +864,10 @@ void main() {
     crustF = max(crustF, ss(2.5, 0.0, age) * 0.85);                            // en öndeki kenar: soğuk kabuk ve moloz, sıcak lav hemen arkasında
     crustF = mix(crustF, 0.96, roof);                                          // tünel çatısı: kabuk kapanır, çatlaklar daralır
     float crack = 1.0 - ss(0.0, mix(0.20, 0.03, crustF), edge);
-    float bead = ss(0.35, 0.85, 0.5 + 0.5 * sin(s * 0.085 + N1(p, 300.0) * 8.0)) * (1.0 - 0.55 * abs(u)) * (1.0 - 0.6 * crustF);
+    float bead = (1.0 - ss(0.15, 0.75, abs(u))) * (0.45 + 0.55 * ss(0.35, 0.75, N1(vec2(s - uT * 5.0 * (1.0 - cool), u * 6.0), 70.0))) * (1.0 - 0.6 * crustF);   // ince kol: sürekli sıcak çekirdek, üstünde akan düzensiz kabuk lekeleri
     crack = mix(crack, bead, thinK);
     float Tcore = 1015.0 - 110.0 * (1.0 - ss(3.0, 22.0, halfW)) - 95.0 * distK - 330.0 * cool + 10.0 * front + (N1(p, 380.0) - 0.5) * 150.0 + (N1(p + 70.0, 1500.0) - 0.5) * 110.0;
-    float Tplate = Tcore - 250.0 - 80.0 * vo.z - 110.0 * edgeK - 40.0 * roof;
+    float Tplate = Tcore - 120.0 - 300.0 * crustF - 60.0 * vo.z - 40.0 * roof;     // kabuk yüzeyi koyu; yalnız açık kanalda sıcak
     vec3 em = emitC(Tcore) * crack + emitC(Tplate) * (1.0 - crack);
     // kabuk plakası: koyu, hafif parlak; soğuyunca cam gibi siyah
     vec3 plateA = vec3(1.0, 0.97, 0.94) * mix(0.022, 0.046, vo.z) * (0.75 + 0.5 * N1(p, 110.0));
@@ -896,13 +897,13 @@ void main() {
   if (lakeMask > 0.002) {
     float dang = 0.9 + 0.5 * sin(uT * 0.03);                                    // plakalar bir yöne doğru yavaşça sürüklenir ve dönerek parçalanır
     vec2 drift = vec2(cos(dang), sin(dang));
-    vec2 qv = cv / uCr * 3.4 + (vec2(N1(cv + 11.0, 700.0), N1(cv + 40.0, 700.0)) - 0.5) * 1.6 - drift * uT * (0.03 + 0.02 * uLake);
+    vec2 qv = cv / uCr * 5.0 + (vec2(N1(cv + 11.0, 700.0), N1(cv + 40.0, 700.0)) - 0.5) * 1.6 - drift * uT * (0.03 + 0.02 * uLake);
     vec3 vo = vor(qv);
     float edge = vo.y - vo.x;
-    float crack = 1.0 - ss(0.0, 0.16 - 0.05 * uLake, edge);
+    float crack = 1.0 - ss(0.0, 0.05 + 0.03 * uLake + 0.04 * uFount, edge + (N1(cv * 3.0, 90.0) - 0.5) * 0.05);       // ince zikzak çatlaklar
     float rr = cr / lakeR;
-    float Tc = 960.0 + 25.0 * uLake + 45.0 * uFount, Tp = 840.0 + 60.0 * uLake - 100.0 * vo.z + 50.0 * (N1(cv, 400.0) - 0.5);
-    vec3 lake = emitC(Tc) * crack + emitC(Tp) * (1.0 - crack);
+    float Tc = 960.0 + 25.0 * uLake + 45.0 * uFount, Tp = 600.0 + 120.0 * uLake + 150.0 * uFount - 100.0 * vo.z + 60.0 * (N1(cv, 400.0) - 0.5);
+    vec3 lake = emitC(Tc) * crack + (emitC(Tp) + vec3(0.024, 0.022, 0.021) * (0.6 + 0.8 * vo.z) * (lightC + lavaL)) * (1.0 - crack);   // siyah, hafif parlak kabuk plakaları
     lake *= 1.0 - 0.55 * ss(0.80, 1.0, rr);                                      // kıyıda kabuk kalınlaşır
     lake += emitC(1100.0) * 0.5 * ss(0.78, 1.0, rr) * (0.5 + 0.5 * sin(uT * 1.1 + hash12(floor(p / 14.0)) * 40.0)) * uLake;   // kıyıda sıçrayan lav
     col = mix(col, lake, lakeMask);
@@ -1109,9 +1110,8 @@ function initGeometry() {
 function resetStreams() {
   streams.length = 0; streamId = 0;
   const t = nowS();
-  // açılış: önceki patlamalardan kalmış, soğumuş siyah lav sahası; taze lav yok. Birkaç saniye sonra volkan ilk kez patlar.
-  for (let i = 0; i < 3; i++) makeStream(t, 600 + i * 90 + Math.random() * 60, 0, null);
-  opened = false; nextPhase('calm'); ph.dur = 0.5; ph.lake = 0.1; ph.fount = 0;
+  // açılış: taze lav yok; 3 sn içinde göl ağzına dek yükselir, volkan ilk kez patlar ve taşar
+  opened = false; supplyEnd = -1e9; nextPhase('calm'); ph.dur = 0.5; ph.lake = 0.1; ph.fount = 0;
   rasterNow(t); sceneReady = true;
 }
 function rasterNow(t) {
@@ -1130,7 +1130,7 @@ function tickWorld(dt, t) {
   if ((moving && t - lastCompose > 0.2) || (!moving && wasMoving)) { composeRocks(); uploadTerrain(); lastCompose = t; adaptDirty = true; updateHouses(0, true); }
   if (!moving && wasMoving) {                       // kayma bitti: yeni kraterden birkaç taze akıntı doğar
     const act = ACTIVITY[P.activity];
-    for (let k = 0; k < Math.min(3, act.streams); k++) makeStream(t, 0, 0, null);
+    if (t < supplyEnd - 20) for (let k = 0; k < Math.min(3, act.streams); k++) makeStream(t, 0, 0, null);
     adaptDirty = true;
   }
   wasMoving = moving;
@@ -1148,27 +1148,30 @@ function tickWorld(dt, t) {
 /* ======================================================================
    Evre döngüsü: sakin → yükselme → fıskiye → sönme
    ====================================================================== */
-const ph = { name: 'calm', t: 0, dur: 60, lake: 0.25, lake0: 0.3, fount: 0, boomed: false };
+const ph = { name: 'calm', t: 0, dur: 60, lake: 0.25, lake0: 0.3, fount: 0, boomed: false, flowDur: 120 };
 let opened = false;                                  // açılıştaki ilk patlama oldu mu
 function nextPhase(name) {
   const act = ACTIVITY[P.activity];
   ph.name = name; ph.t = 0; ph.boomed = false; ph.lake0 = ph.lake;
-  ph.dur = name === 'calm' ? act.calm * (0.8 + Math.random() * 0.5) : name === 'build' ? 22 + Math.random() * 12 : name === 'parox' ? act.parox * (0.8 + Math.random() * 0.4) : 22 + Math.random() * 8;
+  ph.dur = name === 'calm' ? act.calm * (0.8 + Math.random() * 0.5) : name === 'build' ? 22 + Math.random() * 12 : name === 'parox' ? act.parox * (0.8 + Math.random() * 0.4) : name === 'flow' ? ph.flowDur : 22 + Math.random() * 8;
 }
 function stepPhase(dt) {
   ph.t += dt;
   const k = clamp(ph.t / ph.dur, 0, 1);
-  if (ph.name === 'calm') { ph.lake += (0.28 + 0.08 * Math.sin(nowS() * 0.07) - ph.lake) * dt * 0.4; ph.fount += (0 - ph.fount) * dt * 2; if (k >= 1) { nextPhase('build'); if (!opened) ph.dur = 2.5; } }
+  // sakin evrede göl yavaşça kabarır: patlamanın yaklaştığı buradan okunur
+  if (ph.name === 'calm') { ph.lake = lerp(ph.lake0, 0.6, sstep(0, 1, k)) + 0.02 * Math.sin(nowS() * 0.4); ph.fount += (0 - ph.fount) * dt * 2; if (k >= 1) { nextPhase('build'); if (!opened) ph.dur = 2.5; } }
   else if (ph.name === 'build') { ph.lake = lerp(ph.lake0, 1.0, sstep(0, 1, k)); ph.fount = 0.05 * k; if (k >= 1) { nextPhase('parox'); onParoxStart(); } }
-  else if (ph.name === 'parox') { ph.lake = 1; ph.fount = Math.sin(Math.PI * clamp(k * 1.05, 0, 1)) ** 0.7; if (k >= 1) nextPhase('decay'); }
-  else { ph.lake = lerp(1.0, 0.3, sstep(0, 1, k)); ph.fount = Math.max(0, ph.fount - dt * 0.2); if (k >= 1) nextPhase('calm'); }
+  else if (ph.name === 'parox') { ph.lake = 1; ph.fount = Math.sin(Math.PI * clamp(k * 1.05, 0, 1)) ** 0.7; if (k >= 1) nextPhase('flow'); }
+  else if (ph.name === 'flow') { ph.lake = 0.97 + 0.03 * Math.sin(nowS() * 0.9); ph.fount = Math.max(0.06 + 0.05 * Math.sin(nowS() * 1.7), ph.fount - dt * 0.3); if (k >= 1) nextPhase('decay'); }   // göl ağzına dek dolu, gediklerden taşar
+  else { ph.lake = lerp(ph.lake0, 0.2, sstep(0, 1, k)); ph.fount = Math.max(0, ph.fount - dt * 0.2); if (k >= 1) nextPhase('calm'); }
 }
 function onParoxStart() {
   shakeEnv = 1;
   if (window.flowersBoom && P.lively > 0) window.flowersBoom(1);
   // yeni akıntılar fıskiyeyle birlikte kraterden taşar; ilk patlamada göl birkaç gedikten art arda taşar
-  const t = nowS(), first = !opened, n = first ? ACTIVITY[P.activity].streams : 1 + (P.activity > 0 ? 1 : 0);
-  for (let i = 0; i < n; i++) makeStream(t, first ? -(0.3 + i * 2.2 + Math.random() * 1.5) : 0, 0, null);
+  const act = ACTIVITY[P.activity], t = nowS(), first = !opened, n = Math.max(2, act.streams - 1);
+  ph.flowDur = act.flow * (0.8 + Math.random() * 0.4); supplyEnd = t + ph.dur + ph.flowDur;
+  for (let i = 0; i < n; i++) makeStream(t, -((first ? 0.3 : 1.5) + i * 2.2 + Math.random() * 1.5), 0, null);   // göl gediklerden art arda taşar
   if (first && P.lively > 0) for (let k = 0; k < 6; k++) spawnSmoke(1);        // patlama anında koyu kül bulutu
   opened = true; adaptDirty = true;
 }
@@ -1240,7 +1243,7 @@ function buildParticles() {
   for (const e of embers) {
     const sz = e.size * (1 + e.z * 0.003), py = e.y - e.z * 0.42, cool = e.ground ? clamp(e.life / e.gl, 0, 1) : clamp(e.life / 2.2, 0, 1);   // sıçrantı havada çabuk kızıla döner
     const sp = Math.hypot(e.vx, e.vy - e.vz * 0.42), ang = e.ground ? 0 : Math.atan2(e.vy - e.vz * 0.42, e.vx);
-    push(e.x, py, sz * (e.ground ? 1.6 : 2.2), 0, ang, e.ground ? 1 : 1 + Math.min(2.2, sp * 0.006), 1 - cool * 0.85, e.ground ? (1 - cool) * 0.9 : 1 - cool * 0.3);
+    push(e.x, py, sz * (e.ground ? 1.2 : 1.5), 0, ang, e.ground ? 1 : 1 + Math.min(1.0, sp * 0.003), 1 - cool * 0.85, e.ground ? (1 - cool) * 0.9 : 1 - cool * 0.3);
   }
   for (const h of hairs) {
     const k = h.life / h.max;
@@ -1271,7 +1274,7 @@ function frame(now) {
     lastRelava = t;
     const act = ACTIVITY[P.activity];
     const live = streams.filter(s => s.gen === 0 && t < s.tEnd).length;
-    if (opened && live < act.streams && Math.random() < 0.7) { makeStream(t, 0, 0, null); adaptDirty = true; }
+    if (opened && t < supplyEnd - 30 && live < act.streams && Math.random() < 0.7) { makeStream(t, 0, 0, null); adaptDirty = true; }
   }
   tickWorld(dt, t);
   // sarsıntı: fıskiye evresinde yüksek, sakin evrede yok denecek kadar az
