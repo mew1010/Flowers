@@ -60,7 +60,7 @@ const ACTIVITY = [
   { calm: 70, parox: 20, flow: 210, streams: 6 },
 ];
 const SHAKE_PX = [0, 2.4, 5.5];                   // Titreme: Yok, Az, Çok (tepe piksel)
-const P = { time: 3, lively: 3, activity: 1, shake: 1, quality: 1, cap30: true };   // quality 1: yüksek DPI ekranlarda mantıksal pikselle çizilir (tümleşik grafikte 30 fps için)
+const P = { time: 3, lively: 3, activity: 1, shake: 1, quality: 1.5, cap30: true };   // quality 1.5: %150'ye kadar ölçekli ekranlarda gerçek pikselle çizer (1 iken büyütülüp pikselli görünüyordu)
 const applyLively = () => Object.assign(P, LIVELY[P.lively] || LIVELY[2]);
 applyLively();
 const DEFAULTS = { time: 3, activity: 1, shake: 1 };                // Canlılık ayarı yok: hep en canlı
@@ -568,7 +568,7 @@ function rasterizeLava(nowS) {
   if (!laData || laData.length !== N * 4) { laData = new Float32Array(N * 4); lbData = new Float32Array(N * 4); }
   const la = laData, lb = lbData;
   la.fill(0); lb.fill(0);
-  for (let i = 0; i < N; i++) { la[i * 4 + 2] = NONE; la[i * 4 + 3] = NONE; }
+  for (let i = 0; i < N; i++) { la[i * 4] = -1; la[i * 4 + 2] = NONE; la[i * 4 + 3] = NONE; }      // lav olmayan hücre: kalınlık -1 (kenar eşiği 0 civarında)
   const order = streams.slice().sort((a, b) => a.t0 - b.t0);
   let skCount = 0;
   for (const st of order) {
@@ -587,7 +587,7 @@ function rasterizeLava(nowS) {
         const lat = cx * nxv + cy * nyv, u = lat / (hw + CELL * 0.5);
         if (Math.abs(u) >= 1) continue;
         if (rock[gy * GW + gx] > 0.45) continue;                   // kayanın üstüne lav yazılmaz
-        const th = Math.pow(1 - u * u, 0.5);
+        const th = 1 - Math.abs(u);                                // çadır profili: süzülmüş eşik kenarı düz tutar (yarım daire ince kolda merdiven yapıyordu)
         const k = (gy * GW + gx) * 4;
         if (th <= la[k] - 0.02 && tArr > la[k + 1]) continue;
         if (th < la[k] && la[k + 1] <= tArr) { /* eskinin kenarı */ if (la[k] > 0.3) continue; }
@@ -634,12 +634,12 @@ function dilateLava() {
     const src = la.slice();
     for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
       const k = (y * GW + x) * 4;
-      if (src[k + 2] !== NONE || src[k] > 0) continue;
+      if (src[k + 2] !== NONE) continue;
       let j = -1;
       if (x > 0 && src[k - 4 + 2] !== NONE) j = k - 4; else if (x < GW - 1 && src[k + 4 + 2] !== NONE) j = k + 4;
       else if (y > 0 && src[k - GW * 4 + 2] !== NONE) j = k - GW * 4; else if (y < GH - 1 && src[k + GW * 4 + 2] !== NONE) j = k + GW * 4;
       if (j < 0) continue;
-      la[k + 1] = src[j + 1]; la[k + 2] = src[j + 2]; la[k + 3] = src[j + 3];
+      la[k] = Math.max(-1, Math.min(src[j], 0) - CELL / (lb[j + 2] > 0 ? lb[j + 2] * 32 + CELL * 0.5 : CELL * 3)); la[k + 1] = src[j + 1]; la[k + 2] = src[j + 2]; la[k + 3] = src[j + 3];   // kenar dışında kalınlık eksiye doğrusal sürer
       lb[k] = lb[j]; lb[k + 1] = lb[j + 1] < 0 ? -1 : 1; lb[k + 2] = lb[j + 2];
     }
   }
@@ -683,7 +683,7 @@ const HOTFN_SRC = `// Bir noktadaki lavın "sıcaklık yoğunluğu" (ışık ve 
 float hot(vec2 uv) {
   vec4 a = laS(uv, false);
   float age = uTrel - a.g, cool = uTrel - a.b, tube = ss(0.0, 6.0, uTrel - a.a);
-  return ss(0.03, 0.30, a.r) * ss(0.0, 2.5, age) * exp(-max(cool, 0.0) / 38.0) * (1.0 - 0.8 * tube) * a.r;
+  return ss(0.02, 0.20, a.r) * ss(0.0, 2.5, age) * exp(-max(cool, 0.0) / 38.0) * (1.0 - 0.8 * tube) * max(a.r, 0.0);
 }
 
 `;
@@ -868,7 +868,7 @@ void main() {
   vec4 A = laS((p - uLavaOff) / uRes, true), B = laB;
   float edgeN = N1(p, 90.0) * 0.55 + N1(p + 11.0, 35.0) * 0.45;
   float age = uTrel - A.g;
-  float m = (1.0 - rockM) * ss(0.05, 0.32, A.r + (edgeN - 0.5) * 0.20) * ss(0.0, 1.2, age - 5.0 * pow(abs(B.g), 3.0) + (edgeN - 0.5) * 3.0) * (1.0 - ss(900.0, 1800.0, uTrel - A.b));
+  float m = (1.0 - rockM) * ss(-0.02, 0.06, A.r + (edgeN - 0.5) * 0.10) * ss(0.0, 1.2, age - 5.0 * pow(abs(B.g), 3.0) + (edgeN - 0.5) * 3.0) * (1.0 - ss(900.0, 1800.0, uTrel - A.b));
   float lakeMask = 1.0 - ss(lakeR - 2.0, lakeR + 2.0, cr + (N1(p, 300.0) - 0.5) * 9.0);
   vec3 emitAcc = vec3(0.0);
   if (m > 0.004) {

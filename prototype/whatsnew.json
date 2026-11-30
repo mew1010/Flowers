@@ -147,5 +147,13 @@
     "en": [
       "Volcano: cooling flows no longer look like they run backwards (darkening no longer creeps from the tip to the crater)"
     ]
+  },
+  "0.2.19": {
+    "tr": [
+      "Volkan: lav kenarlarındaki pikselli basamaklar giderildi; ölçekli (yüksek DPI) ekranlarda daha keskin çizim"
+    ],
+    "en": [
+      "Volcano: pixel steps along lava edges fixed; sharper rendering on scaled (high-DPI) screens"
+    ]
   }
 }
