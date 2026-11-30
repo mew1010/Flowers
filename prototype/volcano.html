@@ -194,8 +194,8 @@ function buildMountain() {
 /* ---------- Kayalar ---------- */
 function buildIconRocks() {
   rockI = new Float32Array(GW * GH);
-  const r = mulberry32(seed + icons.length * 31);
   for (const ic of icons) {
+    const r = mulberry32(seed + Math.round(ic.w) * 131 + Math.round(ic.h) * 17);      // kaya şekli simgenin boyutundan gelir: başka simge eklenince ya da kalkınca diğerleri değişmez
     // Her simge: üst üste binen 8-12 kaya bloğu; simgenin dikdörtgenini örter ve çevresine taşar
     const n = 8 + Math.floor(r() * 5), blobs = [], us = unitScale();
     for (let i = 0; i < n; i++) blobs.push({ x: ic.x + r() * ic.w, y: ic.y + r() * ic.h, r: (0.30 + r() * 0.18) * Math.max(ic.w, ic.h) * (0.9 + 0.2 * us) });
@@ -1036,7 +1036,8 @@ function uploadMountain() {                         // dağ: yalnız çözünür
 let RES = 1;
 let paused = false, iconsSeen = false;
 const T0 = performance.now();
-const nowS = () => (performance.now() - T0) / 1000;
+let pausedAcc = 0, pauseT0 = 0;                      // duraklatma süresi saatten düşülür: oyundan dönünce lav toptan ilerlemez
+const nowS = () => (performance.now() - T0 - pausedAcc) / 1000;
 let nightV = 0, nightTarget = 0;
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };    // daylight.js: geceyi tema kendisi boyar
 
@@ -1061,6 +1062,7 @@ function initGeometry() {
   roadFlat = new Float32Array(V.road.flat());
   geomReady = true;
   resetStreams();
+  if (iconsSeen) { iconsDirty = true; iconsApplied = false; }       // yeniden boyutlanınca simgelere göre yer yeniden seçilir (yeni ileti beklenmez)
 }
 function resetStreams() {
   streams.length = 0; streamId = 0;
@@ -1256,7 +1258,7 @@ function draw(t) {
   gl.uniform2f(U.uShake, shake[0], shake[1]);
   gl.uniform2f(U.uCrater, V.cx, V.cy);
   gl.uniform1f(U.uScale, cv._scale);
-  gl.uniform1f(U.uT, t % 3600);
+  gl.uniform1f(U.uT, t % 259200);
   gl.uniform1f(U.uTrel, t - epoch);
   gl.uniform1f(U.uNight, nightV);
   gl.uniform1f(U.uLake, ph.lake); gl.uniform1f(U.uFount, ph.fount);
@@ -1273,7 +1275,7 @@ function draw(t) {
   gl.useProgram(PP.p);
   const Q2 = PP.U;
   gl.uniform2f(Q2.uRes, cv.width / cv._scale, cv.height / cv._scale); gl.uniform2f(Q2.uShake, shake[0], shake[1]);
-  gl.uniform1f(Q2.uScale, cv._scale); gl.uniform1f(Q2.uNight, nightV); gl.uniform1f(Q2.uT, t % 3600); gl.uniform1i(Q2.uNoise, 0);
+  gl.uniform1f(Q2.uScale, cv._scale); gl.uniform1f(Q2.uNight, nightV); gl.uniform1f(Q2.uT, t % 259200); gl.uniform1i(Q2.uNoise, 0);
   gl.enable(gl.BLEND);
   if (nSmoke) { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.POINTS, 0, nSmoke); }
   if (nGlow) { gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.POINTS, nSmoke, nGlow); }
@@ -1312,7 +1314,7 @@ function applySettings(v) {
     if (k === 'activity') act = true;
   }
   if (life) { applyLively(); adaptDirty = true; }
-  if (act) { if (geomReady) resetStreams(); nextPhase('calm'); }
+  if (act) nextPhase('calm');                       // akıntı sayısı hedefi değişir; mevcut lav silinmez
   flowersDaylight(P.time);
 }
 function drawGhosts() {
@@ -1326,7 +1328,11 @@ function startHostedMode() {
   }
   icons = [];
   const handle = m => {
-    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
+    if (m.t === 'pause') {
+      const was = paused; paused = PREVIEW ? false : m.v;
+      if (paused && !was) pauseT0 = performance.now(); else if (!paused && was) pausedAcc += performance.now() - pauseT0;
+      return;
+    }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
     if (m.t !== 'icons') return;

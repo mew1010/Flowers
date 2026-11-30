@@ -473,6 +473,7 @@ async function setLang(code) {
 function rerenderTexts() {
   if (!state.screen) return;
   renderHead(); renderThemes(); renderControls(); showAutostartWarn(); showUpdate();
+  if ($('whatsNewPop').open) renderWhatsNew();
 }
 $('flags').addEventListener('click', e => {
   const code = e.target.closest('[data-lang]')?.dataset.lang;
@@ -570,11 +571,13 @@ const G = {
   ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M8 12l2 2M11 9l2 2M14 6l2 2"/>',
   fish: '<path d="M3 12c3-5 8-6 12-3l5-3-1.500 6 1.500 6-5-3c-4 3-9 2-12-3z" fill="currentColor"/>',
   snow: '<path d="M12 2.500v19M3.800 7.200l16.400 9.600M3.800 16.800l16.400-9.600"/>',
+  flame: '<path d="M12 21c-4 0-6.500-2.500-6.500-6 0-3 2-4.500 3-7 1 2 2 2.500 2.500 2.500C11 8 11.500 5.500 13 3c1 3.500 5.500 6 5.500 12 0 3.500-2.500 6-6.500 6z" fill="currentColor"/>',
+  pulse: '<path d="M2 12h4l2.500-6 4 12 2.500-6H22"/>',
   spring: '<path d="M12 21v-9"/><path d="M12 12c-4 0-6-2.500-6-6 4 0 6 2 6 6zM12 12c4 0 6-2.500 6-6-4 0-6 2-6 6z" fill="currentColor"/>'
 };
 // ayar anahtarı → etiket rozeti
 const KEY_CHIP = {
-  time: G.auto, season: G.leaf, lively: G.paw,
+  time: G.auto, season: G.leaf, lively: G.paw, activity: G.flame, shake: G.pulse,
   showCat: G.cat, showDecor: G.flower, showFauna: G.fly,
   vehicles: G.car, boats: G.boat, life: G.walk,
   sigma: G.ruler, birds: G.bird
@@ -583,6 +586,8 @@ const KEY_CHIP = {
 const OPT_CHIPS = {
   time: [G.auto, G.sun, G.dusk, G.moon],
   lively: [G.ban, G.bars1, G.bars2, G.bars3],
+  activity: [G.bars1, G.bars2, G.bars3],
+  shake: [G.ban, G.bars1, G.bars3],
   toggle: [G.eyeoff, G.eye],
   season: [G.spring, G.sun, G.leaf, G.snow, G.auto]
 };
@@ -745,11 +750,17 @@ function showAutostartWarn() {
 }
 
 /* ---------- Güncelleme sonrası yenilikler: ana program sürüm farkını bulur, maddeleri gönderir ---------- */
-function showWhatsNew(items) {
-  if (!Array.isArray(items) || !items.length || $('whatsNewPop').open) return;
+let whatsNewData = null;                              // {dil: [madde]}: ana program her dil için gönderir; dil değişince pencere yeniden yazılır
+function renderWhatsNew() {
+  const items = Array.isArray(whatsNewData) ? whatsNewData : whatsNewData && (whatsNewData[lang] || whatsNewData.en);
+  if (!Array.isArray(items) || !items.length) return;
   $('whatsNewVersion').textContent = t('whatsNewVersion', { version: state.version });
   $('whatsNewList').replaceChildren(...items.map(text => Object.assign(document.createElement('li'), { textContent: String(text) })));
-  $('whatsNewPop').showModal();
+}
+function showWhatsNew(data) {
+  if (!data || typeof data !== 'object' || $('whatsNewPop').open) return;
+  whatsNewData = data; renderWhatsNew();
+  if ($('whatsNewList').children.length) $('whatsNewPop').showModal();
 }
 $('whatsNewPop').addEventListener('close', () => send({ t: 'whatsNewSeen' }));
 

@@ -1051,18 +1051,40 @@ function shipFits(sh) {
   const bx = sh.x + Math.cos(sh.a) * sh.L * 0.53, by = sh.y + Math.sin(sh.a) * sh.L * 0.53, bs = finS(bx, by);
   return bs < 12 && bs > -45;                     // baş buza değer
 }
+let shipGoal = null, bergGoal = null;
 function placeShip() {
-  if (!FB || !icons.length) { ship = null; return; }
+  if (!FB || !icons.length) { ship = shipGoal = null; return; }
+  if (shipGoal) { if (shipFits(shipGoal)) return; shipGoal = null; }       // yoldaki gemi hedefi hâlâ uygunsa devam eder
   if (ship && shipFits(ship)) return;
   const rnd = mulberry32(seed + icons.length);
   for (const k of [1, 0.82, 0.66]) {             // yer yoksa gemi biraz küçülür; sahnede hep olsun
     const L = Math.max(220, Math.min(440, W * 0.22)) * k;
+    let best = null, bestD = 1e9;
     for (let i = 0; i < 1200; i++) {
       const sh = { x: 60 + rnd() * (W - 120), y: 60 + rnd() * (H - TASKBAR - 120), a: rnd() * TAU, L };
-      if (shipFits(sh)) { ship = sh; return; }
+      if (!shipFits(sh)) continue;
+      const d = ship ? Math.hypot(sh.x - ship.x, sh.y - ship.y) : 0;      // eskisine en yakın uygun yer: ışınlanmaz, oraya doğru yüzer
+      if (d < bestD) { bestD = d; best = sh; }
+      if (!ship || best && i > 500) break;
     }
+    if (best) { if (ship) shipGoal = best; else ship = best; return; }
   }
-  ship = null;
+  ship = shipGoal = null;
+}
+// Gemi ve buz kütlesi (üstündeki ayıyla) yeni yerlerine yavaşça kayar
+function stepPlacements(dt) {
+  if (ship && shipGoal) {
+    const dx = shipGoal.x - ship.x, dy = shipGoal.y - ship.y, d = Math.hypot(dx, dy), go = 32 * dt;
+    if (d <= go) { Object.assign(ship, shipGoal); shipGoal = null; }
+    else { ship.x += dx / d * go; ship.y += dy / d * go; ship.a = turnToward(ship.a, shipGoal.a, dt * 0.35); ship.L += (shipGoal.L - ship.L) * Math.min(1, dt * 0.5); }
+  }
+  if (berg && bergGoal) {
+    const dx = bergGoal.x - berg.x, dy = bergGoal.y - berg.y, d = Math.hypot(dx, dy), go = Math.min(d, 24 * dt);
+    const mx = d ? dx / d * go : 0, my = d ? dy / d * go : 0;
+    berg.x += mx; berg.y += my; berg.r += (bergGoal.r - berg.r) * Math.min(1, dt * 0.5);
+    if (bear) { bear.x += mx; bear.y += my; bear.tx += mx; bear.ty += my; }
+    if (d <= 24 * dt) { berg.x = bergGoal.x; berg.y = bergGoal.y; berg.r = bergGoal.r; bergGoal = null; }
+  }
 }
 
 /* ======================================================================
@@ -1131,14 +1153,17 @@ function layoutHerd() {
   const key = [W, H, P.herd, icons.map(i => [i.x, i.y, i.w, i.h].join()).join(';')].join('|');
   if (key === herdKey || !NI) return;
   herdKey = key; herd.length = 0;
-  const rnd = mulberry32(seed + 91), cx = W * 0.8, cy = H - TASKBAR - 55;
+  const cx = W * 0.8, cy = H - TASKBAR - 55;
   const clear = (x, y) => icons.every(ic => Math.hypot(Math.max(ic.x - x, 0, x - ic.x - ic.w), Math.max(ic.y - y, 0, y - ic.y - ic.h)) > 36);
-  for (let t = 0; t < 400 && herd.length < P.herd; t++) {
-    const x = cx + (rnd() - 0.3) * W * 0.28, y = cy + (rnd() - 0.5) * 90;
-    if (x > W - 30 || y > H - TASKBAR - 18 || y < beachTop(x) + 34 || !clear(x, y)) continue;
-    if (herd.some(h => Math.hypot(h.x - x, h.y - y) < 34)) continue;
-    // sürü gevşek bir öbek: biri öbekten uzaksa yaklaştırılır; çoğu denize doğru ya da yan döner
-    herd.push({ x, y, h: -0.6 + rnd() * 1.4 + (rnd() < 0.3 ? Math.PI : 0), ph: rnd() * 6 });
+  // Her fokun kendi tohumu ve sabit aday sırası var: yalnız simgeyle çakışan fok bir sonraki adaya geçer, diğerleri yerinde kalır
+  for (let k = 0; k < P.herd; k++) {
+    const rnd = mulberry32(seed + 91 + k * 131), hd = -0.6 + rnd() * 1.4 + (rnd() < 0.3 ? Math.PI : 0), ph = rnd() * 6;
+    for (let t = 0; t < 60; t++) {
+      const x = cx + (rnd() - 0.3) * W * 0.28, y = cy + (rnd() - 0.5) * 90;
+      if (x > W - 30 || y > H - TASKBAR - 18 || y < beachTop(x) + 34 || !clear(x, y)) continue;
+      if (herd.some(h => Math.hypot(h.x - x, h.y - y) < 34)) continue;
+      herd.push({ x, y, h: hd, ph }); break;
+    }
   }
 }
 const seals = [];
@@ -1251,17 +1276,26 @@ function bergFits(b) {
   return !ship || shipPoints(ship).every(([x, y]) => Math.hypot(x - b.x, y - b.y) > b.r + ship.L * 0.08 + 30);
 }
 function placeBerg() {
-  if (!FB || !icons.length) { berg = bear = null; return; }
+  if (!FB || !icons.length) { berg = bear = bergGoal = null; return; }
+  if (bergGoal) { if (bergFits(bergGoal)) return; bergGoal = null; }
   if (berg && bergFits(berg)) return;
   const rnd = mulberry32(seed * 3 + icons.length);
   for (const k of [1, 0.85, 0.7]) {
     const r = Math.max(30, Math.min(40, W * 0.021)) * k;
+    let best = null, bestD = 1e9;
     for (let i = 0; i < 1500; i++) {
       const b = { x: 60 + rnd() * (W - 120), y: 60 + rnd() * (H - TASKBAR - 120), r, seed: rnd() };
-      if (bergFits(b)) { berg = b; bear = { x: b.x, y: b.y, h: rnd() * TAU, ph: 0, walk: false, idle: 3, tx: b.x, ty: b.y, step: 0, foot: 1 }; return; }
+      if (!bergFits(b)) continue;
+      const d = berg ? Math.hypot(b.x - berg.x, b.y - berg.y) : 0;
+      if (d < bestD) { bestD = d; best = b; }
+      if (!berg || best && i > 600) break;
+    }
+    if (best) {
+      if (berg) { best.seed = berg.seed; bergGoal = best; return; }                 // kayar; şekli (seed) aynı kalır
+      berg = best; bear = { x: best.x, y: best.y, h: rnd() * TAU, ph: 0, walk: false, idle: 3, tx: best.x, ty: best.y, step: 0, foot: 1 }; return;
     }
   }
-  berg = bear = null;
+  berg = bear = bergGoal = null;
 }
 function stepBear(dt) {
   if (!bear || !berg) return;
@@ -1456,7 +1490,7 @@ function frame(now) {
   stepSeals(dt);
   stepPengs(dt);
   stepWalkers(dt);
-  stepBear(dt);
+  stepBear(dt); stepPlacements(dt);
   stepTrail(dt);
   // Kar birkaç dakikada bir gelip gider; yağarken arada yoğunlaşır (en çok 1,6). Esinti ara sıra hızlanır, kar ve su lekeleri savrulur
   const ts = now / 1000, base = Math.max(0, Math.min(1, (vnoise(ts / 150, 7.7) - 0.3) * 2.2));

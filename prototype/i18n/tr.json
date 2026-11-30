@@ -107,7 +107,6 @@
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "season": {"label": "Mevsim", "hint": "Deniz, kum ve kıyı canlıları mevsime göre değişir. Otomatik takvime uyar", "options": ["İlkbahar", "Yaz", "Sonbahar", "Kış", "Otomatik"]},
         "lively": {"label": "Canlılık", "hint": "Balık, yunus, yengeç ve martı sayısı; palmiye sayısı çok az değişir", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },

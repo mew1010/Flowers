@@ -362,7 +362,7 @@ class HostContext : ApplicationContext
         typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic);
 
     readonly string pageDir;
-    List<string> whatsNew;                              // güncelleme sonrası gösterilecek yenilikler (yoksa null)
+    Dictionary<string, List<string>> whatsNew;          // güncelleme sonrası gösterilecek yenilikler, dil koduna göre (yoksa null)
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem pauseItem, muteItem, autoStartItem, settingsItem, updateItem, exitItem;
     readonly ResourceMonitor monitor = new ResourceMonitor();
@@ -525,28 +525,33 @@ class HostContext : ApplicationContext
                 var versions = new List<string>();
                 if (root != null) foreach (string k in root.Keys) if (IsNewer(k, seen) && !IsNewer(k, cur)) versions.Add(k);
                 versions.Sort((a, b) => IsNewer(a, b) ? -1 : 1);       // yenisi üstte
-                // Her sürümden başlık maddesi (büyük sürümlerden iki) mutlaka girer; kalan yer sırayla doldurulur. En çok 6 madde.
-                var lists = new List<List<string>>(); var majors = new List<bool>();
-                foreach (string v in versions)
+                // Her sürümden başlık maddesi (büyük sürümlerden iki) mutlaka girer; kalan yer sırayla doldurulur. En çok 6 madde. Her dil için ayrı; pencere dil değişince kendini günceller.
+                var all = new Dictionary<string, List<string>>();
+                foreach (string code in I18n.Supported)
                 {
-                    var entry = root[v] as Dictionary<string, object>;
-                    object list;
-                    if (entry == null || (!entry.TryGetValue(I18n.Code, out list) && !entry.TryGetValue("en", out list))) continue;
-                    var one = new List<string>(); var arr = list as System.Collections.IEnumerable;
-                    if (arr != null) foreach (object o in arr) if (o is string) one.Add((string)o);
-                    object mj; bool major = entry.TryGetValue("major", out mj) && mj is bool && (bool)mj;
-                    if (one.Count > 0) { lists.Add(one); majors.Add(major); }
+                    var lists = new List<List<string>>(); var majors = new List<bool>();
+                    foreach (string v in versions)
+                    {
+                        var entry = root[v] as Dictionary<string, object>;
+                        object list;
+                        if (entry == null || (!entry.TryGetValue(code, out list) && !entry.TryGetValue("en", out list))) continue;
+                        var one = new List<string>(); var arr = list as System.Collections.IEnumerable;
+                        if (arr != null) foreach (object o in arr) if (o is string) one.Add((string)o);
+                        object mj; bool major = entry.TryGetValue("major", out mj) && mj is bool && (bool)mj;
+                        if (one.Count > 0) { lists.Add(one); majors.Add(major); }
+                    }
+                    const int MaxItems = 6;
+                    var pick = new List<bool[]>(); int count = 0;
+                    foreach (var l in lists) pick.Add(new bool[l.Count]);
+                    for (int li = 0; li < lists.Count; li++)
+                        for (int ii = 0; ii < (majors[li] ? 2 : 1) && ii < lists[li].Count; ii++) if (count < MaxItems) { pick[li][ii] = true; count++; }
+                    for (int li = 0; li < lists.Count; li++)
+                        for (int ii = 0; ii < lists[li].Count; ii++) if (!pick[li][ii] && count < MaxItems) { pick[li][ii] = true; count++; }
+                    var items = new List<string>();
+                    for (int li = 0; li < lists.Count; li++) for (int ii = 0; ii < lists[li].Count; ii++) if (pick[li][ii]) items.Add(lists[li][ii]);
+                    if (items.Count > 0) all[code] = items;
                 }
-                const int MaxItems = 6;
-                var pick = new List<bool[]>(); int count = 0;
-                foreach (var l in lists) pick.Add(new bool[l.Count]);
-                for (int li = 0; li < lists.Count; li++)
-                    for (int ii = 0; ii < (majors[li] ? 2 : 1) && ii < lists[li].Count; ii++) if (count < MaxItems) { pick[li][ii] = true; count++; }
-                for (int li = 0; li < lists.Count; li++)
-                    for (int ii = 0; ii < lists[li].Count; ii++) if (!pick[li][ii] && count < MaxItems) { pick[li][ii] = true; count++; }
-                var items = new List<string>();
-                for (int li = 0; li < lists.Count; li++) for (int ii = 0; ii < lists[li].Count; ii++) if (pick[li][ii]) items.Add(lists[li][ii]);
-                if (items.Count > 0) whatsNew = items;
+                if (all.Count > 0) whatsNew = all;
             }
             catch (Exception ex) { Log.Write("Yenilikler okunamadı: " + ex.Message); }
         }

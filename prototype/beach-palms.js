@@ -115,12 +115,15 @@ function chooseMaldivesPalms() {
   const styleRandom = mulberry32((seed ^ 0x6ac309) >>> 0);
   while (order.length < 24) order.push(Math.floor(styleRandom() * BEACH_PALM_STYLES.length));
   // Uygun kum alanının tamamından eşit olasılıkla seçilir, hep aynı kıyı uzaklığına yığılmaz; sabit tohum kareden kareye sıçramayı önler.
-  for (const variant of order) {
+  // Aday seçimi konuma bağlı sabit bir puanla yapılır (eskiden aday sayısına bağlı rastgele dizi kayıyor, bir simge oynayınca palmiyelerin çoğu yer değiştiriyordu)
+  const scoreAt = (x, y, k) => { let h = Math.imul(Math.round(x * 4) | 0, 374761393) ^ Math.imul(Math.round(y * 4) | 0, 668265263) ^ Math.imul((k + seed) | 0, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  for (let pk = 0; pk < order.length; pk++) {
+    const variant = order[pk];
     const style = BEACH_PALM_STYLES[variant], spacing = 48 + random() * 48;let selected = null;
     // Yalnız normal boy denenir; kum ya da simge aralığı yetmezse ağaç atlanır, küçültülmez.
     for (const baseScale of [.62]) {
       const scale = baseScale * .80 * (style.size || 1);
-      const radius = style.radius * scale, offsetX = random() * 13, offsetY = random() * 13;let best = null, candidates = 0;
+      const radius = style.radius * scale, offsetX = random() * 13, offsetY = random() * 13;let best = null;
       for (let y = 100 * scale + offsetY; y < H - TASKBAR - 55 * scale; y += 13) for (let x = radius + 5 + offsetX; x < W - radius - 5; x += 13) {
         const shore = sampleArr(FB.s, x, y);
         const band = typeof PALM_SHORE !== 'undefined' ? PALM_SHORE : [-130, -24];   // tema kendi aralığını verebilir (Miami: kuru kum)
@@ -132,7 +135,8 @@ function chooseMaldivesPalms() {
         const crown = {x: x + style.crown[0] * scale * mirror, y: y + style.crown[1] * scale};
         if (crown.x < radius + 3 || crown.x > W - radius - 3) continue;
         if (crown.y < radius + 3 || !beachPalmClear(x, y - 16 * scale, 10 * scale) || !beachPalmClear(crown.x, crown.y, radius)) continue;
-        if (random() < 1 / ++candidates) best = {x, y, scale, variant, mirror, opacity: 0, retiring: false};
+        const sc = scoreAt(x, y, pk);
+        if (!best || sc > best.sc) best = {x, y, scale, variant, mirror, opacity: 0, retiring: false, sc};
       }
       if (best) {selected = best;break;}
     }

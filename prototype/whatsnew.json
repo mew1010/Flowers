@@ -59,5 +59,15 @@
       "Volcano fixes: braided look on thin flows, flower pattern in the crater, square ember glows and blunt flow ends",
       "Iceland: ice cracks no longer jump when you move an icon"
     ]
+  },
+  "0.2.10": {
+    "tr": [
+      "Simge değişince sıçrama düzeltmeleri: palmiyeler, fok sürüsü, gemi ve buz kütlesi artık ışınlanmıyor",
+      "Volkan: duraklatma sonrası lav toptan ilerlemiyor, aktivite değişince lav silinmiyor"
+    ],
+    "en": [
+      "No more jumps when icons change: palms, seal herd, ship and iceberg stay put or glide",
+      "Volcano: lava no longer jumps after a pause, and changing Activity keeps the lava"
+    ]
   }
 }
