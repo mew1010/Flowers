@@ -847,7 +847,7 @@ function showTheme() {
   renderThemes();
   renderControls();
   layoutPreview();
-  frame.src = themeById(state.theme).page + '?preview=1&ps=' + ((state.previewScale || 0.45) * 0.7).toFixed(2);   // önizleme çözünürlüğü %30 düşük
+  frame.src = themeById(state.theme).page + '?preview=1&ps=' + ((state.previewScale || 0.45) * 0.4).toFixed(2);   // önizleme çok düşük ayrıntıda: görünen boyutun %40'ı (pencere hafif kalır)
 }
 
 /* ---------- Ana programla iletişim ---------- */

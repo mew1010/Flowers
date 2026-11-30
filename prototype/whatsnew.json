@@ -193,5 +193,15 @@
     "en": [
       "Volcano: round orange spots left on cooled lava (lava tube skylights) removed entirely"
     ]
+  },
+  "0.2.24": {
+    "tr": [
+      "Ayarlar penceresindeki tema önizlemeleri çok daha düşük ayrıntıda çizilir: pencere daha hafif",
+      "Maldivler küçük resmi yenilendi: plajlar ve palmiyeli ada görünüyor"
+    ],
+    "en": [
+      "Theme previews in the settings window render at much lower detail, so the window is lighter",
+      "New Maldives thumbnail showing the beaches and a palm island"
+    ]
   }
 }
