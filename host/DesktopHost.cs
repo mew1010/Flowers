@@ -374,6 +374,9 @@ class HostContext : ApplicationContext
     bool manualPause, exiting;
     string autoStartSw;                                 // otomatik başlatma çalışmadıysa güvenlik yazılımının adı ("" = tanınmadı); sorun yoksa null
     string updateVersion, updateStatus = "", updateError = "";
+    bool updateAuto;                        // zamanlayıcı denetimi: sessiz, yalnız yeni sürümü bildirir, kurmaz
+    string notifiedVersion;                 // bildirimi gösterilen son sürüm: aynı sürüm için saatte bir tekrarlanmasın
+    readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer();
     bool updateQuiet;                       // ayar penceresinden başlatılan denetim: sonucu sayfa söyler, kurulum için düğme beklenir
     Process updateProc;                                 // çalışan güncelleme betiği
     const string VersionUrl = "https://raw.githubusercontent.com/mew1010/Flowers/main/tools/version.json";
@@ -449,6 +452,9 @@ class HostContext : ApplicationContext
         watch.Interval = 500;
         watch.Tick += delegate { Watch(); };
         watch.Start();
+        updateTimer.Interval = 30000;                    // açılıştan 30 sn sonra ilk denetim (ağ geç gelebilir), sonra saatte bir
+        updateTimer.Tick += delegate { updateTimer.Interval = 3600000; CheckForUpdates(true, true); };
+        updateTimer.Start();
         StartForm();
         if (showSettings) OpenSettings();                // kullanıcı programı elle açtı: ayarları göster
     }
@@ -568,15 +574,19 @@ class HostContext : ApplicationContext
         try { tray.ShowBalloonTip(6000, I18n.T("updateTitle"), text, ToolTipIcon.Info); } catch { }
     }
 
-    void CheckForUpdates(bool quiet)
+    void CheckForUpdates(bool quiet, bool auto = false)
     {
         if (updateBusy || exiting || updateProc != null) return;
         updateBusy = true;
         updateQuiet = quiet;
-        updateItem.Enabled = false;
-        updateStatus = "checking";
-        updateError = "";
-        PostUpdateState();
+        updateAuto = auto;
+        if (!auto)
+        {
+            updateItem.Enabled = false;
+            updateStatus = "checking";
+            updateError = "";
+            PostUpdateState();
+        }
         ThreadPool.QueueUserWorkItem(delegate
         {
             string latest = null, err = null;
@@ -610,6 +620,7 @@ class HostContext : ApplicationContext
         if (latest == null)
         {
             Log.Write("Güncelleme denetlenemedi: " + err);
+            if (updateAuto) return;
             updateStatus = "error"; updateVersion = null; updateError = "check";
             PostUpdateState();
             if (!updateQuiet) Balloon(I18n.T("updateCheckFail", "msg", err ?? ""));
@@ -618,6 +629,7 @@ class HostContext : ApplicationContext
         if (!IsNewer(latest, current))
         {
             Log.Write("Sürüm güncel: " + current + " (sunucudaki: " + latest + ")");
+            if (updateAuto) return;
             updateStatus = "latest"; updateVersion = current; updateError = "";
             PostUpdateState();
             if (!updateQuiet) Balloon(I18n.T("updateNone", "version", current));
@@ -625,7 +637,12 @@ class HostContext : ApplicationContext
         }
         Log.Write("Yeni sürüm: " + latest + " (şu anki " + current + ")");
         updateVersion = latest; updateStatus = "available"; updateError = "";
-        if (updateQuiet) PostUpdateState();             // ayar penceresi: popup'taki düğme beklenir
+        if (updateAuto)
+        {
+            PostUpdateState();
+            if (notifiedVersion != latest) { notifiedVersion = latest; Balloon(I18n.T("updateReady", "version", latest)); }
+        }
+        else if (updateQuiet) PostUpdateState();             // ayar penceresi: popup'taki düğme beklenir
         else StartUpdate(false);                        // tepsi menüsü: hemen kurulur
     }
 
@@ -998,7 +1015,7 @@ class HostContext : ApplicationContext
     {
         if (exiting) return;
         exiting = true;
-        watch.Stop();
+        watch.Stop(); updateTimer.Stop();
         if (saveDue != DateTime.MaxValue) Settings.Save();
         if (settingsWin != null) { try { settingsWin.Close(); } catch { } }
         hotkey.Dispose();

@@ -86,6 +86,7 @@
     "updateFound": "Version {version} found. Updating; Flowers will reopen in a few seconds.",
     "updateManual": "Version {version} is available. This copy wasn't cloned with git so it can't update itself; opening the GitHub page.",
     "updateCheckFail": "Couldn't check for updates: {msg}",
+    "updateReady": "Version {version} is available. Choose Check for updates in the tray menu to install it.",
     "updateStartFail": "Couldn't start the update: {msg}"
   }
 }

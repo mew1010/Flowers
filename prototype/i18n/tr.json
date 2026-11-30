@@ -86,6 +86,7 @@
     "updateFound": "Yeni sürüm {version} bulundu. Güncelleniyor; program birkaç saniye içinde yeniden açılacak.",
     "updateManual": "Yeni sürüm {version} var. Bu kopya git ile alınmadığı için otomatik güncellenemiyor; GitHub sayfası açılıyor.",
     "updateCheckFail": "Güncelleme denetlenemedi: {msg}",
+    "updateReady": "Yeni sürüm {version} var. Kurmak için tepsi menüsünden Güncellemeleri denetle’yi seçin.",
     "updateStartFail": "Güncelleme başlatılamadı: {msg}"
   },
   "themes": {
