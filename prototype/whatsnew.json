@@ -79,5 +79,15 @@
       "Hawaii Volcano: each time the theme opens, a quiet volcano rumbles, its lava lake rises, it erupts and lava slowly pours out of the crater",
       "Lava flows always start at the crater now; cooling flows no longer lose their source first, and the orange outline on cold lava is gone"
     ]
+  },
+  "0.2.12": {
+    "tr": [
+      "Volkan: lav birikintileri küçüldü ve yalnız akış yönünde yayılıyor; lav artık yokuş yukarı büyümüyor",
+      "Kayaların noktalı gölge zincirleri giderildi"
+    ],
+    "en": [
+      "Volcano: lava ponds are smaller and spread only downhill; lava no longer grows uphill",
+      "Dotted shadow trails behind rocks fixed"
+    ]
   }
 }
