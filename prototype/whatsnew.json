@@ -211,5 +211,16 @@
     "en": [
       "New Hawaii Volcano thumbnail: night, lava branches spilling from the crater"
     ]
+  },
+  "0.2.26": {
+    "major": true,
+    "tr": [
+      "Yeni tema: Avustralya Karıncaları",
+      "Simgeleriniz yiyecek olur; karıncalar onlara kıvrılan şeritler açar, simgeyi taşıyınca yeni yolu kendileri bulur"
+    ],
+    "en": [
+      "New theme: Australian Ants",
+      "Your icons become food; ants wear curving lanes to them and find the new way when you move an icon"
+    ]
   }
 }

@@ -2,14 +2,14 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = theme === 'volcano' ? 45 : 180; hp.Q.value = 0.6;   // volkanın gümbürtüsü alçak kalır
@@ -197,6 +197,39 @@
         for (let i = 0, n = 4 + Math.floor(Math.random() * 4); i < n; i++, t += 0.16) tone(t, 0.12, [700, 900], 0.03, f, 'sawtooth', 0.01);
         tone(t + 0.05, 0.55, [750, 950, 800], 0.035, f, 'sawtooth', 0.03);
       }, 15);
+    } else if (theme === 'ants') {                                // Avustralya bahçesi: okaliptüs hışırtısı, saksağan, uzak kookaburra, gece cırcır, yağmurda tıpırtı
+      const wind = ac.createBufferSource(); wind.buffer = white; wind.loop = true;
+      const lfo = (freq, depth, param) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = freq; g.gain.value = depth; o.connect(g).connect(param); o.start(); };
+      const wf = ac.createBiquadFilter(), wg = ac.createGain();
+      wf.type = 'bandpass'; wf.frequency.value = 2200; wf.Q.value = 0.7; wg.gain.value = 0.018;
+      lfo(0.09, 0.012, wg.gain); lfo(0.05, 600, wf.frequency);
+      wind.connect(wf).connect(wg).connect(master);
+      const rf = ac.createBiquadFilter(), rg = ac.createGain();             // yağmur hışırtısı: sayfa flowersRain(k) ile açar
+      rf.type = 'highpass'; rf.frequency.value = 1500; rg.gain.value = 0;
+      wind.connect(rf).connect(rg).connect(master);
+      wind.start(0, rand(0, 4));
+      let rain = 0;
+      window.flowersRain = k => { rain = k; rg.gain.setTargetAtTime(0.09 * k, ac.currentTime, 1); };
+      every(0.05, 0.25, 'any', t => { if (rain > 0.05) hit(t, rand(0.01, 0.03), rand(2500, 6000), 4, rand(0.01, 0.04) * rain, panned(master, rand(-0.9, 0.9))); }, 0.3);
+      every(6, 18, 'day', t => {                                  // saksağan: flüt gibi, arada iki sesli, inip çıkan ötüş
+        const out = panned(master, rand(-0.8, 0.8)), level = rand(0.02, 0.04);
+        for (let i = 0, n = 4 + Math.floor(Math.random() * 6); i < n; i++) {
+          const f = pick([523, 587, 659, 784, 880, 988, 1175, 1319]) * rand(0.98, 1.02), d = rand(0.08, 0.28);
+          tone(t, d, [f, f * rand(0.9, 1.15)], level, out, 'triangle', 0.02);
+          if (Math.random() < 0.35) tone(t, d, [f * 1.5, f * 1.4], level * 0.5, out, 'sine', 0.02);
+          t += d + rand(0.02, 0.12);
+        }
+      }, 4);
+      every(4, 12, 'day', t => songbird(t, master), 3);
+      every(60, 150, 'day', t => {                                // uzak kookaburra kahkahası: alçak kıkırtı, sonra yükselip alçalan "ha"lar
+        const f = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
+        f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 1.4; lp.type = 'lowpass'; lp.frequency.value = 2500;
+        f.connect(lp).connect(panned(master, rand(-0.9, 0.9)));
+        const level = 0.035;
+        for (let i = 0; i < 6; i++, t += 0.11) tone(t, 0.07, [520, 600], level * 0.6, f, 'sawtooth', 0.01);
+        for (let i = 0, n = 18; i < n; i++) { const k = Math.sin(i / n * Math.PI), fr = 700 + 700 * k; tone(t, 0.09, [fr * 0.9, fr * 1.15, fr], level * (0.6 + 0.4 * k), f, 'sawtooth', 0.01); t += 0.12 - 0.03 * k; }
+      }, 25);
+      crickets();
     } else if (theme === 'space') {
       // Uğultu: kabarıp sönen yumuşak akor, arada sessizlik (sürekli ve boğuk katman yok)
       every(15, 24, 'any', t => {

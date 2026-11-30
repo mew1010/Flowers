@@ -159,6 +159,15 @@
         "shake": {"label": "Titreme", "hint": "Patlama sırasında görüntünün ne kadar sarsıldığı. Rahatsız ediyorsa kapatın", "options": ["Kapalı", "Az", "Çok"]}
       }
     },
+    "ants": {
+      "name": "Avustralya Karıncaları",
+      "desc": "Yukarıdan görünen kuru Avustralya toprağında siyah bir karınca kolonisi: her simge bir yiyecek olur, işçiler onu bulup höyüklerine kıvrılan izler açar, en kalabalık simgelere en kalın şeritler gider; bir simgeyi taşıdığınızda eski iz söner ve yenisi bulunur. Uğur böcekleri, örümcekler ve böcekler geçer, okaliptüs yaprakları düşer, arada bir sağanak yağar",
+      "groups": ["Görünüm", "Koloni"],
+      "params": {
+        "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece. Gece koloninin yarısı yuvada kalır, kalanlar yavaşlar", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
+        "count": {"label": "Karıncalar", "hint": "Kolonideki karınca sayısı: 150, 300 ya da 600. Yaklaşık yirmide biri iri başlı askerdir", "options": ["Az", "Normal", "Çok"]}
+      }
+    },
     "snowmountain": {"name": "İsviçre Alpleri", "desc": "Karlı zirveler, çam ağaçları ve donmuş bir göl"},
     "desert": {"name": "Fas Vahası", "desc": "Kum tepeleri, palmiyeler ve berrak bir su birikintisi"},
     "nightcity": {"name": "Tokyo Gecesi", "desc": "Yukarıdan sokaklar, ışıklı pencereler ve geçen arabalar"},

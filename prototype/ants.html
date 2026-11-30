@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Australian Ants</title>
+<!--
+  Avustralya Karıncaları teması (yukarıdan bakış, yarı gerçekçi; saf WebGL2)
+  - Zemin: kuru toprak, çatlak, çakıl, okaliptüs yaprağı, kabuk, dal, kuru ot; yalnız boyut değişince bir dokuya pişirilir
+  - Her kare: zemin + feromon ızgarasından yumuşak çiğnenmiş yol + höyük + sallanan ağaç gölgesi
+  - Karınca, asker, ziyaretçi böcekler, yiyecek kırıntıları, yapraklar, yağmur damlaları: nokta sprite, gölgelendiricide SDF
+  - Benzetim (CPU): her simge bir yiyecek kaynağı; arayan karınca toFood izini izler, yük alan yuvaya döner ve iz bırakır,
+    izler buharlaşır. Simge değişince eski yerde birkaç kırıntı kalır, yeni yerde yiyecek yavaşça belirir; hiçbir şey sıçramaz
+  Ses: ambient.js ('ants'); yağmurda flowersRain(k) çağrılır
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8a7358; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px;
+    background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(0,0,0,.4); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<div id="nogl">This browser does not support WebGL2.</div>
+<script>
+'use strict';
+
+/* ======================================================================
+   Ayarlar (varsayılanlar themes.json ve i18n ile aynı kalmalı)
+   ====================================================================== */
+const TAU = Math.PI * 2;
+const TASKBAR = 48;
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview');
+const PREVIEW_SCALE = Math.min(0.6, Math.max(0.1, +QS.get('ps') || 0.2));
+const COUNTS = [150, 300, 600];                   // Karınca sayısı: Az, Normal, Çok
+const P = { time: 0, count: 1, quality: 1.5, cap30: true };
+const DEFAULTS = { time: 0, count: 1 };
+const SLIDERS = ['time', 'count'];
+const CELL = 8;                                   // feromon ızgarası, CSS pikseli
+const SPEED = 34;                                 // işçi yürüyüşü, px/sn
+const FOODS = 5;                                  // ekmek, kurabiye, şeker, çilek, elma
+const LOAD_COL = [[.86, .79, .63], [.58, .42, .27], [.93, .92, .88], [.68, .26, .24], [.90, .85, .68]];
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const wrapA = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
+function mulberry(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+// Yiyecek türü simgenin yerine bağlı: simge yerinde kaldıkça hep aynı
+const foodType = (l, t) => ((Math.imul(Math.round(l / 8), 73856093) ^ Math.imul(Math.round(t / 8), 19349663)) >>> 0) % FOODS;
+console.assert(foodType(26, 24) === foodType(27, 25) && foodType(26, 24) >= 0 && foodType(26, 24) < FOODS, 'food type');
+
+/* ======================================================================
+   Gölgelendiriciler
+   ====================================================================== */
+const VS = `#version 300 es
+void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.); gl_Position = vec4(p, 0., 1.); }`;
+
+const COMMON = `
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec4 hash42(vec2 p) { vec4 p4 = fract(vec4(p.xyxy) * vec4(.1031, .1030, .0973, .1099)); p4 += dot(p4, p4.wzxy + 33.33); return fract((p4.xxyz + p4.yzzw) * p4.zywx); }
+float N(vec2 p, float sc) { return texture(uNoise, p / (sc * 256.)).r; }
+float fbm(vec2 p, float sc) { return (N(p, sc) * .5 + N(p * 2.03 + 17.3, sc) * .25 + N(p * 4.07 + 31.1, sc) * .125 + N(p * 8.1 + 7.7, sc) * .0625) / .9375; }
+float sdSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h); }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
+`;
+
+// Zemin: yalnız boyut değişince dokuya pişirilir (pahalı olabilir)
+const FS_GROUND = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise; uniform vec2 uSize; uniform float uScale;
+out vec4 o;
+${COMMON}
+const vec2 SH = vec2(1.2, 1.6);                     // güneş sol üstte: gölge sağ alta
+vec3 C; float PXg;
+void over(vec3 c, float a) { C = mix(C, c, clamp(a, 0., 1.)); }
+void shadow(float d, float soft, float k) { C *= 1. - k * (1. - smoothstep(-soft, soft, d)); }
+// Okaliptüs yaprağı: hilal gibi kıvrık mızrak biçimi; q yaprağın yerel ekseninde, L uzunluk
+float leafSD(vec2 q, float L, float Wd, float bend) {
+  float u = clamp(q.x / (L * .5), -1., 1.);
+  q.y -= bend * L * (1. - u * u) * .5;
+  float hw = Wd * .5 * sqrt(max(0., 1. - u * u)) * (1. - .35 * u);
+  return max(abs(q.y) - hw, abs(q.x) - L * .5);
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uScale;
+  PXg = 1. / uScale;
+  // kuru toprak: geniş renk lekeleri, toz, ince tane
+  float n1 = fbm(p, 38.), n2 = fbm(p + 300., 110.), n3 = fbm(p + 500., 64.);
+  C = mix(vec3(.60, .49, .37), vec3(.71, .60, .47), smoothstep(.3, .72, n1));
+  C = mix(C, vec3(.77, .69, .57), smoothstep(.55, .78, n2) * .55);
+  C *= mix(1., .87, smoothstep(.5, .78, n3));
+  float g = N(p, 1.1), g2 = hash12(floor(p * 1.3));
+  C *= .9 + .2 * g;
+  C = mix(C, vec3(.84, .78, .68), step(.985, g2) * .35);
+  C = mix(C, vec3(.36, .28, .21), step(g2, .012) * .5);
+  // kabuk çatlakları (yalnız kurumuş yamalarda)
+  {
+    vec2 x = p / 64., ip = floor(x), fp = fract(x);
+    vec2 mg, mr; float md = 8.;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 gg = vec2(i, j), r = gg + hash42(ip + gg).xy - fp; float d = dot(r, r);
+      if (d < md) { md = d; mr = r; mg = gg; }
+    }
+    md = 8.;
+    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+      vec2 gg = mg + vec2(i, j), r = gg + hash42(ip + gg).xy - fp;
+      if (dot(mr - r, mr - r) > .00001) md = min(md, dot(.5 * (mr + r), normalize(r - mr)));
+    }
+    float crust = smoothstep(.58, .72, fbm(p + 77., 140.)) * smoothstep(.25, .6, N(p * 2. + 5., 12.));
+    float w = .4 + 1. * N(p + 9., 6.);
+    float cr = (1. - smoothstep(w * .5, w * .5 + 1., md * 64.)) * crust;
+    C = mix(C, C * vec3(.6, .55, .5), cr * .6);
+    C = mix(C, C * 1.08, (1. - smoothstep(0., 3., md * 64.)) * crust * .5);
+  }
+  // kuru ot öbekleri
+  {
+    vec2 ic = floor(p / 150.);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = ic + vec2(i, j); vec4 h = hash42(c + 11.);
+      if (h.x > .16) continue;
+      vec2 ctr = (c + .2 + .6 * h.yz) * 150.;
+      vec2 d = p - ctr; if (dot(d, d) > 900.) continue;
+      shadow(length(d - SH * 3.) - 9., 6., .25);
+      for (int k = 0; k < 11; k++) {
+        vec4 hk = hash42(c * 7. + float(k));
+        float a = hk.x * 6.283, Ln = 9. + 15. * hk.y;
+        vec2 dir = vec2(cos(a), sin(a));
+        vec2 tip = dir * Ln + vec2(-dir.y, dir.x) * (hk.z - .5) * 6.;
+        float bd = sdSeg(d, dir * 2., tip) - mix(1.1, .3, clamp(dot(d, dir) / Ln, 0., 1.));
+        vec3 col = mix(vec3(.74, .66, .42), vec3(.55, .57, .33), hk.w) * (.85 + .25 * hk.z);
+        over(col, 1. - smoothstep(-PXg, PXg, bd));
+      }
+    }
+  }
+  // dallar
+  {
+    vec2 ic = floor(p / 130.);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = ic + vec2(i, j); vec4 h = hash42(c + 3.);
+      if (h.x > .2) continue;
+      vec4 h2 = hash42(c + 91.);
+      vec2 ctr = (c + .2 + .6 * h.yz) * 130.; float a = h.w * 6.283, Ln = 25. + 45. * h2.x, wd = 1.1 + 1.6 * h2.y;
+      vec2 q = rot(-a) * (p - ctr); if (abs(q.x) > Ln * .6 || abs(q.y) > 12.) continue;
+      q.y -= (h2.z - .5) * 8. * (1. - pow(q.x / (Ln * .5), 2.));
+      vec2 qs = rot(-a) * (p - ctr - SH * 1.4); qs.y -= (h2.z - .5) * 8. * (1. - pow(qs.x / (Ln * .5), 2.));
+      shadow(max(abs(qs.y) - wd, abs(qs.x) - Ln * .5), 1.5, .35);
+      float d = max(abs(q.y) - wd, abs(q.x) - Ln * .5);
+      vec3 col = vec3(.46, .38, .30) * (.75 + .45 * smoothstep(wd, -wd, q.y * sign(dot(rot(a) * vec2(0, 1), vec2(-.6, -.8)))));
+      col *= .9 + .15 * N(vec2(q.x * 2., q.y * 8.), 1.);
+      over(col, 1. - smoothstep(-PXg, PXg, d));
+    }
+  }
+  // okaliptüs kabuğu şeritleri
+  {
+    vec2 ic = floor(p / 170.);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = ic + vec2(i, j); vec4 h = hash42(c + 41.);
+      if (h.x > .12) continue;
+      vec4 h2 = hash42(c + 57.);
+      vec2 ctr = (c + .2 + .6 * h.yz) * 170.; float a = h.w * 6.283, Ln = 40. + 50. * h2.x, wd = 3. + 3. * h2.y;
+      vec2 q = rot(-a) * (p - ctr); if (abs(q.x) > Ln * .6 || abs(q.y) > 20.) continue;
+      float bend = (h2.z - .5) * .3;
+      vec2 qs = rot(-a) * (p - ctr - SH * 2.);
+      shadow(leafSD(qs, Ln, wd * 2.2, bend), 2., .3);
+      float d = leafSD(q, Ln, wd * 2.2, bend);
+      float u = clamp(q.x / (Ln * .5), -1., 1.), across = (q.y - bend * Ln * (1. - u * u) * .5) / wd;
+      vec3 col = mix(vec3(.80, .69, .58), vec3(.55, .42, .33), smoothstep(.2, 1., abs(across)));
+      col *= .85 + .2 * N(vec2(q.x * .5, q.y * 4.), 1.);
+      over(col, 1. - smoothstep(-PXg, PXg, d));
+    }
+  }
+  // kuru okaliptüs yaprakları
+  for (int layer = 0; layer < 2; layer++) {
+    float S = layer == 0 ? 85. : 62.;
+    vec2 ic = floor(p / S);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = ic + vec2(i, j); vec4 h = hash42(c + 23. + float(layer) * 101.);
+      if (h.x > (layer == 0 ? .26 : .1)) continue;
+      vec4 h2 = hash42(c + 67. + float(layer) * 13.);
+      vec2 ctr = (c + .1 + .8 * h.yz) * S; float a = h.w * 6.283, Ln = 26. + 26. * h2.x, wd = Ln * (.17 + .06 * h2.y), bend = (h2.z - .5) * .35;
+      vec2 q = rot(-a) * (p - ctr); if (abs(q.x) > Ln * .7 || abs(q.y) > Ln * .4) continue;
+      shadow(leafSD(rot(-a) * (p - ctr - SH), Ln, wd, bend), 1.6, .3);
+      float d = leafSD(q, Ln, wd, bend);
+      vec3 col = h2.w < .35 ? vec3(.70, .56, .38) : h2.w < .6 ? vec3(.56, .34, .24) : h2.w < .85 ? vec3(.52, .54, .42) : vec3(.42, .31, .22);
+      float u = clamp(q.x / (Ln * .5), -1., 1.);
+      float yy = q.y - bend * Ln * (1. - u * u) * .5;
+      col *= .85 + .2 * N(q * .7 + c, 1.5) + .1 * (yy / wd);
+      col = mix(col, col * 1.25, (1. - smoothstep(.2, .7, abs(yy))) * .7);           // orta damar
+      if (abs(q.x + Ln * .55) < Ln * .08 && abs(yy) < .6) d = -1.;                   // sap
+      over(col, 1. - smoothstep(-PXg, PXg, d));
+    }
+  }
+  // çakıllar ve taşlar
+  for (int layer = 0; layer < 2; layer++) {
+    float S = layer == 0 ? 26. : 95.;
+    vec2 ic = floor(p / S);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = ic + vec2(i, j); vec4 h = hash42(c + 5. + float(layer) * 31.);
+      if (h.x > (layer == 0 ? .16 : .07)) continue;
+      vec4 h2 = hash42(c + 19. + float(layer) * 7.);
+      vec2 ctr = (c + .15 + .7 * h.yz) * S;
+      float r = layer == 0 ? 1.2 + 3. * h2.x * h2.x : 4. + 6. * h2.x;
+      vec2 rr = vec2(r, r * (.6 + .35 * h2.y));
+      vec2 q = rot(-h.w * 6.283) * (p - ctr);
+      vec2 qs = rot(-h.w * 6.283) * (p - ctr - SH * (.5 + r * .25));
+      shadow((length(qs / rr) - 1.) * rr.y, 1. + r * .2, .4);
+      vec2 qq = q / rr; float d = (length(qq) - 1.) * rr.y;
+      vec3 col = h2.z < .35 ? vec3(.56, .54, .50) : h2.z < .65 ? vec3(.69, .55, .36) : h2.z < .85 ? vec3(.60, .40, .30) : vec3(.84, .82, .77);
+      float z = sqrt(max(0., 1. - dot(qq, qq)));
+      vec3 n = normalize(vec3(qq * .9, z + .2));
+      vec2 lq = rot(-h.w * 6.283) * vec2(-.6, -.8);
+      col *= .55 + .55 * max(0., dot(n, normalize(vec3(lq, .9))));
+      col *= .9 + .2 * N(q * 2. + c * 3., 1.);
+      over(col, 1. - smoothstep(-PXg, PXg, d));
+    }
+  }
+  o = vec4(C, 1.);
+}`;
+
+// Her kare: zemin + iz + höyük + ağaç gölgesi + ıslaklık
+const FS_MAIN = `#version 300 es
+precision highp float;
+uniform sampler2D uNoise, uGround, uPher;
+uniform vec2 uSize, uGrid; uniform float uScale, uCell, uT, uWet; uniform vec3 uNest;
+out vec4 o;
+${COMMON}
+float pher(vec2 p) { vec2 t = texture(uPher, p / (uCell * uGrid)).rg; return t.r + .2 * t.g; }
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y) / uScale;
+  vec3 c = texelFetch(uGround, ivec2(gl_FragCoord.xy), 0).rgb;
+  // çiğnenmiş yol: feromonun bulanık ortalaması; ince taneyi bastırır, toprağı sıkıştırıp koyulaştırır
+  float o1 = uCell * .8;
+  float f = pher(p) * .4 + (pher(p + vec2(o1, 0)) + pher(p - vec2(o1, 0)) + pher(p + vec2(0, o1)) + pher(p - vec2(0, o1))) * .15;
+  float path = smoothstep(.06, .8, f);
+  c = mix(c, c * vec3(.84, .81, .78) * (.97 + .06 * N(p, 3.)), path * .45);
+  // höyük
+  vec2 d = p - uNest.xy; float R = uNest.z, r = length(d) / R;
+  if (r < 1.9) {
+    float ang = atan(d.y, d.x);
+    float rim = .88 + .22 * texture(uNoise, vec2(ang / 6.2832 * 3., .37)).r;
+    float rr = r / rim;
+    float h = rr < 1. ? pow(1. - rr * rr, 1.3) : 0.;
+    vec2 q = d;                                         // taneler yuvayla birlikte kayar
+    float gr = N(q, .8), gr2 = N(q + 40., 1.7);
+    vec3 soil = vec3(.72, .60, .46) * (.72 + .4 * smoothstep(.3, .75, gr)) * (.9 + .15 * gr2);
+    float slope = rr < 1. ? 2.6 * rr * pow(max(1. - rr * rr, 0.), .3) : 0.;
+    float lit = 1. - dot(d / (length(d) + .001), vec2(-.6, -.8)) * slope * .22;
+    float m = smoothstep(1.06, .86, rr);
+    c = mix(c * (1. - .25 * smoothstep(1.3, 1., rr) * (1. - m)), soil * lit, m);
+    // çevreye saçılmış topak taneleri
+    float pel = step(.78, N(q * 1.1 + 13., .9)) * smoothstep(1.8, 1.05, r) * (1. - m);
+    c = mix(c, vec3(.78, .67, .52) * (.85 + .3 * gr), pel * .8);
+    // giriş delikleri
+    float hr = length(d / R - vec2(.0, .02)) / .17;
+    c = mix(c, c * 1.15, smoothstep(1.6, 1.15, hr) * smoothstep(.9, 1.15, hr) * .6);
+    c = mix(c, vec3(.07, .05, .04), smoothstep(1.05, .55, hr));
+    float hr2 = length(d / R - vec2(.42, .28)) / .08;
+    c = mix(c, vec3(.1, .08, .06), smoothstep(1.05, .5, hr2) * .9);
+  }
+  // sağ üstteki okaliptüs ağacının sallanan gölgesi
+  vec2 cc = vec2(uSize.x / uScale * 1.02, -uSize.y / uScale * .08);
+  float R2 = max(uSize.x, uSize.y) / uScale * .42;
+  float dm = length(p - cc) / R2;
+  if (dm < 1.15) {
+    vec2 sw = vec2(sin(uT * .37), cos(uT * .29)) * 4. + vec2(sin(uT * 1.3 + p.y * .01), cos(uT * 1.1 + p.x * .01)) * 1.5;
+    float dap = fbm(p + sw, 34.) * .65 + N(p * 1.3 - sw * 1.6, 9.) * .35;
+    float cover = smoothstep(1.15, .55, dm + (fbm(p * .5, 90.) - .5) * .5);
+    float sh = smoothstep(.40, .56, dap + cover * .35 - .25) * cover;
+    c *= 1. - .3 * sh;
+  }
+  c *= mix(1., .68, uWet);
+  c = mix(c, c * vec3(.95, .97, 1.03), uWet * .5);
+  o = vec4(c, 1.);
+}`;
+
+// Karıncalar ve ziyaretçi böcekler: vA = (açı, boy px, anten dokunuşu, -), vB = (adım evresi, tür, yük, tohum)
+const CVS = `#version 300 es
+layout(location = 0) in vec4 aA; layout(location = 1) in vec4 aB;
+uniform vec2 uRes; uniform float uScale, uMaxPt;
+out vec4 vA; out vec4 vB;
+float boxK(float ty) { return ty < 1.5 ? 1.9 : ty < 2.5 ? 1.6 : ty < 3.5 ? 2.5 : 1.8; }
+void main() {
+  gl_Position = vec4(aA.x / uRes.x * 2. - 1., 1. - aA.y / uRes.y * 2., 0., 1.);
+  gl_PointSize = min(aA.w * boxK(aB.y) * uScale, uMaxPt);
+  vA = vec4(aA.z, aA.w, 0., 0.);
+  vB = aB;
+}`;
+const CFS = `#version 300 es
+precision highp float;
+in vec4 vA; in vec4 vB;
+uniform float uScale, uT; uniform vec3 uLoad[5];
+out vec4 o;
+float sdE(vec2 p, vec2 c, vec2 r) { vec2 q = (p - c) / r; return (length(q) - 1.) * min(r.x, r.y); }
+float sdSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h); }
+vec4 acc; float PX; vec3 L3;
+void over(vec3 c, float a) { acc = vec4(c * a, a) + acc * (1. - a); }
+float cov(float d) { return clamp(.5 - d / PX, 0., 1.); }
+void line(vec2 p, vec2 a, vec2 b, float w, vec3 c) { float we = max(w, .55 * PX); float al = cov(sdSeg(p, a, b) - we) * w / we; if (al > 0.) over(c, al); }
+vec3 shade(vec2 p, vec2 c, vec2 r, vec3 col, float gloss) {
+  vec2 q = (p - c) / r; float z = sqrt(max(0., 1. - dot(q, q)));
+  vec3 n = normalize(vec3(q * .9, z + .15));
+  float dif = .45 + .55 * max(0., dot(n, L3));
+  float sp = pow(max(0., dot(reflect(-L3, n), vec3(0, 0, 1))), 18.) * gloss;
+  return col * dif + sp * vec3(.75, .72, .68);
+}
+void ell(vec2 p, vec2 c, vec2 r, vec3 col, float gloss) { float a = cov(sdE(p, c, r)); if (a > 0.) over(shade(p, c, r, col, gloss), a); }
+void shadowOf(float d, float k) { over(vec3(0), k * clamp(.5 - d / (PX * 1.8), 0., 1.)); }
+
+void ant(vec2 p, vec2 Sl, float ph, float touch, float seed, bool sol, int load) {
+  vec2 hc = sol ? vec2(.35, 0.) : vec2(.33, 0.), hr = sol ? vec2(.15, .135) : vec2(.105, .09);
+  vec2 ps = p - Sl;
+  float sd = min(min(sdE(ps, hc, hr), sdE(ps, vec2(.12, 0), vec2(.13, .055))), sdE(ps, vec2(-.22, 0), vec2(.17, .12)));
+  if (load > 0) sd = min(sd, sdE(ps, vec2(.56, 0), vec2(.11, .09)));
+  shadowOf(sd, .32);
+  vec3 lc = vec3(.12, .09, .075);
+  for (int i = 0; i < 6; i++) {
+    float side = i < 3 ? 1. : -1.; int k = i < 3 ? i : i - 3;
+    vec2 A = vec2(.17 - .05 * float(k), .03 * side);
+    vec2 F = k == 0 ? vec2(.36, .25) : (k == 1 ? vec2(.06, .31) : vec2(-.25, .28));
+    float grp = mod(float(k) + (side > 0. ? 0. : 1.), 2.);
+    F.x += sin(ph + grp * 3.14159) * .1; F.y *= side;
+    vec2 Kn = mix(A, F, .42) + vec2(k == 2 ? -.03 : .02, .07 * side);
+    line(p, A, Kn, .032, lc); line(p, Kn, F, .024, lc);
+  }
+  float wg = sin(uT * (3. + touch * 16.) + seed * 30.) * (.025 + .05 * touch);
+  for (int j = 0; j < 2; j++) {
+    float side = j == 0 ? 1. : -1.;
+    vec2 B = vec2(.41, .04 * side), E = vec2(.50, .15 * side) + vec2(wg * .5 * side, wg), T = vec2(.65, .12 * side) + vec2(wg, wg * side);
+    line(p, B, E, .022, lc); line(p, E, T, .02, lc);
+  }
+  vec3 bc = vec3(.07, .055, .05);
+  ell(p, vec2(-.22, 0), vec2(.17, .12), bc, .6);
+  ell(p, vec2(-.035, 0), vec2(.04, .035), bc, .2);
+  ell(p, vec2(.12, 0), vec2(.13, .055), bc * 1.2, .35);
+  ell(p, hc, hr, sol ? vec3(.09, .06, .05) : bc, .45);
+  if (sol) { line(p, vec2(.47, .055), vec2(.57, .015), .03, bc); line(p, vec2(.47, -.055), vec2(.57, -.015), .03, bc); }
+  if (load > 0) ell(p, vec2(.56, 0), vec2(.11, .09), uLoad[load - 1], .25);
+}
+void ladybug(vec2 p, vec2 Sl, float ph) {
+  shadowOf(min(sdE(p - Sl, vec2(-.04, 0), vec2(.42, .36)), sdE(p - Sl, vec2(.3, 0), vec2(.14, .24))), .35);
+  vec3 k = vec3(.04);
+  for (int i = 0; i < 6; i++) {
+    float side = i < 3 ? 1. : -1.; int j = i < 3 ? i : i - 3;
+    vec2 A = vec2(.2 - .16 * float(j), .1 * side);
+    vec2 F = j == 0 ? vec2(.38, .36) : (j == 1 ? vec2(.02, .42) : vec2(-.3, .38));
+    F.x += sin(ph + mod(float(j) + (side > 0. ? 0. : 1.), 2.) * 3.14159) * .07; F.y *= side;
+    line(p, A, F, .03, k);
+  }
+  ell(p, vec2(.42, 0), vec2(.08, .12), k, .3);
+  ell(p, vec2(.3, 0), vec2(.13, .24), vec3(.05), .8);
+  ell(p, vec2(.31, .15), vec2(.05, .055), vec3(.9, .88, .82), .2);
+  ell(p, vec2(.31, -.15), vec2(.05, .055), vec3(.9, .88, .82), .2);
+  float ea = cov(sdE(p, vec2(-.05, 0), vec2(.40, .34)));
+  if (ea > 0.) {
+    vec3 col = shade(p, vec2(-.05, 0), vec2(.40, .34), vec3(.74, .13, .07), 1.);
+    float sp = 0.;
+    sp = max(sp, cov(length(p - vec2(-.02, .18)) - .075)); sp = max(sp, cov(length(p - vec2(-.02, -.18)) - .075));
+    sp = max(sp, cov(length(p - vec2(-.26, .13)) - .065)); sp = max(sp, cov(length(p - vec2(-.26, -.13)) - .065));
+    sp = max(sp, cov(length(p - vec2(.16, .12)) - .055)); sp = max(sp, cov(length(p - vec2(.16, -.12)) - .055));
+    sp = max(sp, cov(length(p - vec2(.2, 0)) - .06));
+    sp = max(sp, cov(abs(p.y) - .01) * step(p.x, .25));
+    col = mix(col, vec3(.04) + (col - vec3(.74, .13, .07) * .6) * .2, sp);
+    over(col, ea);
+  }
+}
+void spider(vec2 p, vec2 Sl, float ph) {
+  shadowOf(min(sdE(p - Sl, vec2(.14, 0), vec2(.14, .11)), sdE(p - Sl, vec2(-.22, 0), vec2(.21, .16))), .3);
+  vec3 lc = vec3(.17, .13, .10);
+  for (int i = 0; i < 8; i++) {
+    float side = i < 4 ? 1. : -1.; int j = i < 4 ? i : i - 4;
+    float an = radians(j == 0 ? 38. : j == 1 ? 72. : j == 2 ? 108. : 146.);
+    float Ln = j == 0 ? .62 : j == 3 ? .6 : .5;
+    vec2 dir = vec2(cos(an), sin(an) * side);
+    vec2 A = vec2(.16 - .045 * float(j), .035 * side);
+    vec2 F = vec2(.12, 0.) + dir * Ln;
+    F.x += sin(ph + mod(float(j) + (side > 0. ? 0. : 1.), 2.) * 3.14159) * .07;
+    vec2 Kn = mix(A, F, .45) + normalize(vec2(dir.x, dir.y)) * .14;
+    line(p, A, Kn, .03, lc); line(p, Kn, F, .02, lc);
+  }
+  float ea = cov(sdE(p, vec2(-.22, 0), vec2(.21, .16)));
+  if (ea > 0.) {
+    vec3 col = shade(p, vec2(-.22, 0), vec2(.21, .16), vec3(.24, .18, .13), .5);
+    float chev = smoothstep(.04, .0, abs(abs(p.y) * 1.3 - fract((p.x + .4) * 6.) * .1)) * step(abs(p.y), .1);
+    col = mix(col, vec3(.48, .40, .30), chev * .6);
+    over(col, ea);
+  }
+  ell(p, vec2(.14, 0), vec2(.14, .11), vec3(.2, .15, .11), .4);
+  ell(p, vec2(.26, .03), vec2(.018, .018), vec3(.02), .9); ell(p, vec2(.26, -.03), vec2(.018, .018), vec3(.02), .9);
+}
+void beetle(vec2 p, vec2 Sl, float ph) {
+  shadowOf(min(sdE(p - Sl, vec2(-.1, 0), vec2(.33, .21)), sdE(p - Sl, vec2(.28, 0), vec2(.12, .17))), .35);
+  vec3 lc = vec3(.06, .05, .04);
+  for (int i = 0; i < 6; i++) {
+    float side = i < 3 ? 1. : -1.; int j = i < 3 ? i : i - 3;
+    vec2 A = vec2(.22 - .14 * float(j), .08 * side);
+    vec2 F = j == 0 ? vec2(.40, .32) : (j == 1 ? vec2(.02, .36) : vec2(-.32, .34));
+    F.x += sin(ph + mod(float(j) + (side > 0. ? 0. : 1.), 2.) * 3.14159) * .08; F.y *= side;
+    vec2 Kn = mix(A, F, .45) + vec2(0., .06 * side);
+    line(p, A, Kn, .04, lc); line(p, Kn, F, .03, lc);
+  }
+  line(p, vec2(.46, .04), vec2(.58, .14), .02, lc); line(p, vec2(.46, -.04), vec2(.58, -.14), .02, lc);
+  ell(p, vec2(.42, 0), vec2(.07, .09), lc, .5);
+  ell(p, vec2(.27, 0), vec2(.11, .17), vec3(.09, .10, .07), 1.);
+  float ea = cov(sdE(p, vec2(-.1, 0), vec2(.33, .21)));
+  if (ea > 0.) {
+    vec3 col = shade(p, vec2(-.1, 0), vec2(.33, .21), vec3(.10, .11, .07), 1.3) + vec3(.0, .04, .02) * (1. - abs(p.y) * 4.);
+    col = mix(col, vec3(.02), cov(abs(p.y) - .008));
+    over(col, ea);
+  }
+}
+void main() {
+  int ty = int(vB.y + .5);
+  float K = ty <= 1 ? 1.9 : ty == 2 ? 1.6 : ty == 3 ? 2.5 : 1.8;
+  vec2 pc = (gl_PointCoord - .5) * K;
+  float ca = cos(vA.x), sa = sin(vA.x);
+  mat2 toL = mat2(ca, -sa, sa, ca);                 // dünya → yerel (baş +x yönünde)
+  vec2 p = toL * pc;
+  PX = 1. / (vA.y * uScale);
+  L3 = normalize(vec3(toL * vec2(-.55, -.75), .8));
+  vec2 Sl = toL * (vec2(1., 1.3) / vA.y);
+  acc = vec4(0.);
+  float touch = fract(vB.z), seed = vB.w;
+  if (ty <= 1) ant(p, Sl, vB.x, touch, seed, ty == 1, int(floor(vB.z)));
+  else if (ty == 2) ladybug(p, Sl, vB.x);
+  else if (ty == 3) spider(p, Sl, vB.x);
+  else beetle(p, Sl, vB.x);
+  if (acc.a < .003) discard;
+  o = acc;
+}`;
+
+// Yiyecek kırıntıları, yapraklar, yağmur damlaları: aA = (x, y, açı, boy), aB = (tür, tohum, saydamlık, yükseklik/yaş)
+const PVS = `#version 300 es
+layout(location = 0) in vec4 aA; layout(location = 1) in vec4 aB;
+uniform vec2 uRes; uniform float uScale, uMaxPt;
+out vec4 vA; out vec4 vB;
+void main() {
+  float ty = aB.x, K = ty < 4.5 ? 1.5 : ty < 5.5 ? 1.25 + 1.6 * aB.w : 1.2;
+  gl_Position = vec4(aA.x / uRes.x * 2. - 1., 1. - aA.y / uRes.y * 2., 0., 1.);
+  gl_PointSize = min(aA.w * K * uScale, uMaxPt);
+  vA = vec4(aA.z, aA.w, K, 0.); vB = aB;
+}`;
+const PFS = `#version 300 es
+precision highp float;
+in vec4 vA; in vec4 vB;
+uniform sampler2D uNoise; uniform float uScale, uT;
+out vec4 o;
+float N(vec2 p, float sc) { return texture(uNoise, p / (sc * 256.)).r; }
+vec4 acc; float PX;
+void over(vec3 c, float a) { acc = vec4(c * a, a) + acc * (1. - a); }
+float cov(float d) { return clamp(.5 - d / PX, 0., 1.); }
+float blob(vec2 p, float s) { float a = atan(p.y, p.x); return length(p) - .42 * (1. + .16 * sin(3. * a + s * 6.28) + .09 * sin(5. * a + s * 17.) + .05 * sin(8. * a + s * 3.)); }
+float sdBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float shape(vec2 p, int ty, float s) {
+  if (ty == 2) return sdBox(p, vec2(.33, .3), .07);
+  if (ty == 3) return blob(p * vec2(.85, 1.1), s);
+  if (ty == 4) return max(length(p) - .46, -(p.y + .02));
+  return blob(p, s);
+}
+float leafSD(vec2 q, float bend, float wf) {
+  float u = clamp(q.x * 2., -1., 1.);
+  q.y -= bend * (1. - u * u) * .5;
+  float hw = .1 * wf * sqrt(max(0., 1. - u * u)) * (1. - .35 * u);
+  return max(abs(q.y) - hw, abs(q.x) - .5);
+}
+void main() {
+  int ty = int(vB.x + .5); float s = vB.y;
+  vec2 pc = (gl_PointCoord - .5) * vA.z;
+  float ca = cos(vA.x), sa = sin(vA.x);
+  mat2 toL = mat2(ca, -sa, sa, ca);
+  vec2 p = toL * pc;
+  PX = 1. / (vA.y * uScale);
+  vec2 Ll = normalize(toL * vec2(-.6, -.8));
+  acc = vec4(0.);
+  if (ty <= 4) {                                        // yiyecek
+    vec2 Sl = toL * (vec2(.9, 1.2) / vA.y + vec2(.04, .05));
+    over(vec3(0), .38 * clamp(.5 - shape(p - Sl, ty, s) / (PX * 2.), 0., 1.));
+    float d = shape(p, ty, s), a = cov(d);
+    if (a > 0.) {
+      float h = clamp(-d / .16, 0., 1.);
+      float lit = 1. + .32 * dot(normalize(p + 1e-4), Ll) * (1. - h) + .08 * h;
+      float n = N(p * vA.y + s * 300., .6);
+      vec3 col;
+      if (ty == 0) { col = mix(vec3(.68, .50, .31), vec3(.86, .79, .63), smoothstep(.1, .55, h)); col *= .9 + .15 * n - .2 * step(.82, n) * h; }
+      else if (ty == 1) { col = vec3(.60, .43, .27) * (.9 + .15 * n); col = mix(col, vec3(.25, .15, .10), step(.74, N(p * vA.y * .7 + s * 99., 1.)) * h); }
+      else if (ty == 2) {
+        float top = sdBox(p - Ll * .06, vec2(.25, .22), .04);
+        col = mix(vec3(.80, .79, .76), vec3(.95, .94, .91), smoothstep(.02, -.02, top));
+        col += step(.93, n) * .08;
+      }
+      else if (ty == 3) {
+        col = mix(vec3(.62, .22, .20), vec3(.80, .50, .44), smoothstep(.2, .9, h) * .7);
+        vec2 g = fract(p * 9. + s) - .5;
+        col = mix(col, vec3(.85, .74, .42), smoothstep(.13, .06, length(g)) * smoothstep(.1, .4, h) * .8);
+      }
+      else { col = mix(vec3(.62, .22, .17), vec3(.90, .85, .68), smoothstep(.43, .38, length(p))); col *= .93 + .1 * n; }
+      over(col * lit, a);
+    }
+  } else if (ty == 5) {                                 // okaliptüs yaprağı (z: yerden yükseklik)
+    float z = vB.w;
+    float wf = z > .001 ? .3 + .7 * abs(cos(uT * 2.6 + s * 20.)) : 1.;
+    float bend = (fract(s * 7.3) - .5) * .35;
+    vec2 Sl = toL * vec2(.7, .9) * (.07 + z * .5);
+    over(vec3(0), (.32 - .14 * z) * clamp(.5 - leafSD(p - Sl, bend, wf) / (PX * (1.6 + z * 14.)), 0., 1.));
+    float d = leafSD(p, bend, wf), a = cov(d);
+    if (abs(p.x + .55) < .07 && abs(p.y) < .012 + PX * .5) a = max(a, .9);
+    if (a > 0.) {
+      float k = fract(s * 13.7);
+      vec3 col = k < .45 ? vec3(.52, .56, .44) : k < .7 ? vec3(.70, .60, .36) : k < .88 ? vec3(.58, .35, .24) : vec3(.46, .50, .38);
+      float u = clamp(p.x * 2., -1., 1.), yy = (p.y - bend * (1. - u * u) * .5) / (.1 * wf);
+      col *= .88 + .14 * N(p * vA.y + s * 70., 1.5) + .12 * yy;
+      col = mix(col, col * 1.22, smoothstep(.2, 0., abs(yy)) * .6);
+      over(col, a);
+    }
+  } else {                                              // yağmur damlası: ıslak leke + halka
+    float age = vB.w, r = length(p);
+    float spot = .45 * (.55 + .45 * min(1., age * 5.));
+    over(vec3(.12, .09, .07), .42 * (1. - smoothstep(.55, 1., age)) * smoothstep(spot, spot - .08, r));
+    float rr = .1 + age * 3.5;
+    over(vec3(1.), .22 * max(0., 1. - age * 6.) * exp(-pow((r - rr) / .05, 2.)));
+  }
+  acc *= vB.z;
+  if (acc.a < .003) discard;
+  o = acc;
+}`;
+
+/* ======================================================================
+   WebGL kurulumu
+   ====================================================================== */
+const cv = document.getElementById('art');
+const gl = cv.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false });
+if (!gl) document.getElementById('nogl').style.display = 'grid';
+function program(fs, vs) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+const PGR = program(FS_GROUND, VS), PM = program(FS_MAIN, VS), PC = program(CFS, CVS), PP = program(PFS, PVS);
+const MAX_PT = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
+const quadVAO = gl.createVertexArray();
+function spriteVAO() {
+  const vao = gl.createVertexArray(), buf = gl.createBuffer();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
+  gl.bindVertexArray(null);
+  return { vao, buf };
+}
+const critV = spriteVAO(), pieceV = spriteVAO();
+function mkTex(unit, filter) {
+  const t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+const texNoise = mkTex(0, gl.LINEAR_MIPMAP_LINEAR), texGround = mkTex(1, gl.NEAREST), texPher = mkTex(2, gl.LINEAR);
+{ // döşenebilir yumuşak gürültü: beyaz gürültü iki kez kutu bulanıklığından geçer, karşıtlığı geri açılır
+  const S = 256, d = new Uint8Array(S * S * 4);
+  for (let c = 0; c < 4; c++) {
+    let a = new Float32Array(S * S).map(Math.random);
+    for (let pass = 0; pass < 2; pass++) {
+      const b = new Float32Array(S * S);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        let s = 0;
+        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) s += a[((y + j + S) % S) * S + (x + i + S) % S];
+        b[y * S + x] = s / 9;
+      }
+      a = b;
+    }
+    let lo = 1, hi = 0; for (const v of a) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    for (let i = 0; i < S * S; i++) d[i * 4 + c] = Math.round((a[i] - lo) / (hi - lo) * 255);
+  }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texNoise);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+}
+const groundFbo = gl.createFramebuffer();
+function bakeGround() {
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texGround);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cv.width, cv.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, groundFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texGround, 0);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.useProgram(PGR.p);
+  gl.uniform1i(PGR.U.uNoise, 0); gl.uniform2f(PGR.U.uSize, cv.width, cv.height); gl.uniform1f(PGR.U.uScale, cv._scale);
+  gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* ======================================================================
+   Dünya
+   ====================================================================== */
+let W = innerWidth, H = innerHeight, RES = 1;
+let icons = [], iconsSeen = false, iconsDirty = false, iconsApplied = false;
+let paused = false;
+const T0 = performance.now();
+let pausedAcc = 0, pauseT0 = 0;
+const nowS = () => (performance.now() - T0 - pausedAcc) / 1000;
+
+let GW = 1, GH = 1, phF = new Float32Array(1), phH = new Float32Array(1), phB = new Uint8Array(2);
+function setGrid() {
+  GW = Math.ceil(W / CELL) + 1; GH = Math.ceil(H / CELL) + 1;
+  phF = new Float32Array(GW * GH); phH = new Float32Array(GW * GH); phB = new Uint8Array(GW * GH * 2);
+}
+const cellOf = (x, y) => { const i = x / CELL | 0, j = y / CELL | 0; return i < 0 || j < 0 || i >= GW || j >= GH ? -1 : j * GW + i; };
+const sense = (f, x, y) => { const c = cellOf(x, y); return c < 0 ? 0 : f[c]; };
+const deposit = (f, x, y, a) => { const c = cellOf(x, y); if (c >= 0) f[c] = Math.min(f[c] + a, 3); };
+
+// ---- Yuva ----
+const nest = { x: 0, y: 0, tx: 0, ty: 0, R: 40, placed: false };
+const rectDist = (x, y, r, pad = 0) => Math.hypot(Math.max(r.x - pad - x, 0, x - (r.x + r.w + pad)), Math.max(r.y - pad - y, 0, y - (r.y + r.h + pad)));
+const clearance = (x, y) => icons.reduce((m, r) => Math.min(m, rectDist(x, y, r, 14)), 400);
+function pickNest(first) {
+  if (!first && clearance(nest.tx, nest.ty) >= 95) return;      // yeri hâlâ boşsa yuva yerinde kalır
+  const px = W * 0.63, py = (H - TASKBAR) * 0.52;
+  let best = null, bs = -1e9;
+  for (let y = 90; y < H - TASKBAR - 80; y += 24) for (let x = 100; x < W - 100; x += 24) {
+    const c = clearance(x, y);
+    const s = Math.min(c, 160) * (c >= 110 ? 1 : 3) - 0.35 * Math.hypot(x - px, y - py) - (first ? 0 : 0.25 * Math.hypot(x - nest.x, y - nest.y));
+    if (s > bs) { bs = s; best = [x, y]; }
+  }
+  if (!best) best = [px, py];
+  [nest.tx, nest.ty] = best;
+  if (first || !nest.placed) { nest.x = nest.tx; nest.y = nest.ty; nest.placed = true; }
+}
+function stepNest(dt) {                                         // yuva yeni yerine yavaşça kayar
+  const dx = nest.tx - nest.x, dy = nest.ty - nest.y, d = Math.hypot(dx, dy);
+  if (d < 0.05) return;
+  const v = Math.min(d, Math.min(12, 1.5 + d * 0.06) * dt);
+  nest.x += dx / d * v; nest.y += dy / d * v;
+}
+
+// ---- Yiyecek kaynakları ----
+let sources = [];
+function makeSource(r, born) {
+  const type = foodType(r.x, r.y), rng = mulberry(Math.round(r.x) * 7919 + Math.round(r.y) * 104729 + 17);
+  const n = 22 + Math.floor(rng() * 8), crumbs = [];
+  for (let i = 0; i < n; i++) {
+    const big = i < 3, u = rng();
+    let x, y;
+    if (big) { x = r.x + r.w * (0.12 + 0.76 * rng()); y = r.y + r.h - 4 + rng() * 10; }
+    else if (u < 0.45) { x = r.x + rng() * r.w; y = r.y + r.h - 3 + rng() * 13; }
+    else if (u < 0.72) { x = r.x + 3 - rng() * 12; y = r.y + r.h * (0.2 + 0.8 * rng()); }
+    else if (u < 0.97) { x = r.x + r.w - 3 + rng() * 12; y = r.y + r.h * (0.2 + 0.8 * rng()); }
+    else { x = r.x + rng() * r.w; y = r.y + 2 - rng() * 8; }
+    crumbs.push({ x, y, ang: rng() * TAU, size: big ? 10 + rng() * 5 : 3 + rng() * 3.5, seed: rng(), a: 0, at: born + i * 0.12 });
+  }
+  const per = 3;
+  return { r, type, crumbs, per, amount: n * per, cap: n * per, min: Math.ceil(n * per / 2), orphan: false, dead: false, known: 0, bow: (rng() - 0.5) * 0.2, seed: rng() };
+}
+const visibleCrumbs = s => Math.min(s.crumbs.length, Math.ceil(s.amount / s.per));
+console.assert(visibleCrumbs({ crumbs: new Array(20), amount: 31, per: 3 }) === 11, 'visible crumbs');
+function takeFood(s) {                                         // kaynak en çok yarıya iner; artık kırıntılar tükenir
+  if (s.dead) return false;
+  if (!s.orphan) { s.amount = Math.max(s.min, s.amount - 1); return true; }
+  if (--s.amount <= 0) s.dead = true;
+  return true;
+}
+function orphanize(s) {                                          // simge gitti: birkaç kırıntı kalır, karıncalar onları bitirir
+  s.orphan = true;
+  const keep = Math.min(5, s.crumbs.length);
+  s.crumbs = s.crumbs.slice(3, 3 + keep).concat(s.crumbs.slice(0, 3).map(c => Object.assign(c, { fade: true })), s.crumbs.slice(3 + keep).map(c => Object.assign(c, { fade: true })));
+  s.per = 2; s.amount = keep * 2;
+}
+function applyIcons(first) {
+  const t = nowS(), live = sources.filter(s => !s.orphan), next = [];
+  for (const r of icons) {
+    const m = live.find(s => !s.taken && Math.abs(s.r.x - r.x) < 2 && Math.abs(s.r.y - r.y) < 2 && Math.abs(s.r.w - r.w) < 2 && Math.abs(s.r.h - r.h) < 2);
+    if (m) { m.taken = true; m.r = r; next.push(m); }
+    else { const s = makeSource(r, first ? -1e9 : t + 0.3); if (first) { s.crumbs.forEach(c => c.a = 1); s.known = 0.6; } next.push(s); }   // açılışta koloni simgeleri çoktan biliyor
+  }
+  for (const s of live) { if (!s.taken) { orphanize(s); next.push(s); } delete s.taken; }
+  for (const s of sources) if (s.orphan && !next.includes(s)) next.push(s);
+  next.forEach(s => delete s.taken);
+  sources = next;
+  pickNest(first);
+}
+function stepSources(dt, t) {
+  for (const s of sources) {
+    if (!s.orphan) s.amount = Math.min(s.cap, s.amount + dt / 6);    // yarıdan doluya birkaç dakikada
+    s.known *= Math.exp(-dt / 120);
+    const vis = visibleCrumbs(s);
+    s.crumbs.forEach((c, i) => {
+      const want = !c.fade && t >= c.at && i < vis ? 1 : 0;
+      c.a += clamp(want - c.a, -dt * 1.2, dt * 0.8);
+    });
+  }
+  sources = sources.filter(s => !(s.dead && s.crumbs.every(c => c.a <= 0)));
+}
+
+// ---- Karıncalar ----
+const IN = 0, OUT = 1, GO = 2, HOME = 3, PATROL = 5, CHASE = 6;
+let ants = [];
+function makeAnts(n) {
+  const old = ants;
+  ants = [];
+  for (let i = 0; i < n; i++) {
+    const sol = i % 20 === 7;
+    if (old[i]) old[i].retire = false;
+    ants.push(old[i] || { x: nest.x, y: nest.y, a: rand(0, TAU), sp: rand(0.85, 1.15), len: sol ? 13.5 : rand(10.2, 11.8), sol,
+      st: IN, t: rand(0, 25), load: 0, src: null, cx: 0, cy: 0, dist: 0, phase: rand(0, TAU), pause: 0, cool: 0, touch: 0,
+      wob: rand(0, 100), bias: rand(-0.05, 0.05), search: 0, give: rand(50, 120), smell: 0, tgt: null, from: null, rich: 0 });
+  }
+  for (let i = n; i < old.length; i++) if (old[i].st !== IN) { const a = old[i]; a.retire = true; ants.push(a); }   // fazlası yuvaya dönüp kaybolur
+}
+let rainK = 0, wet = 0, nightK = 0;
+const visitors = [], leaves = [], drops = [];
+
+function steer(ant, want, rate, dt) { ant.a += clamp(wrapA(want - ant.a), -rate * dt, rate * dt); }
+function nearestSource(x, y, R) {
+  let best = null, bd = R;
+  for (const s of sources) { if (s.dead) continue; const d = rectDist(x, y, s.r, 16); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+function aimCrumb(ant, s) {
+  const vis = visibleCrumbs(s), list = s.crumbs.filter((c, i) => i < Math.max(1, vis) && !c.fade);
+  const c = list.length ? list[Math.floor(Math.random() * list.length)] : s.crumbs[0];
+  ant.src = s; ant.cx = c.x + rand(-2, 2); ant.cy = c.y + rand(-2, 2); ant.st = GO;
+}
+function goHome(ant) { ant.st = HOME; ant.dist = 0; }
+// Koloninin bildiği kaynaklar: yükle dönen karınca bilinirliği artırır, zamanla söner. Çıkan karıncanın %15'i keşfe çıkar
+function chooseSource() {
+  let sum = 0;
+  for (const s of sources) if (!s.dead) sum += s.known * (0.4 + s.amount / s.cap);
+  if (sum < 0.05 || Math.random() < 0.15) return null;
+  let r = Math.random() * sum;
+  for (const s of sources) if (!s.dead && (r -= s.known * (0.4 + s.amount / s.cap)) <= 0) return s;
+  return null;
+}
+// Yuvadan kaynağa hafif kavisli yol: gidiş ve dönüş aynı eğriyi izler, yuva kayınca eğri de kayar
+function pathAim(a, s, out) {
+  const bx = s.r.x + s.r.w / 2, by = s.r.y + s.r.h * 0.6, L = Math.hypot(bx - nest.x, by - nest.y) || 1;
+  const ux = (bx - nest.x) / L, uy = (by - nest.y) / L;
+  let u = clamp(((a.x - nest.x) * ux + (a.y - nest.y) * uy) / L, 0, 1);
+  u = clamp(u + (out ? 50 : -50) / L, 0, 1);
+  const off = Math.sin(u * Math.PI) * s.bow * L + Math.sin(u * Math.PI * 3 + s.seed * 6) * Math.min(L, 600) * 0.02 * Math.sin(u * Math.PI);
+  return Math.atan2(nest.y + uy * u * L + ux * off - a.y, nest.x + ux * u * L - uy * off - a.x);
+}
+// Yana bakan iki duyargayla en yoğun ize yanaşır: aynı kaynağa gidenler tek şeritte toplanır
+function lane(a, dt, k) {
+  const sd = 14, ca = 0.5;
+  const fL = sense(phF, a.x + Math.cos(a.a - ca) * sd, a.y + Math.sin(a.a - ca) * sd);
+  const fR = sense(phF, a.x + Math.cos(a.a + ca) * sd, a.y + Math.sin(a.a + ca) * sd);
+  if (Math.abs(fL - fR) > 0.02 + 0.1 * Math.max(fL, fR)) a.a += (fL > fR ? -1 : 1) * k * dt;
+}
+
+function stepAnts(dt, t) {
+  const slow = 1 - 0.4 * nightK, rain = rainK > 0.05;
+  const kf = Math.exp(-dt / (rain ? 5 : 40)), kh = Math.exp(-dt / (rain ? 5 : 22));
+  for (let i = 0; i < phF.length; i++) { phF[i] *= kf; phH[i] *= kh; }
+  // Yuvadan çıkış: etkin karınca sayısı gece yarıya iner, yağmurda sıfırlanır
+  const target = rain ? 0 : Math.round(COUNTS[P.count] * (1 - 0.5 * nightK));
+  let active = 0;
+  for (const a of ants) if (a.st !== IN) active++;
+  let emit = dt * 10;
+  for (const a of ants) {
+    if (a.st !== IN) continue;
+    a.t -= dt;
+    if (a.retire || a.t > 0 || emit < 1 || active >= target) continue;
+    emit--; active++;
+    a.x = nest.x + rand(-2, 2); a.y = nest.y + rand(-2, 2); a.a = rand(0, TAU); a.dist = 0; a.search = 0; a.give = rand(70, 160); a.dir = rand(0, TAU);
+    a.tgt = a.sol ? null : chooseSource();
+    a.st = a.sol ? PATROL : OUT; a.t = a.sol ? rand(60, 140) : 0;
+  }
+  const tooMany = active > target + 5;
+  // karşılaşma için kaba ızgara
+  const HC = 12, hw = Math.ceil(W / HC) + 1, hash = new Map();
+  for (const a of ants) if (a.st !== IN) { const k = (a.y / HC | 0) * hw + (a.x / HC | 0); let b = hash.get(k); if (!b) hash.set(k, b = []); b.push(a); }
+  const vis = visitors[0];
+  for (const a of ants) {
+    if (a.st === IN) continue;
+    a.touch = Math.max(0, a.touch - dt * 1.5); a.cool -= dt;
+    if (a.pause > 0) { a.pause -= dt; continue; }
+    let v = SPEED * a.sp * slow * (rain ? 1.4 : 1) * (a.load ? 0.85 : 1);
+    const dn = Math.hypot(nest.x - a.x, nest.y - a.y), toNest = Math.atan2(nest.y - a.y, nest.x - a.x);
+    const wander = (Math.random() - 0.5) * 3 + Math.sin(t * 0.13 + a.wob) * 0.25;   // ilişkili rastgele yürüyüş: uzağa açılır, daire çizmez
+    if ((rain || tooMany || a.retire) && (a.st === OUT || a.st === GO || a.st === PATROL || a.st === CHASE)) goHome(a);
+    if (a.st === OUT) {
+      a.search += dt;
+      if (a.search > a.give) goHome(a);
+      const s = a.tgt;
+      if (s && s.dead) a.tgt = null;                             // kaynak tükendi: şaşırır, çevrede arar
+      if (s && !s.dead) {                                         // bilinen kaynağa gider, yolun izine yanaşır
+        a.a += wander * dt * 0.4;
+        steer(a, pathAim(a, s, true) + a.bias, 1.3, dt);
+        lane(a, dt, 2.4);
+      } else {
+        a.a += wander * dt * 1.1;
+        steer(a, dn < 140 ? toNest + Math.PI : a.dir, dn < 140 ? 0.8 : 0.35, dt);   // keşifçi: seçtiği yöne açılır
+      }
+      deposit(phH, a.x, a.y, dt * Math.exp(-a.dist / 500));
+      if ((a.smell -= dt) <= 0) {
+        a.smell = 0.3;
+        const s = nearestSource(a.x, a.y, 34);
+        if (s) aimCrumb(a, s);
+      }
+    } else if (a.st === GO) {
+      const s = a.src;
+      if (!s || s.dead) { a.st = OUT; a.src = null; }
+      else {
+        const d = Math.hypot(a.cx - a.x, a.cy - a.y);
+        steer(a, Math.atan2(a.cy - a.y, a.cx - a.x), 5, dt);
+        v *= clamp(d / 8, 0.35, 1);
+        if (d < 2.5) {
+          if (takeFood(s)) { a.from = s; a.rich = s.orphan ? 0.3 : s.amount / s.cap; a.load = s.type + 1; a.pause = rand(0.4, 0.8); a.a += Math.PI + rand(-0.5, 0.5); goHome(a); }
+          else { a.st = OUT; }
+          a.src = null;
+        }
+      }
+    } else if (a.st === HOME) {
+      const bias = a.bias + Math.sin(t * 0.3 + a.wob) * 0.05;
+      steer(a, (a.load && a.from ? pathAim(a, a.from, false) : toNest) + bias, 2.6, dt);
+      if (a.load) {                                         // dolu dönüşte şeride yapışır
+        lane(a, dt, 2.2);
+        deposit(phF, a.x, a.y, dt * (0.5 + 0.5 * a.rich) * Math.exp(-a.dist / 1200));
+      }
+      if (dn < 5 && a.load && a.from) a.from.known = Math.min(1, a.from.known + 0.2 * (0.4 + a.rich));   // yuvaya haber taşır
+      if (dn < 5) { a.st = IN; a.load = 0; a.t = rand(3, 12) + nightK * rand(10, 40); }
+    } else if (a.st === PATROL) {
+      a.t -= dt;
+      if (a.t <= 0) goHome(a);
+      a.a += wander * dt * 1.4;
+      if (dn > 170) steer(a, toNest, 1.5, dt);
+      v *= 0.75;
+      if (vis && Math.hypot(vis.x - a.x, vis.y - a.y) < 230) a.st = CHASE;
+    } else if (a.st === CHASE) {
+      if (!vis) a.st = PATROL;
+      else {
+        const d = Math.hypot(vis.x - a.x, vis.y - a.y), to = Math.atan2(vis.y - a.y, vis.x - a.x);
+        if (d < 18) { vis.flee = true; steer(a, to + 1.3, 4, dt); v *= 0.6; }
+        else steer(a, to, 4, dt);
+        v *= 1.35;
+        if (d > 320) a.st = PATROL;
+      }
+    }
+    // ziyaretçiden ve yere düşmüş yapraklardan kaçınma
+    if (vis && !a.sol) {
+      const dx = a.x - vis.x, dy = a.y - vis.y, d = Math.hypot(dx, dy);
+      if (d < vis.len * 1.4) steer(a, Math.atan2(dy, dx), 4, dt);
+    }
+    for (const L of leaves) {
+      if (L.z > 0) continue;
+      const dx = a.x - L.x, dy = a.y - L.y, d = Math.hypot(dx, dy), R = L.len * 0.42 + 3;
+      if (d < R && d > 0.01) {
+        const out = Math.atan2(dy, dx);
+        const tang = out + (wrapA(a.a - out) > 0 ? Math.PI / 2 : -Math.PI / 2);
+        steer(a, d < R * 0.7 ? out : tang, 6, dt);
+      }
+    }
+    // kenarlar
+    const m = 6;
+    if (a.x < m || a.x > W - m || a.y < m || a.y > H - m) steer(a, Math.atan2(H / 2 - a.y, W / 2 - a.x), 6, dt);
+    const step = v * dt;
+    a.x = clamp(a.x + Math.cos(a.a) * step, 1, W - 1); a.y = clamp(a.y + Math.sin(a.a) * step, 1, H - 1);
+    a.dist += step;
+    a.phase = (a.phase + step / (a.len * 0.5) * Math.PI) % TAU;
+  }
+  // karşılaşma: karşı yönden gelen iki karınca arada bir antenleşir
+  for (const b of hash.values()) {
+    for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+      const p = b[i], q = b[j];
+      if (p.pause > 0 || q.pause > 0 || p.cool > 0 || q.cool > 0) continue;
+      if (Math.abs(p.x - q.x) > 5 || Math.abs(p.y - q.y) > 5 || Math.cos(p.a - q.a) > -0.5) continue;
+      p.cool = q.cool = rand(3, 6);
+      if (Math.random() > 0.3) continue;
+      p.pause = q.pause = rand(0.4, 0.7); p.touch = q.touch = 0.99;
+    }
+  }
+  ants = ants.filter(a => !(a.retire && a.st === IN));
+}
+
+// ---- Ziyaretçiler, yapraklar, yağmur ----
+let nextVisitor = 0, nextLeaf = 0, nextRain = 0, rainEnd = -1;
+function spawnVisitor(t) {
+  const type = [2, 3, 4][Math.floor(Math.random() * 3)], len = { 2: 13, 3: 21, 4: 17 }[type];
+  const side = Math.floor(Math.random() * 4), m = 30;
+  const x = side === 0 ? -m : side === 1 ? W + m : rand(0.15, 0.85) * W, y = side === 2 ? -m : side === 3 ? H - TASKBAR + m : rand(0.15, 0.8) * (H - TASKBAR);
+  visitors.push({ type, len, x, y, a: Math.atan2((H - TASKBAR) / 2 + rand(-200, 200) - y, W / 2 + rand(-300, 300) - x), phase: 0, flee: false, born: t,
+    sp: { 2: 14, 3: 40, 4: 22 }[type], wob: rand(0, 100) });
+}
+function stepVisitors(dt, t) {
+  if (!visitors.length && t > nextVisitor && rainK < 0.05) { if (nextVisitor) spawnVisitor(t); nextVisitor = t + rand(70, 160) * (1 + nightK); }
+  for (const v of visitors) {
+    let sp = v.sp * (1 - 0.3 * nightK);
+    if (v.type === 3) sp *= Math.max(0, Math.sin(t * 1.7 + v.wob)) * 1.8;          // örümcek: atılıp durur
+    if (v.flee) { sp = v.sp * 2.4 + 20; v.a += clamp(wrapA(Math.atan2(v.y - nest.y, v.x - nest.x) - v.a), -2 * dt, 2 * dt); }
+    else v.a += Math.sin(t * 0.5 + v.wob) * 0.3 * dt;
+    v.x += Math.cos(v.a) * sp * dt; v.y += Math.sin(v.a) * sp * dt;
+    v.phase = (v.phase + sp * dt / (v.len * 0.4) * Math.PI) % TAU;
+    if (t - v.born > 4 && (v.x < -60 || v.x > W + 60 || v.y < -60 || v.y > H + 60)) v.gone = true;
+  }
+  for (let i = visitors.length - 1; i >= 0; i--) if (visitors[i].gone) visitors.splice(i, 1);
+}
+function stepLeaves(dt, t) {
+  if (t > nextLeaf) {
+    if (nextLeaf && rainK < 0.5) {
+      const x = rand(0.05, 0.95) * W, y = rand(0.05, 0.85) * (H - TASKBAR);
+      leaves.push({ x, y, a: rand(0, TAU), len: rand(32, 48), z: 1, dur: rand(5, 8), seed: Math.random(), life: rand(240, 480), alpha: 0, vx: rand(-14, 14), vy: rand(-6, 10) });
+    }
+    nextLeaf = t + rand(45, 110);
+  }
+  for (const L of leaves) {
+    if (L.z > 0) {
+      L.z = Math.max(0, L.z - dt / L.dur);
+      L.alpha = Math.min(1, L.alpha + dt * 1.5);
+      L.x += (L.vx + Math.sin(t * 1.9 + L.seed * 50) * 18) * dt * L.z; L.y += L.vy * dt * L.z; L.a += Math.sin(t * 1.3 + L.seed * 9) * 1.2 * dt * L.z;
+    } else {
+      L.life -= dt;
+      if (L.life < 20) L.alpha = Math.max(0, L.life / 20);
+    }
+  }
+  for (let i = leaves.length - 1; i >= 0; i--) if (leaves[i].life <= 0) leaves.splice(i, 1);
+  while (leaves.filter(L => L.z === 0).length > 6) leaves.splice(leaves.findIndex(L => L.z === 0), 1);
+}
+function stepRain(dt, t) {                                       // çok seyrek, kısa sağanak
+  if (!nextRain) nextRain = t + (QS.has('rain') ? 3 : rand(20, 45) * 60);
+  if (t > nextRain && rainEnd < 0) rainEnd = t + rand(50, 100);
+  const on = rainEnd > 0 && t < rainEnd;
+  if (rainEnd > 0 && t >= rainEnd) { rainEnd = -1; nextRain = t + rand(60, 150) * 60; }
+  rainK = clamp(rainK + (on ? dt / 8 : -dt / 10), 0, 1);
+  wet = wet + ((rainK * 0.9) - wet) * Math.min(1, dt * (rainK * 0.9 > wet ? 0.3 : 0.025));
+  let n = rainK * 70 * dt * (W * H / 2e6);
+  while (n > 0 && drops.length < 500) { if (Math.random() < n) drops.push({ x: rand(0, W), y: rand(0, H), age: 0, size: rand(6, 10), seed: Math.random() }); n -= 1; }
+  for (const d of drops) d.age += dt / 7;
+  for (let i = drops.length - 1; i >= 0; i--) if (drops[i].age >= 1) drops.splice(i, 1);
+  if (window.flowersRain && (frameN % 15 === 0)) window.flowersRain(rainK);
+}
+
+/* ======================================================================
+   Kurulum, ısınma, ana döngü
+   ====================================================================== */
+let geomReady = false, frameN = 0;
+function sizeCanvas() {
+  const scale = PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, P.quality) * RES;
+  cv.width = Math.max(1, Math.round(W * scale)); cv.height = Math.max(1, Math.round(H * scale)); cv._scale = scale;
+  bakeGround();
+}
+function initGeometry() {
+  setGrid();
+  sizeCanvas();
+  geomReady = true;
+  if (iconsSeen) { iconsDirty = true; iconsApplied = false; }
+}
+// Açılışta koloni ~80 sn önceden çalıştırılır: yollar hazır görünür (en çok 0,6 sn işlem)
+function warmUp() {
+  const t0 = performance.now();
+  for (let k = 0; k < 800 && performance.now() - t0 < 600; k++) {
+    const t = -80 + k * 0.1;
+    stepSources(0.1, t); stepAnts(0.1, t);
+  }
+}
+let lastT = 0;
+function frame(now) {
+  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }
+  requestAnimationFrame(frame);
+  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now;
+  if (!geomReady) initGeometry();
+  const t = nowS();
+  if (iconsDirty) {
+    iconsDirty = false;
+    applyIcons(!iconsApplied);
+    if (!iconsApplied) { makeAnts(COUNTS[P.count]); warmUp(); }
+    iconsApplied = true;
+  }
+  if (!iconsApplied) return;
+  nightK += ((window.flowersPhase === 3 ? 1 : 0) - nightK) * Math.min(1, dt * 0.2);
+  stepNest(dt); stepRain(dt, t); stepSources(dt, t); stepAnts(dt, t); stepVisitors(dt, t); stepLeaves(dt, t);
+  if (frameN % 2 === 0) uploadPher();
+  draw(t);
+  frameN++;
+}
+function uploadPher() {
+  for (let i = 0; i < phF.length; i++) { phB[i * 2] = Math.min(255, phF[i] * 60); phB[i * 2 + 1] = Math.min(255, phH[i] * 20); }
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texPher);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, GW, GH, 0, gl.RG, gl.UNSIGNED_BYTE, phB);
+}
+let critData = new Float32Array(8 * 64), pieceData = new Float32Array(8 * 256);
+function grow(buf, n) { if (buf.length >= n * 8) return buf; const b = new Float32Array(n * 16); return b; }
+function draw(t) {
+  // sprite verisi: önce yerdekiler, sonra karıncalar, en son düşen yapraklar
+  let np = 0;
+  const nCr = sources.reduce((s, x) => s + x.crumbs.length, 0);
+  pieceData = grow(pieceData, nCr + leaves.length + drops.length + 4);
+  const P8 = (x, y, ang, size, ty, seed, al, z) => { pieceData.set([x, y, ang, size, ty, seed, al, z], np * 8); np++; };
+  for (const s of sources) for (const c of s.crumbs) if (c.a > 0.01) P8(c.x, c.y, c.ang, c.size, s.type, c.seed, c.a, 0);
+  for (const d of drops) P8(d.x, d.y, 0, d.size, 6, d.seed, 1, d.age);
+  for (const L of leaves) if (L.z === 0) P8(L.x, L.y, L.a, L.len, 5, L.seed, L.alpha, 0);
+  const nGround = np;
+  for (const L of leaves) if (L.z > 0) P8(L.x, L.y, L.a, L.len * (1 + L.z * 0.6), 5, L.seed, L.alpha, L.z);
+  let nc = 0;
+  critData = grow(critData, ants.length + visitors.length);
+  for (const a of ants) {
+    if (a.st === IN) continue;
+    critData.set([a.x, a.y, a.a, a.len, a.phase, a.sol ? 1 : 0, a.load + Math.min(a.touch, 0.99), a.wob % 1], nc * 8); nc++;
+  }
+  for (const v of visitors) { critData.set([v.x, v.y, v.a, v.len, v.phase, v.type, 0, v.wob % 1], nc * 8); nc++; }
+
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.disable(gl.BLEND);
+  gl.useProgram(PM.p);
+  const U = PM.U;
+  gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uGround, 1); gl.uniform1i(U.uPher, 2);
+  gl.uniform2f(U.uSize, cv.width, cv.height); gl.uniform2f(U.uGrid, GW, GH);
+  gl.uniform1f(U.uScale, cv._scale); gl.uniform1f(U.uCell, CELL); gl.uniform1f(U.uT, t % 3600); gl.uniform1f(U.uWet, wet);
+  gl.uniform3f(U.uNest, nest.x, nest.y, nest.R);
+  gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const sprites = (prog, vao, data, n, from, count) => {
+    if (!count) return;
+    gl.useProgram(prog.p);
+    gl.uniform2f(prog.U.uRes, W, H); gl.uniform1f(prog.U.uScale, cv._scale); gl.uniform1f(prog.U.uMaxPt, MAX_PT); gl.uniform1f(prog.U.uT, t % 3600);
+    if (prog.U.uNoise) gl.uniform1i(prog.U.uNoise, 0);
+    if (prog.U.uLoad) gl.uniform3fv(prog.U.uLoad, LOAD_COL.flat());
+    gl.bindVertexArray(vao.vao); gl.bindBuffer(gl.ARRAY_BUFFER, vao.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n * 8), gl.DYNAMIC_DRAW);
+    gl.drawArrays(gl.POINTS, from, count);
+  };
+  sprites(PP, pieceV, pieceData, np, 0, nGround);
+  sprites(PC, critV, critData, nc, 0, nc);
+  if (np > nGround) { gl.useProgram(PP.p); gl.bindVertexArray(pieceV.vao); gl.drawArrays(gl.POINTS, nGround, np - nGround); }
+  gl.disable(gl.BLEND);
+}
+
+function resize() {
+  W = innerWidth; H = innerHeight;
+  geomReady = false;
+}
+let resizeT = 0;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 100); });
+flowersDaylight(P.time);
+startHostedMode();
+requestAnimationFrame(frame);
+
+/* ======================================================================
+   Barındırılan mod (ana program ya da ayar penceresi önizlemesi)
+   iletiler: icons / settings / reset / pause
+   ====================================================================== */
+function applySettings(v) {
+  flowersSun(v.sun);
+  if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; if (geomReady) sizeCanvas(); }
+  if (typeof v.fps === 'number') P.fps = v.fps;
+  if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
+  let count = false;
+  for (const k in v) {
+    if (!SLIDERS.includes(k) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    P[k] = v[k];
+    if (k === 'count') count = true;
+  }
+  if (count && iconsApplied) makeAnts(COUNTS[P.count]);            // yeni karıncalar yuvadan çıkar, fazlası yuvaya döner
+  flowersDaylight(P.time);
+}
+function drawGhosts() {
+  const box = document.getElementById('ghosts');
+  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+}
+function startHostedMode() {
+  if (PREVIEW) {
+    document.body.classList.add('preview');
+    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
+  }
+  icons = [];
+  const handle = m => {
+    if (m.t === 'pause') {
+      const was = paused; paused = PREVIEW ? false : m.v;
+      if (paused && !was) pauseT0 = performance.now(); else if (!paused && was) pausedAcc += performance.now() - pauseT0;
+      return;
+    }
+    if (m.t === 'settings') { applySettings(m.v || {}); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;
+    icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true; iconsDirty = true;
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) {                                     // tarayıcıda doğrudan açıldı: boş masaüstü ile başla (?demo=1: örnek simgeler)
+    if (QS.has('demo')) { for (let i = 0; i < 7; i++) icons.push({ x: 26, y: 24 + i * 108, w: 76, h: 90 }); icons.push({ x: W - 110, y: 40, w: 76, h: 90 }, { x: W - 110, y: 150, w: 76, h: 90 }, { x: W * 0.30, y: H - 190, w: 76, h: 90 }, { x: W * 0.36, y: H - 190, w: 76, h: 90 }); }
+    iconsSeen = true; iconsDirty = true;
+    return;
+  }
+  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
+  host.postMessage('ready');
+}
+</script>
+</body>
+</html>

@@ -434,6 +434,49 @@
       ]
     },
     {
+      "id": "ants",
+      "name": "Australian Ants",
+      "desc": "A colony of black ants on dry Australian soil seen from above: every icon becomes a bit of food, foragers find it and wear curving trails to their mound, the busiest icons get the thickest lanes; when you move an icon the old trail fades and a new one is found, with ladybirds, spiders and beetles passing by, falling eucalyptus leaves and the odd shower",
+      "page": "ants.html",
+      "status": "ready",
+      "thumb": "url(thumbs/ants.webp?v=1763033105) center / cover no-repeat, radial-gradient(circle at 66% 48%, #d8c09a 0%, #b89a74 5%, #a3876a 12%, #8f7458 60%)",
+      "groups": [
+        {
+          "name": "Appearance",
+          "params": [
+            {
+              "key": "time",
+              "label": "Light",
+              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark. At night half the colony stays in the nest and the rest slow down",
+              "options": [
+                "Auto",
+                "Day",
+                "Evening",
+                "Night"
+              ],
+              "default": 0
+            }
+          ]
+        },
+        {
+          "name": "Colony",
+          "params": [
+            {
+              "key": "count",
+              "label": "Ants",
+              "hint": "How many ants live in the colony: 150, 300 or 600. About one in twenty is a big-headed soldier",
+              "options": [
+                "Few",
+                "Normal",
+                "Many"
+              ],
+              "default": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "snowmountain",
       "name": "Swiss Alps",
       "desc": "Snowy peaks, pines and a frozen lake",
