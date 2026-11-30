@@ -89,5 +89,15 @@
       "Volcano: lava ponds are smaller and spread only downhill; lava no longer grows uphill",
       "Dotted shadow trails behind rocks fixed"
     ]
+  },
+  "0.2.13": {
+    "tr": [
+      "Volkan: lav varmadan yolun çizilip parlaması giderildi; akıntılar dallanıp kısa loblar atıyor",
+      "Tema açıldıktan 3 sn sonra patlar; lav ağır, kabuklu, küt uçlu ilerler; daha gerçekçi fıskiye ve sıçrantılar"
+    ],
+    "en": [
+      "Volcano: paths no longer appear and glow before the lava gets there; flows now branch and bud short lobes",
+      "Erupts 3 s after the theme opens; lava moves heavy, crusted, with blunt fronts; more realistic fountain and spatter"
+    ]
   }
 }
