@@ -139,5 +139,13 @@
       "Volcano: thin branches no longer look like orange liquid; dark crust, moving glowing seams and an incandescent advancing toe",
       "Realistic crater lake: black plates drifting from an upwelling to the shore, red cracks and a glowing shoreline; square blocks at the lake edge fixed"
     ]
+  },
+  "0.2.18": {
+    "tr": [
+      "Volkan: soğuyan akıntılar artık geri akıyormuş gibi görünmüyor (kararma uçtan kratere yürümüyor)"
+    ],
+    "en": [
+      "Volcano: cooling flows no longer look like they run backwards (darkening no longer creeps from the tip to the crater)"
+    ]
   }
 }

@@ -579,7 +579,7 @@ function rasterizeLava(nowS) {
       const nxv = -p.dy, nyv = p.dx, R = hw + CELL * 1.2;
       const gx0 = Math.max(0, Math.floor((p.x - R) / CELL)), gx1 = Math.min(GW - 1, Math.ceil((p.x + R) / CELL));
       const gy0 = Math.max(0, Math.floor((p.y - R) / CELL)), gy1 = Math.min(GH - 1, Math.ceil((p.y + R) / CELL));
-      const tArr = st.arrAbs[i] - epoch, tCool = st.tEnd + 30 * (1 - clamp((st.arrAbs[i] - st.t0) / 300, 0, 1)) - epoch;   // besleme kesilince ince uç önce, kaynağa yakın kalın kanal en son kararır
+      const tArr = st.arrAbs[i] - epoch, tCool = st.tEnd - epoch;   // besleme kesilince akıntı boyunca aynı anda soğur (uçtan kratere yürüyen kararma lavı geri akıyormuş gibi gösteriyordu); ince kısımlar ve kenarlar gölgelendiricide yine önce kararır
       let tTube = NONE; for (const tb of st.tubes) if (i >= tb.iA && i <= tb.iB) tTube = tb.t - epoch + Math.max(0, 14 - Math.min(i - tb.iA, tb.iB - i)) * 2.2;
       for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
         const cx = (gx + 0.5) * CELL - p.x, cy = (gy + 0.5) * CELL - p.y;
