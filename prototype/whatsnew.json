@@ -185,5 +185,13 @@
       "Volcano: the crust pattern on cooling lava no longer slides backwards; lava moves slow and heavy, always away from the crater",
       "Glitches at the advancing tip, pixelated edges on cooled lava and leftover round blobs fixed"
     ]
+  },
+  "0.2.23": {
+    "tr": [
+      "Volkan: kuruyan lavda kalan yuvarlak turuncu lekeler (lav tüpü gökpencereleri) tamamen kaldırıldı"
+    ],
+    "en": [
+      "Volcano: round orange spots left on cooled lava (lava tube skylights) removed entirely"
+    ]
   }
 }
