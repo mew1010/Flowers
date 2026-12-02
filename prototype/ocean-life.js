@@ -339,9 +339,14 @@
     let threat = null;
     for (const p of predators()) if (Math.hypot(p.x - o.x, p.y - o.y) < (p.big ? 190 : 140)) { threat = p; break; }
     o.ball += ((threat ? 1 : 0) - o.ball) * Math.min(1, dt * 1.6);     // tehditte sürü topaklaşır
+    o.look = 90 * (1 + o.ball);                        // kaçarken hızlı: dönüş yarıçapı büyür, kıyıyı daha erken görmeli
     steer(o, dt, o.sp.lo, o.sp.hi || Infinity, 0.5, threat);
-    const v = o.v * (1 + o.ball * 1.1);
+    const v = o.v * (1 + o.ball * 1.1), px0 = o.x, py0 = o.y;
     o.x += Math.cos(o.h) * v * dt; o.y += Math.sin(o.h) * v * dt;
+    if (depth(o.x, o.y) < o.sp.lo * 0.5) {             // yine de kıyıya girdiyse adımı geri al ve denize çevir
+      o.x = px0; o.y = py0; o.steerT = 1; o.away = 1; o.edge = false;
+      o.h = Math.atan2(depth(o.x, o.y + 10) - depth(o.x, o.y - 10), depth(o.x + 10, o.y) - depth(o.x - 10, o.y));
+    }
     o.flashT = Math.max(0, o.flashT - dt);
     if (o.sp.flash && Math.abs(o.w) > 0.28 && o.flashT <= 0 && Math.random() < 0.02) o.flashT = 0.5;   // dönerken gümüş parıltı
     const c = Math.cos(o.h), s = Math.sin(o.h), shrink = 1 - 0.5 * o.ball, breath = 1 + 0.12 * Math.sin(T * 0.7 + o.wander);
@@ -351,7 +356,8 @@
       f.ox = clamp(f.ox, -1, 1); f.oy = clamp(f.oy, -1, 1);
       const r = Math.hypot(f.ox, f.oy); const k = r > 1 ? 1 / r : 1;
       const lx = f.ox * k * o.rx * shrink * breath * 0.5, ly = f.oy * k * o.ry * shrink * breath * 0.5;
-      const tx = o.x + c * lx - s * ly, ty = o.y + s * lx + c * ly;
+      let tx = o.x + c * lx - s * ly, ty = o.y + s * lx + c * ly;
+      for (let i = 0; i < 4 && depth(tx, ty) < 12; i++) { tx = (tx + o.x) / 2; ty = (ty + o.y) / 2; }   // kıyıya düşen balık sürü merkezine yaklaşır
       const px = f.x, py = f.y; const kk = 1 - Math.exp(-dt * 2.6 * f.lag);
       f.x += (tx - f.x) * kk; f.y += (ty - f.y) * kk;
       const mvx = f.x - px, mvy = f.y - py;
@@ -606,7 +612,7 @@
     }
   };
   let syncT = 0;
-  window.__ol = () => ({ shark: sharks.map(o => [o.x | 0, o.y | 0]), oct: octopi.map(o => [o.x | 0, o.y | 0]), boat: boats.map(o => [o.x | 0, o.y | 0, o.stage]) });   // deneme için
+  window.__ol = () => ({ shark: sharks.map(o => [o.x | 0, o.y | 0]), oct: octopi.map(o => [o.x | 0, o.y | 0]), boat: boats.map(o => [o.x | 0, o.y | 0, o.stage]), land: schools.reduce((n, o) => n + o.fish.filter(f => depth(f.x, f.y) < 0).length, 0) });   // deneme için
   // Tehdit listesi: köpek balığı ve yunus değil, yalnız köpek balıkları sürüleri ürkütür (balina köpekbalığı zararsız)
   window.OceanLife = api;
 })();

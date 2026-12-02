@@ -958,7 +958,7 @@ const apart = (list, x, y, d) => list.every(o => Math.hypot(o.x - x, o.y - y) > 
 // Açık suda yön: kendi derinlik kuşağından ya da ekrandan çıkacaksa geri döner, tehditten kaçar, yoksa gezinir.
 // Dönüş hızı (o.w) yumuşak değişir ve kaçış kısa süre kilitlenir: eşikte kare kare git-gel yaparsa sürünün ucu titrer
 function swimHeading(o, dt, lo, hi, threat, turn) {
-  const ax = o.x + Math.cos(o.h) * 70, ay = o.y + Math.sin(o.h) * 70, held = o.steerT > 0;
+  const ax = o.x + Math.cos(o.h) * 70 * (o.rush || 1), ay = o.y + Math.sin(o.h) * 70 * (o.rush || 1), held = o.steerT > 0;
   const edge = held ? 45 : 20;
   const margin = ax < edge || ay < edge || ax > W - edge || ay > H - TASKBAR - edge, ahead = curS(ax, ay);
   const far = ahead > hi * (held ? 0.9 : 1), near = ahead < lo * (held ? 1.12 : 1);

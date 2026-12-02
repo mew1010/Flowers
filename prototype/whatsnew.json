@@ -278,5 +278,15 @@
       "Australian Ants: you can now see the rain falling in thin slanted streaks, leaving drop marks that darken the ground one by one",
       "Softer rain sound with a gentle hiss, pattering on leaves and the odd big drop; clearer puddles"
     ]
+  },
+  "0.2.33": {
+    "tr": [
+      "Sahil ve Maldivler: balık sürüleri artık kıyıya taşmıyor, ürktüklerinde de denizde kalıyor",
+      "Küçük düzeltme: Koi temasında eksik betik başvurusu kaldırıldı"
+    ],
+    "en": [
+      "Beach and Maldives: fish schools no longer drift onto the shore, even when startled",
+      "Small fix: removed a missing script reference in the Koi theme"
+    ]
   }
 }
