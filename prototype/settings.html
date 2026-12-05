@@ -109,9 +109,9 @@
 
   /* ---------- Tema şeridi ---------- */
   .themes { grid-area: strip; min-width: 0; margin-top: 14px; }
-  .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; }
+  .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; padding: 3px; margin: -3px; }   /* odak halkası kırpılmasın */
   .collection-head h1 { font-size: 15px; font-weight: 650; }
-  .theme-list { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
+  .theme-list { position: relative; display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
@@ -119,7 +119,7 @@
   .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 6px; }
   .theme-list::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   .theme {
-    position: relative; display: flex; flex: 0 0 150px; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 0;
+    position: relative; display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 0;
     border-radius: 14px; border: 1px solid transparent; background: var(--panel); text-align: left; color: inherit; font: inherit; cursor: pointer;
     transition: box-shadow .12s, border-color .12s, background .12s, transform .15s;
   }
@@ -131,7 +131,33 @@
   .upcoming-title { flex: none; align-self: center; margin: 0; padding-left: 14px; border-left: 1px solid var(--line);
     color: var(--muted); font-size: 12px; font-weight: 650; }
   .upcoming { display: flex; flex: none; gap: 10px; }
-  .upcoming .theme { flex-basis: 112px; opacity: .8; }
+  .upcoming .theme-item { flex-basis: 112px; }
+  .upcoming .theme { opacity: .8; }
+  .theme-item { position: relative; display: flex; flex: 0 0 150px; min-width: 0; }
+  .fav { position: absolute; top: 6px; right: 6px; z-index: 2; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
+    border: 0; border-radius: 50%; background: rgba(6, 18, 30, .55); color: #fff; opacity: .85; transition: transform .12s, opacity .12s, color .12s; }
+  .fav svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+  .fav:hover, .fav:focus-visible { opacity: 1; transform: scale(1.12); }
+  .fav.on { color: #ffd24a; opacity: 1; }
+  .fav.on svg { fill: currentColor; }
+  .collection-head .view-all { margin-left: auto; padding: 5px 12px; font-weight: 600; color: var(--accent); border-color: var(--accent); }
+  /* ---------- Tema galerisi: tüm temalar ızgarada, kategori çipleri ---------- */
+  .gallery { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 24px; background: rgba(5, 10, 18, .72); backdrop-filter: blur(2px); }
+  .gallery[hidden] { display: none; }
+  .gal-panel { width: min(980px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px 20px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .5); }
+  .gal-head { display: flex; align-items: center; justify-content: space-between; }
+  .gal-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .gal-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
+  .gal-x:hover, .gal-x:focus-visible { background: var(--accent-soft); color: var(--text); }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+  .cat-chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+  .cat-chip:hover { border-color: var(--muted); }
+  .cat-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .gal-grid .theme-item { flex: initial; }
+  .gal-sec { margin: 18px 0 8px; color: var(--muted); font-size: 12px; font-weight: 650; }
+  .gal-empty { margin: 8px 0; color: var(--muted); }
   /* Küçük resimler prototype/thumbs/ içinde (bkz. themes.json thumb); gradyan, resim yüklenene kadar zemin olur */
   .theme-copy { padding: 6px 10px 7px; }
   .theme-meta { position: absolute; left: 6px; top: 6px; z-index: 1; }
@@ -363,10 +389,19 @@
   <section class="themes">
     <div class="collection-head">
       <h1 data-i18n="collectionTitle">Choose a theme</h1>
+      <button type="button" class="ghost-btn view-all" id="viewAll"></button>
     </div>
     <div class="theme-list" id="themes"></div>
   </section>
 </main>
+
+<div class="gallery" id="gallery" role="dialog" aria-modal="true" aria-labelledby="galTitle" hidden>
+  <div class="gal-panel">
+    <div class="gal-head"><h2 id="galTitle" data-i18n="galleryTitle">Choose a theme</h2><button type="button" class="gal-x" id="galClose" data-i18n-title="close" aria-label="Close">✕</button></div>
+    <div class="cat-chips" id="galChips"></div>
+    <div id="galBody"></div>
+  </div>
+</div>
 
 <footer class="bottom">
   <span class="saved" id="saved" data-i18n="autosave">Changes are saved automatically and applied to your desktop right away</span>
@@ -478,6 +513,7 @@ async function setLang(code) {
 function rerenderTexts() {
   if (!state.screen) return;
   renderHead(); renderThemes(); renderControls(); showAutostartWarn(); showUpdate();
+  if (!$('gallery').hidden) renderGallery();
   if ($('whatsNewPop').open) renderWhatsNew();
 }
 $('flags').addEventListener('click', e => {
@@ -529,31 +565,86 @@ function fmt(p, v) {
 
 const thumbUrl = value => String(value || '').match(/^url\(([^)]+)\)/)?.[1] || '';
 function themeCard(th, usable) {
-  const on = usable && th.id === state.theme, img = thumbUrl(th.thumb);
-  return `<button class="theme${on ? ' on' : ''}" data-id="${th.id}" aria-pressed="${on}" title="${th.name}" ${usable ? '' : 'disabled'}>
+  const on = usable && th.id === state.theme, img = thumbUrl(th.thumb), fav = state.favs.includes(th.id);
+  return `<div class="theme-item"><button class="theme${on ? ' on' : ''}" data-id="${th.id}" aria-pressed="${on}" title="${th.name}" ${usable ? '' : 'disabled'}>
       <div class="theme-copy">${usable ? `<div class="theme-meta"><span class="badge">${t(on ? 'badgeOn' : 'badgeReady')}</span>
         <svg class="theme-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></div>` : ''}
         <div class="name">${th.name}</div></div>
-      <div class="thumb" style="background:${th.thumb || '#ccc'}">${img ? `<img src="${img}" alt="" decoding="async">` : ''}</div></button>`;
+      <div class="thumb" style="background:${th.thumb || '#ccc'}">${img ? `<img src="${img}" alt="" decoding="async">` : ''}</div></button>
+    ${usable ? `<button type="button" class="fav${fav ? ' on' : ''}" data-fav="${th.id}" aria-pressed="${fav}" title="${t(fav ? 'favRemove' : 'favAdd')}" aria-label="${t(fav ? 'favRemove' : 'favAdd')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.700 5.500 6 .9-4.400 4.200 1 6-5.300-2.800-5.300 2.800 1-6L3.300 9.900l6-.9z"/></svg></button>` : ''}</div>`;
 }
-// Hazır temalar önde; henüz yapılmayanlar "Yakında" altında, tıklanamaz
+// Favoriler yalnız bu bilgisayarda, arayüzün kendi deposunda tutulur (ana programa gitmez)
+const FAV_KEY = 'flowers.favs';
+state.favs = (() => { try { const a = JSON.parse(localStorage.getItem(FAV_KEY)); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; } })();
+function toggleFav(id) {
+  const i = state.favs.indexOf(id);
+  if (i < 0) state.favs.push(id); else state.favs.splice(i, 1);
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(state.favs)); } catch { }
+  renderThemes();
+  if (!$('gallery').hidden) renderGallery();
+}
+// Şerit: favori yoksa tüm hazır temalar; varsa seçili tema + favoriler. Hepsi "Tümünü gör" galerisinde
 function renderThemes() {
-  const all = state.registry.themes, ready = all.filter(th => th.status === 'ready'), soon = all.filter(th => th.status !== 'ready');
-  $('themes').innerHTML = ready.map(th => themeCard(th, true)).join('') +
-    (soon.length ? `<h2 class="upcoming-title">${t('badgeSoon')}</h2><div class="upcoming">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
+  const ready = state.registry.themes.filter(th => th.status === 'ready');
+  const favs = ready.filter(th => state.favs.includes(th.id));
+  const shown = favs.length ? ready.filter(th => th.id === state.theme).concat(favs.filter(th => th.id !== state.theme)) : ready;
+  const list = $('themes');
+  list.innerHTML = shown.map(th => themeCard(th, true)).join('');
+  $('viewAll').textContent = t('viewAll', { n: ready.length });
+  const on = list.querySelector('.theme.on');                  // seçili tema görünür alanda kalsın
+  if (on) { const it = on.parentElement; if (it.offsetLeft + it.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = it.offsetLeft + it.offsetWidth - list.clientWidth + 2; }
   fadeThemes();
 }
+const CATS = { all: 'catAll', fav: 'catFav', water: 'catWater', nature: 'catNature', city: 'catCity', space: 'catSpace' };
+state.cat = 'all';
+function renderGallery() {
+  $('galClose').setAttribute('aria-label', t('close'));
+  $('galChips').innerHTML = Object.keys(CATS).map(c => `<button type="button" class="cat-chip" data-cat="${c}" aria-pressed="${c === state.cat}">${t(CATS[c])}</button>`).join('');
+  const match = th => state.cat === 'all' || (state.cat === 'fav' ? state.favs.includes(th.id) : th.cat === state.cat);
+  const all = state.registry.themes, ready = all.filter(th => th.status === 'ready' && match(th)), soon = all.filter(th => th.status !== 'ready' && match(th));
+  $('galBody').innerHTML = (ready.length ? `<div class="gal-grid">${ready.map(th => themeCard(th, true)).join('')}</div>` : `<p class="gal-empty">${t(state.cat === 'fav' ? 'favEmpty' : 'catAll')}</p>`) +
+    (soon.length ? `<h3 class="gal-sec">${t('badgeSoon')}</h3><div class="gal-grid">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
+}
+let galFocus = null;
+function openGallery() {
+  galFocus = document.activeElement;
+  renderGallery();
+  $('gallery').hidden = false;
+  document.querySelector('main').inert = true; document.querySelector('footer').inert = true;   // odak galeride kalır
+  ($('galBody').querySelector('.theme.on') || $('galClose')).focus();
+}
+function closeGallery() {
+  if ($('gallery').hidden) return;
+  $('gallery').hidden = true;
+  document.querySelector('main').inert = false; document.querySelector('footer').inert = false;
+  if (galFocus && galFocus.isConnected) galFocus.focus();
+}
+function pickTheme(id) {
+  if (id === state.theme) return;
+  state.theme = id;
+  send({ t: 'theme', id: state.theme });
+  showTheme();
+}
+$('viewAll').addEventListener('click', openGallery);
+$('galClose').addEventListener('click', closeGallery);
+$('gallery').addEventListener('click', e => {
+  const fav = e.target.closest('.fav'), chip = e.target.closest('.cat-chip'), card = e.target.closest('.theme');
+  if (e.target === $('gallery')) return closeGallery();
+  if (fav) return toggleFav(fav.dataset.fav);
+  if (chip) { state.cat = chip.dataset.cat; renderGallery(); return $('galChips').querySelector(`[data-cat="${state.cat}"]`).focus(); }
+  if (card && !card.disabled) { closeGallery(); pickTheme(card.dataset.id); }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('gallery').hidden) { e.preventDefault(); closeGallery(); } });
 // Tema şeridi yataydır: fare tekerleği sağa sola kaydırır
 // Şerit taşıyorsa kenarda solma: daha fazla tema olduğunu gösterir
 const fadeThemes = () => { const l = $('themes'); l.classList.toggle('fade-l', l.scrollLeft > 2); l.classList.toggle('fade-r', l.scrollLeft + l.clientWidth < l.scrollWidth - 2); };
 $('themes').addEventListener('scroll', fadeThemes); addEventListener('resize', fadeThemes);
 $('themes').addEventListener('wheel', e => { $('themes').scrollLeft += e.deltaY; }, { passive: true });
 $('themes').addEventListener('click', e => {
+  const f = e.target.closest('.fav');
+  if (f) return toggleFav(f.dataset.fav);
   const b = e.target.closest('.theme');
-  if (!b || b.disabled || b.dataset.id === state.theme) return;
-  state.theme = b.dataset.id;
-  send({ t: 'theme', id: state.theme });
-  showTheme();
+  if (b && !b.disabled) pickTheme(b.dataset.id);
 });
 
 /* ---------- Parametre denetimleri (listeye göre üretilir; hepsi alt çubukta) ---------- */

@@ -304,5 +304,15 @@
     "en": [
       "Multiple monitors: you can now choose which screen the wallpaper runs on in Settings > Screen"
     ]
+  },
+  "0.2.36": {
+    "tr": [
+      "Temalar: \"Tümünü gör\" galerisi, kategori filtreleri ve favori yıldızı; şerit artık yalnız favorileri ve seçili temayı gösterir",
+      "\"Yakında\" temaları galeride en sonda, ayrı bölümde"
+    ],
+    "en": [
+      "Themes: new \"View all\" gallery with category filters and favorite stars; the strip now shows only your favorites and the current theme",
+      "\"Coming soon\" themes sit in their own section at the end of the gallery"
+    ]
   }
 }

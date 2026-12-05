@@ -3,6 +3,7 @@
   "themes": [
     {
       "id": "beach",
+      "cat": "water",
       "name": "Miami Beach",
       "desc": "Waves roll up the sand around your files while fish schools, dolphins and crabs keep you company",
       "page": "flat.html",
@@ -47,6 +48,7 @@
     },
     {
       "id": "beach-turquoise",
+      "cat": "water",
       "name": "Maldives",
       "desc": "Turquoise water and pale beige sand, with schools of little fish swimming between dark coral reefs",
       "page": "maldives.html",
@@ -91,6 +93,7 @@
     },
     {
       "id": "meadow",
+      "cat": "nature",
       "name": "Irish Meadow",
       "desc": "A pen-and-wash meadow where your icons hide in white clouds that cast dark green shadows",
       "page": "meadow.html",
@@ -148,6 +151,7 @@
     },
     {
       "id": "iceland",
+      "cat": "water",
       "name": "Iceland Lagoon",
       "desc": "Your icons become icebergs in a glacier lagoon: penguins waddle on the ice and leave footprints, ice floes drift on the current, seals swim between them, a polar bear roams its own ice floe, snow falls now and then, and a ship broken in two lies against an iceberg",
       "page": "iceland.html",
@@ -192,6 +196,7 @@
     },
     {
       "id": "volcano",
+      "cat": "space",
       "name": "Hawaii Volcano",
       "desc": "A huge active shield volcano seen from above: lava rivers creep down the black basalt between your icons, which turn into boulder fields; lava tubes glow through skylights, the crater lake fountains and the ground trembles, with embers, Pele's hair and a plume of smoke drifting to the upper right",
       "page": "volcano.html",
@@ -246,6 +251,7 @@
     },
     {
       "id": "italy",
+      "cat": "city",
       "name": "Italian Town",
       "desc": "Little houses grow under your icons while people, cars, bicycles, boats, ducks and a hot-air balloon bring the town to life",
       "page": "city.html",
@@ -290,6 +296,7 @@
     },
     {
       "id": "forest",
+      "cat": "nature",
       "name": "Norwegian Forest",
       "desc": "Trees stand around your icons while deer, rabbits, foxes, squirrels, birds and butterflies wander the clearings",
       "page": "forest.html",
@@ -347,6 +354,7 @@
     },
     {
       "id": "koi",
+      "cat": "water",
       "name": "Japanese Aquarium",
       "desc": "Green aquarium plants grow on sand around your icons, among a sunken ship, starfish and treasure; koi, fancy goldfish, bettas, guppies, a school of neon tetras and a pleco live in shimmering light",
       "page": "koi.html",
@@ -391,6 +399,7 @@
     },
     {
       "id": "space",
+      "cat": "space",
       "name": "Galaxy",
       "desc": "Planets gather under your icons in a black, starry sky, while moons circle them and ships and comets drift by",
       "page": "space.html",
@@ -435,6 +444,7 @@
     },
     {
       "id": "ants",
+      "cat": "nature",
       "name": "Australian Ants",
       "desc": "A colony of black ants on gently rolling Australian soil under the swaying, dappled shade of eucalyptus trees: every icon becomes endless food, foragers wear curving trails to their growing mound and team up to drag big finds home while leaf-cutters snip pieces from big green leaves; when you move an icon the old trail fades and a new one is found. Leaves stir in the breeze, magpies land, lizards bask, winged ants take flight, clouds and birds cast shadows, and showers leave puddles that slowly dry",
       "page": "ants.html",
@@ -478,6 +488,7 @@
     },
     {
       "id": "snowmountain",
+      "cat": "nature",
       "name": "Swiss Alps",
       "desc": "Snowy peaks, pines and a frozen lake",
       "status": "soon",
@@ -485,6 +496,7 @@
     },
     {
       "id": "desert",
+      "cat": "nature",
       "name": "Moroccan Oasis",
       "desc": "Dunes, palm trees and a pool of clear water",
       "status": "soon",
@@ -492,6 +504,7 @@
     },
     {
       "id": "nightcity",
+      "cat": "city",
       "name": "Tokyo Night",
       "desc": "Streets seen from above, lit windows and passing cars",
       "status": "soon",
