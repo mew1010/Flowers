@@ -583,11 +583,10 @@ function toggleFav(id) {
   renderThemes();
   if (!$('gallery').hidden) renderGallery();
 }
-// Şerit: favori yoksa tüm hazır temalar; varsa seçili tema + favoriler. Hepsi "Tümünü gör" galerisinde
+// Şerit: tüm hazır temalar, favoriler başta. Kategori süzgeci "Tümünü gör" galerisinde
 function renderThemes() {
   const ready = state.registry.themes.filter(th => th.status === 'ready');
-  const favs = ready.filter(th => state.favs.includes(th.id));
-  const shown = favs.length ? ready.filter(th => th.id === state.theme).concat(favs.filter(th => th.id !== state.theme)) : ready;
+  const shown = ready.filter(th => state.favs.includes(th.id)).concat(ready.filter(th => !state.favs.includes(th.id)));   // favoriler başa, hepsi şeritte
   const list = $('themes');
   list.innerHTML = shown.map(th => themeCard(th, true)).join('');
   $('viewAll').textContent = t('viewAll', { n: ready.length });

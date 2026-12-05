@@ -314,5 +314,13 @@
       "Themes: new \"View all\" gallery with category filters and favorite stars; the strip now shows only your favorites and the current theme",
       "\"Coming soon\" themes sit in their own section at the end of the gallery"
     ]
+  },
+  "0.2.37": {
+    "tr": [
+      "Tema şeridi yine tüm temaları gösterir; favoriler başa gelir"
+    ],
+    "en": [
+      "The theme strip shows all themes again, with favorites moved to the front"
+    ]
   }
 }
