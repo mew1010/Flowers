@@ -11,7 +11,7 @@
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
       gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / pause {v} / autostartWarnSeen / whatsNewSeen / lang {v} / updateCheck / updateProgram
-      alınan: init {theme,params,screen,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v}
+      alınan: init {theme,params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v}
               / icons {vis,r} / updateState {version,status,error} (status: checking / available / installing / latest / error)
               / stats {cpu,ram,gpu} (2 saniyede bir, WebView2 alt süreçleri dahil; cpu ve gpu yüzde, ram MB, -1 = alınamadı)
 -->
@@ -43,6 +43,7 @@
   .pref select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px; cursor: pointer; }
   .fps-note { flex: none; color: #f0b04a; font-size: 12px; white-space: nowrap; }
   .fps-note[hidden] { display: none; }
+  .pref[hidden] { display: none; }
   .pref select:hover, .pref select:focus-visible { border-color: var(--accent); }
   .pref select:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
   /* Ayar menüsü: dişli düğmesi, açılır pencere (popover) */
@@ -311,6 +312,9 @@
       <span data-i18n="fps">Smoothness</span><select id="fps"><option value="15">15 fps</option><option value="30">30 fps</option><option value="60">60 fps</option></select>
     </label>
     <span class="fps-note" id="fpsNote" role="status" hidden></span>
+    <label class="pref" id="monitorRow" data-i18n-title="monitorTitle" hidden>
+      <span data-i18n="monitor">Screen</span><select id="monitor"></select>
+    </label>
     <label class="pref" data-i18n-title="qualityTitle">
       <span data-i18n="quality">Quality</span><select id="res"><option value="100" data-i18n="qualityHigh">High</option><option value="75" data-i18n="qualityMid">Medium</option><option value="50" data-i18n="qualityLow">Low</option></select>
     </label>
@@ -457,6 +461,7 @@ function applyStatic() {
   $('autostart').closest('.switch-row').classList.toggle('is-disabled', !!state.isolated);
   $('shade').checked = state.shade;
   $('duck').checked = state.duck;
+  fillMonitors();
   $('fps').value = state.fps;
   showSlow();
   $('res').value = state.res;
@@ -492,6 +497,15 @@ $('shade').addEventListener('change', e => {
   flashSaved();
 });
 
+// Ekran seçimi: yalnız birden çok ekran takılıysa görünür; birincilin değeri boş (Windows birincili değiştirirse seçim izler)
+function fillMonitors() {
+  const l = state.monitors || [], sel = $('monitor');
+  $('monitorRow').hidden = l.length < 2;
+  sel.innerHTML = '';
+  l.forEach((m, i) => { const o = document.createElement('option'); o.value = m.id; o.textContent = `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''); sel.appendChild(o); });
+  sel.value = state.monitor || '';
+}
+$('monitor').addEventListener('change', e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); flashSaved(); });
 $('duck').addEventListener('change', e => { state.duck = e.target.checked; send({ t: 'pref', key: 'duck', v: +state.duck }); flashSaved(); });
 $('menuUpdate').addEventListener('click', () => { send({ t: 'updateCheck' }); });   // sonucu küçük bildirim ya da güncelleme bildirimi söyler
 $('pauseSw').addEventListener('change', e => { state.paused = e.target.checked; send({ t: 'pause', v: +state.paused }); });   // kaydedilmez (tepsideki gibi)
@@ -868,6 +882,7 @@ function onHost(m) {
       state.theme = themeById(m.theme) && themeById(m.theme).status === 'ready' ? m.theme : 'beach';
       state.params = m.params || {};
       state.screen = m.screen;
+      state.monitors = m.monitors || []; state.monitor = m.monitor || '';
       state.sun = m.sun;                          // kaba konum: önizleme de duvar kâğıdı gibi güneşe uysun
       state.autostartWarn = !!m.autostartWarn;
       state.autostartSw = m.autostartSw || '';
@@ -877,6 +892,9 @@ function onHost(m) {
       showWhatsNew(m.whatsNew);
       document.documentElement.classList.add('ready');
     });
+  } else if (m.t === 'screen') {                 // duvar kâğıdının ekranı değişti: önizleme yeni oranda çizilir
+    state.screen = { w: m.w, h: m.h };
+    layoutPreview();
   } else if (m.t === 'themeChanged') {
     if (!themeById(m.id) || themeById(m.id).status !== 'ready') return;
     state.theme = m.id;

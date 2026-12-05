@@ -222,6 +222,13 @@ static class Settings
     public static bool Mute;
     public static bool Shade;                          // genel tercih: simge ve etiketlerin arkasına yumuşak gölge
     public static bool Duck = true;                    // genel tercih: başka ses çalarken tema sesi sussun
+    public static string Monitor = "";                 // genel tercih: duvar kâğıdının ekranı (Screen.DeviceName); boş = birincil ekran
+    // Seçili ekran; takılı değilse (ayrılmış monitör) birincil ekrana düşer
+    public static Screen Pick()
+    {
+        if (Monitor != "") foreach (Screen s in Screen.AllScreens) if (s.DeviceName == Monitor) return s;
+        return Screen.PrimaryScreen;
+    }
     public static bool Ducked;                         // şu an susturuluyor (kaydedilmez, kullanıcının ses ayarı kalır)
 
     // Kare hızını 15'e indiren neden (yoksa null). Unknown (masaüstü PC) prizde sayılır
@@ -275,6 +282,7 @@ static class Settings
             if (root.TryGetValue("mute", out v)) SetPref("mute", v);
             if (root.TryGetValue("shade", out v)) SetPref("shade", v);
             if (root.TryGetValue("duck", out v)) SetPref("duck", v);
+            if (root.TryGetValue("monitor", out v) && v is string) Monitor = (string)v;
             if (root.TryGetValue("params", out v) && v is Dictionary<string, object>)
                 foreach (var kv in (Dictionary<string, object>)v)
                 {
@@ -292,7 +300,7 @@ static class Settings
         {
             Directory.CreateDirectory(Log.DataDir);
             string tmp = FilePath + ".tmp";               // önce geçici dosya: yarıda kesilen yazma ayarları bozmasın
-            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "seen", SeenVersion, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0, "params", Params)), new UTF8Encoding(false));
+            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "seen", SeenVersion, "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0, "monitor", Monitor, "params", Params)), new UTF8Encoding(false));
             if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
@@ -777,9 +785,9 @@ class HostContext : ApplicationContext
         switch (t as string)
         {
             case "hello":
-                Rectangle scr = Screen.PrimaryScreen.Bounds;
+                Rectangle scr = Settings.Pick().Bounds;
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "params", Settings.Params,
-                    "screen", Json.Obj("w", scr.Width, "h", scr.Height),
+                    "screen", Json.Obj("w", scr.Width, "h", scr.Height), "monitors", MonitorList(), "monitor", Settings.Monitor,
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
                     "langEff", I18n.Code, "langSys", I18n.Sys,
                     "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun,
@@ -833,6 +841,7 @@ class HostContext : ApplicationContext
                     if (v is int && ((int)v == 0 || (int)v == 1)) SetAutoStart((int)v == 1);
                     return;
                 }
+                if (key == "monitor") { SetMonitor(v as string); return; }
                 if (!Settings.SetPref(key, v)) return;
                 SaveSoon();
                 if (form != null)
@@ -1024,6 +1033,30 @@ class HostContext : ApplicationContext
         form.Show();
     }
 
+    bool planned;                                       // duvar kâğıdı penceresi bilerek kapatıldı (ekran değişimi)
+
+    // Ayar penceresine: takılı ekranlar. Birincilin kimliği boş (Windows birincili değiştirirse seçim onu izler)
+    static List<object> MonitorList()
+    {
+        var l = new List<object>();
+        foreach (Screen s in Screen.AllScreens)
+            l.Add(Json.Obj("id", s.Primary ? "" : s.DeviceName, "w", s.Bounds.Width, "h", s.Bounds.Height, "primary", s.Primary));
+        return l;
+    }
+
+    void SetMonitor(string id)
+    {
+        bool known = id == "";
+        if (id != null) foreach (Screen s in Screen.AllScreens) if (s.DeviceName == id && !s.Primary) known = true;
+        if (!known || id == Settings.Monitor) return;
+        Settings.Monitor = id;
+        SaveSoon();
+        Rectangle scr = Settings.Pick().Bounds;
+        if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "screen", "w", scr.Width, "h", scr.Height)));
+        if (form != null) { planned = true; form.Shutdown(); }   // yeni ekranda yeniden kurulur (Watch)
+        Log.Write("Ekran: " + (id == "" ? "birincil" : id));
+    }
+
     void OnFormGone(object sender, EventArgs e)
     {
         var f = (WallpaperForm)sender;
@@ -1032,6 +1065,7 @@ class HostContext : ApplicationContext
         dead = f;                                        // yok edilme geri çağrısının içinde tekrar girmemek için sonra zamanlayıcıda bırakılır
         if (exiting) return;
         if (f.Fatal) { Exit(); return; }
+        if (planned) { planned = false; nextStart = DateTime.Now; return; }   // ekran değişti: kasıtlı yeniden kurma, çökme sayılmaz
 
         // 1 dakikada defalarca yok olduysa yeniden deneme: Gezgin ile inatlaşma
         restarts.Enqueue(DateTime.Now);
@@ -1564,7 +1598,7 @@ class WallpaperForm : Form
 
     bool AttachToDesktop()
     {
-        screen = Screen.PrimaryScreen.Bounds;          // süreç DPI farkında → fiziksel piksel
+        screen = Settings.Pick().Bounds;               // süreç DPI farkında → fiziksel piksel
         IntPtr progman = Native.FindWindow("Progman", null);
         if (progman == IntPtr.Zero) { Log.Write("Progman bulunamadı"); return false; }
         IntPtr defView = Native.FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
@@ -1669,10 +1703,12 @@ class WallpaperForm : Form
         if (rects == null) return;
         var sb = new StringBuilder();
         sb.Append("{\"t\":\"icons\",\"vis\":").Append(visible ? "true" : "false").Append(",\"r\":[");
+        int shown = 0;
         for (int i = 0; i < rects.Count; i++)
         {
             Native.RECT r = rects[i];
-            if (i > 0) sb.Append(',');
+            if (r.Right <= screen.Left || r.Left >= screen.Right || r.Bottom <= screen.Top || r.Top >= screen.Bottom) continue;   // başka ekrandaki simge
+            if (shown++ > 0) sb.Append(',');
             sb.Append('[').Append(r.Left - screen.X).Append(',').Append(r.Top - screen.Y).Append(',')
               .Append(r.Right - screen.X).Append(',').Append(r.Bottom - screen.Y).Append(']');
         }
@@ -1700,7 +1736,7 @@ class WallpaperForm : Form
             Log.Write("Kare hızı: " + fps + (Settings.SlowBy != null ? " (" + Settings.SlowBy + ")" : ""));
             if (shuttingDown) return;                  // gönderim sırasında WebView2 öldüyse pencere kapatıldı
         }
-        string why = (HostPause != null ? HostPause() : null) ?? FrontCovers() ?? Occlusion.Find(Screen.PrimaryScreen.WorkingArea);
+        string why = (HostPause != null ? HostPause() : null) ?? FrontCovers() ?? Occlusion.Find(Settings.Pick().WorkingArea);
         int p = why != null ? 1 : 0;
         bool low = why != null && why != "elle";        // elle duraklatınca kare görünür kalır, kalite düşmez
         if (low != Settings.CoverLow)

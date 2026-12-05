@@ -296,5 +296,13 @@
     "en": [
       "At PC startup the app now starts quietly in the tray, with no taskbar flashing"
     ]
+  },
+  "0.2.35": {
+    "tr": [
+      "Birden çok monitör: duvar kâğıdının hangi ekranda çalışacağı artık Ayarlar > Ekran'dan seçilebilir"
+    ],
+    "en": [
+      "Multiple monitors: you can now choose which screen the wallpaper runs on in Settings > Screen"
+    ]
   }
 }
