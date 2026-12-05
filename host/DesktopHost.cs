@@ -461,7 +461,7 @@ class HostContext : ApplicationContext
         updateTimer.Tick += delegate { updateTimer.Interval = 3600000; CheckForUpdates(true, true); };
         updateTimer.Start();
         StartForm();
-        if (showSettings || whatsNew != null) OpenSettings();   // elle açıldı ya da güncelleme sonrası yenilikler var: ayarları göster
+        if (showSettings) OpenSettings();   // yalnız elle açılınca; oturum açılışında pencere de görev çubuğu parlaması da yok (bekleyen yenilikler ayarlar ilk açılınca gösterilir)
     }
 
     // Dil değişince tepsi menüsü metinleri de değişir
