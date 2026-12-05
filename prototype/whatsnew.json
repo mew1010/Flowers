@@ -322,5 +322,13 @@
     "en": [
       "The theme strip shows all themes again, with favorites moved to the front"
     ]
+  },
+  "0.2.38": {
+    "tr": [
+      "Tema şeridinde \"Tümü / Favoriler / Su / Doğa…\" butonları: şerit seçilen kategoriye göre süzülür"
+    ],
+    "en": [
+      "Theme strip now has All / Favorites / Water / Nature… buttons that filter the strip by category"
+    ]
   }
 }
