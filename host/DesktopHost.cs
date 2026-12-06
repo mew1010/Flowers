@@ -601,6 +601,7 @@ class HostContext : ApplicationContext
         if (page == null || id == Settings.Theme) return;
         Settings.Theme = id;
         SaveSoon();
+        Videos.Ensure(pageDir, id);
         if (form != null) form.LoadPage(page);
         Log.Write("Tema değişti: " + id);
     }
@@ -1042,6 +1043,7 @@ class HostContext : ApplicationContext
     {
         nextStart = DateTime.MaxValue;
         if (Themes.PageFor(pageDir, Settings.Theme) == null) Settings.Theme = "beach";
+        Videos.Ensure(pageDir, Settings.Theme);
         string page = Themes.PageFor(pageDir, Settings.Theme);
         if (page == null)
         {
@@ -1384,6 +1386,7 @@ class SettingsForm : Form
             if (IsDisposed) return;
             var core = web.CoreWebView2;
             core.SetVirtualHostNameToFolderMapping("app.local", pageDir, CoreWebView2HostResourceAccessKind.Allow);
+            core.SetVirtualHostNameToFolderMapping("media.local", Videos.Folder(), CoreWebView2HostResourceAccessKind.Allow);   // indirilen videolar
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
@@ -1555,6 +1558,7 @@ class WallpaperForm : Form
             if (shuttingDown || IsDisposed) return;
             var core = web.CoreWebView2;
             core.SetVirtualHostNameToFolderMapping("app.local", pageDir, CoreWebView2HostResourceAccessKind.Allow);
+            core.SetVirtualHostNameToFolderMapping("media.local", Videos.Folder(), CoreWebView2HostResourceAccessKind.Allow);   // indirilen videolar
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.AreDevToolsEnabled = true;
             core.Settings.IsStatusBarEnabled = false;

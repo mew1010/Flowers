@@ -65,6 +65,7 @@
     "catNature": "Doğa",
     "catCity": "Şehir",
     "catSpace": "Uzay ve ateş",
+    "catCozy": "Cozy videolar",
     "favAdd": "Favorilere ekle",
     "favRemove": "Favorilerden çıkar",
     "favEmpty": "Henüz favori yok: bir temanın köşesindeki yıldıza tıkla",
@@ -106,6 +107,10 @@
     "updateStartFail": "Güncelleme başlatılamadı: {msg}"
   },
   "themes": {
+    "fireplace": {
+      "name": "Şömine",
+      "desc": "1440p çekilmiş gerçek, çıtırdayan bir ateş. İlk seçişte bir kez indirilir, sonra internetsiz oynar"
+    },
     "beach-turquoise": {
       "name": "Maldivler",
       "desc": "Turkuaz su ve açık bej kum; koyu mercan resiflerinin arasında küçük balık sürüleri yüzer",

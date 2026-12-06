@@ -509,6 +509,16 @@
       "desc": "Streets seen from above, lit windows and passing cars",
       "status": "soon",
       "thumb": "radial-gradient(circle at 30% 35%, #ffd36b 0 4%, transparent 5%), radial-gradient(circle at 62% 64%, #ffd36b 0 4%, transparent 5%), radial-gradient(circle at 78% 30%, #8fd0ff 0 4%, transparent 5%), linear-gradient(160deg, #2c3a66, #0b1026)"
+    },
+    {
+      "id": "fireplace",
+      "cat": "cozy",
+      "name": "Fireplace",
+      "desc": "A real crackling fire filmed in 1440p. Downloaded once the first time you pick it, then plays offline",
+      "page": "fireplace.html",
+      "video": "https://github.com/mew1010/Flowers/releases/download/videos/fireplace.mp4",
+      "status": "ready",
+      "thumb": "radial-gradient(ellipse at 50% 78%, #ffd27a 0 12%, #f27b2a 26%, transparent 46%), linear-gradient(180deg, #2a1810 0%, #120905 100%)"
     }
   ]
 }
