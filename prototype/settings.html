@@ -954,7 +954,14 @@ function screenCss() {
 }
 function layoutPreview() {
   if (!state.screen) return;
-  const s = screenCss();   // ayar paneli sabit genişlikte (CSS 292 px); artan yer önizleme kartına gider, önizleme içinde ortalanır
+  // Ayar paneli sabit 292 px; kart önizlemenin oranında. Pencere eni boyuna göre ana programca ayarlanır (yalnız köşeden büyür): boşluk kalmaz
+  const s = screenCss(), lay = document.querySelector('.layout'), cardH = $('previewCard').clientHeight, r = s.w / s.h;
+  const cs = getComputedStyle(lay), padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.columnGap) + 292;
+  if (cardH > 24) lay.style.gridTemplateColumns = 'minmax(' + Math.round((cardH - 24) * r + 24) + 'px, 1fr) 292px';   // tam ekranda kart genişler
+  // Gereken en = r × pencere boyu + b (b: sabit enler eksi sabit boyların r katı); fiziksel pikselle gönderilir
+  const dpr = window.devicePixelRatio || 1, b = innerWidth - lay.clientWidth + padX + 24 - r * (innerHeight - cardH + 24);
+  const fit = { t: 'fit', a: Math.round(r * 10000), b: Math.round(b * dpr) };
+  if (host && cardH > 24 && (fit.a !== state.fitA || fit.b !== state.fitB)) { state.fitA = fit.a; state.fitB = fit.b; send(fit); }
   const stage = $('stage').getBoundingClientRect();
   const k = Math.min(stage.width / s.w, stage.height / s.h);        // sahnede kalan yer kadar büyüt
   $('previewBox').style.width = Math.floor(s.w * k) + 'px';
