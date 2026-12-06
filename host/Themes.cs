@@ -38,16 +38,11 @@ static class Themes
         return theme == null ? null : theme["page"] as string;
     }
 
-    // Video temasının bulut adresi: themes.json "video" çözünürlük sırasıyla adreslerdir, "quality" ayarı sırayı seçer
-    // (ayar yoksa ilk adres: themes.json'da varsayılan 0). Yalnız https ve düz .mp4 dosya adı kabul edilir
+    // Video temasının bulut adresi (themes.json "video"); yalnız https ve düz .mp4 dosya adı kabul edilir
     public static string VideoFor(string pageDir, string id)
     {
         var theme = Find(pageDir, id);
-        object v, q;
-        if (theme == null || !theme.TryGetValue("video", out v)) return null;
-        var list = v as System.Collections.IList;
-        int i = Settings.For(id).TryGetValue("quality", out q) && q is int ? (int)q : 0;
-        string url = list == null ? v as string : list[i >= 0 && i < list.Count ? i : 0] as string;
+        string url = theme != null && theme.ContainsKey("video") ? theme["video"] as string : null;
         if (url == null || !url.StartsWith("https://")) return null;
         return System.Text.RegularExpressions.Regex.IsMatch(VideoName(url), @"^[A-Za-z0-9._-]+\.mp4$") ? url : null;
     }

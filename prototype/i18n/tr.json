@@ -111,16 +111,7 @@
   "themes": {
     "fireplace": {
       "name": "Şömine",
-      "desc": "1440p çekilmiş gerçek, çıtırdayan bir ateş. İlk seçişte bir kez indirilir, sonra internetsiz oynar",
-      "groups": [
-        "Video"
-      ],
-      "params": {
-        "quality": {
-          "label": "Çözünürlük",
-          "hint": "Videonun hangi sürümünün oynatılacağı. Düşük çözünürlükler daha hızlı iner, diskte daha az yer kaplar. Her biri ilk seçildiğinde bir kez indirilir"
-        }
-      }
+      "desc": "1440p çekilmiş gerçek, çıtırdayan bir ateş. İlk seçişte bir kez indirilir, sonra internetsiz oynar"
     },
     "beach-turquoise": {
       "name": "Maldivler",

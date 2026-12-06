@@ -805,7 +805,6 @@ class HostContext : ApplicationContext
                 string theme = m["theme"] as string, key = m["key"] as string;
                 if (theme == null || key == null) return;
                 Settings.For(theme)[key] = m["value"];
-                if (key == "quality" && theme == Settings.Theme) Videos.Ensure(pageDir, theme);   // video çözünürlüğü değişti: o sürüm indirilir
                 if (theme == Settings.Theme && form != null)
                     form.Post(Json.Stringify(Json.Obj("t", "settings", "v", Json.Obj(key, m["value"]))));
                 SaveSoon();
@@ -816,7 +815,6 @@ class HostContext : ApplicationContext
                 string theme = m["theme"] as string;
                 if (theme == null) return;
                 Settings.Params.Remove(theme);
-                if (theme == Settings.Theme) Videos.Ensure(pageDir, theme);
                 if (theme == Settings.Theme && form != null)
                     form.Post(Json.Stringify(Json.Obj("t", "reset", "v", Settings.PrefObj())));
                 SaveSoon();

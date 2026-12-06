@@ -516,29 +516,7 @@
       "name": "Fireplace",
       "desc": "A real crackling fire filmed in 1440p. Downloaded once the first time you pick it, then plays offline",
       "page": "fireplace.html",
-      "video": [
-        "https://github.com/mew1010/Flowers/releases/download/videos/fireplace.mp4",
-        "https://github.com/mew1010/Flowers/releases/download/videos/fireplace-1080.mp4",
-        "https://github.com/mew1010/Flowers/releases/download/videos/fireplace-720.mp4"
-      ],
-      "groups": [
-        {
-          "name": "Video",
-          "params": [
-            {
-              "key": "quality",
-              "label": "Resolution",
-              "hint": "Which version of the video to play. Lower resolutions download faster and use less disk space. Each one is downloaded once, the first time you pick it",
-              "options": [
-                "1440p",
-                "1080p",
-                "720p"
-              ],
-              "default": 0
-            }
-          ]
-        }
-      ],
+      "video": "https://github.com/mew1010/Flowers/releases/download/videos/fireplace.mp4",
       "status": "ready",
       "thumb": "url(thumbs/fireplace.webp?v=d78c59435d) center / cover no-repeat, linear-gradient(180deg, #2a1810 0%, #120905 100%)"
     }

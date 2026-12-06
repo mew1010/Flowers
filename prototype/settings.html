@@ -721,7 +721,7 @@ const KEY_CHIP = {
   time: G.auto, season: G.leaf, lively: G.paw, activity: G.flame, shake: G.pulse,
   showCat: G.cat, showDecor: G.flower, showFauna: G.fly,
   vehicles: G.car, boats: G.boat, life: G.walk,
-  sigma: G.ruler, birds: G.bird, quality: G.eye
+  sigma: G.ruler, birds: G.bird
 };
 // seçenek rozetleri (sırayla)
 const OPT_CHIPS = {
@@ -730,8 +730,7 @@ const OPT_CHIPS = {
   activity: [G.bars1, G.bars2, G.bars3],
   shake: [G.ban, G.bars1, G.bars3],
   toggle: [G.eyeoff, G.eye],
-  season: [G.spring, G.sun, G.leaf, G.snow, G.auto],
-  quality: [G.bars3, G.bars2, G.bars1]
+  season: [G.spring, G.sun, G.leaf, G.snow, G.auto]
 };
 const chipHTML = (icon, small) => `<span class="chip${small ? ' sm' : ''}" aria-hidden="true">${SVG(icon)}</span>`;
 const keyChip = key => chipHTML(KEY_CHIP[key] || G.leaf);
