@@ -44,6 +44,8 @@
   .fps-note { flex: none; color: #f0b04a; font-size: 12px; white-space: nowrap; }
   .fps-note[hidden] { display: none; }
   .pref[hidden] { display: none; }
+  .pref.off { opacity: .45; }
+  .pref.off select { pointer-events: none; }   /* imleç etikete düşsün, açıklama görünsün */
   .pref select:hover, .pref select:focus-visible { border-color: var(--accent); }
   .pref select:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
   /* Ayar menüsü: dişli düğmesi, açılır pencere (popover) */
@@ -859,7 +861,7 @@ $('res').addEventListener('change', e => { state.res = +e.target.value; send({ t
 
 // Pilde / boşta kare hızı 15'e iner: neden olduğu seçilen sınırın yanında yazılır (sınır zaten 15 ise yazılmaz)
 function showSlow() {
-  const on = !!state.slowWhy && state.fps > 15;
+  const on = !!state.slowWhy && state.fps > 15 && !themeById(state.theme)?.video;
   $('fpsNote').hidden = !on;
   if (on) $('fpsNote').textContent = t('fpsSlow', { fps: 15, why: t(state.slowWhy === 'battery' ? 'slowBattery' : 'slowIdle') });
 }
@@ -980,6 +982,14 @@ addEventListener('message', e => {
 function renderHead() {
   const th = themeById(state.theme);
   $('previewCard').setAttribute('aria-label', th.name);
+  // Video kendi kare hızı ve çözünürlüğüyle oynar: bu iki ayar videolarda kullanılmaz
+  const vid = !!th.video;
+  for (const [id, title] of [['fps', 'fpsTitle'], ['res', 'qualityTitle']]) {
+    $(id).disabled = vid;
+    $(id).closest('label').classList.toggle('off', vid);
+    $(id).closest('label').title = t(vid ? 'videoPrefOff' : title);
+  }
+  showSlow();
 }
 function showTheme() {
   renderHead();

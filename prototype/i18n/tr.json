@@ -9,6 +9,7 @@
     "collectionTitle": "Bir tema seçin",
     "fps": "FPS sınırı",
     "fpsTitle": "Duvar kâğıdının en yüksek kare hızı. Yalnızca saniyede kaç kare çizileceğini sınırlar. Pille çalışırken ya da 5 dakika dokunulmayınca duvar kâğıdı 15 fps'e iner",
+    "videoPrefOff": "Videolarda kullanılmaz: video kendi kare hızı ve çözünürlüğüyle oynar",
     "quality": "Kalite",
     "qualityTitle": "Duvar kâğıdının çizim çözünürlüğü. Düşük ayarlar ekran kartını daha az yorar, görüntü biraz yumuşar",
     "qualityHigh": "Yüksek",

@@ -9,6 +9,7 @@
     "collectionTitle": "Choose a theme",
     "fps": "FPS limit",
     "fpsTitle": "Maximum frame rate of the wallpaper. It only limits how many frames are drawn per second. On battery power, or after 5 minutes without input, the wallpaper runs at 15 fps",
+    "videoPrefOff": "Not used for videos: a video plays at its own frame rate and resolution",
     "quality": "Quality",
     "qualityTitle": "Drawing resolution of the wallpaper. Lower settings use less graphics power and look a little softer",
     "qualityHigh": "High",
