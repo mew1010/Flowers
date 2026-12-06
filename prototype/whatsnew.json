@@ -367,5 +367,13 @@
     "en": [
       "Ambience videos use less graphics power while the settings window is open"
     ]
+  },
+  "0.2.47": {
+    "tr": [
+      "NVIDIA ekran kartlarında ambiyans videoları çok daha az güç harcar"
+    ],
+    "en": [
+      "Ambience videos use far less power on NVIDIA graphics cards"
+    ]
   }
 }
