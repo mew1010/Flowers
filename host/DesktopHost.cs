@@ -435,6 +435,7 @@ class HostContext : ApplicationContext
             }
             catch (Exception ex) { Log.Write("Otomatik başlatma taşınamadı, eski kayıt duruyor: " + ex.Message); }
         }
+        RemoveOldUpdaterShortcut();
         // Kalın: güncelle (yeşil oklu, sürümü yazar) ve ayarlar
         var bold = new Font(SystemFonts.MenuFont, FontStyle.Bold);
         updateItem = new ToolStripMenuItem(UpdateItemText(), UpdateArrow(), delegate { CheckForUpdates(false); }) { Font = bold };
@@ -910,6 +911,30 @@ class HostContext : ApplicationContext
     static string AutoStartShortcutPath
     {
         get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Flowers.lnk"); }
+    }
+
+    // Eski sürümlerin kurduğu "Flowers güncelle" açılış kısayolu her oturum açılışında ayar penceresini açıyordu;
+    // yalnız update.ps1'e giden bu kısayol silinir, başka bir şeye dokunulmaz.
+    static void RemoveOldUpdaterShortcut()
+    {
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Flowers güncelle.lnk");
+        if (!File.Exists(path)) return;
+        object shell = null, link = null;
+        try
+        {
+            shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            link = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
+            string args = link.GetType().InvokeMember("Arguments", BindingFlags.GetProperty, null, link, null) as string;
+            if (args == null || args.IndexOf("update.ps1", StringComparison.OrdinalIgnoreCase) < 0) return;
+            File.Delete(path);
+            Log.Write("Eski güncelleme kısayolu Başlangıç klasöründen kaldırıldı");
+        }
+        catch (Exception ex) { Log.Write("Eski güncelleme kısayolu kaldırılamadı: " + ex.Message); }
+        finally
+        {
+            if (link != null) Marshal.FinalReleaseComObject(link);
+            if (shell != null) Marshal.FinalReleaseComObject(shell);
+        }
     }
 
     static object OpenAutoStartShortcut()

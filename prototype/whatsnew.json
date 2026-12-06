@@ -330,5 +330,13 @@
     "en": [
       "Theme strip now has All / Favorites / Water / Nature… buttons that filter the strip by category"
     ]
+  },
+  "0.2.39": {
+    "tr": [
+      "Bilgisayar açılırken ayar penceresi artık açılmaz, program yalnız tepsiye gelir"
+    ],
+    "en": [
+      "The settings window no longer opens at startup; the app starts in the tray only"
+    ]
   }
 }
