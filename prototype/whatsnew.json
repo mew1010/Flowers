@@ -343,11 +343,13 @@
     "major": true,
     "tr": [
       "Yeni bölüm: Ambiyans videoları. Şömine, Şelale ve Sonbahar Deresi, 1440p gerçek çekim",
-      "Video ilk seçişte bir kez iner, sonra internetsiz oynar"
+      "Video ilk seçişte bir kez iner, sonra internetsiz oynar",
+      "Ayar penceresi köşeden büyür, önizleme pencereye tam sığar"
     ],
     "en": [
       "New section: Ambience videos. Fireplace, Waterfall and Autumn River, real 1440p footage",
-      "The video downloads once the first time you pick it, then plays offline"
+      "The video downloads once the first time you pick it, then plays offline",
+      "The settings window resizes from its corners and the preview always fits"
     ]
   }
 }
