@@ -1472,7 +1472,7 @@ static class WebEnv
         return new CoreWebView2CreationProperties
         {
             UserDataFolder = Path.Combine(Log.DataDir, "WebView2"),
-            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --disable-features=NvidiaVpSuperResolution,NvidiaVpTrueHDR",   // RTX Video (süper çözünürlük / HDR) duvar kâğıdı videosunda kartı 90 W'a çıkarıyordu
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --disable_vp_super_resolution --disable_vp_auto_hdr",   // Chromium GPU geçici çözümleri: RTX Video (süper çözünürlük / HDR) video temasında 4070'i 10 W'tan 90 W'a çıkarıyordu
         };
     }
 }
