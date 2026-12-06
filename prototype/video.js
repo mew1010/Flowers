@@ -9,6 +9,8 @@
   const local = 'https://media.local/' + th.video.split('/').pop();
   const PREVIEW = new URLSearchParams(location.search).has('preview');
   if (PREVIEW) { v.autoplay = false; v.preload = 'auto'; }   // ayar penceresi ikinci bir 1440p videoyu çözmesin: ilk kare yeter
+  v.addEventListener('loadstart', () => { v.loop = v.src === local; });   // yerelde kesintisiz döngü
+  v.addEventListener('ended', () => { v.src = local; });                   // buluttan oynarken tur sonunda inmiş dosyaya geç (yoksa error yeniden buluta döner)
   v.src = local;
   // Yerel yoksa buluttan; bulut bağlantısı kopar ya da süresi dolarsa (GitHub adresi 30 dk geçerli) önce yerele, olmazsa yeniden buluta
   v.addEventListener('error', () => { const next = v.src === local ? th.video : local; setTimeout(() => { v.src = next; }, next === local ? 3000 : 0); });

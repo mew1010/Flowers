@@ -375,5 +375,15 @@
     "en": [
       "Ambience videos use far less power on NVIDIA graphics cards"
     ]
+  },
+  "0.2.48": {
+    "tr": [
+      "Ambiyans videoları indikten sonra buluttan değil bilgisayardan oynar; internet harcamaz",
+      "Video kartlarında indirme boyutu yazar"
+    ],
+    "en": [
+      "Ambience videos play from your computer once downloaded, without using the internet",
+      "Video cards show the download size"
+    ]
   }
 }

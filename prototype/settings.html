@@ -120,6 +120,8 @@
     background: linear-gradient(transparent, rgba(0, 0, 0, .7)); pointer-events: none; }
   #videoRow .theme .name { color: #fff; }
   #videoRow .theme.on .name { color: var(--accent); }
+  .theme .mb { flex: none; font-size: 10.5px; font-weight: 500; opacity: .7; }
+  #videoRow .theme-copy { display: flex; align-items: baseline; gap: 5px; }   /* uzun adda boyut değil ad kısalır */
   #videoRow .theme-meta { display: none; }   /* küçük kartta etiket resmi kapatır; seçili olan çerçevesinden belli */
   #videoRow .fav { width: 22px; height: 22px; top: 4px; right: 4px; }
   #videoRow .fav svg { width: 13px; height: 13px; }
@@ -629,7 +631,7 @@ function themeCard(th, usable) {
   return `<div class="theme-item"><button class="theme${on ? ' on' : ''}" data-id="${th.id}" aria-pressed="${on}" title="${th.name}" ${usable ? '' : 'disabled'}>
       <div class="theme-copy">${usable ? `<div class="theme-meta"><span class="badge">${t(on ? 'badgeOn' : 'badgeReady')}</span>
         <svg class="theme-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></div>` : ''}
-        <div class="name">${th.name}</div></div>
+        <div class="name">${th.name}</div>${th.mb ? `<small class="mb">${th.mb} MB</small>` : ''}</div>
       <div class="thumb" style="background:${th.thumb || '#ccc'}">${img ? `<img src="${img}" alt="" decoding="async">` : ''}</div></button>
     ${usable ? `<button type="button" class="fav${fav ? ' on' : ''}" data-fav="${th.id}" aria-pressed="${fav}" title="${t(fav ? 'favRemove' : 'favAdd')}" aria-label="${t(fav ? 'favRemove' : 'favAdd')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.700 5.500 6 .9-4.400 4.200 1 6-5.300-2.800-5.300 2.800 1-6L3.300 9.900l6-.9z"/></svg></button>` : ''}</div>`;
 }

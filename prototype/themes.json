@@ -517,6 +517,7 @@
       "desc": "A real crackling fire filmed in 1440p. Downloaded once the first time you pick it, then plays offline",
       "page": "fireplace.html",
       "video": "https://github.com/mew1010/Flowers/releases/download/videos/fireplace.mp4",
+      "mb": 181,
       "status": "ready",
       "thumb": "url(thumbs/fireplace.webp?v=d78c59435d) center / cover no-repeat, linear-gradient(180deg, #2a1810 0%, #120905 100%)"
     },
@@ -528,6 +529,7 @@
       "page": "waterfall.html",
       "gain": 0.6,
       "video": "https://github.com/mew1010/Flowers/releases/download/videos/Waterfall.mp4",
+      "mb": 74,
       "status": "ready",
       "thumb": "url(thumbs/waterfall.webp?v=c0c69f280e) center / cover no-repeat, linear-gradient(180deg, #2f5a3a 0%, #0d1a12 100%)"
     },
@@ -539,6 +541,7 @@
       "page": "autumnriver.html",
       "gain": 0.8,
       "video": "https://github.com/mew1010/Flowers/releases/download/videos/AutumnRiver.mp4",
+      "mb": 81,
       "status": "ready",
       "thumb": "url(thumbs/autumnriver.webp?v=41bff93d4e) center / cover no-repeat, linear-gradient(180deg, #b7772a 0%, #1a1208 100%)"
     }
