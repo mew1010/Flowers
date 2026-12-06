@@ -109,6 +109,14 @@
     "updateStartFail": "Güncelleme başlatılamadı: {msg}"
   },
   "themes": {
+    "waterfall": {
+      "name": "Şelale",
+      "desc": "Yosunlu kayalardan yeşil bir orman gölüne dökülen su, 1440p çekim. İlk seçişte bir kez indirilir, sonra internetsiz oynar"
+    },
+    "autumnriver": {
+      "name": "Sonbahar Deresi",
+      "desc": "Altın rengi bir sonbahar ormanından akan berrak bir dere, 1440p çekim. İlk seçişte bir kez indirilir, sonra internetsiz oynar"
+    },
     "fireplace": {
       "name": "Şömine",
       "desc": "1440p çekilmiş gerçek, çıtırdayan bir ateş. İlk seçişte bir kez indirilir, sonra internetsiz oynar"
