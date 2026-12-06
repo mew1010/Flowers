@@ -6,8 +6,10 @@
   const th = reg.themes.find(x => x.page === page);
   const v = document.querySelector('video');
   if (!th || !th.video) return;
-  v.src = 'https://media.local/' + th.video.split('/').pop();
-  v.addEventListener('error', () => { if (v.src !== th.video) v.src = th.video; });
+  const local = 'https://media.local/' + th.video.split('/').pop();
+  v.src = local;
+  // Yerel yoksa buluttan; bulut bağlantısı kopar ya da süresi dolarsa (GitHub adresi 30 dk geçerli) önce yerele, olmazsa yeniden buluta
+  v.addEventListener('error', () => { const next = v.src === local ? th.video : local; setTimeout(() => { v.src = next; }, next === local ? 3000 : 0); });
   const PREVIEW = new URLSearchParams(location.search).has('preview');
   const handle = m => { if (m.t === 'pause' && !PREVIEW) m.v ? v.pause() : v.play().catch(() => { }); };
   if (PREVIEW) { parent.postMessage(JSON.stringify({ t: 'ready' }), '*'); return; }
