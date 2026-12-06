@@ -1464,7 +1464,7 @@ class SettingsForm : Form
 
 }
 
-// Duvar kâğıdı sesi kullanıcı tıklaması olmadan başlayabilsin diye otomatik oynatma izni verilir
+// Duvar kâğıdı sesi kullanıcı tıklaması olmadan başlayabilsin diye otomatik oynatma izni verilir; NVIDIA RTX Video kapalı
 static class WebEnv
 {
     public static CoreWebView2CreationProperties Props()
@@ -1472,7 +1472,7 @@ static class WebEnv
         return new CoreWebView2CreationProperties
         {
             UserDataFolder = Path.Combine(Log.DataDir, "WebView2"),
-            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required",
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --disable-features=NvidiaVpSuperResolution,NvidiaVpTrueHDR",   // RTX Video (süper çözünürlük / HDR) duvar kâğıdı videosunda kartı 90 W'a çıkarıyordu
         };
     }
 }
