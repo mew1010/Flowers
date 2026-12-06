@@ -11,7 +11,12 @@
   // Yerel yoksa buluttan; bulut bağlantısı kopar ya da süresi dolarsa (GitHub adresi 30 dk geçerli) önce yerele, olmazsa yeniden buluta
   v.addEventListener('error', () => { const next = v.src === local ? th.video : local; setTimeout(() => { v.src = next; }, next === local ? 3000 : 0); });
   const PREVIEW = new URLSearchParams(location.search).has('preview');
-  const handle = m => { if (m.t === 'pause' && !PREVIEW) m.v ? v.pause() : v.play().catch(() => { }); };
+  // Ses yalnız duvar kâğıdında: ana program düzeyi gönderir (sessiz ya da başka ses çalıyorsa 0); önizleme sessiz kalır
+  const handle = m => {
+    if (m.t === 'pause') m.v ? v.pause() : v.play().catch(() => { });
+    const vol = m.v && m.v.vol;
+    if ((m.t === 'settings' || m.t === 'reset') && typeof vol === 'number') { v.volume = Math.pow(Math.max(0, Math.min(100, vol)) / 100, 1.5); v.muted = !vol; }   // diğer temalardaki gibi üslü
+  };
   if (PREVIEW) { parent.postMessage(JSON.stringify({ t: 'ready' }), '*'); return; }
   const host = window.chrome && window.chrome.webview;
   if (!host) return;
