@@ -954,11 +954,7 @@ function screenCss() {
 }
 function layoutPreview() {
   if (!state.screen) return;
-  const s = screenCss(), lay = document.querySelector('.layout'), cardH = $('previewCard').clientHeight;
-  // Kart önizlemenin oranına daralır (iç boşluk 12 px); artan yer sağdaki ayar paneline gider
-  const want = Math.round((cardH - 24) * s.w / s.h + 24), room = lay.clientWidth - 48 - 14 - 292;
-  const col = Math.max(360, Math.min(want, room));
-  if (cardH > 24 && Math.abs(col - (parseFloat(lay.style.gridTemplateColumns) || 0)) > 1) lay.style.gridTemplateColumns = col + 'px minmax(292px, 1fr)';
+  const s = screenCss();   // ayar paneli sabit genişlikte (CSS 292 px); artan yer önizleme kartına gider, önizleme içinde ortalanır
   const stage = $('stage').getBoundingClientRect();
   const k = Math.min(stage.width / s.w, stage.height / s.h);        // sahnede kalan yer kadar büyüt
   $('previewBox').style.width = Math.floor(s.w * k) + 'px';
