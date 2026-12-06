@@ -112,6 +112,15 @@
   .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; padding: 3px; margin: -3px; }   /* odak halkası kırpılmasın */
   .collection-head h1, .collection-head h2 { font-size: 15px; font-weight: 650; }
   #videoRow { margin-top: 4px; }
+  /* Video satırı tema şeridinin %70'i boyutunda */
+  #videoRow .theme-item { flex-basis: 105px; }
+  #videoRow .theme .thumb { height: 50px; border-radius: 10px; }
+  #videoRow .theme { border-radius: 11px; }
+  #videoRow .theme .name { font-size: 11px; }
+  #videoRow .theme-meta { display: none; }   /* küçük kartta etiket resmi kapatır; seçili olan çerçevesinden belli */
+  #videoRow .fav { width: 20px; height: 20px; top: 4px; right: 4px; }
+  #videoRow .fav svg { width: 12px; height: 12px; }
+  #videoRow .collection-head h2 { font-size: 13px; }
   .theme-list { position: relative; display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
@@ -322,6 +331,7 @@
     .themes { margin-top: 8px; }
     .theme-list { padding-top: 6px; }
     .theme .thumb { height: 54px; }
+    #videoRow .theme .thumb { height: 38px; }
     .preview-card { padding: 8px; }
     .controls { margin-top: 6px; padding: 3px 10px; }
   }
@@ -396,7 +406,7 @@
       <button type="button" class="ghost-btn view-all" id="viewAll"></button>
     </div>
     <div class="theme-list" id="themes"></div>
-    <div id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Cozy videos</h2></div><div class="theme-list" id="videos"></div></div>
+    <div id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Cozy corner</h2></div><div class="theme-list" id="videos"></div></div>
   </section>
 </main>
 

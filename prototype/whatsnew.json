@@ -342,11 +342,11 @@
   "0.2.40": {
     "major": true,
     "tr": [
-      "Yeni bölüm: Cozy videolar. İlk video Şömine, 1440p gerçek ateş",
+      "Yeni bölüm: Huzur köşesi. İlk video Şömine, 1440p gerçek ateş",
       "Video ilk seçişte bir kez iner, sonra internetsiz oynar"
     ],
     "en": [
-      "New section: Cozy videos. First up is Fireplace, a real fire in 1440p",
+      "New section: Cozy corner. First up is Fireplace, a real fire in 1440p",
       "The video downloads once the first time you pick it, then plays offline"
     ]
   }

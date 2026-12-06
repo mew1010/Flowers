@@ -518,7 +518,7 @@
       "page": "fireplace.html",
       "video": "https://github.com/mew1010/Flowers/releases/download/videos/fireplace.mp4",
       "status": "ready",
-      "thumb": "radial-gradient(ellipse at 50% 78%, #ffd27a 0 12%, #f27b2a 26%, transparent 46%), linear-gradient(180deg, #2a1810 0%, #120905 100%)"
+      "thumb": "url(thumbs/fireplace.webp?v=d78c59435d) center / cover no-repeat, linear-gradient(180deg, #2a1810 0%, #120905 100%)"
     }
   ]
 }
