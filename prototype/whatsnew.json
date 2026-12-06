@@ -359,5 +359,13 @@
     "en": [
       "New look: liquid glass. The settings window takes on the colours of the selected theme"
     ]
+  },
+  "0.2.46": {
+    "tr": [
+      "Ambiyans videoları açıkken ayar penceresi daha az ekran kartı kullanır"
+    ],
+    "en": [
+      "Ambience videos use less graphics power while the settings window is open"
+    ]
   }
 }
