@@ -351,5 +351,13 @@
       "The video downloads once the first time you pick it, then plays offline",
       "The settings window resizes from its corners and the preview always fits"
     ]
+  },
+  "0.2.44": {
+    "tr": [
+      "Yeni görünüm: sıvı cam. Ayar penceresi seçili temanın renklerini alır"
+    ],
+    "en": [
+      "New look: liquid glass. The settings window takes on the colours of the selected theme"
+    ]
   }
 }
