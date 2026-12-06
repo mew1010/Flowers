@@ -110,7 +110,8 @@
   /* ---------- Tema şeridi ---------- */
   .themes { grid-area: strip; min-width: 0; margin-top: 14px; }
   .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; padding: 3px; margin: -3px; }   /* odak halkası kırpılmasın */
-  .collection-head h1 { font-size: 15px; font-weight: 650; }
+  .collection-head h1, .collection-head h2 { font-size: 15px; font-weight: 650; }
+  #videoRow { margin-top: 4px; }
   .theme-list { position: relative; display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
@@ -395,6 +396,7 @@
       <button type="button" class="ghost-btn view-all" id="viewAll"></button>
     </div>
     <div class="theme-list" id="themes"></div>
+    <div id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Cozy videos</h2></div><div class="theme-list" id="videos"></div></div>
   </section>
 </main>
 
@@ -586,18 +588,20 @@ function toggleFav(id) {
   renderThemes();
   if (!$('gallery').hidden) renderGallery();
 }
-const CATS = { all: 'catAll', fav: 'catFav', water: 'catWater', nature: 'catNature', city: 'catCity', space: 'catSpace', cozy: 'catCozy' };
+const CATS = { all: 'catAll', fav: 'catFav', water: 'catWater', nature: 'catNature', city: 'catCity', space: 'catSpace' };
 state.cat = 'all';
 const inCat = th => state.cat === 'all' || (state.cat === 'fav' ? state.favs.includes(th.id) : th.cat === state.cat);
 const chipsHtml = () => Object.keys(CATS).map(c => `<button type="button" class="cat-chip" data-cat="${c}" aria-pressed="${c === state.cat}">${t(CATS[c])}</button>`).join('');
 // Şerit: kategori çiplerine göre süzülür (Tümü: hepsi, favoriler başta); "Tümünü gör" aynı seçimi ızgarada gösterir
 function renderThemes() {
-  const ready = state.registry.themes.filter(th => th.status === 'ready');
+  const all = state.registry.themes.filter(th => th.status === 'ready'), ready = all.filter(th => th.cat !== 'cozy'), cozy = all.filter(th => th.cat === 'cozy');   // videolar alttaki kendi satırında
+  $('videoRow').hidden = !cozy.length;
+  $('videos').innerHTML = cozy.map(th => themeCard(th, true)).join('');
   const shown = ready.filter(th => state.favs.includes(th.id)).concat(ready.filter(th => !state.favs.includes(th.id))).filter(inCat);   // favoriler başa
   const list = $('themes');
   $('stripChips').innerHTML = chipsHtml();
   list.innerHTML = shown.length ? shown.map(th => themeCard(th, true)).join('') : `<p class="gal-empty">${t('favEmpty')}</p>`;
-  $('viewAll').textContent = t('viewAll', { n: ready.length });
+  $('viewAll').textContent = t('viewAll', { n: all.length });
   const on = list.querySelector('.theme.on');                  // seçili tema görünür alanda kalsın
   if (on) { const it = on.parentElement; if (it.offsetLeft + it.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = it.offsetLeft + it.offsetWidth - list.clientWidth + 2; }
   fadeThemes();
@@ -657,13 +661,15 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !$('gallery').hidde
 // Şerit taşıyorsa kenarda solma: daha fazla tema olduğunu gösterir
 const fadeThemes = () => { const l = $('themes'); l.classList.toggle('fade-l', l.scrollLeft > 2); l.classList.toggle('fade-r', l.scrollLeft + l.clientWidth < l.scrollWidth - 2); };
 $('themes').addEventListener('scroll', fadeThemes); addEventListener('resize', fadeThemes);
-$('themes').addEventListener('wheel', e => { $('themes').scrollLeft += e.deltaY; }, { passive: true });
-$('themes').addEventListener('click', e => {
-  const f = e.target.closest('.fav');
-  if (f) return toggleFav(f.dataset.fav);
-  const b = e.target.closest('.theme');
-  if (b && !b.disabled) pickTheme(b.dataset.id);
-});
+for (const list of [$('themes'), $('videos')]) {
+  list.addEventListener('wheel', e => { list.scrollLeft += e.deltaY; }, { passive: true });
+  list.addEventListener('click', e => {
+    const f = e.target.closest('.fav');
+    if (f) return toggleFav(f.dataset.fav);
+    const b = e.target.closest('.theme');
+    if (b && !b.disabled) pickTheme(b.dataset.id);
+  });
+}
 
 /* ---------- Parametre denetimleri (listeye göre üretilir; hepsi alt çubukta) ---------- */
 /* Her parametreye küçük simge */
