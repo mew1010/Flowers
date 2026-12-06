@@ -16,7 +16,7 @@
   v.addEventListener('error', () => { const next = v.src === local ? th.video : local; setTimeout(() => { v.src = next; }, next === local ? 3000 : 0); });
   // Ses yalnız duvar kâğıdında: ana program düzeyi gönderir (sessiz ya da başka ses çalıyorsa 0); önizleme sessiz kalır
   const handle = m => {
-    if (m.t === 'pause') m.v ? v.pause() : v.play().catch(() => { });
+    if (m.t === 'pause') m.v && !m.cover ? v.pause() : v.play().catch(() => { });   // pencereler örtünce ses sürsün diye video oynamaya devam eder (görüntü görünmez)
     const vol = m.v && m.v.vol;
     if ((m.t === 'settings' || m.t === 'reset') && typeof vol === 'number') { v.volume = Math.pow(Math.max(0, Math.min(100, vol)) / 100, 1.5) * Math.min(1, th.gain || 1); v.muted = !vol; }   // diğer temalardaki gibi üslü; gain: videonun kendi ses düzeyi (themes.json)
   };

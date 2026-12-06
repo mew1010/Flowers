@@ -1535,7 +1535,7 @@ class WallpaperForm : Form
     // on: imleç masaüstünün üstünde (başka pencerenin üstünde değil); d: sol tuş bu karede basıldı
     void PollPointer()
     {
-        if (!pointerOn || web.CoreWebView2 == null || lastPause == 1) return;
+        if (!pointerOn || web.CoreWebView2 == null || lastPause > 0) return;
         Native.POINT pt;
         if (!Native.GetCursorPos(out pt)) return;
         bool inside = screen.Contains(pt.X, pt.Y), on = false;
@@ -1813,8 +1813,10 @@ class WallpaperForm : Form
             Log.Write("Kare hızı: " + fps + (Settings.SlowBy != null ? " (" + Settings.SlowBy + ")" : ""));
             if (shuttingDown) return;                  // gönderim sırasında WebView2 öldüyse pencere kapatıldı
         }
-        string why = (HostPause != null ? HostPause() : null) ?? FrontCovers() ?? Occlusion.Find(Settings.Pick().WorkingArea);
-        int p = why != null ? 1 : 0;
+        string held = HostPause != null ? HostPause() : null;
+        string why = held ?? FrontCovers() ?? Occlusion.Find(Settings.Pick().WorkingArea);
+        bool cover = why != null && held == null;       // yalnız pencereler örtüyor: görüntü durur, ambiyans sesi sürer
+        int p = why == null ? 0 : cover ? 2 : 1;
         bool low = why != null && why != "elle";        // elle duraklatınca kare görünür kalır, kalite düşmez
         if (low != Settings.CoverLow)
         {
@@ -1827,7 +1829,7 @@ class WallpaperForm : Form
         {
             lastPause = p;
             pausedAt = DateTime.UtcNow;
-            Post("{\"t\":\"pause\",\"v\":" + (why != null ? "true" : "false") + "}");
+            Post("{\"t\":\"pause\",\"v\":" + (why != null ? "true" : "false") + (cover ? ",\"cover\":true" : "") + "}");
             Log.Write(why != null ? "Duraklatıldı: " + why : "Devam ediyor");
             if (shuttingDown) return;
         }
