@@ -1356,7 +1356,7 @@ class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         float s = Native.GetDpiForSystem() / 96f;       // süreç fiziksel pikselle çalıştığı için boyut ölçeğe göre hesaplanır
         ClientSize = new Size((int)(1120 * s), (int)(800 * s));     // solda önizleme, sağda parametreler, altta temalar
-        MinimumSize = new Size((int)(640 * s), (int)(680 * s));   // en sayfanın bildirdiği orana göre ayarlanır (Fit)
+        MinimumSize = new Size((int)(940 * s), (int)(680 * s));   // sayfa bundan dara sığmaz; en, boya göre ayarlanır (Fit)
         BackColor = Color.FromArgb(14, 26, 43);       // settings.html --bg ile aynı
 
         web = new WebView2();
@@ -1421,8 +1421,9 @@ class SettingsForm : Form
         if (a <= 0 || a > 10) return;
         fitA = a; fitB = b; fitOn = true;
         if (WindowState != FormWindowState.Normal) return;
-        int w = (int)Math.Round(a * ClientSize.Height + b);
-        if (Math.Abs(w - ClientSize.Width) > 2) ClientSize = new Size(w, ClientSize.Height);
+        int w = (int)Math.Round(a * ClientSize.Height + b), h = ClientSize.Height, minW = MinimumSize.Width - (Width - ClientSize.Width);
+        if (w < minW) { w = minW; h = (int)Math.Round((w - b) / a); }   // en alt sınırdaysa boy ona uyar
+        if (Math.Abs(w - ClientSize.Width) > 2 || h != ClientSize.Height) ClientSize = new Size(w, h);
     }
 
     protected override void WndProc(ref Message m)
@@ -1440,6 +1441,12 @@ class SettingsForm : Form
             int dw = Width - ClientSize.Width, dh = Height - ClientSize.Height;
             int w = (int)Math.Round(fitA * (r.Bottom - r.Top - dh) + fitB) + dw;
             int edge = m.WParam.ToInt32();
+            if (w < MinimumSize.Width)                    // en alt sınırda: boy enden hesaplanır, pencere daha fazla küçülmez
+            {
+                w = MinimumSize.Width;
+                int h = (int)Math.Round((w - dw - fitB) / fitA) + dh;
+                if (edge == 4 || edge == 5) r.Top = r.Bottom - h; else r.Bottom = r.Top + h;   // üst köşeler üst kenarı taşır
+            }
             if (edge == 4 || edge == 7) r.Left = r.Right - w; else r.Right = r.Left + w;   // sol köşeler sol kenarı taşır
             Marshal.StructureToPtr(r, m.LParam, false);
             m.Result = (IntPtr)1;
