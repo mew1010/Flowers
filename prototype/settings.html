@@ -284,7 +284,7 @@
     color: var(--faint); font: italic 600 11px/1 Georgia, serif; vertical-align: 1px; cursor: help; }
   .info:hover, .info:focus-visible { color: var(--text); border-color: var(--text); }
   .info::before { content: ""; position: absolute; inset: -6px; }   /* 24 px'lik hedef alanı */
-  .info::after { content: attr(data-tip); position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; padding: 8px 10px;
+  .info::after { content: attr(data-tip); position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 50%; transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: max-content; max-width: 240px; padding: 8px 10px;
     font: normal 400 12px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; text-align: left; white-space: normal; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
     opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility .12s; }
   .info:hover::after, .info:focus-visible::after { opacity: 1; visibility: visible; }
@@ -348,9 +348,13 @@
   html.glass { --glass: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04));
     --glass-edge: rgba(255, 255, 255, .16);
     --glass-shine: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .22), inset 0 0 12px rgba(255, 255, 255, .04); }
-  html.glass .card, html.glass .controls, html.glass .stats, html.glass .gal-panel, html.glass .dd-list {
+  html.glass .card:not(.controls), html.glass .stats, html.glass .gal-panel, html.glass .dd-list {
     background: var(--glass); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
     box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
+  /* Alt çubukta bulanıklık ayrı katmanda: öğenin kendisindeki backdrop-filter içindeki açılır listelerin (position: fixed) konumunu bozar */
+  html.glass .controls { position: relative; isolation: isolate; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
+  html.glass .controls::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
   html.glass .dd-list { background: linear-gradient(180deg, rgba(40, 60, 85, .72), rgba(20, 34, 52, .78)); }
   html.glass .ghost-btn, html.glass .pref select, html.glass .cat-chip, html.glass .sound-btn, html.glass .dd-btn, html.glass .side .menu-update, html.glass .theme {
     background: var(--glass); border-color: var(--glass-edge); box-shadow: var(--glass-shine);
@@ -777,6 +781,13 @@ const optChip = (p, i) => { const a = OPT_CHIPS[p.key] || (isToggle(p) ? OPT_CHI
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 
+// İpucu pencere kenarına yakınsa içeri kaydırılır (kenarda en az 8 px boşluk)
+const fitTip = e => {
+  const i = e.target.closest && e.target.closest('.info'); if (!i) return;
+  const r = i.getBoundingClientRect(), c = r.left + r.width / 2;
+  i.style.setProperty('--tip-shift', (Math.max(0, 140 - c) - Math.max(0, c + 140 - innerWidth)) + 'px');   // kutu iç boşlukla 262 px
+};
+document.addEventListener('mouseover', fitTip); document.addEventListener('focusin', fitTip);
 const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
 function paramHTML(p, vals) {
   const changed = vals[p.key] !== p.default;
