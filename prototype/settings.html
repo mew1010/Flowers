@@ -626,7 +626,7 @@ function renderGallery() {
   const grid = l => `<div class="gal-grid">${l.map(th => themeCard(th, true)).join('')}</div>`;
   const main = ready.filter(th => th.cat !== 'cozy'), cozy = ready.filter(th => th.cat === 'cozy');   // videolar en altta kendi bölümünde
   $('galBody').innerHTML = (main.length ? grid(main) : cozy.length ? '' : `<p class="gal-empty">${t(state.cat === 'fav' ? 'favEmpty' : 'catAll')}</p>`) +
-    (cozy.length ? (main.length ? `<h3 class="gal-sec">${t('catCozy')}</h3>` : '') + grid(cozy) : '') +
+    (cozy.length ? (main.length ? `<h3 class="gal-sec">${t('ambienceTitle')}</h3>` : '') + grid(cozy) : '') +
     (soon.length ? `<h3 class="gal-sec">${t('badgeSoon')}</h3><div class="gal-grid">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
 }
 let galFocus = null;
