@@ -15,7 +15,7 @@
   const handle = m => {
     if (m.t === 'pause') m.v ? v.pause() : v.play().catch(() => { });
     const vol = m.v && m.v.vol;
-    if ((m.t === 'settings' || m.t === 'reset') && typeof vol === 'number') { v.volume = Math.pow(Math.max(0, Math.min(100, vol)) / 100, 1.5); v.muted = !vol; }   // diğer temalardaki gibi üslü
+    if ((m.t === 'settings' || m.t === 'reset') && typeof vol === 'number') { v.volume = Math.pow(Math.max(0, Math.min(100, vol)) / 100, 1.5) * Math.min(1, th.gain || 1); v.muted = !vol; }   // diğer temalardaki gibi üslü; gain: videonun kendi ses düzeyi (themes.json)
   };
   if (PREVIEW) { parent.postMessage(JSON.stringify({ t: 'ready' }), '*'); return; }
   const host = window.chrome && window.chrome.webview;
