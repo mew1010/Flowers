@@ -1622,6 +1622,10 @@ class WallpaperForm : Form
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
                 lastIcons = ""; lastLoad = ""; lastPause = -1; lastFps = -1; lastSlow = null; PollIcons(); PollForeground();
             };
+            // Tema dosyaları (ör. video.js) sürüm almadan önbellekten gelebiliyor: güncellemeden sonra eski kod çalışmasın
+            try { await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache); }
+            catch (Exception ex) { Log.Write("Önbellek temizlenemedi: " + ex.Message); }
+            if (shuttingDown || IsDisposed) return;
             core.Navigate(PageUrl);
             iconTimer.Start();
             fgTimer.Start();
