@@ -394,5 +394,15 @@
     "en": [
       "Ambience video sound keeps playing behind full-screen windows"
     ]
+  },
+  "0.2.50": {
+    "tr": [
+      "Ambiyans videosu ilk seçişte takılmadan açılır: önce yüklenir, sonra akıcı oynar",
+      "Yenilikler penceresinde büyük güncellemeler en üstte, yıldızlı"
+    ],
+    "en": [
+      "Ambience videos start smoothly the first time: they load first, then play without stutter",
+      "Big updates are starred at the top of the what's-new window"
+    ]
   }
 }

@@ -1,5 +1,6 @@
 // Video temaları: sayfanın adı themes.json'daki "page" ile eşleşir, adres oradaki "video"dan alınır.
-// Ana program videoyu ilk seçimde bir kez indirir (media.local); inene kadar ya da bulunamazsa buluttan oynar.
+// Ana program videoyu ilk seçimde bir kez indirir (media.local). İnene kadar resim ve "Yükleniyor" görünür: aynı anda buluttan akış
+// indirmeyle bağlantıyı paylaşıp takılıyordu. 5 dakikada inmezse (ağ yok, indirme başarısız) buluttan oynar.
 (async () => {
   const page = location.pathname.split('/').pop();
   const reg = await (await fetch('themes.json', { cache: 'no-store' })).json();
@@ -12,8 +13,22 @@
   v.addEventListener('loadstart', () => { v.loop = v.src === local; });   // yerelde kesintisiz döngü
   v.addEventListener('ended', () => { v.src = local; });                   // buluttan oynarken tur sonunda inmiş dosyaya geç (yoksa error yeniden buluta döner)
   v.src = local;
-  // Yerel yoksa buluttan; bulut bağlantısı kopar ya da süresi dolarsa (GitHub adresi 30 dk geçerli) önce yerele, olmazsa yeniden buluta
-  v.addEventListener('error', () => { const next = v.src === local ? th.video : local; setTimeout(() => { v.src = next; }, next === local ? 3000 : 0); });
+  const start = Date.now();
+  let wait = null;                                                         // yükleniyor perdesi
+  const waiting = on => {
+    if (on && !wait) {
+      wait = Object.assign(document.createElement('div'), { textContent: (navigator.language || '').startsWith('tr') ? 'Yükleniyor…' : 'Loading…' });
+      wait.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;font:600 22px system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px #000;background:' + (th.thumb || '#000');
+      document.body.append(wait);
+    } else if (!on && wait) { wait.remove(); wait = null; }
+  };
+  v.addEventListener('loadeddata', () => waiting(false));
+  // Yerel yoksa bekle ve 3 sn'de bir yeniden dene (önizleme tek kare için hemen buluttan alır); bulut bağlantısı kopar ya da süresi dolarsa (GitHub adresi 30 dk geçerli) önce yerele
+  v.addEventListener('error', () => {
+    const onLocal = v.src === local, next = onLocal && (PREVIEW || Date.now() - start > 300000) ? th.video : local;
+    if (onLocal && next === local) waiting(true);
+    setTimeout(() => { v.src = next; }, next === local ? 3000 : 0);
+  });
   // Ses yalnız duvar kâğıdında: ana program düzeyi gönderir (sessiz ya da başka ses çalıyorsa 0); önizleme sessiz kalır
   const handle = m => {
     if (m.t === 'pause') m.v && !m.cover ? v.pause() : v.play().catch(() => { });   // pencereler örtünce ses sürsün diye video oynamaya devam eder (görüntü görünmez)
