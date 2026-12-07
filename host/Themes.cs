@@ -61,7 +61,7 @@ static class Videos
 
     public static Dictionary<string, object> Progress() { lock (busy) return new Dictionary<string, object>(percent); }
 
-    const int Parts = 6;   // GitHub tek bağlantıya ~1 MB/sn veriyor (860 Mbps hatta ölçüldü): dosya 6 parçada aynı anda iner
+    const int Parts = 12;  // GitHub tek bağlantıya ~1 MB/sn veriyor (860 Mbps hatta ölçüldü): dosya 12 parçada aynı anda iner (6 da belirgin hızlandırdı)
 
     public static void Ensure(string pageDir, string id)
     {
@@ -77,7 +77,6 @@ static class Videos
                 Directory.CreateDirectory(Dir);
                 System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072;   // TLS 1.2
                 System.Net.ServicePointManager.DefaultConnectionLimit = Math.Max(System.Net.ServicePointManager.DefaultConnectionLimit, Parts * 2);   // varsayılan sunucu başına 2 bağlantı
-                try { File.Delete(file + ".part"); } catch { }   // eski sürümün tek parçalı yarım dosyası
                 // shortcut: sunucu parçalı indirmeyi (Range) desteklemezse inmez, sayfa 5 dk sonra buluttan oynar; GitHub destekliyor
                 long total = Size(url);
                 if (total <= 0) throw new IOException("dosya boyutu alınamadı");
@@ -85,7 +84,10 @@ static class Videos
                 // Yarım parçalar diskte kalır: program kapanıp açılınca kaldığı yerden sürer
                 long got = 0;
                 var paths = new string[Parts];
-                for (int k = 0; k < Parts; k++) { paths[k] = file + ".part" + k; if (File.Exists(paths[k])) got += new FileInfo(paths[k]).Length; }
+                for (int k = 0; k < Parts; k++) { paths[k] = file + ".part" + k + "of" + Parts; if (File.Exists(paths[k])) got += new FileInfo(paths[k]).Length; }
+                // Parça sayısı değiştiyse eski bölüşümün yarım parçaları işe yaramaz (sınırlar kayar): silinir
+                foreach (string old in Directory.GetFiles(Dir, name + ".part*"))
+                    if (Array.IndexOf(paths, old) < 0) try { File.Delete(old); } catch { }
                 Exception fail = null;
                 var threads = new List<Thread>();
                 for (int k = 0; k < Parts; k++)
