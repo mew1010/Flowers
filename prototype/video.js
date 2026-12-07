@@ -14,10 +14,12 @@
   v.addEventListener('ended', () => { v.src = local; });                   // buluttan oynarken tur sonunda inmiş dosyaya geç (yoksa error yeniden buluta döner)
   v.src = local;
   const start = Date.now();
-  let wait = null;                                                         // yükleniyor perdesi
+  let wait = null, pct = null;                                             // yükleniyor perdesi, ana programın bildirdiği inen yüzde
+  const TR = (navigator.language || '').startsWith('tr');
+  const label = () => (TR ? 'Yükleniyor…' : 'Loading…') + (pct == null ? '' : TR ? ' %' + pct : ' ' + pct + '%');
   const waiting = on => {
     if (on && !wait) {
-      wait = Object.assign(document.createElement('div'), { textContent: (navigator.language || '').startsWith('tr') ? 'Yükleniyor…' : 'Loading…' });
+      wait = Object.assign(document.createElement('div'), { textContent: label() });
       wait.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;font:600 22px system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px #000;background:' + (th.thumb || '#000');
       document.body.append(wait);
     } else if (!on && wait) { wait.remove(); wait = null; }
@@ -31,6 +33,7 @@
   });
   // Ses yalnız duvar kâğıdında: ana program düzeyi gönderir (sessiz ya da başka ses çalıyorsa 0); önizleme sessiz kalır
   const handle = m => {
+    if (m.t === 'load') { const p = m.p && m.p[local.split('/').pop()]; if (typeof p === 'number') { pct = p; if (wait) wait.textContent = label(); } }
     if (m.t === 'pause') m.v && !m.cover ? v.pause() : v.play().catch(() => { });   // pencereler örtünce ses sürsün diye video oynamaya devam eder (görüntü görünmez)
     const vol = m.v && m.v.vol;
     if ((m.t === 'settings' || m.t === 'reset') && typeof vol === 'number') { v.volume = Math.pow(Math.max(0, Math.min(100, vol)) / 100, 1.5) * Math.min(1, th.gain || 1); v.muted = !vol; }   // diğer temalardaki gibi üslü; gain: videonun kendi ses düzeyi (themes.json)

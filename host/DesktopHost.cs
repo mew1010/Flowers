@@ -1527,7 +1527,7 @@ class WallpaperForm : Form
         iconTimer.Tick += delegate { PollIcons(); };
         fgTimer = new System.Windows.Forms.Timer();
         fgTimer.Interval = 500;
-        fgTimer.Tick += delegate { PollForeground(); };
+        fgTimer.Tick += delegate { PollForeground(); PostLoad(); };
         pointerTimer = new System.Windows.Forms.Timer();
         pointerTimer.Interval = 33;                     // ~30 Hz; yalnız sayfa isteyince çalışır
         pointerTimer.Tick += delegate { PollPointer(); };
@@ -1620,7 +1620,7 @@ class WallpaperForm : Form
                 if (msg == "pointer") { pointerOn = true; lastPOn = -1; pointerTimer.Start(); return; }   // sayfa imleç konumu ister
                 if (msg != "ready") return;
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
-                lastIcons = ""; lastPause = -1; lastFps = -1; lastSlow = null; PollIcons(); PollForeground();
+                lastIcons = ""; lastLoad = ""; lastPause = -1; lastFps = -1; lastSlow = null; PollIcons(); PollForeground();
             };
             core.Navigate(PageUrl);
             iconTimer.Start();
@@ -1850,6 +1850,17 @@ class WallpaperForm : Form
         bool covers = wr.Left <= screen.Left && wr.Top <= screen.Top && wr.Right >= screen.Right && wr.Bottom >= screen.Bottom;
         int cx = (wr.Left + wr.Right) / 2, cy = (wr.Top + wr.Bottom) / 2;
         return screen.Contains(cx, cy) && (covers || Native.IsZoomed(fg)) ? "ön pencere ekranı kaplıyor (" + c + ")" : null;
+    }
+
+    // Video iniyorsa yüzdesi sayfaya gider ({dosya: yüzde}; değişince)
+    string lastLoad = "";
+    void PostLoad()
+    {
+        var p = Videos.Progress();
+        string json = p.Count == 0 ? "" : Json.Stringify(Json.Obj("t", "load", "p", p));
+        if (json == lastLoad) return;
+        lastLoad = json;
+        if (json != "") Post(json);
     }
 
     // Uzun duraklamada WebView2'den belleği bırakması istenir. Askıya alınmaz: gizlemek gerekir, ekran yanıp söner

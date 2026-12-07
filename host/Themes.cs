@@ -57,6 +57,9 @@ static class Videos
 {
     public static readonly string Dir = Path.Combine(Log.DataDir, "videos");
     static readonly HashSet<string> busy = new HashSet<string>();
+    static readonly Dictionary<string, object> percent = new Dictionary<string, object>();   // dosya adı → inen yüzde (sayfa "Yükleniyor %42" gösterir)
+
+    public static Dictionary<string, object> Progress() { lock (busy) return new Dictionary<string, object>(percent); }
 
     public static void Ensure(string pageDir, string id)
     {
@@ -76,10 +79,21 @@ static class Videos
                 {
                     wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "Flowers";
                     Log.Write("Video indiriliyor: " + url);
-                    wc.DownloadFile(url, part);
-                    long want;
-                    string len = wc.ResponseHeaders == null ? null : wc.ResponseHeaders[System.Net.HttpResponseHeader.ContentLength];
-                    if (len != null && long.TryParse(len, out want) && new FileInfo(part).Length != want) throw new IOException("eksik indirildi");
+                    string name = Path.GetFileName(file);
+                    using (var src = wc.OpenRead(url))
+                    using (var dst = File.Create(part))
+                    {
+                        long want, got = 0;
+                        string len = wc.ResponseHeaders == null ? null : wc.ResponseHeaders[System.Net.HttpResponseHeader.ContentLength];
+                        if (len == null || !long.TryParse(len, out want)) want = -1;
+                        var buf = new byte[81920];
+                        for (int n; (n = src.Read(buf, 0, buf.Length)) > 0; )
+                        {
+                            dst.Write(buf, 0, n); got += n;
+                            if (want > 0) lock (busy) percent[name] = (int)(got * 100 / want);
+                        }
+                        if (want > 0 && got != want) throw new IOException("eksik indirildi");
+                    }
                 }
                 File.Move(part, file);
                 Log.Write("Video indirildi: " + file);
@@ -89,7 +103,7 @@ static class Videos
                 Log.Write("Video indirilemedi (" + url + "): " + ex.Message);
                 try { File.Delete(part); } catch { }
             }
-            finally { lock (busy) busy.Remove(file); }
+            finally { lock (busy) { busy.Remove(file); percent.Remove(Path.GetFileName(file)); } }
         });
     }
 
