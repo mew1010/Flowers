@@ -199,6 +199,8 @@
   .preview { position: relative; flex: none; overflow: hidden; border-radius: 14px; background: var(--panel-2); }
   .preview-tag { position: absolute; left: 10px; top: 10px; z-index: 1; padding: 3px 9px; border-radius: 8px; pointer-events: none; font-size: 12px; font-weight: 600;
     color: var(--text); background: rgba(8, 16, 28, .62); backdrop-filter: blur(6px); }
+  .preview-load { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: 18px; font-weight: 650; color: #fff; text-shadow: 0 2px 10px #000; background: rgba(0, 0, 0, .45); pointer-events: none; }
+  .preview-load[hidden] { display: none; }
   .preview iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 
   /* ---------- Sahne ayarları: önizlemenin altında tek sıra; her ayar bir açılır menü ---------- */
@@ -440,7 +442,7 @@
   </aside>
 
   <section class="card preview-card" id="previewCard">
-    <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe><span class="preview-tag" data-i18n="previewLabel">Desktop preview</span></div></div>
+    <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe><span class="preview-tag" data-i18n="previewLabel">Desktop preview</span><span class="preview-load" id="previewLoad" hidden></span></div></div>
   </section>
 
   <section class="card controls" id="controls">
@@ -612,6 +614,16 @@ $('pauseSw').addEventListener('change', e => { state.paused = e.target.checked; 
 
 /* ---------- Tema listesi ---------- */
 const themeById = id => state.registry.themes.find(t => t.id === id);
+// Video iniyorsa ana program {dosya: yüzde} gönderir: kartta boyut yerine, önizlemenin ortasında yüzde
+state.load = {};
+const loadOf = th => th && th.video ? state.load[th.video.split('/').pop()] : undefined;
+const mbText = th => loadOf(th) != null ? t('pct', { n: loadOf(th) }) : th.mb + ' MB';   // kartta yer dar: yalnız yüzde
+function paintLoad() {
+  document.querySelectorAll('.theme[data-id] .mb').forEach(el => { const th = themeById(el.closest('.theme').dataset.id); if (th) el.textContent = mbText(th); });
+  const n = loadOf(themeById(state.theme));
+  $('previewLoad').hidden = n == null;
+  if (n != null) $('previewLoad').textContent = t('loadingPct', { n });
+}
 function defaultsOf(theme) {
   const d = {};
   for (const g of theme.groups || []) for (const p of g.params) d[p.key] = p.default;
@@ -633,7 +645,7 @@ function themeCard(th, usable) {
   return `<div class="theme-item"><button class="theme${on ? ' on' : ''}" data-id="${th.id}" aria-pressed="${on}" title="${th.name}" ${usable ? '' : 'disabled'}>
       <div class="theme-copy">${usable ? `<div class="theme-meta"><span class="badge">${t(on ? 'badgeOn' : 'badgeReady')}</span>
         <svg class="theme-arrow" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></div>` : ''}
-        <div class="name">${th.name}</div>${th.mb ? `<small class="mb">${th.mb} MB</small>` : ''}</div>
+        <div class="name">${th.name}</div>${th.mb ? `<small class="mb">${mbText(th)}</small>` : ''}</div>
       <div class="thumb" style="background:${th.thumb || '#ccc'}">${img ? `<img src="${img}" alt="" decoding="async">` : ''}</div></button>
     ${usable ? `<button type="button" class="fav${fav ? ' on' : ''}" data-fav="${th.id}" aria-pressed="${fav}" title="${t(fav ? 'favRemove' : 'favAdd')}" aria-label="${t(fav ? 'favRemove' : 'favAdd')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.700 5.500 6 .9-4.400 4.200 1 6-5.300-2.800-5.300 2.800 1-6L3.300 9.900l6-.9z"/></svg></button>` : ''}</div>`;
 }
@@ -1038,6 +1050,7 @@ addEventListener('message', e => {
 });
 function renderHead() {
   const th = themeById(state.theme);
+  paintLoad();
   $('previewCard').setAttribute('aria-label', th.name);
   const bg = thumbUrl(th.thumb);   // cam görünümünün arka planı: seçili temanın resmi
   document.documentElement.style.setProperty('--glass-bg', bg ? `url("${bg}")` : 'none');
@@ -1120,6 +1133,9 @@ function onHost(m) {
     showSlow();
   } else if (m.t === 'stats') {
     showStats(m);
+  } else if (m.t === 'load') {
+    state.load = m.p && typeof m.p === 'object' ? m.p : {};
+    paintLoad();
   } else if (m.t === 'icons') {
     state.icons = m;
     toPreview(m);

@@ -745,6 +745,17 @@ class HostContext : ApplicationContext
         }
     }
 
+    // İnen videoların yüzdesi ayar penceresine de gider (kart ve önizleme "Yükleniyor %42" gösterir)
+    string lastSettingsLoad = "";
+    void PostSettingsLoad()
+    {
+        if (settingsWin == null) return;
+        string json = Json.Stringify(Json.Obj("t", "load", "p", Videos.Progress()));
+        if (json == lastSettingsLoad) return;
+        lastSettingsLoad = json;
+        settingsWin.Post(json);
+    }
+
     // Ayar penceresi açıkken kaynak kullanımı arka planda ölçülür, sonucu Watch() sayfaya gönderir
     void PumpStats()
     {
@@ -789,6 +800,7 @@ class HostContext : ApplicationContext
         switch (t as string)
         {
             case "hello":
+                lastSettingsLoad = "";                          // yeni açılan sayfaya indirme durumu yeniden gider
                 Rectangle scr = Settings.Pick().Bounds;
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "params", Settings.Params,
                     "screen", Json.Obj("w", scr.Width, "h", scr.Height), "monitors", MonitorList(), "monitor", Settings.Monitor,
@@ -1126,6 +1138,7 @@ class HostContext : ApplicationContext
             PostUpdateState();
         }
         PumpStats();
+        PostSettingsLoad();
         PollAudio();
         if (settingsEvent.WaitOne(0)) OpenSettings();
         if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; Settings.Save(); }

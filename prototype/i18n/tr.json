@@ -66,6 +66,8 @@
     "catNature": "Doğa",
     "catCity": "Şehir",
     "catSpace": "Uzay ve ateş",
+    "pct": "%{n}",
+    "loadingPct": "Yükleniyor %{n}",
     "catCozy": "Bir ambiyans videosu seçin",
     "ambienceTitle": "Ambiyans videoları",
     "favAdd": "Favorilere ekle",

@@ -66,6 +66,8 @@
     "catNature": "Nature",
     "catCity": "City",
     "catSpace": "Space & fire",
+    "pct": "{n}%",
+    "loadingPct": "Loading {n}%",
     "catCozy": "Choose an ambience video",
     "ambienceTitle": "Ambience videos",
     "favAdd": "Add to favorites",
