@@ -412,5 +412,15 @@
     "en": [
       "Ambience videos show a percentage while loading"
     ]
+  },
+  "0.2.52": {
+    "tr": [
+      "Ambiyans videoları birkaç kat daha hızlı iner; yarıda kalırsa kaldığı yerden sürer",
+      "Yükleme yüzdesi ayar penceresinde de görünür"
+    ],
+    "en": [
+      "Ambience videos download several times faster and resume where they left off",
+      "Loading percentage also shows in the settings window"
+    ]
   }
 }
