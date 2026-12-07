@@ -1856,15 +1856,16 @@ class WallpaperForm : Form
         return screen.Contains(cx, cy) && (covers || Native.IsZoomed(fg)) ? "ön pencere ekranı kaplıyor (" + c + ")" : null;
     }
 
-    // Video iniyorsa yüzdesi sayfaya gider ({dosya: yüzde}; değişince)
+    // İnen videoların yüzdesi sayfaya gider ({dosya: yüzde}; değişince). Listeden çıkan dosya indi demektir: sayfa onu yerelden açar
     string lastLoad = "";
     void PostLoad()
     {
         var p = Videos.Progress();
-        string json = p.Count == 0 ? "" : Json.Stringify(Json.Obj("t", "load", "p", p));
+        string json = Json.Stringify(Json.Obj("t", "load", "p", p));
         if (json == lastLoad) return;
+        if (p.Count > 0 && (lastLoad == "" || lastLoad.EndsWith("{}}"))) Log.Write("Yükleme yüzdesi sayfaya gidiyor: " + json);
         lastLoad = json;
-        if (json != "") Post(json);
+        Post(json);
     }
 
     // Uzun duraklamada WebView2'den belleği bırakması istenir. Askıya alınmaz: gizlemek gerekir, ekran yanıp söner
