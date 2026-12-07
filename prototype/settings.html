@@ -83,9 +83,11 @@
     border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
   .whatsnew-pop { width: 400px; text-align: left; }
   .whatsnew-pop .update-symbol, .whatsnew-pop b, .whatsnew-pop #whatsNewVersion { text-align: center; }
-  .whatsnew-pop ul { list-style: disc; margin: 14px 0 0 18px; padding: 0; max-height: 46vh; overflow: auto; font-size: 13px; line-height: 1.5; user-select: text; }
+  .whatsnew-pop ul { list-style: disc; margin: 14px 0 0; padding: 0 0 0 18px; max-height: 46vh; overflow: auto; font-size: 13px; line-height: 1.5; user-select: text; }   /* imler iç boşlukta: overflow kırpmasın */
   .whatsnew-pop li { margin-top: 5px; }
   .whatsnew-pop li::marker { color: var(--accent); }
+  .whatsnew-pop li.major { list-style-type: '★  '; font-weight: 600; }   /* büyük yenilik: en üstte, yıldızlı */
+  .whatsnew-pop li.major::marker { color: #ffc940; }
   .update-pop::backdrop { background: rgba(5, 12, 22, .6); }
   .update-pop .update-symbol { margin: 0 auto 12px; }
   .update-pop b { display: block; font-size: 15px; }
@@ -948,7 +950,7 @@ function renderWhatsNew() {
   const items = Array.isArray(whatsNewData) ? whatsNewData : whatsNewData && (whatsNewData[lang] || whatsNewData.en);
   if (!Array.isArray(items) || !items.length) return;
   $('whatsNewVersion').textContent = t('whatsNewVersion', { version: state.version });
-  $('whatsNewList').replaceChildren(...items.map(text => Object.assign(document.createElement('li'), { textContent: String(text) })));
+  $('whatsNewList').replaceChildren(...items.map(text => { const s = String(text), big = s.startsWith('★ '); return Object.assign(document.createElement('li'), { textContent: big ? s.slice(2) : s, className: big ? 'major' : '' }); }));
 }
 function showWhatsNew(data) {
   if (!data || typeof data !== 'object' || $('whatsNewPop').open) return;

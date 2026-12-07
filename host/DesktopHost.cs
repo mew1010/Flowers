@@ -556,8 +556,10 @@ class HostContext : ApplicationContext
                         for (int ii = 0; ii < (majors[li] ? 2 : 1) && ii < lists[li].Count; ii++) if (count < MaxItems) { pick[li][ii] = true; count++; }
                     for (int li = 0; li < lists.Count; li++)
                         for (int ii = 0; ii < lists[li].Count; ii++) if (!pick[li][ii] && count < MaxItems) { pick[li][ii] = true; count++; }
-                    var items = new List<string>();
-                    for (int li = 0; li < lists.Count; li++) for (int ii = 0; ii < lists[li].Count; ii++) if (pick[li][ii]) items.Add(lists[li][ii]);
+                    // Büyük sürümün ilk maddesi en üste, yıldızlı ("★ " önekini sayfa yıldız imine çevirir)
+                    var items = new List<string>(); int top = 0;
+                    for (int li = 0; li < lists.Count; li++) for (int ii = 0; ii < lists[li].Count; ii++)
+                        if (pick[li][ii]) { if (majors[li] && ii == 0) items.Insert(top++, "★ " + lists[li][ii]); else items.Add(lists[li][ii]); }
                     if (items.Count > 0) all[code] = items;
                 }
                 if (all.Count > 0) whatsNew = all;

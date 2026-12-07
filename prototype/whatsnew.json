@@ -353,6 +353,7 @@
     ]
   },
   "0.2.44": {
+    "major": true,
     "tr": [
       "Yeni görünüm: sıvı cam. Ayar penceresi seçili temanın renklerini alır"
     ],
