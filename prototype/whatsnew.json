@@ -404,5 +404,13 @@
       "Ambience videos start smoothly the first time: they load first, then play without stutter",
       "Big updates are starred at the top of the what's-new window"
     ]
+  },
+  "0.2.51": {
+    "tr": [
+      "Ambiyans videosu yüklenirken yüzde gösterilir"
+    ],
+    "en": [
+      "Ambience videos show a percentage while loading"
+    ]
   }
 }
