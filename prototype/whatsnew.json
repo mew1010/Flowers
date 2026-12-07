@@ -422,5 +422,13 @@
       "Ambience videos download several times faster and resume where they left off",
       "Loading percentage also shows in the settings window"
     ]
+  },
+  "0.2.53": {
+    "tr": [
+      "Ambiyans videoları daha da hızlı iner"
+    ],
+    "en": [
+      "Ambience videos download even faster"
+    ]
   }
 }
