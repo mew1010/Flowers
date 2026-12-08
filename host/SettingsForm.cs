@@ -23,8 +23,11 @@ class SettingsForm : Form
         Icon = AppIcon.Create();
         StartPosition = FormStartPosition.CenterScreen;
         float s = Native.GetDpiForSystem() / 96f;       // süreç fiziksel pikselle çalıştığı için boyut ölçeğe göre hesaplanır
-        ClientSize = new Size((int)(1120 * s), (int)(800 * s));     // solda önizleme, sağda parametreler, altta temalar
-        MinimumSize = new Size((int)(940 * s), (int)(680 * s));   // sayfa bundan dara sığmaz; en, boya göre ayarlanır (Fit)
+        Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+        int initW = Math.Min((int)(1040 * s), (int)(wa.Width * 0.94));
+        int initH = Math.Min((int)(840 * s), (int)(wa.Height * 0.92));
+        ClientSize = new Size(initW, initH);            // açılışta Fit hedefine yakın boyut: sıçrama ve daralma olmaz
+        MinimumSize = new Size(Math.Min((int)(1020 * s), wa.Width), Math.Min((int)(680 * s), wa.Height));   // üst çubuk tek satırda kalır; en, boya göre ayarlanır (Fit)
         BackColor = Color.FromArgb(14, 26, 43);       // settings.html --bg ile aynı
 
         web = new WebView2();
@@ -90,9 +93,11 @@ class SettingsForm : Form
         if (a <= 0 || a > 10) return;
         fitA = a; fitB = b; fitOn = true;
         if (WindowState != FormWindowState.Normal) return;
-        int w = (int)Math.Round(a * ClientSize.Height + b), h = ClientSize.Height, minW = MinimumSize.Width - (Width - ClientSize.Width);
-        if (w < minW) { w = minW; h = (int)Math.Round((w - b) / a); }   // en alt sınırdaysa boy ona uyar
-        if (Math.Abs(w - ClientSize.Width) > 2 || h != ClientSize.Height) ClientSize = new Size(w, h);
+        int dh = Height - ClientSize.Height, minW = MinimumSize.Width - (Width - ClientSize.Width);
+        int maxH = Math.Max(MinimumSize.Height - dh, Screen.FromControl(this).WorkingArea.Height - dh - 8);
+        int w = (int)Math.Round(a * ClientSize.Height + b), h = ClientSize.Height;
+        if (w < minW) { w = minW; h = Math.Min(maxH, (int)Math.Round((w - b) / a)); }   // en alt sınırdaysa boy ona uyar, ekranı taşmaz
+        if (Math.Abs(w - ClientSize.Width) > 2 || Math.Abs(h - ClientSize.Height) > 2) ClientSize = new Size(w, h);
     }
 
     protected override void WndProc(ref Message m)
