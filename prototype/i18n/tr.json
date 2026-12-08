@@ -21,6 +21,7 @@
     "slowIdle": "boşta",
     "language": "Dil",
     "checkUpdates": "Güncellemeleri denetle",
+    "updateChecking": "Denetleniyor…",
     "versionLabel": "Sürüm {version}",
     "pause": "Animasyonu duraklat",
     "pauseTitle": "Yalnız masaüstü duvar kâğıdı durur, önizleme oynamaya devam eder. Flowers yeniden açılınca duraklatma kalkar",

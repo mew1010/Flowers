@@ -238,17 +238,14 @@
   .chip-btn.off { color: var(--faint); }
   .chip-btn.off .x { display: inline; }
   .side .flags { margin-left: auto; }
-  .side .menu-update-box { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; width: 100%; margin-bottom: 2px; padding: 5px 8px;
-    border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
-  .side .menu-update { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px; border: 0; border-radius: 8px; background: transparent;
-    color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: color .15s; }
-  .side .menu-update b { font-weight: 650; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .side .menu-update:hover:not(:disabled) { color: var(--accent); }
-  .side .menu-update:disabled { opacity: .6; cursor: default; }
-  .side .menu-ver { flex: none; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted);
-    font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; transition: border-color .15s, color .15s, background .15s; }
-  .side .menu-ver:hover { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
-  .side .menu-ver:empty { display: none; }
+  .top-ver { margin-left: 8px; padding: 0; border: 0; background: transparent; color: var(--muted); font: 500 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: 0; vertical-align: 2px; cursor: pointer; white-space: nowrap; transition: color .15s; }
+  .top-ver:hover { color: var(--text); }
+  .top-ver:empty { display: none; }
+  .update-link { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: background .15s; }
+  .update-link:hover:not(:disabled) { background: var(--accent-soft); }
+  .update-link:disabled { opacity: .6; cursor: default; }
   .side .side-action { width: 100%; margin-top: 6px; padding: 6px 10px; font-size: 12px; text-align: center; }
   .ver-tag { font-weight: 650; color: var(--accent); margin-right: 4px; }
   .side-group { margin: 14px 2px 0; color: var(--muted); font-size: 12px; font-weight: 650; }
@@ -364,7 +361,7 @@
     -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
   html.glass .dd-list { background: linear-gradient(180deg, rgba(40, 60, 85, .72), rgba(20, 34, 52, .78)); }
   /* Küçük yinelenen öğelerde backdrop-filter yok: üst yüzeyler bulanıklığı sağlar, kaydırma hafif kalır */
-  html.glass .ghost-btn, html.glass .cat-chip, html.glass .dd-btn, html.glass .side .menu-update-box, html.glass .theme {
+  html.glass .ghost-btn, html.glass .cat-chip, html.glass .dd-btn, html.glass .theme {
     background: var(--glass); border-color: var(--glass-edge); box-shadow: var(--glass-shine); }
   html.glass .ghost-btn, html.glass .cat-chip, html.glass .pref .dd-btn { border-radius: 99px; }
   html.glass .ghost-btn:hover:not(:disabled), html.glass .cat-chip:hover, html.glass .dd-btn:hover:not(:disabled) {
@@ -392,7 +389,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">Flowers<span class="beta">beta</span></div>
+  <div class="brand">Flowers<span class="beta">beta</span><button type="button" class="top-ver" id="menuVersion" data-i18n-title="whatsNewHistoryTitle"></button></div>
   <div class="top-right">
     <div class="stats" id="stats" data-i18n-title="statsTitle" title="">
       <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>
@@ -407,6 +404,7 @@
     <div class="pref" id="resRow" data-i18n-title="qualityTitle">
       <span id="resLabel" data-i18n="quality">Quality</span><div class="dd" id="resDD" data-pref="res"></div>
     </div>
+    <button type="button" class="update-link" id="updateCheck" data-i18n="checkUpdates">Check for updates</button>
   </div>
   <p class="pause-note" data-i18n="pauseNote">All animation stops while a full-screen game, video or app is open, and whenever the desktop is hidden.</p>
 </header>
@@ -421,13 +419,6 @@
     <h2 class="sr-only" data-i18n="sideTitle">General settings</h2>
     <div class="side-cols"><div class="side-col">
       <h3 class="side-group" data-i18n="sideGeneral">General</h3>
-      <div class="menu-update-box">
-        <button type="button" class="menu-update" id="menuUpdate">
-          <span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0L6 11m6-6 6 6"/></svg></span>
-          <b data-i18n="checkUpdates">Check for updates</b>
-        </button>
-        <button type="button" class="menu-ver" id="menuVersion" data-i18n-title="whatsNewHistoryTitle"></button>
-      </div>
       <div class="menu-row"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><span id="langLabel" data-i18n="language">Language</span><span class="flags" id="flags" role="group" aria-labelledby="langLabel">
         <button type="button" data-lang="tr" lang="tr" title="Türkçe" aria-label="Türkçe"><svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#e30a17" d="M0 0h30v20H0z"/><circle cx="10" cy="10" r="5" fill="#fff"/><circle cx="11.25" cy="10" r="4" fill="#e30a17"/><path fill="#fff" d="M13.9 10l4.52-1.47-2.79 3.85V7.62l2.79 3.85z"/></svg></button>
         <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
@@ -644,7 +635,7 @@ function setPrefDD(pref, raw) {
   }
 }
 $('duck').addEventListener('change', e => { state.duck = e.target.checked; send({ t: 'pref', key: 'duck', v: +state.duck }); flashSaved(); });
-$('menuUpdate').addEventListener('click', () => { send({ t: 'updateCheck' }); });   // sonucu küçük bildirim ya da güncelleme bildirimi söyler
+$('updateCheck').addEventListener('click', () => { send({ t: 'updateCheck' }); });   // sonucu küçük bildirim ya da güncelleme bildirimi söyler
 $('pauseSw').addEventListener('change', e => { state.paused = e.target.checked; send({ t: 'pause', v: +state.paused }); });   // kaydedilmez (tepsideki gibi)
 
 /* ---------- Tema listesi ---------- */
@@ -1055,7 +1046,8 @@ $('whatsNewPop').addEventListener('close', () => { if (!whatsNewHistory) send({ 
 function showUpdate() {
   // Yalnız metinler; popup'ı updateState iletisi açıp kapatır (dil değişince yeniden açılmasın)
   const status = state.updateStatus, busy = status === 'installing', failed = status === 'error';
-  $('menuUpdate').disabled = busy || status === 'checking';
+  $('updateCheck').disabled = busy || status === 'checking';
+  $('updateCheck').textContent = t(status === 'checking' ? 'updateChecking' : 'checkUpdates');
   $('updateTitle').textContent = t(failed ? 'updateFailedTitle' : 'updateAvailable');
   $('updateDetail').textContent = busy ? t('updateInstalling') : failed ? t({ local: 'updateFailedLocal', net: 'updateFailedNet' }[state.updateError] || 'updateFailed') : t('updateVersion', { version: state.updateVersion });
   $('updateProgram').disabled = busy;

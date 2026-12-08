@@ -21,6 +21,7 @@
     "slowIdle": "idle",
     "language": "Language",
     "checkUpdates": "Check for updates",
+    "updateChecking": "Checking…",
     "versionLabel": "Version {version}",
     "pause": "Pause animation",
     "pauseTitle": "Only the desktop wallpaper stops; the preview keeps moving. The pause ends when Flowers restarts",
