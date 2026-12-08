@@ -421,11 +421,10 @@ class HostContext : ApplicationContext
         if (settingsWin != null) settingsWin.Post(UpdateStateMessage());
     }
 
-    void PostCacheState(int cleared, bool busy)
+    void PostCacheState()
     {
         if (settingsWin == null) return;
-        settingsWin.Post(Json.Stringify(Json.Obj("t", "cache", "cachedVideos", Videos.CachedFiles(),
-            "videoCacheMb", Videos.CacheMb(), "cleared", cleared, "busy", busy)));
+        settingsWin.Post(Json.Stringify(Json.Obj("t", "cache", "cachedVideos", Videos.CachedFiles())));
     }
 
     static string CurrentVersion()
@@ -579,7 +578,7 @@ class HostContext : ApplicationContext
         lastHadLoad = p.Count > 0;
         lastSettingsLoad = json;
         settingsWin.Post(json);
-        if (finished) PostCacheState(0, false);
+        if (finished) PostCacheState();
     }
 
     void PumpStats()
@@ -650,7 +649,7 @@ class HostContext : ApplicationContext
                     "langEff", I18n.Code, "langSys", I18n.Sys,
                     "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun,
                     "shade", Settings.Shade, "duck", Settings.Duck, "interact", Settings.Interact, "favs", Settings.Favs,
-                    "cachedVideos", Videos.CachedFiles(), "videoCacheMb", Videos.CacheMb(),
+                    "cachedVideos", Videos.CachedFiles(),
                     "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
                     "paused", manualPause, "version", CurrentVersion(), "whatsNew", whatsNew)));
                 settingsWin.Post(Settings.SlowMsg());
@@ -720,16 +719,6 @@ class HostContext : ApplicationContext
                     Settings.SetFavs((System.Collections.IEnumerable)v);
                     SaveSoon();
                 }
-                break;
-            }
-            case "clearVideoCache":
-            {
-                string url = Themes.VideoFor(pageDir, Settings.Theme);
-                string active = url != null ? Themes.VideoName(url) : null;
-                bool kept;
-                int cleared = Videos.ClearCache(active, out kept);
-                PostCacheState(cleared, kept);
-                Log.Write("Video önbelleği temizlendi: " + cleared + " MB" + (kept ? " (açık video korundu)" : ""));
                 break;
             }
             case "pause":

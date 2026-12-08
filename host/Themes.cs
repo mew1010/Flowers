@@ -118,19 +118,6 @@ static class Videos
         return list;
     }
 
-    public static int CacheMb()
-    {
-        try
-        {
-            if (!Directory.Exists(Dir)) return 0;
-            long total = 0;
-            foreach (string f in Directory.GetFiles(Dir, "*.mp4"))
-                total += new FileInfo(f).Length;
-            return total > 0 ? Math.Max(1, (int)Math.Round(total / 1048576.0)) : 0;
-        }
-        catch { return 0; }
-    }
-
     // themes.json'dan artık olmayan eski video ve yarım kalmış artık dosyalar temizlenir
     public static void CleanOrphans(string pageDir)
     {
@@ -152,35 +139,6 @@ static class Videos
             }
         }
         catch (Exception ex) { Log.Write("Video artıkları temizlenemedi: " + ex.Message); }
-    }
-
-    // Önbellekteki videoları temizler; açık/inen video korunur
-    public static int ClearCache(string activeVideoName, out bool keptActive)
-    {
-        keptActive = false;
-        long freed = 0;
-        try
-        {
-            if (!Directory.Exists(Dir)) return 0;
-            foreach (string f in Directory.GetFiles(Dir))
-            {
-                string name = Path.GetFileName(f);
-                int mp4Idx = name.IndexOf(".mp4.", StringComparison.OrdinalIgnoreCase);
-                string baseName = name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ? name :
-                    mp4Idx >= 0 ? name.Substring(0, mp4Idx + 4) : name;
-                string basePath = Path.Combine(Dir, baseName);
-                bool inUse;
-                lock (busy) { inUse = busy.Contains(basePath); }
-                if (inUse || (activeVideoName != null && string.Equals(baseName, activeVideoName, StringComparison.OrdinalIgnoreCase)))
-                {
-                    if (name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) keptActive = true;
-                    continue;
-                }
-                try { long len = new FileInfo(f).Length; File.Delete(f); freed += len; } catch { }
-            }
-        }
-        catch (Exception ex) { Log.Write("Video önbelleği temizlenemedi: " + ex.Message); }
-        return freed > 0 ? Math.Max(1, (int)Math.Round(freed / 1048576.0)) : 0;
     }
 
     const int Parts = 12;  // GitHub tek bağlantıya ~1 MB/sn veriyor (860 Mbps hatta ölçüldü): dosya 12 parçada aynı anda iner (6 da belirgin hızlandı)

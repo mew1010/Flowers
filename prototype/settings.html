@@ -10,8 +10,8 @@
   - Tema ve parametreler themes.json'dan gelir, denetimler listeye göre kendiliğinden üretilir
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / favs {v} / clearVideoCache / pause {v} / autostartWarnSeen / whatsNewSeen / lang {v} / updateCheck / updateProgram
-      alınan: init {theme,params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,interact,favs,cachedVideos,videoCacheMb,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v} / cache {cachedVideos,videoCacheMb,cleared,busy}
+      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / favs {v} / pause {v} / autostartWarnSeen / whatsNewSeen / lang {v} / updateCheck / updateProgram
+      alınan: init {theme,params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,interact,favs,cachedVideos,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v} / cache {cachedVideos}
               / icons {vis,r} / load {p} / updateState {version,status,error} (status: checking / available / installing / latest / error)
               / stats {cpu,ram,gpu} (2 saniyede bir, WebView2 alt süreçleri dahil; cpu ve gpu yüzde, ram MB, -1 = alınamadı)
 -->
@@ -246,7 +246,6 @@
     cursor: pointer; white-space: nowrap; transition: background .15s; }
   .update-link:hover:not(:disabled) { background: var(--accent-soft); }
   .update-link:disabled { opacity: .6; cursor: default; }
-  .side .side-action { width: 100%; margin-top: 6px; padding: 6px 10px; font-size: 12px; text-align: center; }
   .ver-tag { font-weight: 650; color: var(--accent); margin-right: 4px; }
   .side-group { margin: 14px 2px 0; color: var(--muted); font-size: 12px; font-weight: 650; }
   .side-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 28px; align-content: start; }   /* geniş panelde iki sütun */
@@ -436,7 +435,6 @@
       <label class="switch-row" data-i18n-title="pauseTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="interactTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6.2 1.8L11 19z" fill="currentColor"/></svg></span><span data-i18n="interact">Mouse interaction</span><input type="checkbox" id="interact" role="switch"><i class="switch" aria-hidden="true"></i></label>
-      <button type="button" class="ghost-btn side-action" id="clearCache" hidden></button>
     </div></div>
   </aside>
 
@@ -497,7 +495,7 @@ const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
   langSys: 'en', paused: false, version: '', fps: 30, res: 100, vol: 20, mute: false, duck: true, interact: true,
   autostartWarn: false, autostartSw: '', updateVersion: '', updateStatus: '', updateError: '',
-  monitor: '', monitors: [], cachedVideos: [], videoCacheMb: 0, load: {} };
+  monitor: '', monitors: [], cachedVideos: [], load: {} };
 const $ = id => document.getElementById(id);
 const frame = $('preview');
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -559,7 +557,6 @@ function applyStatic() {
   $('shade').checked = state.shade;
   $('duck').checked = state.duck;
   $('interact').checked = state.interact;
-  renderCacheBtn();
   fillMonitors();
   renderTopPrefs();
   showSlow();
@@ -575,7 +572,7 @@ async function setLang(code) {
 // Dil değişti: tüm metinler yeniden doldurulur (önizleme yeniden yüklenmez)
 function rerenderTexts() {
   if (!state.screen) return;
-  renderHead(); renderThemes(); renderControls(); showAutostartWarn(); showUpdate(); renderCacheBtn();
+  renderHead(); renderThemes(); renderControls(); showAutostartWarn(); showUpdate();
   if (!$('gallery').hidden) renderGallery();
   if ($('whatsNewPop').open) renderWhatsNew();
 }
@@ -601,7 +598,6 @@ $('interact').addEventListener('change', e => {
   renderHead();
   flashSaved();
 });
-$('clearCache').addEventListener('click', () => { send({ t: 'clearVideoCache' }); });
 
 // Üst çubuk açılır menüleri (fps, kalite, ekran)
 function renderPrefDD(id, items, val, label, disabled) {
@@ -644,11 +640,6 @@ const themeById = id => state.registry.themes.find(t => t.id === id);
 const loadOf = th => th && th.video ? state.load[th.video.split('/').pop()] : undefined;
 const isVideoCached = th => !!(th && th.video && state.cachedVideos.includes(th.video.split('/').pop()));
 const mbText = th => loadOf(th) != null ? t('pct', { n: loadOf(th) }) : isVideoCached(th) ? t('videoCached', { mb: th.mb }) : th.mb + ' MB';   // kartta yer dar: yalnız yüzde
-function renderCacheBtn() {
-  const btn = $('clearCache'), mb = Math.round(state.videoCacheMb || 0);
-  btn.hidden = mb <= 0;
-  if (mb > 0) btn.textContent = t('clearVideoCache', { mb });
-}
 function paintLoad() {
   document.querySelectorAll('.theme[data-id] .mb').forEach(el => { const th = themeById(el.closest('.theme').dataset.id); if (th) el.textContent = mbText(th); });
   const n = loadOf(themeById(state.theme));
@@ -1189,7 +1180,6 @@ function onHost(m) {
     state.screen = m.screen;
     state.monitors = m.monitors || []; state.monitor = m.monitor || '';
     state.cachedVideos = Array.isArray(m.cachedVideos) ? m.cachedVideos : [];
-    state.videoCacheMb = +m.videoCacheMb || 0;
     if (Array.isArray(m.favs)) {
       if (m.favs.length) {
         state.favs = m.favs.filter(x => typeof x === 'string');
@@ -1245,11 +1235,8 @@ function onHost(m) {
     showSlow();
   } else if (m.t === 'cache') {
     state.cachedVideos = Array.isArray(m.cachedVideos) ? m.cachedVideos : [];
-    state.videoCacheMb = +m.videoCacheMb || 0;
-    renderCacheBtn();
     renderThemes();
     if (!$('gallery').hidden) renderGallery();
-    if (m.cleared > 0 || m.busy) toast(t(m.busy ? 'videoCacheBusy' : 'videoCacheCleared', { mb: Math.round(m.cleared || 0) }));
   } else if (m.t === 'stats') {
     showStats(m);
   } else if (m.t === 'load') {
@@ -1270,7 +1257,7 @@ function mockHost() {
   for (const [c, row] of [[6, 0], [6, 1], [7, 3], [8, 3], [8, 4], [12, 1], [13, 1], [14, 1], [13, 2], [14, 2], [20, 0], [21, 0], [19, 5], [20, 5]]) cell(c, row);
   const bl = browserLang(), two = new URLSearchParams(location.search).get('monitors') === '2';
   const monitors = two ? [{ id: '', w: W * k, h: H * k, primary: true }, { id: '\\\\.\\DISPLAY2', w: 2560, h: 1440, primary: false }] : [];
-  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, monitors, monitor: '', fps: 30, vol: 20, mute: false, duck: true, interact: true, favs: [], cachedVideos: [], videoCacheMb: 0, version: '0.0.0', langEff: bl, langSys: bl });
+  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, monitors, monitor: '', fps: 30, vol: 20, mute: false, duck: true, interact: true, favs: [], cachedVideos: [], version: '0.0.0', langEff: bl, langSys: bl });
   onHost({ t: 'icons', vis: true, r });
   setInterval(() => onHost({ t: 'stats', cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }), 2000);   // ana program yok: sahte veri
 }

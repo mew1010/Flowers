@@ -450,6 +450,13 @@ void main() {
     crest *= mix(0.3, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, t), 110.0).r));     // dalga çizgisi kesik kesik, düzgün bir beyaz şerit değil
     float foam = max(crest, step(g2, max(spray, crestSpray)) * 0.7);   // serpinti kısılır, koyu zeminde göz almaz
     col = mix(col, FOAM, foam);
+    if (nk > 0.0) {                                                              // yakamoz: dalga çizgisi, çevresindeki hale ve göz kırpan noktalar
+      float tw = hash2(floor(p / 3.2) + 91.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
+      float halo = (1.0 - ss(cw, 11.0 * cw, dpx)) * vis;
+      float near = max(max(halo, exp(-fr * lam / (24.0 * wv)) * vis), exp(-dd / (22.0 * wv)) * energy * (0.35 + burst));
+      float patchy = 0.35 + 0.65 * ss(0.3, 0.62, N(p + vec2(t * 4.0, 0.0), 240.0).g);
+      glow = max(glow, max(max(crest * 1.4, spray * 2.0), max(halo * 0.7, step(0.8, tw) * blink * near * 1.8)) * patchy);
+    }
   } else {
     // ---------- Kumsal (kuru kum + su kenarında hep ıslak dar şerit) ----------
     // su kenarındaki wet 0.6'da kalmalı: denizdeki kıyı bölümünün karışım oranıyla aynı
