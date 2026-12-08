@@ -444,5 +444,13 @@
       "Nighttime bioluminescence in Maldives, smooth twilight transitions, and mouse interactions across themes",
       "Icon shading on video themes, zero-CPU pause, and a more reliable background host"
     ]
+  },
+  "0.2.55": {
+    "tr": [
+      "Uygulama açılışındaki ekran titremesi giderildi"
+    ],
+    "en": [
+      "Fixed screen flicker when launching the app"
+    ]
   }
 }
