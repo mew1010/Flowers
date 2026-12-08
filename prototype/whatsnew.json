@@ -452,5 +452,13 @@
     "en": [
       "Fixed screen flicker when launching the app"
     ]
+  },
+  "0.2.56": {
+    "tr": [
+      "Yeni sürümler artık 5 dakikalık önbelleği beklemeden anında bulunur"
+    ],
+    "en": [
+      "Updates are now detected immediately without waiting for the 5-minute CDN cache"
+    ]
   }
 }
