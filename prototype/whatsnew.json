@@ -468,5 +468,13 @@
     "en": [
       "Moved the Check for updates button and version label to the top bar, right next to Quality"
     ]
+  },
+  "0.2.58": {
+    "tr": [
+      "Ayar penceresinin ilk açılışta daralıp yeniden boyutlanma titremesi giderildi"
+    ],
+    "en": [
+      "Fixed the settings window shrinking and bouncing when first opened"
+    ]
   }
 }
