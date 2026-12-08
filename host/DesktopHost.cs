@@ -181,6 +181,7 @@ class HostContext : ApplicationContext
     string notifiedVersion;
     readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer();
     Process updateProc;
+    const string VersionApiUrl = "https://api.github.com/repos/mew1010/Flowers/contents/tools/version.json?ref=main";
     const string VersionUrl = "https://raw.githubusercontent.com/mew1010/Flowers/main/tools/version.json";
     volatile bool checkReady;
     string checkLatest, checkError;
@@ -464,16 +465,32 @@ class HostContext : ApplicationContext
             try
             {
                 System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072;   // TLS 1.2
-                using (var wc = new System.Net.WebClient())
+                string body = null;
+                try
                 {
-                    wc.Encoding = Encoding.UTF8;
-                    wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "Flowers";
-                    wc.Headers[System.Net.HttpRequestHeader.CacheControl] = "no-cache";
-                    var o = Json.Parse(wc.DownloadString(VersionUrl + "?t=" + DateTime.UtcNow.Ticks)) as Dictionary<string, object>;
-                    latest = o != null && o.ContainsKey("version") ? (o["version"] as string ?? "").Trim() : "";
-                    Version tmp;
-                    if (!Version.TryParse(latest, out tmp)) { latest = null; err = "version.json"; }
+                    using (var api = new System.Net.WebClient())
+                    {
+                        api.Encoding = Encoding.UTF8;
+                        api.Headers[System.Net.HttpRequestHeader.UserAgent] = "Flowers";
+                        api.Headers[System.Net.HttpRequestHeader.Accept] = "application/vnd.github.raw+json";
+                        body = api.DownloadString(VersionApiUrl);
+                    }
                 }
+                catch { }
+                if (string.IsNullOrEmpty(body))
+                {
+                    using (var wc = new System.Net.WebClient())
+                    {
+                        wc.Encoding = Encoding.UTF8;
+                        wc.Headers[System.Net.HttpRequestHeader.UserAgent] = "Flowers";
+                        wc.Headers[System.Net.HttpRequestHeader.CacheControl] = "no-cache";
+                        body = wc.DownloadString(VersionUrl + "?t=" + DateTime.UtcNow.Ticks);
+                    }
+                }
+                var o = Json.Parse(body) as Dictionary<string, object>;
+                latest = o != null && o.ContainsKey("version") ? (o["version"] as string ?? "").Trim() : "";
+                Version tmp;
+                if (!Version.TryParse(latest, out tmp)) { latest = null; err = "version.json"; }
             }
             catch (Exception ex) { err = ex.Message; }
             checkLatest = latest;
