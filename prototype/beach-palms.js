@@ -1,10 +1,10 @@
 // Kumsalın hindistan cevizi palmiyeleri (beş tür), kökleri kumun iç tarafına yakın; görseller ve gölgeler yalnız başlangıçta birleştirilir.
 const BEACH_PALM_STYLES = [
-  {file: 'beach-coconut-palm-v2.png', foot: [.454, .98], crown: [9, -84], radius: 80},
-  {file: 'beach-coconut-palm-curved.png', foot: [.470, .98], crown: [18, -80], radius: 84, faceSea: true},
-  {file: 'beach-coconut-palm-airy.png', foot: [.415, .98], crown: [27, -82], radius: 84},
-  {file: 'beach-coconut-palm-windswept.png', foot: [.25, .98], crown: [40, -78], radius: 78, width: 148, height: 138},
-  {file: 'beach-coconut-palm-arch.png', foot: [.84, .98], crown: [-45, -65], radius: 70, width: 128, height: 119, size: 1.35, faceSea: true}
+  {file: 'beach-coconut-palm-v2.webp', foot: [.454, .98], crown: [9, -84], radius: 80},
+  {file: 'beach-coconut-palm-curved.webp', foot: [.470, .98], crown: [18, -80], radius: 84, faceSea: true},
+  {file: 'beach-coconut-palm-airy.webp', foot: [.415, .98], crown: [27, -82], radius: 84},
+  {file: 'beach-coconut-palm-windswept.webp', foot: [.25, .98], crown: [40, -78], radius: 78, width: 148, height: 138},
+  {file: 'beach-coconut-palm-arch.webp', foot: [.84, .98], crown: [-45, -65], radius: 70, width: 128, height: 119, size: 1.35, faceSea: true}
 ];
 const beachPalmImages = BEACH_PALM_STYLES.map(style => {
   const image = new Image();image.src = 'assets/' + style.file;return image;
@@ -72,20 +72,7 @@ function makeMaldivesPalmAtlas() {
     ctx.drawImage(image, -footX, -footY, width, height);
     ctx.restore();ctx.restore();
   }
-  // Sarı ve doygunluk bir kez kısılır, griye çalan koyu yeşil kalır; kare başına renk ayarı maliyeti olmaz.
-  const pixels = ctx.getImageData(0, 0, atlas.width, atlas.height), rgba = pixels.data;
-  for (let i = 0; i < rgba.length; i += 4) {
-    if (!rgba[i + 3]) continue;
-    let r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-    const yellow = Math.max(0, Math.min(1, (r / Math.max(g, 1) - .60) / .35)) * Math.max(0, Math.min(1, (g - b) / 50));
-    r *= 1 - yellow * .22;g *= 1 - yellow * .06;b += yellow * 10;
-    const gray = r * .2126 + g * .7152 + b * .0722;
-    rgba[i] = (gray + (r - gray) * .70) * .97;
-    rgba[i + 1] = (gray + (g - gray) * .70) * .97;
-    rgba[i + 2] = (gray + (b - gray) * .70) * .97;
-  }
-  ctx.putImageData(pixels, 0, 0);
-  // Hindistan cevizleri renk kısmadan sonra çizilir (yoksa grileşip kaybolur): tepede salkım, bazı türlerde dibine düşmüş birkaç tane
+  // Hindistan cevizleri ayrı çizilir: tepede salkım, bazı türlerde dibine düşmüş birkaç tane
   BEACH_PALM_STYLES.forEach((style, variant) => {
     ctx.save();ctx.translate(variant * 224 + 112, 162);
     for (const [dx, dy, r] of [[-8, 5, 7.4], [7, 6, 7.8], [-.5, 13, 7.2]]) drawCoconut(ctx, style.crown[0] + dx, style.crown[1] + dy, r);

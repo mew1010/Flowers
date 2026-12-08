@@ -28,6 +28,7 @@
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
 <script src="city-base.js"></script>
 <script src="city-plan.js"></script>
 <script src="city-life.js"></script>
@@ -55,7 +56,7 @@ const ctx = cv.getContext('2d');
 const seed = 736904;   // sahnenin tek görüntüsü; ilk yerleşim city-base.js'ten, simgeler gerektirirse değişir
 let W = innerWidth, H = innerHeight, icons = [];
 let epoch = 0, planKey = '', base = null, layer = null, previous = null, fadeFrom = 0, dirtyAt = Infinity;
-let night = 0, nightTarget = 0, nightLast = 0, cityT = 0, tLast = 0, paused = false, lastT = 0;
+let night = 0, nightTarget = 0, nightLast = 0, cityT = 0, tLast = 0, paused = false, loop;
 let iconsSeen = false;
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, burada ışıkları yanan görüntüye geçilir
 const glow = cityLife.sprite('rgba(255,196,110,0.9)'), beam = cityLife.sprite('rgba(255,236,176,0.8)', 96, 72);
@@ -123,13 +124,12 @@ function darkLayer(l) {
   }
   return l.dark;
 }
-function frame(now) {
-  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
-  requestAnimationFrame(frame);
-  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
-  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
-  lastT = now; cityT += dt * P.flow;
+function step(now, prev) {
+  if (now - prev < FlowersHost.stepLimit(P.fps, P.cap30)) return false;
+  const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 0.03;
+  cityT += dt * P.flow;
   draw(now);
+  return true;
 }
 let RES = 1;                                     // görüntü kalitesi (ana programın genel tercihi): tuval çözünürlüğü çarpanı
 function sizeCanvas() {
@@ -155,44 +155,39 @@ function applySettings(v) {
   }
   flowersDaylight(P.time);
 }
-function drawGhosts() {
-  document.getElementById('ghosts').innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
-}
 function startHostedMode() {
-  if (PREVIEW) {
-    document.body.classList.add('preview');
-    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
-  }
   let first = true;
   const handle = m => {
-    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
+    if (m.t === 'pause') {
+      paused = PREVIEW ? false : !!m.v;
+      loop.setPaused(paused);
+      return;
+    }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
-    if (PREVIEW) drawGhosts();
+    if (PREVIEW) FlowersHost.drawGhosts(icons);
     iconsSeen = true;
     commit(first);
     first = false;
   };
-  if (PREVIEW) {
-    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
-    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
-    return;
-  }
-  const host = window.chrome && window.chrome.webview;
-  if (!host) return;
-  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
-  host.postMessage('ready');
+  FlowersHost.connect({ preview: PREVIEW, onMessage: handle });
 }
 
 let resizeT = 0;
 addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 100); });
 
+{
+  let lastDraw = 0;
+  loop = FlowersHost.createLoop(now => {
+    if (step(now, lastDraw)) lastDraw = now;
+  });
+}
 resize();
 startHostedMode();
-requestAnimationFrame(frame);
+loop.start();
 </script>
 </body>
 </html>

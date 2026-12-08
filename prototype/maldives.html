@@ -34,6 +34,7 @@
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
 <script src="surprises.js"></script>
+<script src="theme-host.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script src="beach-palms.js"></script>
@@ -182,6 +183,7 @@ uniform vec4 uBird[8];         // x, y, yön, kanat açıklığı
 uniform float uFishN, uTurtN;
 uniform vec4 uFish[10];        // balık sürüsü: x, y, yön, kuyruk evresi
 uniform vec4 uTurt[5];         // kaplumbağa: x, y, yön, kulaç evresi
+uniform float uNight;          // 0 gündüz, 1 gece (yakamoz)
 out vec4 o;
 
 // ---- Renk paleti (sRGB) ----
@@ -205,6 +207,11 @@ float hash2(vec2 p) {
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
 float fieldS(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
+vec3 nightShade(vec3 c) {
+  vec3 n = c * 0.46;
+  n = mix(vec3(dot(n, vec3(0.213, 0.715, 0.072))), n, 0.82) * vec3(0.95, 1.0, 1.07);
+  return mix(c, n, uNight);
+}
 
 vec3 seaRamp(float v) {
   v = clamp(v, 0.0, 1.0) * 4.0;
@@ -322,6 +329,7 @@ void main() {
   }
 
   vec3 col;
+  float glow = 0.0, nk = step(0.001, uNight);
   if (s > 2.0) {
     // ---------- Deniz ----------
     float depth = pow(clamp(max(s - uShoal * 0.45, 0.0) / (uShallow * 1.3), 0.0, 1.0), 0.62);
@@ -517,6 +525,12 @@ void main() {
       lineE *= mix(0.35, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, 0.0), 90.0).r));  // beyaz kenar yer yer koyu, yer yer soluk
       float bubbles = (1.0 - ss(0.04, 0.16, wl.y - wl.x)) * exp(-max(d, 0.0) / (13.0 * wv)) * cov * edgeK * onSand;   // cephenin ardındaki ağ biçimli köpük
       col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.6));
+      if (nk > 0.0) {
+        float tw = hash2(floor(p / 3.2) + 17.0 + float(j) * 31.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
+        float wash = exp(-max(d, 0.0) / (16.0 * wv)) * cov * edgeK * onSand;
+        float dots = step(0.82, tw) * blink * wash;
+        glow = max(glow, max(max(lineE * 1.3, bubbles), max(wash * 0.45, dots * 1.8)));
+      }
     }
   }
 
@@ -555,6 +569,7 @@ void main() {
     kc = mix(kc, vec3(0.90, 0.28, 0.22), bl);
     col = kc;
   }
+  col = mix(nightShade(col), vec3(0.30, 0.92, 0.98), clamp(glow, 0.0, 1.0) * 0.85 * uNight);
 
   // ---------- Deniz kuşları: beyaz gövdeli, açık gri kanatlı, kanat ucu siyah martılar; yüksekten uçar, gölgeleri uzağa düşer ----------
   for (int i = 0; i < 8; i++) {
@@ -568,9 +583,9 @@ void main() {
     if (dot(d0, d0) < 400.0) {
       vec3 g = gullSD(rot(-b.z) * d0, b.w);
       vec3 wingC = mix(vec3(0.80, 0.84, 0.88), vec3(0.20, 0.22, 0.26), ss(0.72, 0.8, g.z));
-      col = mix(col, wingC, ss(0.6, -0.6, g.y));
-      col = mix(col, vec3(0.99, 0.99, 0.98), ss(0.6, -0.6, g.x));
-      col = mix(col, vec3(0.98, 0.78, 0.22), ss(0.5, -0.5, length(rot(-b.z) * d0 - vec2(7.2, 0.0)) - 0.9));   // sarı gaga
+      col = mix(col, nightShade(wingC), ss(0.6, -0.6, g.y));
+      col = mix(col, nightShade(vec3(0.99, 0.99, 0.98)), ss(0.6, -0.6, g.x));
+      col = mix(col, nightShade(vec3(0.98, 0.78, 0.22)), ss(0.5, -0.5, length(rot(-b.z) * d0 - vec2(7.2, 0.0)) - 0.9));   // sarı gaga
     }
   }
 
@@ -603,7 +618,9 @@ function program(fs, vs = VS) {
   return { p, U };
 }
 const PR = program(FS);
-const palmPR = program(FS.slice(0, FS.indexOf('void main() {')) + BEACH_PALM_FS, BEACH_PALM_VS);
+const palmFS = BEACH_PALM_FS.replace('tree.rgb * alpha', 'nightShade(tree.rgb) * alpha');
+console.assert(palmFS !== BEACH_PALM_FS, 'maldives palm night shade');
+const palmPR = program(FS.slice(0, FS.indexOf('void main() {')) + palmFS, BEACH_PALM_VS);
 gl.bindVertexArray(gl.createVertexArray());
 
 let noiseTex = null;
@@ -880,25 +897,28 @@ function resize() {
 }
 
 const T0 = performance.now();
-let lastT = 0, frameN = 0;
+let nightK = 0, nightOn = false;
+window.flowersNight = on => { nightOn = on; };    // daylight.js: bu tema geceyi kendisi boyar
+let frameN = 0;
 const kayBuf = new Float32Array(16), birdBuf = new Float32Array(32), fishBuf = new Float32Array(40), turtBuf = new Float32Array(20);
 let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
-function frame(now) {
-  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
-  requestAnimationFrame(frame);
-  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
-  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
-  lastT = now;
+let loop;
+function step(now, prev) {
+  if (now - prev < FlowersHost.stepLimit(P.fps, P.cap30)) return false;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
+  const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 0.03;
   const e = Math.min((now - morphT0) / morphDur, 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   stepKayaks(dt, now);
   stepSwimmers(dt);
   stepBirds(dt);
+  nightK = Math.max(0, Math.min(1, nightK + (nightOn ? dt : -dt) / 2));   // gündüz filtresine geçişle aynı hızda (2 sn)
   draw(now);
-  OceanLife.frame(dt, 0, false);
+  OceanLife.frame(dt, nightK, false);
   if (++frameN % 60 === 0) syncSwimmers();         // deniz yeniden genişleyince kaybolan balık ve kaplumbağalar geri gelir
+  return true;
 }
 function draw(now) {
+  if (paused) nightK = +nightOn;                 // duraklamışken tek kare çizilir, geçiş beklenmez
   kayBuf.fill(0);
   kayaks.forEach((k, i) => kayBuf.set([k.x, k.y, k.h, k.ph], i * 4));
   fishBuf.fill(0);
@@ -936,6 +956,7 @@ function configureBeachPass(now, pass) {
   gl.uniform1f(U.uBirdN, birds.length); gl.uniform4fv(U.uBird, birdBuf);
   gl.uniform1f(U.uFishN, fish.length); gl.uniform4fv(U.uFish, fishBuf);
   gl.uniform1f(U.uTurtN, turtles.length); gl.uniform4fv(U.uTurt, turtBuf);
+  gl.uniform1f(U.uNight, nightK);
 }
 
 let iconsSeen = false;
@@ -946,13 +967,20 @@ addEventListener('resize', () => {
 });
 
 /* ---------- Başlatma ---------- */
+FlowersHost.bindContextLoss(cv);
+{
+  let lastDraw = 0;
+  loop = FlowersHost.createLoop(now => {
+    if (step(now, lastDraw)) lastDraw = now;
+  });
+}
 resize();
 buildNoiseTex();
 startHostedMode();
 OceanLife.init({ water: [40, 176, 186], theme: 'maldives', depth: (x, y) => curS(x, y), taskbar: TASKBAR,
   size: () => [W, H, PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, 1.25) * RES] });
 OceanLife.setLively(P.lively);
-requestAnimationFrame(frame);
+loop.start();
 
 /* ======================================================================
    Barındırılan mod: görüntüyü dışarıdan yönetirler
@@ -973,20 +1001,11 @@ function applySettings(v) {
     P[k] = v[k];
     if (k === 'lively') life = true;
   }
-  if (life) { applyLively(); syncKayaks(); syncSwimmers(); syncBirds(); OceanLife.setLively(P.lively); }
+  if (life) { applyLively(); syncKayaks(); syncSwimmers(); syncBirds(); OceanLife.setLively(P.lively); if (paused && iconsSeen) draw(performance.now()); }
   flowersDaylight(P.time);
 }
 
-function drawGhosts() {
-  const box = document.getElementById('ghosts');
-  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
-}
-
 function startHostedMode() {
-  if (PREVIEW) {
-    document.body.classList.add('preview');
-    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
-  }
   icons = [];
   commit(true);                                   // önce boş deniz
   syncBirds(false);
@@ -994,30 +1013,34 @@ function startHostedMode() {
   const settlePaused = () => {
     if (!paused || !iconsSeen) return;
     curMix = 1; morphT0 = -1e9;                  // duraklatma yalnız canlandırmayı dondurur; ilk arazi ve simge yerleşimi yine tamamlanır
-    draw(performance.now()); OceanLife.frame(0, 0, true);
+    draw(performance.now()); OceanLife.frame(0, nightK, true);
   };
   const handle = m => {
-    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
+    if (m.t === 'ptr') {
+      if (!paused && m.on && window.OceanLife && OceanLife.pointer) {
+        const k = window.devicePixelRatio || 1;
+        OceanLife.pointer(m.x / k, m.y / k, !!m.d);
+      }
+      return;
+    }
+    if (m.t === 'pause') {
+      paused = PREVIEW ? false : !!m.v;
+      loop.setPaused(paused);
+      settlePaused();
+      return;
+    }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
-    if (PREVIEW) drawGhosts();
+    if (PREVIEW) FlowersHost.drawGhosts(icons);
     iconsSeen = true;
     commit(first);                                // ilk seferde kara denizden "büyür"; sonrakilerde kıyı yumuşakça kayar
     if (first) { curMix = 1; respawnSwimmers(); curMix = 0; first = false; }
     settlePaused();
   };
-  if (PREVIEW) {
-    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
-    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
-    return;
-  }
-  const host = window.chrome && window.chrome.webview;
-  if (!host) return;
-  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
-  host.postMessage('ready');
+  FlowersHost.connect({ preview: PREVIEW, wantPointer: true, onMessage: handle });
 }
 </script>
 </body>

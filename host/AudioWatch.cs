@@ -24,9 +24,8 @@ class AudioGate
 }
 
 // Başka bir uygulama ses çalıyor mu? Windows Core Audio: varsayılan çıkış aygıtındaki oturumların anlık tepe düzeyi.
-// Hangi uygulama olduğu saklanmaz ve günlüğe yazılmaz.
+// Hangi uygulama olduğu saklanmaz ve günlüğe yazılmaz; HostContext tarafından arka plan iş parçacığında örneklenir.
 // shortcut: yalnız varsayılan çıkış aygıtı; ses başka aygıta yönlendirildiyse algılanmaz, gerekirse bütün etkin aygıtlar gezilir
-// shortcut: arayüz iş parçacığında örneklenir (birkaç ms); ses hizmeti takılırsa arka plana alınmalı
 class AudioWatch
 {
     readonly Dictionary<int, bool> mine = new Dictionary<int, bool>();   // süreç bizim mi (10 sn'lik önbellek)

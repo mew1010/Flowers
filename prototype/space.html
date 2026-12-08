@@ -33,6 +33,7 @@
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
 <script>
 'use strict';
 const QS = new URLSearchParams(location.search);
@@ -49,7 +50,7 @@ const DEFAULTS = Object.assign({}, P);
 const LIVELY = [{ moons: 3, ships: 1, stars: 0, dust: 0, drift: 0 }, { moons: 1, ships: 1, stars: 5, comet: 75, meteor: 13, ufo: 110, dust: 40, drift: 16, sat: 90 },
   { moons: 3, ships: 1, stars: 10, comet: 45, meteor: 7, ufo: 70, dust: 80, drift: 30, sat: 55 }, { moons: 5, ships: 2, stars: 12, comet: 25, meteor: 4, ufo: 45, dust: 140, drift: 52, sat: 34 }];
 let W = innerWidth, H = innerHeight, icons = [], RES = 1, SCALE = 1, timer = 0;
-let scene = null, night = false, paused = false, T = 0, lastT = 0, fadeFrom = 0, redraw = true, dirty = [];
+let scene = null, night = false, paused = false, T = 0, lastT = 0, fadeFrom = 0, redraw = true, dirty = [], userMeteors = [], loop;
 window.flowersNight = on => { if (on !== night) { night = on; if (scene) commit(0); } };   // daylight.js: gecede CSS filtresi yerine cisimler loş çizilir, ışıklar yanar
 
 const TAU = Math.PI * 2;
@@ -267,6 +268,7 @@ function gpu() {
   G = false;
   const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { antialias: false });
   if (!gl) return null;
+  FlowersHost.bindContextLoss(canvas);
   const program = gl.createProgram();
   for (const [kind, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
     const s = gl.createShader(kind); gl.shaderSource(s, src); gl.compileShader(s);
@@ -607,6 +609,7 @@ function show(plate) {
   // eskisi geçiş bitince kalkar (süreyle değil: pencere görünmüyorken geçiş de durur, ekran kararmasın)
   if (soft) { plate.addEventListener('transitionend', drop, { once: true }); plate.offsetWidth; plate.style.opacity = 1; fadeFrom = performance.now(); } else drop();
   redraw = true;
+  if (loop) loop.poke();
 }
 
 /* ---------- Hareketliler ---------- */
@@ -734,15 +737,23 @@ function draw(now) {
       lights(x, y, a, 0.5, [-36, -18, 0, 18, 36].map((lx, i) => [s.ufoLamps[i % 3], lx, 3 - Math.abs(lx) / 18, (Math.floor(t * 6) + i) % 5 < 2 ? 1 : 0.2]));
     }
   }
+  for (let i = userMeteors.length - 1; i >= 0; i--) {
+    const u = userMeteors[i], q = (now - u.t0) / 850;
+    if (q >= 1) { userMeteors.splice(i, 1); continue; }
+    const way = H * 0.34 * q;
+    put(s.meteorImg, u.x + Math.cos(u.a) * way, u.y + Math.sin(u.a) * way, u.a, Math.sin(Math.PI * q) * fade);
+  }
   lctx.globalAlpha = 1;
 }
-function frame(now) {
-  if (paused || (!P.lively && !redraw)) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken ya da kıpırdayan yokken her ekran yenilemesinde uyanmasın
-  requestAnimationFrame(frame);
-  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
-  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
-  lastT = now; if (P.lively) T += dt;
-  if (scene) draw(now);
+{
+  let lastDraw = 0;
+  loop = FlowersHost.createLoop(now => {
+    if (now - lastDraw < FlowersHost.stepLimit(P.fps, P.cap30)) return;
+    const dt = lastDraw ? Math.min((now - lastDraw) / 1000, 0.1) : 0.03;
+    lastDraw = now;
+    if (P.lively) T += dt;
+    if (scene) draw(now);
+  }, () => P.lively > 0 || redraw || userMeteors.length > 0);
 }
 
 /* ---------- Ana program ---------- */
@@ -751,28 +762,34 @@ function resize() {
   W = innerWidth; H = innerHeight;
   SCALE = (PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, 2)) * RES;
   live.width = spinCv.width = Math.round(W * SCALE); live.height = spinCv.height = Math.round(H * SCALE); dirty = []; redraw = true;
-}
-function drawGhosts(names) {
-  document.getElementById('ghosts').innerHTML = icons.map((ic, i) => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px">` +
-    (names ? `<i style="background:hsl(${i * 47 % 360} 55% 66%)"></i><span>${names[i % names.length]}</span>` : '<i></i><b></b>') + '</div>').join('');
+  if (loop) loop.poke();
 }
 function applySettings(v) {
   flowersSun(v.sun);
   if (typeof v.res === 'number' && v.res / 100 !== RES) { RES = v.res / 100; resize(); if (scene) commit(0); }
   if (typeof v.fps === 'number') P.fps = v.fps;
   if (typeof v.cap30 === 'boolean') P.cap30 = v.cap30;
-  if (LIVELY[v.lively] && Number.isInteger(v.lively) && v.lively !== P.lively) { P.lively = v.lively; redraw = true; }
+  if (LIVELY[v.lively] && Number.isInteger(v.lively) && v.lively !== P.lively) { P.lively = v.lively; redraw = true; if (loop) loop.poke(); }
   if (typeof v.time === 'number') P.time = v.time;
   flowersDaylight(P.time);
 }
 function handle(m) {
-  if (m.t === 'pause') { paused = PREVIEW ? false : m.v; return; }
+  if (m.t === 'ptr') {
+    if (!paused && m.d && scene) {
+      const k = window.devicePixelRatio || 1;
+      if (userMeteors.length >= 6) userMeteors.shift();
+      userMeteors.push({ x: m.x / k, y: m.y / k, a: Math.random() < 0.5 ? 0.55 : Math.PI - 0.55, t0: performance.now() });
+      loop.poke();
+    }
+    return;
+  }
+  if (m.t === 'pause') { paused = PREVIEW ? false : !!m.v; loop.setPaused(paused); return; }
   if (m.t === 'settings') { applySettings(m.v || {}); return; }
   if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
   if (m.t !== 'icons') return;
   const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
   icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
-  if (PREVIEW) drawGhosts();
+  if (PREVIEW) FlowersHost.drawGhosts(icons);
   commit();
 }
 // Örnek düzenler: [sütun, satır], 76 × 100 px ızgara
@@ -785,7 +802,7 @@ function demo(n) {
     ? [...block(0, 0, 1, 7), ...block(5, 1, 4, 3), ...block(12, row - 1, 5, 1), [col - 1, 0], [col, 0], [col, 1], [11, 2], ...block(14, 0, 8, 1), [col - 4, 4], ...block(col - 2, row - 2, 3, 3)]
     : [...block(0, 0, 3, 4), [6, 0], [6, 1], [8, 4], [9, 4], [9, 5], ...block(12, 1, 3, 2), [col - 1, 0], [col, 0], ...block(col - 2, row - 2, 2, 2), [5, row - 1]];
   icons = cells.map(([c, r]) => ({ x: 4 + c * 76, y: 6 + r * 100, w: 76, h: 92 }));
-  drawGhosts(['Belgeler', 'Oyunlar', 'Notlar.txt', 'Fotoğraflar', 'Müzik', 'Projeler', 'Tarayıcı', 'Rapor.pdf']);
+  FlowersHost.drawGhosts(icons, ['Belgeler', 'Oyunlar', 'Notlar.txt', 'Fotoğraflar', 'Müzik', 'Projeler', 'Tarayıcı', 'Rapor.pdf']);
   const all = clusters();
   console.assert(all.every((o, i) => all.slice(i + 1).every(p => !touches(o, p))), 'space: gezegen aralığı');
   const pair = [0, 100].map(dx => ({ x: 300 + dx, y: 300, w: 76, h: 92, R: 58, type: 'moon' }));
@@ -795,18 +812,15 @@ function demo(n) {
 }
 
 addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); if (DEMO === null) paint(); else demo(+DEMO); }, 100); });
-if (PREVIEW || DEMO !== null) document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ghosts' }));
 resize();
 commit(1500);                                   // simge iletisi gelmezse boş masaüstü görünümü
-if (PREVIEW) {
-  addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
-  parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
-} else if (DEMO !== null) demo(+DEMO);
-else if (window.chrome && window.chrome.webview) {
-  window.chrome.webview.addEventListener('message', ev => handle(JSON.parse(ev.data)));
-  window.chrome.webview.postMessage('ready');
+if (DEMO !== null) {
+  if (!document.getElementById('ghosts')) document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ghosts' }));
+  demo(+DEMO);
+} else {
+  FlowersHost.connect({ preview: PREVIEW, wantPointer: true, onMessage: handle });
 }
-requestAnimationFrame(frame);
+loop.start();
 </script>
 </body>
 </html>

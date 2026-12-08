@@ -239,6 +239,18 @@
     resize() { if (!cfg) return; const [w, h, sc] = cfg.size(); W = w; H = h; S = sc || 1; cv.width = Math.round(W * S); cv.height = Math.round(H * S); },
     setLively(n) { lively = n; sync(); },
     reset() { animals = []; sync(); },
+    pointer(x, y, clicked) {
+      if (!cfg) return;
+      for (const o of animals) {
+        const d = Math.hypot(o.x - x, o.y - y);
+        if (d > (clicked ? 140 : 80)) continue;
+        if (o.kind === 'deer' && o.state === 'graze') { o.state = 'alert'; o.t = rand(1.5, 3); }
+        else if (o.kind === 'rabbit' && o.state === 'idle' && clicked) {
+          o.goal = findSpot(o, 110, -9999, 6);
+          if (o.goal) { o.state = 'hop'; o.u = 0; o.fx = o.x; o.fy = o.y; o.hops = 2 + Math.floor(Math.random() * 2); o.face = o.goal.x > o.x ? 1 : -1; }
+        }
+      }
+    },
     frame(dt, nightK, drawOnly) {
       if (!cfg) return;
       night = nightK || 0;

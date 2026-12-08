@@ -33,6 +33,7 @@
 <script src="daylight.js"></script>
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 <script>
 'use strict';
@@ -1428,14 +1429,11 @@ function buildParticles() {
 /* ======================================================================
    Ana döngü
    ====================================================================== */
-let lastT = 0, frameN = 0, lastRelava = 0;
-function frame(now) {
-  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }
-  requestAnimationFrame(frame);
-  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;
-  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
-  const dtR = lastT ? Math.min((now - lastT) / 1000, 1.0) : 0.03;      // evreler gerçek saatle: yavaş makinede göl ile lav beslemesi ayrışmaz
-  lastT = now;
+let lastT = 0, frameN = 0, lastRelava = 0, loop;
+function step(now, prev) {
+  if (now - prev < FlowersHost.stepLimit(P.fps, P.cap30)) return false;
+  const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 0.03;
+  const dtR = prev ? Math.min((now - prev) / 1000, 1.0) : 0.03;      // evreler gerçek saatle: yavaş makinede göl ile lav beslemesi ayrışmaz
   if (!geomReady) initGeometry();
   if (iconsDirty) { iconsDirty = false; onIconsChanged(!iconsApplied); iconsApplied = true; }
   nightV = frameN < 3 ? nightTarget : nightV + (nightTarget - nightV) * Math.min(1, dt * 0.5);
@@ -1458,6 +1456,7 @@ function frame(now) {
   if (window.flowersRumble && frameN % 12 === 0) window.flowersRumble(drive, ph.lake);
   draw(t);
   frameN++;
+  return true;
 }
 const shake = [0, 0];
 function draw(t) {
@@ -1519,9 +1518,16 @@ function resize() {
 }
 let resizeT = 0;
 addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { resize(); }, 100); });
+FlowersHost.bindContextLoss(cv);
+{
+  let lastDraw = 0;
+  loop = FlowersHost.createLoop(now => {
+    if (step(now, lastDraw)) lastDraw = now;
+  });
+}
 resize();
 startHostedMode();
-requestAnimationFrame(frame);
+loop.start();
 
 /* ======================================================================
    Barındırılan mod (ana program ya da ayar penceresi önizlemesi)
@@ -1543,20 +1549,25 @@ function applySettings(v) {
   if (act && opened) nextPhase('calm');                       // akıntı sayısı hedefi değişir; mevcut lav silinmez
   flowersDaylight(P.time);
 }
-function drawGhosts() {
-  const box = document.getElementById('ghosts');
-  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+function spawnEmberAt(x, y) {
+  const us = unitScale(), a = Math.random() * TAU, sp = (40 + Math.random() * 110) * us, vz = (140 + Math.random() * 210) * us;
+  embers.push({ x: x + (Math.random() - 0.5) * 14, y: y + (Math.random() - 0.5) * 14, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz,
+    size: (3 + Math.random() * 4.5) * us, life: 0, ground: false, g: 520 * us });
 }
 function startHostedMode() {
-  if (PREVIEW) {
-    document.body.classList.add('preview');
-    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
-  }
   icons = [];
   const handle = m => {
+    if (m.t === 'ptr') {
+      if (!paused && m.on && m.d && sceneReady) {
+        const k = window.devicePixelRatio || 1, x = m.x / k, y = m.y / k;
+        for (let i = 0; i < 7 && embers.length < 220; i++) spawnEmberAt(x, y);
+      }
+      return;
+    }
     if (m.t === 'pause') {
-      const was = paused; paused = PREVIEW ? false : m.v;
+      const was = paused; paused = PREVIEW ? false : !!m.v;
       if (paused && !was) pauseT0 = performance.now(); else if (!paused && was) pausedAcc += performance.now() - pauseT0;
+      loop.setPaused(paused);
       return;
     }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
@@ -1564,22 +1575,14 @@ function startHostedMode() {
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
-    if (PREVIEW) drawGhosts();
+    if (PREVIEW) FlowersHost.drawGhosts(icons);
     iconsSeen = true; iconsDirty = true;
   };
-  if (PREVIEW) {
-    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
-    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
-    return;
-  }
-  const host = window.chrome && window.chrome.webview;
-  if (!host) {                                     // tarayıcıda doğrudan açıldı: boş masaüstü ile başla (?demo=1: örnek simgeler)
+  const connected = FlowersHost.connect({ preview: PREVIEW, wantPointer: true, onMessage: handle });
+  if (!PREVIEW && !connected) {                                     // tarayıcıda doğrudan açıldı: boş masaüstü ile başla (?demo=1: örnek simgeler)
     if (QS.has('demo')) { icons = []; for (let i = 0; i < 7; i++) icons.push({ x: 26, y: 24 + i * 108, w: 76, h: 90 }); icons.push({ x: W - 110, y: 40, w: 76, h: 90 }, { x: W - 110, y: 150, w: 76, h: 90 }, { x: W * 0.30, y: H - 190, w: 76, h: 90 }, { x: W * 0.36, y: H - 190, w: 76, h: 90 }); }
     iconsSeen = true; iconsDirty = true;
-    return;
   }
-  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
-  host.postMessage('ready');
 }
 
 </script>

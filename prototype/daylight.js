@@ -3,9 +3,18 @@
 (() => {
   // İki filtre aynı işlevleri aynı sırayla kullanır; geçiş ancak böyle yumuşak olur
   const FILTERS = [null,
-    'none',
-    'brightness(0.9) saturate(1.1) sepia(0.35) hue-rotate(-12deg)',
+    'brightness(1) saturate(1) sepia(0) hue-rotate(0deg)',
+    'brightness(0.92) saturate(1.12) sepia(0.24) hue-rotate(-10deg)',
     'brightness(0.46) saturate(0.72) sepia(0) hue-rotate(14deg)'];
+  const PARAMS = [null, [1, 1, 0, 0], [0.92, 1.12, 0.24, -10], [0.46, 0.72, 0, 14]];
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function smoothFilter(e) {
+    if (e >= 8) return 'none';
+    if (e <= -6) return FILTERS[3];
+    const [A, B, t] = e >= 1 ? [PARAMS[1], PARAMS[2], (8 - e) / 7] : [PARAMS[2], PARAMS[3], (1 - e) / 7];
+    return `brightness(${lerp(A[0], B[0], t).toFixed(3)}) saturate(${lerp(A[1], B[1], t).toFixed(3)}) sepia(${lerp(A[2], B[2], t).toFixed(3)}) hue-rotate(${lerp(A[3], B[3], t).toFixed(2)}deg)`;
+  }
+  console.assert(smoothFilter(12) === 'none' && smoothFilter(-8) === FILTERS[3] && smoothFilter(1).includes('sepia(0.240)'), 'daylight smoothFilter');
   const phaseOf = h => h >= 7 && h < 17.5 ? 1 : h >= 6 && h < 19 ? 2 : 3;
   console.assert([5.9, 6, 7, 17.5, 19].map(phaseOf).join() === '3,2,1,2,3', 'daylight phases');
 
@@ -30,11 +39,15 @@
   let mode = 1, timer = 0, sun = null;                       // sun: [enlem, boylam], ana programdan
   function apply() {
     const cv = document.getElementById('art'), now = new Date();
-    const phase = mode || (sun ? phaseOfSun(elevation(now, sun[0], sun[1])) : phaseOf(now.getHours() + now.getMinutes() / 60));
+    const elev = !mode && sun ? elevation(now, sun[0], sun[1]) : null;
+    const phase = mode || (elev !== null ? phaseOfSun(elev) : phaseOf(now.getHours() + now.getMinutes() / 60));
     window.flowersPhase = phase;                               // ambient.js: gece sesleri
-    // flowersNight tanımlayan temalar geceyi kendisi boyar (ışıklar, ateş böcekleri yansın diye); burada filtre uygulanmaz
+    // flowersNight tanımlayan temalar geceyi kendisi boyar (ışıklar, ateş böcekleri yansın diye); burada gece filtresi uygulanmaz
     const own = typeof window.flowersNight === 'function';
-    cv.style.filter = own && phase === 3 ? FILTERS[1] : FILTERS[phase];
+    if (own && phase === 3) cv.style.filter = 'none';
+    else if (elev !== null && !own) cv.style.filter = smoothFilter(elev);
+    else if (elev !== null && own) cv.style.filter = elev >= 8 ? 'none' : smoothFilter(Math.max(elev, 1));
+    else cv.style.filter = phase === 1 ? 'none' : FILTERS[phase];
     if (own) window.flowersNight(phase === 3);
   }
   window.flowersSeason = () => seasonOf(new Date().getMonth(), !!sun && sun[0] < 0);

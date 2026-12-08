@@ -1,29 +1,49 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 // Tema listesi: prototype/themes.json
 static class Themes
 {
-    // Listedeki hazır temalar (liste sırasıyla)
+    static readonly object CacheGate = new object();
+    static string cachedPath;
+    static DateTime cachedMtime;
+    static List<Dictionary<string, object>> cachedReady;
+
+    // Listedeki hazır temalar (liste sırasıyla, dosya değişmedikçe önbellekten)
     static List<Dictionary<string, object>> Ready(string pageDir)
     {
-        var list = new List<Dictionary<string, object>>();
-        try
+        string path = Path.Combine(pageDir, "themes.json");
+        lock (CacheGate)
         {
-            var root = Json.Parse(File.ReadAllText(Path.Combine(pageDir, "themes.json"), Encoding.UTF8)) as Dictionary<string, object>;
-            if (root == null) return list;
-            foreach (object o in (System.Collections.IEnumerable)root["themes"])
+            DateTime mtime = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            if (cachedReady != null && cachedPath == path && cachedMtime == mtime)
+                return cachedReady;
+            var list = new List<Dictionary<string, object>>();
+            try
             {
-                var theme = o as Dictionary<string, object>;
-                if (theme != null && theme.ContainsKey("status") && (theme["status"] as string) == "ready")
-                    list.Add(theme);
+                var root = Json.Parse(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+                if (root != null)
+                {
+                    foreach (object o in (System.Collections.IEnumerable)root["themes"])
+                    {
+                        var theme = o as Dictionary<string, object>;
+                        if (theme != null && theme.ContainsKey("status") && (theme["status"] as string) == "ready")
+                            list.Add(theme);
+                    }
+                    cachedPath = path;
+                    cachedMtime = mtime;
+                    cachedReady = list;
+                }
             }
+            catch (Exception ex) { Log.Write("themes.json okunamadı: " + ex.Message); }
+            return list;
         }
-        catch (Exception ex) { Log.Write("themes.json okunamadı: " + ex.Message); }
-        return list;
     }
 
     static Dictionary<string, object> Find(string pageDir, string id)
@@ -38,17 +58,40 @@ static class Themes
         return theme == null ? null : theme["page"] as string;
     }
 
+    public static Color BgFor(string pageDir, string id)
+    {
+        var theme = Find(pageDir, id);
+        string bg = theme != null && theme.ContainsKey("bg") ? theme["bg"] as string : null;
+        try { if (!string.IsNullOrEmpty(bg)) return ColorTranslator.FromHtml(bg); }
+        catch { }
+        return Color.FromArgb(26, 163, 196);
+    }
+
     // Video temasının bulut adresi (themes.json "video"); yalnız https ve düz .mp4 dosya adı kabul edilir
     public static string VideoFor(string pageDir, string id)
     {
         var theme = Find(pageDir, id);
         string url = theme != null && theme.ContainsKey("video") ? theme["video"] as string : null;
         if (url == null || !url.StartsWith("https://")) return null;
-        return System.Text.RegularExpressions.Regex.IsMatch(VideoName(url), @"^[A-Za-z0-9._-]+\.mp4$") ? url : null;
+        return Regex.IsMatch(VideoName(url), @"^[A-Za-z0-9._-]+\.mp4$") ? url : null;
+    }
+
+    public static HashSet<string> AllVideoNames(string pageDir)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var theme in Ready(pageDir))
+        {
+            string url = theme.ContainsKey("video") ? theme["video"] as string : null;
+            if (url != null && url.StartsWith("https://"))
+            {
+                string name = VideoName(url);
+                if (Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\.mp4$")) set.Add(name);
+            }
+        }
+        return set;
     }
 
     // Yerel ad adresin son parçasıdır; video yenilenince yeni adla yüklenirse yeniden indirilir
-    // shortcut: eski sürüm dosyası silinmez, videolar sık değişirse temizlik eklenmeli
     public static string VideoName(string url) { return url.Substring(url.LastIndexOf('/') + 1); }
 }
 
@@ -61,7 +104,86 @@ static class Videos
 
     public static Dictionary<string, object> Progress() { lock (busy) return new Dictionary<string, object>(percent); }
 
-    const int Parts = 12;  // GitHub tek bağlantıya ~1 MB/sn veriyor (860 Mbps hatta ölçüldü): dosya 12 parçada aynı anda iner (6 da belirgin hızlandırdı)
+    public static List<string> CachedFiles()
+    {
+        var list = new List<string>();
+        try
+        {
+            if (!Directory.Exists(Dir)) return list;
+            foreach (string f in Directory.GetFiles(Dir, "*.mp4"))
+                list.Add(Path.GetFileName(f));
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+        }
+        catch { }
+        return list;
+    }
+
+    public static int CacheMb()
+    {
+        try
+        {
+            if (!Directory.Exists(Dir)) return 0;
+            long total = 0;
+            foreach (string f in Directory.GetFiles(Dir, "*.mp4"))
+                total += new FileInfo(f).Length;
+            return total > 0 ? Math.Max(1, (int)Math.Round(total / 1048576.0)) : 0;
+        }
+        catch { return 0; }
+    }
+
+    // themes.json'dan artık olmayan eski video ve yarım kalmış artık dosyalar temizlenir
+    public static void CleanOrphans(string pageDir)
+    {
+        try
+        {
+            if (!Directory.Exists(Dir)) return;
+            HashSet<string> keep = Themes.AllVideoNames(pageDir);
+            if (keep.Count == 0) return;
+            foreach (string f in Directory.GetFiles(Dir))
+            {
+                string name = Path.GetFileName(f);
+                int mp4Idx = name.IndexOf(".mp4.", StringComparison.OrdinalIgnoreCase);
+                string baseName = name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ? name :
+                    mp4Idx >= 0 ? name.Substring(0, mp4Idx + 4) : null;
+                if (baseName == null || keep.Contains(baseName)) continue;
+                string full = Path.Combine(Dir, baseName);
+                lock (busy) { if (busy.Contains(full)) continue; }
+                try { File.Delete(f); Log.Write("Eski video artığı silindi: " + name); } catch { }
+            }
+        }
+        catch (Exception ex) { Log.Write("Video artıkları temizlenemedi: " + ex.Message); }
+    }
+
+    // Önbellekteki videoları temizler; açık/inen video korunur
+    public static int ClearCache(string activeVideoName, out bool keptActive)
+    {
+        keptActive = false;
+        long freed = 0;
+        try
+        {
+            if (!Directory.Exists(Dir)) return 0;
+            foreach (string f in Directory.GetFiles(Dir))
+            {
+                string name = Path.GetFileName(f);
+                int mp4Idx = name.IndexOf(".mp4.", StringComparison.OrdinalIgnoreCase);
+                string baseName = name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) ? name :
+                    mp4Idx >= 0 ? name.Substring(0, mp4Idx + 4) : name;
+                string basePath = Path.Combine(Dir, baseName);
+                bool inUse;
+                lock (busy) { inUse = busy.Contains(basePath); }
+                if (inUse || (activeVideoName != null && string.Equals(baseName, activeVideoName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)) keptActive = true;
+                    continue;
+                }
+                try { long len = new FileInfo(f).Length; File.Delete(f); freed += len; } catch { }
+            }
+        }
+        catch (Exception ex) { Log.Write("Video önbelleği temizlenemedi: " + ex.Message); }
+        return freed > 0 ? Math.Max(1, (int)Math.Round(freed / 1048576.0)) : 0;
+    }
+
+    const int Parts = 12;  // GitHub tek bağlantıya ~1 MB/sn veriyor (860 Mbps hatta ölçüldü): dosya 12 parçada aynı anda iner (6 da belirgin hızlandı)
 
     public static void Ensure(string pageDir, string id)
     {
@@ -75,16 +197,20 @@ static class Videos
             try
             {
                 Directory.CreateDirectory(Dir);
-                System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072;   // TLS 1.2
-                System.Net.ServicePointManager.DefaultConnectionLimit = Math.Max(System.Net.ServicePointManager.DefaultConnectionLimit, Parts * 2);   // varsayılan sunucu başına 2 bağlantı
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;   // TLS 1.2
+                ServicePointManager.DefaultConnectionLimit = Math.Max(ServicePointManager.DefaultConnectionLimit, Parts * 2);   // varsayılan sunucu başına 2 bağlantı
                 // shortcut: sunucu parçalı indirmeyi (Range) desteklemezse inmez, sayfa 5 dk sonra buluttan oynar; GitHub destekliyor
                 long total = Size(url);
                 if (total <= 0) throw new IOException("dosya boyutu alınamadı");
                 Log.Write("Video indiriliyor (" + Parts + " parça, " + total / 1048576 + " MB): " + url);
-                // Yarım parçalar diskte kalır: program kapanıp açılınca kaldığı yerden sürer
-                long got = 0;
+                // Parça başına inen bayt: yeniden denemede sayaç sapmaz
+                var partGot = new long[Parts];
                 var paths = new string[Parts];
-                for (int k = 0; k < Parts; k++) { paths[k] = file + ".part" + k + "of" + Parts; if (File.Exists(paths[k])) got += new FileInfo(paths[k]).Length; }
+                for (int k = 0; k < Parts; k++)
+                {
+                    paths[k] = file + ".part" + k + "of" + Parts;
+                    if (File.Exists(paths[k])) partGot[k] = new FileInfo(paths[k]).Length;
+                }
                 // Parça sayısı değiştiyse eski bölüşümün yarım parçaları işe yaramaz (sınırlar kayar): silinir
                 foreach (string old in Directory.GetFiles(Dir, name + ".part*"))
                     if (Array.IndexOf(paths, old) < 0) try { File.Delete(old); } catch { }
@@ -92,6 +218,7 @@ static class Videos
                 var threads = new List<Thread>();
                 for (int k = 0; k < Parts; k++)
                 {
+                    int idx = k;
                     long from = total * k / Parts, to = total * (k + 1) / Parts - 1;
                     string path = paths[k];
                     var th = new Thread(delegate()
@@ -99,7 +226,16 @@ static class Videos
                         for (int attempt = 1; ; attempt++)
                             try
                             {
-                                Fetch(url, path, from, to, delegate(int n) { lock (busy) { got += n; percent[name] = (int)(got * 100 / total); } });
+                                Fetch(url, path, from, to, delegate(long partHave)
+                                {
+                                    lock (busy)
+                                    {
+                                        partGot[idx] = partHave;
+                                        long sum = 0;
+                                        for (int i = 0; i < Parts; i++) sum += partGot[i];
+                                        percent[name] = (int)Math.Min(100, sum * 100 / total);
+                                    }
+                                });
                                 return;
                             }
                             catch (Exception ex) { if (attempt >= 3) { lock (busy) fail = ex; return; } Thread.Sleep(2000 * attempt); }
@@ -121,14 +257,14 @@ static class Videos
         });
     }
 
-    static System.Net.HttpWebResponse Get(string url, long from, long to)
+    static HttpWebResponse Get(string url, long from, long to)
     {
-        var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+        var req = (HttpWebRequest)WebRequest.Create(url);
         req.UserAgent = "Flowers";
         req.Timeout = 30000; req.ReadWriteTimeout = 60000;
         req.AddRange(from, to);
-        var resp = (System.Net.HttpWebResponse)req.GetResponse();
-        if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent) { resp.Close(); throw new IOException("sunucu parçalı indirmeyi desteklemiyor"); }
+        var resp = (HttpWebResponse)req.GetResponse();
+        if (resp.StatusCode != HttpStatusCode.PartialContent) { resp.Close(); throw new IOException("sunucu parçalı indirmeyi desteklemiyor"); }
         return resp;
     }
 
@@ -144,17 +280,22 @@ static class Videos
     }
 
     // [from, to] aralığını path'e indirir; dosyada olanın üstüne ekler
-    static void Fetch(string url, string path, long from, long to, Action<int> added)
+    static void Fetch(string url, string path, long from, long to, Action<long> progress)
     {
         long have = File.Exists(path) ? new FileInfo(path).Length : 0;
-        if (have > to - from + 1) { File.Delete(path); have = 0; }   // bozuk parça: baştan
+        if (have > to - from + 1) { File.Delete(path); have = 0; progress(0); }   // bozuk parça: baştan
         if (from + have <= to)
             using (var resp = Get(url, from + have, to))
             using (var src = resp.GetResponseStream())
             using (var dst = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
             {
                 var buf = new byte[81920];
-                for (int n; (n = src.Read(buf, 0, buf.Length)) > 0; ) { dst.Write(buf, 0, n); added(n); }
+                for (int n; (n = src.Read(buf, 0, buf.Length)) > 0; )
+                {
+                    dst.Write(buf, 0, n);
+                    have += n;
+                    progress(have);
+                }
             }
         if (new FileInfo(path).Length != to - from + 1) throw new IOException("parça eksik");
     }

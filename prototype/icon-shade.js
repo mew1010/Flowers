@@ -3,7 +3,7 @@
 (() => {
   const preview = new URLSearchParams(location.search).has('preview');
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;inset:0;pointer-events:none';
+  box.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1';
   document.body.appendChild(box);                 // tuvalin üstünde, önizlemedeki örnek simgelerin altında
   let on = false, rects = [];
   const draw = () => {

@@ -571,7 +571,7 @@ function createMeadowCatScene() {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);ready=true;
   };
   image.onerror=()=>console.warn('Çayır kedisi görseli yüklenemedi');
-  image.src='assets/meadow-black-kitten.png';
+  image.src='assets/meadow-black-kitten.webp';
   return {prepare(now){
     const dt=previousTime===null?0:Math.max(0,Math.min(.1,(now-previousTime)/1000));
     time+=dt;previousTime=now;

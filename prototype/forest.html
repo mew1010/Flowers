@@ -32,6 +32,7 @@
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
 <script src="surprises.js"></script>
+<script src="theme-host.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script src="forest-life.js"></script>
@@ -920,16 +921,13 @@ function resize() {
 
 const T0 = performance.now();
 let lastT = 0, frameN = 0;
-let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
+let paused = false, loop;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 let curMix = 1;
 let nightK = 0, nightOn = false;
 window.flowersNight = on => { nightOn = on; };    // daylight.js: bu tema geceyi kendisi boyar
-function frame(now) {
-  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }   // duraklamışken her ekran yenilemesinde uyanmasın
-  requestAnimationFrame(frame);
-  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
-  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
-  lastT = now;
+function step(now, prev) {
+  if (now - prev < FlowersHost.stepLimit(P.fps, P.cap30)) return false;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
+  const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 0.03;
   const e = Math.min((now - morphT0) / morphDur, 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   stepTrees(dt);
@@ -939,6 +937,7 @@ function frame(now) {
   draw(now);
   ForestLife.frame(dt, nightK, false);
   if (++frameN % 30 === 0) syncBirds();            // ağaçlar büyüyünce eksik kuşlar tamamlanır
+  return true;
 }
 function draw(now) {
   const time = (now - T0) / 1000, resW = cv.width / cv._scale, resH = cv.height / cv._scale;   // tuvalin gerçek pikselleriyle hizalı
@@ -1000,6 +999,13 @@ addEventListener('resize', () => {
 });
 
 /* ---------- Başlatma ---------- */
+FlowersHost.bindContextLoss(cv);
+{
+  let lastDraw = 0;
+  loop = FlowersHost.createLoop(now => {
+    if (step(now, lastDraw)) lastDraw = now;
+  });
+}
 let atlasTex = makeTreeAtlas();
 setInterval(() => { if (seasonNow() !== atlasSeason) applyLook('season'); }, 36e5);   // shortcut: ay dönümünde en geç 1 saat gecikir
 buildNoiseTex();
@@ -1008,7 +1014,7 @@ startHostedMode();
 ForestLife.init({ ground: (x, y) => FB ? sampleArr(FB.s, x, y) : 999, icons: () => icons, taskbar: TASKBAR,
   size: () => [W, H, PREVIEW ? PREVIEW_SCALE : Math.min(devicePixelRatio || 1, 1.25) * RES] });
 ForestLife.setLively(P.lively);
-requestAnimationFrame(frame);
+loop.start();
 
 /* ======================================================================
    Barındırılan mod: görüntüyü dışarıdan yönetirler
@@ -1035,43 +1041,52 @@ function applySettings(v) {
   if (paused && iconsSeen) { settleNow(); ForestLife.frame(0, nightK, true); }
 }
 
-function drawGhosts() {
-  const box = document.getElementById('ghosts');
-  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
+function nudgeCritters(x, y, clicked) {
+  const r = clicked ? 110 : 65;
+  for (const b of bits) {
+    if (b.kind === 2 && Math.hypot(b.x - x, b.y - y) < r) {
+      const a = Math.atan2(b.y - y, b.x - x);
+      b.tx = Math.max(30, Math.min(W - 30, b.x + Math.cos(a) * 90));
+      b.ty = Math.max(40, Math.min(H - TASKBAR - 10, b.y + Math.sin(a) * 90));
+    } else if (b.kind === 3 && Math.hypot(b.x - x, b.y - y) < r) {
+      b.ph += clicked ? 1.5 : 0.4;
+    }
+  }
 }
 
 function startHostedMode() {
-  if (PREVIEW) {
-    document.body.classList.add('preview');
-    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
-  }
   icons = [];
   commit(true);                                   // önce boş çayır
   let first = true;
   const settlePaused = () => { if (paused && iconsSeen) settleNow(); };   // duraklatma yalnız canlandırmayı dondurur; ilk arazi ve simge yerleşimi yine tamamlanır
   const handle = m => {
-    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
+    if (m.t === 'ptr') {
+      if (!paused && m.on) {
+        const k = window.devicePixelRatio || 1, x = m.x / k, y = m.y / k;
+        if (window.ForestLife && ForestLife.pointer) ForestLife.pointer(x, y, !!m.d);
+        nudgeCritters(x, y, !!m.d);
+      }
+      return;
+    }
+    if (m.t === 'pause') {
+      paused = PREVIEW ? false : !!m.v;
+      loop.setPaused(paused);
+      settlePaused();
+      return;
+    }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
-    if (PREVIEW) drawGhosts();
+    if (PREVIEW) FlowersHost.drawGhosts(icons);
     iconsSeen = true;
     commit(first);                                // ilk seferde ağaçlar çayırdan büyür; sonrakilerde açıklık yumuşakça kayar
     if (first) ForestLife.reset(); else ForestLife.setLively(P.lively);
     first = false;
     settlePaused();
   };
-  if (PREVIEW) {
-    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
-    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
-    return;
-  }
-  const host = window.chrome && window.chrome.webview;
-  if (!host) return;
-  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
-  host.postMessage('ready');
+  FlowersHost.connect({ preview: PREVIEW, wantPointer: true, onMessage: handle });
 }
 </script>
 </body>

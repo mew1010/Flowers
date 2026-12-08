@@ -36,6 +36,7 @@
 <script src="ambient.js"></script>
 <script src="icon-shade.js"></script>
 <script src="surprises.js"></script>
+<script src="theme-host.js"></script>
 <div id="nogl">This browser does not support WebGL2.</div>
 
 <script>
@@ -1475,13 +1476,10 @@ window.flowersNight = on => { nightTarget = on ? 1 : 0; };
 const T0 = performance.now();
 let lastT = 0, frameN = 0;
 const floeBuf = new Float32Array(80), floe2Buf = new Float32Array(80), pengBuf = new Float32Array(64), walkBuf = new Float32Array(96), sealBuf = new Float32Array(16), herdBuf = new Float32Array(32), birdBuf = new Float32Array(32), ringBuf = new Float32Array(16);
-let paused = false;
-function frame(now) {
-  if (paused) { lastT = 0; setTimeout(() => requestAnimationFrame(frame), 250); return; }
-  requestAnimationFrame(frame);
-  if (now - lastT < (P.fps === 15 ? 64 : P.cap30 ? 31 : 13)) return;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır
-  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
-  lastT = now;
+let paused = false, loop;
+function step(now, prev) {
+  if (now - prev < FlowersHost.stepLimit(P.fps, P.cap30)) return false;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır
+  const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 0.03;
   const e = Math.min((now - morphT0) / morphDur, 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   night += (nightTarget - night) * Math.min(1, dt * 0.5);
@@ -1502,6 +1500,7 @@ function frame(now) {
   for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].a += dt) > 9) rings.splice(i, 1);
   draw(now);
   if (++frameN % 90 === 0) { syncFloes(); syncSeals(); syncPengs(); syncWalkers(); }
+  return true;
 }
 function draw(now) {
   layoutHerd();
@@ -1572,10 +1571,17 @@ addEventListener('resize', () => {
 });
 
 /* ---------- Başlatma ---------- */
+FlowersHost.bindContextLoss(cv);
+{
+  let lastDraw = 0;
+  loop = FlowersHost.createLoop(now => {
+    if (step(now, lastDraw)) lastDraw = now;
+  });
+}
 resize();
 buildNoiseTex();
 startHostedMode();
-requestAnimationFrame(frame);
+loop.start();
 
 /* ======================================================================
    Barındırılan mod: görüntüyü dışarıdan yönetirler
@@ -1598,16 +1604,7 @@ function applySettings(v) {
   flowersDaylight(P.time);
 }
 
-function drawGhosts() {
-  const box = document.getElementById('ghosts');
-  box.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('');
-}
-
 function startHostedMode() {
-  if (PREVIEW) {
-    document.body.classList.add('preview');
-    const g = document.createElement('div'); g.id = 'ghosts'; document.body.appendChild(g);
-  }
   icons = [];
   commit(true);                                   // önce boş lagün
   syncBirds(false);
@@ -1618,27 +1615,24 @@ function startHostedMode() {
     draw(performance.now());
   };
   const handle = m => {
-    if (m.t === 'pause') { paused = PREVIEW ? false : m.v; settlePaused(); return; }
+    if (m.t === 'pause') {
+      paused = PREVIEW ? false : !!m.v;
+      loop.setPaused(paused);
+      settlePaused();
+      return;
+    }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;       // fiziksel piksel → CSS pikseli
     icons = m.vis ? m.r.map(([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k })) : [];
-    if (PREVIEW) drawGhosts();
+    if (PREVIEW) FlowersHost.drawGhosts(icons);
     iconsSeen = true;
     commit(first);                                // ilk seferde buz sudan "büyür"; sonrakilerde kenarlar yumuşakça kayar
     if (first) { curMix = 1; respawnLife(); curMix = 0; first = false; }
     settlePaused();
   };
-  if (PREVIEW) {
-    addEventListener('message', ev => { if (ev.source === parent) handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); });
-    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
-    return;
-  }
-  const host = window.chrome && window.chrome.webview;
-  if (!host) return;
-  host.addEventListener('message', ev => handle(JSON.parse(ev.data)));
-  host.postMessage('ready');
+  FlowersHost.connect({ preview: PREVIEW, onMessage: handle });
 }
 </script>
 </body>

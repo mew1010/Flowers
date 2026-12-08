@@ -58,6 +58,6 @@ node prototype\serve.mjs
 
 http://localhost:5178/settings.html
 
-## Bilinen sınırlar
+## Ekran desteği
 
-- Yalnız ana ekran.
+- Birden çok ekran takılıysa ayar penceresinden hedef ekran veya **Tüm ekranlar** seçilebilir.

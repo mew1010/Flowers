@@ -58,6 +58,14 @@
     "monitor": "Ekran",
     "monitorTitle": "Duvar kâğıdının çalışacağı ekran",
     "monitorPrimary": "Birincil",
+    "monitorAll": "Tüm ekranlar",
+    "interact": "Fare etkileşimi",
+    "interactTitle": "Masaüstünde fare hareketi ve tıklamayla temadaki canlılar tepki verir",
+    "videoCached": "Hazır · {mb} MB",
+    "clearVideoCache": "Video önbelleğini temizle ({mb} MB)",
+    "videoCacheCleared": "Video önbelleği temizlendi ({mb} MB)",
+    "videoCacheBusy": "Kullanılmayan videolar temizlendi ({mb} MB); açık video korundu",
+    "whatsNewHistoryTitle": "Sürüm yenilikleri",
     "viewAll": "Tümünü gör ({n})",
     "galleryTitle": "Tema seç",
     "catAll": "Tümü",
@@ -81,7 +89,7 @@
     "badgeReady": "Kullanılabilir",
     "badgeSoon": "Yakında",
     "dblclickReset": "Sıfırlamak için çift tıklayın ({v})",
-    "statsTitle": "Flowers'ın şu an kullandığı kaynaklar (duvar kâğıdı dahil). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
+    "statsTitle": "Flowers'ın şu an kullandığı kaynaklar (duvar kâğıdı ve bu ayar penceresi dahil). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
     "statsHigh": "Kullanım yüksek: FPS sınırını, kaliteyi ya da canlılığı düşürün",
     "statsNoGpu": "Ekran kartı verisi bu bilgisayarda alınamıyor"
   },
@@ -129,7 +137,7 @@
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "lively": {"label": "Canlılık", "hint": "Balık sürüsü, kaplumbağa, kano ve martı sayısı; palmiyeler az seçilince de bol kalır", "options": ["Yok", "Az", "Normal", "Çok"]}
+        "lively": {"label": "Canlılık", "hint": "Balık sürüsü, kaplumbağa, manta vatozu, martı ve tekne sayısı; palmiyeler Az seçilince de bol kalır; deniz uçakları geçer. Yok seçilince lagün durur", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "beach": {
@@ -138,7 +146,7 @@
       "groups": ["Görünüm", "Canlılık"],
       "params": {
         "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "lively": {"label": "Canlılık", "hint": "Balık, yunus, yengeç ve martı sayısı; palmiye sayısı çok az değişir", "options": ["Yok", "Az", "Normal", "Çok"]}
+        "lively": {"label": "Canlılık", "hint": "Martı, balık sürüsü, yunus, yengeç, denizanası, köpek balığı, manta vatozu, ahtapot ve tekne sayısı (palmiyeler bol kalır); Yok seçilince sahil durur", "options": ["Yok", "Az", "Normal", "Çok"]}
       }
     },
     "meadow": {
@@ -182,10 +190,9 @@
     "volcano": {
       "name": "Hawai Volkanı",
       "desc": "Yukarıdan görünen dev, etkin bir kalkan volkan: lav nehirleri, simgelerinizin kaya kümelerine dönüştüğü siyah bazalt üzerinde aralarından süzülür; lav tünelleri gökpencerelerden parlar, krater gölü fışkırır ve zemin titrer; kor, Pele'nin saçı ve sağ üste savrulan bir duman eşlik eder",
-      "groups": ["Görünüm", "Yaşam", "Patlama"],
+      "groups": ["Görünüm", "Patlama"],
       "params": {
         "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece. Lav en parlak halini gece gösterir", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "lively": {"label": "Canlılık", "hint": "Kor, duman, Pele'nin saçı ve lav tüneli gökpencerelerinin sayısı. Yok seçilince yalnız lav akar", "options": ["Yok", "Az", "Normal", "Çok"]},
         "activity": {"label": "Aktivite", "hint": "Volkanın ne sıklıkla patladığı ve aynı anda kaç lav nehrinin aktığı", "options": ["Sakin", "Normal", "Coşkulu"]},
         "shake": {"label": "Titreme", "hint": "Patlama sırasında görüntünün ne kadar sarsıldığı. Rahatsız ediyorsa kapatın", "options": ["Kapalı", "Az", "Çok"]}
       }

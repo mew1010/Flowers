@@ -12,6 +12,7 @@
   const ctx = cv.getContext('2d');
   let cfg = null, W = 1920, H = 1080, S = 1, lively = 2, night = 0, T = 0;
   let sharks = [], whales = [], octopi = [], mantas = [], schools = [], jellies = [], boats = [], clouds = [], plane = null, planeWait = 40;
+  let ripples = [], ptr = { x: 0, y: 0, until: 0, lastRip: 0 };
   const depth = (x, y) => cfg.depth(x, y);
   const maxY = () => H - (cfg.taskbar || 48);
 
@@ -338,6 +339,7 @@
     o.a = Math.min(1, o.a + dt * 0.6);
     let threat = null;
     for (const p of predators()) if (Math.hypot(p.x - o.x, p.y - o.y) < (p.big ? 190 : 140)) { threat = p; break; }
+    if (!threat && T < ptr.until && Math.hypot(ptr.x - o.x, ptr.y - o.y) < 115) threat = ptr;
     o.ball += ((threat ? 1 : 0) - o.ball) * Math.min(1, dt * 1.6);     // tehditte sürü topaklaşır
     o.look = 90 * (1 + o.ball);                        // kaçarken hızlı: dönüş yarıçapı büyür, kıyıyı daha erken görmeli
     steer(o, dt, o.sp.lo, o.sp.hi || Infinity, 0.5, threat);
@@ -582,6 +584,14 @@
     boats = boats.filter(o => !bad(o, 30)); jellies = jellies.filter(o => !bad(o, 8)); schools = schools.filter(o => !bad(o, 20));
   }
 
+  function drawRipples() {
+    for (const rp of ripples) {
+      ctx.strokeStyle = `rgba(235,250,255,${(rp.a * (1 - night * 0.4)).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, TAU); ctx.stroke();
+    }
+  }
+
   const api = {
     init(c) {
       cfg = c; document.body.appendChild(cv); mirrorFilter();
@@ -590,7 +600,15 @@
     },
     resize() { if (!cfg) return; const [w, h, scale] = cfg.size(); W = w; H = h; S = scale || 1; cv.width = Math.round(W * S); cv.height = Math.round(H * S); },
     setLively(n) { lively = n; sync(); },
-    reset() { sharks = []; octopi = []; whales = []; mantas = []; schools = []; jellies = []; boats = []; plane = null; sync(); },
+    reset() { sharks = []; octopi = []; whales = []; mantas = []; schools = []; jellies = []; boats = []; ripples = []; plane = null; sync(); },
+    pointer(x, y, clicked) {
+      if (!cfg) return;
+      ptr.x = x; ptr.y = y; ptr.until = T + 1.8;
+      if (depth(x, y) > 5 && (clicked || T - ptr.lastRip > 0.28) && ripples.length < 24) {
+        ptr.lastRip = T;
+        ripples.push({ x, y, r: 4, a: clicked ? 0.55 : 0.3, maxR: clicked ? 44 : 26 });
+      }
+    },
     frame(dt, nightK, drawOnly) {
       if (!cfg) return;
       night = nightK || 0;
@@ -599,6 +617,10 @@
         if (syncT > 4) { syncT = 0; health(); sync(); }
         octopi.forEach(o => stepOctopus(o, dt)); sharks.forEach(o => stepShark(o, dt)); whales.forEach(o => stepWhale(o, dt)); mantas.forEach(o => stepManta(o, dt));
         schools.forEach(o => stepSchool(o, dt)); jellies.forEach(o => stepJelly(o, dt)); boats.forEach(o => stepBoat(o, dt));
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i]; rp.r += dt * 34; rp.a -= dt * 0.42;
+          if (rp.a <= 0 || rp.r > rp.maxR) ripples.splice(i, 1);
+        }
         if ((PLAN[cfg.theme] || PLAN.beach).plane[clamp(lively, 0, 3)]) stepPlane(dt);
       }
       ctx.setTransform(S, 0, 0, S, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -606,6 +628,7 @@
       octopi.forEach(drawOctopus); whales.forEach(drawWhale); sharks.forEach(drawShark); mantas.forEach(drawManta);
       shimmer();                                  // suyun ışığı yalnız suyun altındaki canlılara düşer
       absorb = 0; shadowK = 1;
+      drawRipples();
       drawClouds(drawOnly ? 0 : dt);
       boats.forEach(drawBoat);
       drawPlane();
