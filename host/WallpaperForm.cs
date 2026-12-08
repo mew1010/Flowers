@@ -59,6 +59,8 @@ class WallpaperForm : Form
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
+        Location = new Point(-32000, -32000);
+        Size = new Size(1, 1);
         BackColor = bgColor;
         Text = "FlowersWindow";
 
@@ -165,6 +167,7 @@ class WallpaperForm : Form
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.AreDevToolsEnabled = Program.DevMode || InstallProfile.Isolated;
             core.Settings.IsStatusBarEnabled = false;
+            core.NavigationCompleted += delegate { Reveal(); };
             // Sayfa hazır olunca ("ready") önce ayarlar, sonra simgeler ve duraklatma durumu gönderilir (kıyı çizgisi ayardaki uzaklığa göre hesaplanır)
             core.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs args)
             {
@@ -173,7 +176,8 @@ class WallpaperForm : Form
                 if (msg == "pointer") { pointerOn = true; lastPOn = -1; pointerTimer.Start(); return; }   // sayfa imleç konumu ister
                 if (msg != "ready") return;
                 if (SettingsJson != null) core.PostWebMessageAsString(SettingsJson());
-                lastIcons = ""; lastLoad = ""; lastPause = -1; lastFps = -1; lastSlow = null; PollIcons(); PollForeground();
+                lastIcons = ""; lastLoad = ""; lastPause = -1; lastFps = Settings.WallFps; lastSlow = null; PollIcons(); PollForeground();
+                Reveal();
             };
             // Sürüm değiştiğinde önbellek bir kez temizlenir; aynı sürümde her açılışta silinmez
             if (!cacheCleared)
@@ -212,6 +216,15 @@ class WallpaperForm : Form
         MessageBox.Show(msg + "\n\n" + I18n.T("errSeeLog", "path", Log.FilePath), "Flowers");
         Fatal = true;
         Shutdown();
+    }
+
+    bool revealed;
+    void Reveal()
+    {
+        if (revealed || shuttingDown || IsDisposed || !IsHandleCreated) return;
+        revealed = true;
+        Native.ShowWindow(Handle, Native.SW_SHOWNA);
+        EnsureZOrder();
     }
 
     // Duvar kâğıdı katmanına takma
@@ -284,14 +297,14 @@ class WallpaperForm : Form
 
         if (!LiveHandles.Contains(Handle)) LiveHandles.Add(Handle);
         int style = Native.GetWindowLong(Handle, Native.GWL_STYLE);
-        style = (style & ~(Native.WS_POPUP | Native.WS_CAPTION | Native.WS_THICKFRAME)) | Native.WS_CHILD | Native.WS_VISIBLE;
+        style = (style & ~(Native.WS_POPUP | Native.WS_CAPTION | Native.WS_THICKFRAME | Native.WS_VISIBLE)) | Native.WS_CHILD;
         Native.SetWindowLong(Handle, Native.GWL_STYLE, style);
         Native.SetParent(Handle, parentHwnd);
 
         var pt = new Native.POINT { X = screen.X, Y = screen.Y };
         Native.ScreenToClient(parentHwnd, ref pt);
         Native.SetWindowPos(Handle, insertAfter, pt.X, pt.Y, screen.Width, screen.Height,
-            Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW | Native.SWP_FRAMECHANGED);
+            Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
         EnsureZOrder();
 
         if (raised)
