@@ -460,5 +460,13 @@
     "en": [
       "Updates are now detected immediately without waiting for the 5-minute CDN cache"
     ]
+  },
+  "0.2.57": {
+    "tr": [
+      "Güncellemeleri denetle düğmesi ve sürüm bilgisi üst çubuğa, Kalite seçiminin sağına taşındı"
+    ],
+    "en": [
+      "Moved the Check for updates button and version label to the top bar, right next to Quality"
+    ]
   }
 }
