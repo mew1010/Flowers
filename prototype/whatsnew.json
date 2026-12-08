@@ -430,5 +430,19 @@
     "en": [
       "Ambience videos download even faster"
     ]
+  },
+  "0.2.54": {
+    "tr": [
+      "Tüm ekranlar desteği: birden çok monitörde duvar kâğıdı aynı anda çalışır",
+      "Ayar penceresi yenilendi: seçili temaya göre değişen vurgu rengi, özel açılır listeler, video önbellek temizleme ve sürüm geçmişi",
+      "Maldivler'de gece biyolüminesansı, tüm temalarda yumuşak alacakaranlık geçişi ve fare etkileşimleri",
+      "Video temalarında simge gölgeleme, duraklatmada sıfır işlemci kullanımı ve daha kararlı arka plan motoru"
+    ],
+    "en": [
+      "All-screens support: run the live wallpaper across multiple monitors at once",
+      "Refined settings window: dynamic theme accent color, custom dropdowns, video cache clearing, and version history",
+      "Nighttime bioluminescence in Maldives, smooth twilight transitions, and mouse interactions across themes",
+      "Icon shading on video themes, zero-CPU pause, and a more reliable background host"
+    ]
   }
 }
