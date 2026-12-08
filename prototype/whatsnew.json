@@ -476,5 +476,15 @@
     "en": [
       "Fixed the settings window shrinking and bouncing when first opened"
     ]
+  },
+  "0.2.59": {
+    "tr": [
+      "Maldivler'de gece yakamoz (biyolüminesans) Miami sahiliyle aynı hale getirildi",
+      "Ayarlar panelindeki gereksiz video önbelleğini temizle düğmesi kaldırıldı"
+    ],
+    "en": [
+      "Matched Maldives nighttime bioluminescence to the Miami beach theme",
+      "Removed the unnecessary clear video cache button from the settings panel"
+    ]
   }
 }
