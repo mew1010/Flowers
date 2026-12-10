@@ -5,6 +5,7 @@
 //   2. Ayar penceresi (prototype/settings.html): tema seçimi, parametreler ve önbellek yönetimi; settings.json'a kaydedilir
 //   3. Masaüstü simgelerinin yerini okur, tam ekran / gizli masaüstünde duraklatır, ses başka sese göre susar
 //   4. Tepsi simgesinden duraklatma, güncelleme, ayar açma ve çıkış
+//   5. Canlı (Alive, Pets.cs): görev çubuğunda dolaşan kedi; tepsi menüsü, güncelleme ve ayar penceresi bu programınkini kullanır
 //
 // Windows'taki .NET Framework derleyicisiyle derlenir (C# 5), bkz. build.ps1.
 
@@ -164,6 +165,8 @@ class HostContext : ApplicationContext
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem pauseItem, muteItem, autoStartItem, settingsItem, updateItem, exitItem;
     readonly ResourceMonitor monitor = new ResourceMonitor();
+    readonly ResourceMonitor petMonitor = new ResourceMonitor { OwnOnly = true };   // canlı: yalnız ana program süreci
+    PetHost pet;                                            // canlı (Alive); çizimleri bulunamazsa null
     readonly AudioWatch audio = new AudioWatch();
     readonly AudioGate audioGate = new AudioGate();
     readonly System.Windows.Forms.Timer watch;
@@ -187,7 +190,7 @@ class HostContext : ApplicationContext
     string checkLatest, checkError;
     DateTime nextStats = DateTime.MinValue;
     bool statsBusy;
-    volatile string statsMessage;
+    volatile string statsMessage, petStatsMessage;
     volatile bool audioBusy, audioResultReady, audioOtherPlaying;
     long displayDueTicks;
 
@@ -238,6 +241,13 @@ class HostContext : ApplicationContext
         }
         RemoveOldUpdaterShortcut();
 
+        try
+        {
+            pet = new PetHost(Path.Combine(pageDir, @"alive\pets"), delegate { return hotkey.Locked || hotkey.DisplayOff; },
+                delegate { return whatsNew != null; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); });
+        }
+        catch (Exception ex) { Log.Write("Canlı başlatılamadı: " + ex); }
+
         var bold = new Font(SystemFonts.MenuFont, FontStyle.Bold);
         updateItem = new ToolStripMenuItem(UpdateItemText(), UpdateArrow(), delegate { CheckForUpdates(false); }) { Font = bold };
         settingsItem = new ToolStripMenuItem(I18n.T("traySettings"), null, delegate { OpenSettings(); }) { Font = bold };
@@ -247,17 +257,15 @@ class HostContext : ApplicationContext
         tray.Icon = AppIcon.Create();
         tray.Text = "Flowers";
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange(new ToolStripItem[] {
-            updateItem,
-            new ToolStripSeparator(),
-            settingsItem,
-            pauseItem,
-            muteItem,
-            autoStartItem,
-            new ToolStripSeparator(),
-            exitItem,
-        });
-        menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); muteItem.Checked = Settings.Mute; };
+        menu.Items.AddRange(new ToolStripItem[] { updateItem, new ToolStripSeparator(), settingsItem, pauseItem, muteItem });
+        if (pet != null)
+        {
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.AddRange(pet.MenuItems);
+            pet.SetMenu(menu);                          // kediye sağ tık aynı menüyü açar
+        }
+        menu.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), autoStartItem, new ToolStripSeparator(), exitItem });
+        menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); muteItem.Checked = Settings.Mute; if (pet != null) pet.ApplyTexts(); };
         tray.ContextMenuStrip = menu;
         tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenSettings(); };
         tray.Visible = true;
@@ -289,6 +297,7 @@ class HostContext : ApplicationContext
         autoStartItem.Text = I18n.T("trayAutostart");
         updateItem.Text = UpdateItemText();
         exitItem.Text = I18n.T("trayExit");
+        if (pet != null) pet.ApplyTexts();
     }
 
     static string UpdateItemText()
@@ -411,14 +420,19 @@ class HostContext : ApplicationContext
         Log.Write("Tema değişti: " + id);
     }
 
-    string UpdateStateMessage()
+    // app: "alive" ise ileti Alive sayfasına gider (app.html "app" alanına bakar)
+    string UpdateStateMessage(string app)
     {
-        return Json.Stringify(Json.Obj("t", "updateState", "version", updateVersion, "status", updateStatus, "error", updateError));
+        var o = Json.Obj("t", "updateState", "version", updateVersion, "status", updateStatus, "error", updateError);
+        if (app != null) o["app"] = app;
+        return Json.Stringify(o);
     }
 
     void PostUpdateState()
     {
-        if (settingsWin != null) settingsWin.Post(UpdateStateMessage());
+        if (settingsWin == null) return;
+        settingsWin.Post(UpdateStateMessage(null));
+        settingsWin.Post(UpdateStateMessage("alive"));
     }
 
     void PostCacheState()
@@ -583,8 +597,9 @@ class HostContext : ApplicationContext
 
     void PumpStats()
     {
-        string msg = statsMessage;
+        string msg = statsMessage, petMsg = petStatsMessage;
         if (msg != null) { statsMessage = null; if (settingsWin != null) settingsWin.Post(msg); }
+        if (petMsg != null) { petStatsMessage = null; if (settingsWin != null) settingsWin.Post(petMsg); }
         if (settingsWin == null || statsBusy || DateTime.Now < nextStats) return;
         nextStats = DateTime.Now.AddSeconds(2);
         statsBusy = true;
@@ -593,7 +608,9 @@ class HostContext : ApplicationContext
             try
             {
                 monitor.Sample();
+                petMonitor.Sample();
                 statsMessage = Json.Stringify(Json.Obj("t", "stats", "cpu", monitor.Cpu, "ram", monitor.Ram, "gpu", monitor.Gpu));
+                petStatsMessage = Json.Stringify(Json.Obj("t", "stats", "cpu", petMonitor.Cpu, "ram", petMonitor.Ram, "gpu", petMonitor.Gpu, "app", "alive"));
             }
             catch (Exception ex) { Log.Write("Kaynak kullanımı okunamadı: " + ex.Message); }
             finally { statsBusy = false; }
@@ -635,7 +652,8 @@ class HostContext : ApplicationContext
     {
         var m = Json.Parse(s) as Dictionary<string, object>;
         if (m == null || settingsWin == null) return;
-        object t;
+        object app, t;
+        if (m.TryGetValue("app", out app) && "alive".Equals(app)) { OnPetMessage(m); return; }
         m.TryGetValue("t", out t);
         switch (t as string)
         {
@@ -744,6 +762,7 @@ class HostContext : ApplicationContext
                 I18n.Load(pageDir, Settings.Lang);
                 ApplyTrayTexts();
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code)));
+                settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code, "app", "alive")));
                 BroadcastSettings();
                 break;
             }
@@ -754,6 +773,18 @@ class HostContext : ApplicationContext
                 CheckForUpdates(true);
                 break;
         }
+    }
+
+    // Alive sayfasından gelen iletiler: güncelleme Flowers'ınkiyle ortak, gerisini canlı işler
+    void OnPetMessage(Dictionary<string, object> m)
+    {
+        object t;
+        m.TryGetValue("t", out t);
+        if ("updateCheck".Equals(t)) { CheckForUpdates(true); return; }
+        if ("updateProgram".Equals(t)) { StartUpdate(true); return; }
+        if (pet == null) return;
+        pet.Handle(m, Json.Obj("lang", Settings.Lang, "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated, "version", CurrentVersion()));
+        if ("hello".Equals(t) && updateStatus != "") PostUpdateState();
     }
 
     void ShowMenu()
@@ -1023,6 +1054,7 @@ class HostContext : ApplicationContext
             Log.Write("Ekran düzeni değişti; duvar kâğıdı yeniden kuruluyor");
         }
         PumpStats();
+        if (pet != null) pet.Tick(settingsWin != null);
         PostSettingsLoad();
         PollAudio();
         if (settingsEvent.WaitOne(0)) OpenSettings();
@@ -1039,6 +1071,7 @@ class HostContext : ApplicationContext
         if (saveDue != DateTime.MaxValue) Settings.Save();
         if (settingsWin != null) { try { settingsWin.Close(); } catch { } }
         hotkey.Dispose();
+        if (pet != null) pet.Dispose();
         tray.Visible = false;
         foreach (WallpaperForm f in forms.ToArray()) f.Shutdown();
         Log.Write("Çıkış");

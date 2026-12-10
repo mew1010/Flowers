@@ -25,6 +25,7 @@ class ResourceMonitor
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
     public double Cpu = -1, Ram = -1, Gpu = -1;
+    public bool OwnOnly;     // yalnız ana program süreci (canlı: WebView2 alt süreçleri sayılmaz)
     readonly Dictionary<int, TimeSpan> lastCpu = new Dictionary<int, TimeSpan>();
     readonly Dictionary<string, PerformanceCounter> gpuCounters = new Dictionary<string, PerformanceCounter>();
     DateTime lastTime = DateTime.MinValue;
@@ -60,7 +61,7 @@ class ResourceMonitor
 
     public void Sample()
     {
-        List<int> pids = FamilyPids();
+        List<int> pids = OwnOnly ? new List<int> { Process.GetCurrentProcess().Id } : FamilyPids();
         DateTime now = DateTime.UtcNow;
         double cpuMs = 0, ram = 0;
         var seen = new Dictionary<int, TimeSpan>();

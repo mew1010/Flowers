@@ -1,0 +1,418 @@
+{
+  "id": "cat",
+  "name": {
+    "tr": "Kedi",
+    "en": "Cat"
+  },
+  "logical": 96,
+  "feet": [
+    48,
+    88
+  ],
+  "cell": 128,
+  "coats": [
+    "tekir",
+    "sarman",
+    "gri",
+    "krem",
+    "komur",
+    "kara",
+    "beyazli",
+    "beyazsarman",
+    "beyazgri",
+    "alacasiyah",
+    "alacasari",
+    "calico",
+    "karey",
+    "vanli",
+    "british",
+    "scottish",
+    "persian",
+    "mainecoon",
+    "ragdoll",
+    "van",
+    "angora",
+    "siamese",
+    "tuxedo",
+    "bengal",
+    "sphynx",
+    "russian",
+    "abyssinian",
+    "british_siyah",
+    "british_krem",
+    "british_leylak",
+    "british_gumus",
+    "british_mavibeyaz",
+    "scottish_mavi",
+    "scottish_sarman",
+    "scottish_kara",
+    "scottish_mavibeyaz",
+    "scottish_calico",
+    "persian_beyaz",
+    "persian_mavi",
+    "persian_siyah",
+    "persian_kizil",
+    "persian_chinchilla",
+    "persian_calico",
+    "mainecoon_kizil",
+    "mainecoon_siyah",
+    "mainecoon_gumus",
+    "mainecoon_mavi",
+    "mainecoon_beyazli",
+    "mainecoon_calico",
+    "ragdoll_blue",
+    "ragdoll_chocolate",
+    "ragdoll_lilac",
+    "ragdoll_red",
+    "ragdoll_bicolor",
+    "siamese_blue",
+    "siamese_chocolate",
+    "siamese_lilac",
+    "siamese_red",
+    "angora_siyah",
+    "angora_gri",
+    "angora_krem",
+    "angora_kizil",
+    "angora_tekir",
+    "angora_calico",
+    "angora_siyahbeyaz",
+    "van_kizil",
+    "van_krem",
+    "van_siyah",
+    "van_tekir",
+    "bengal_snow",
+    "bengal_silver",
+    "bengal_charcoal",
+    "abyssinian_sorrel",
+    "abyssinian_mavi",
+    "abyssinian_fawn",
+    "sphynx_siyah",
+    "sphynx_beyaz",
+    "sphynx_gri",
+    "sphynx_lekeli",
+    "sphynx_kizil",
+    "tuxedo_gri"
+  ],
+  "kitten": 0.7,
+  "groups": {
+    "british": [
+      "british",
+      "british_siyah",
+      "british_krem",
+      "british_leylak",
+      "british_gumus",
+      "british_mavibeyaz"
+    ],
+    "scottish": [
+      "scottish",
+      "scottish_mavi",
+      "scottish_sarman",
+      "scottish_kara",
+      "scottish_mavibeyaz",
+      "scottish_calico"
+    ],
+    "persian": [
+      "persian",
+      "persian_beyaz",
+      "persian_mavi",
+      "persian_siyah",
+      "persian_kizil",
+      "persian_chinchilla",
+      "persian_calico"
+    ],
+    "mainecoon": [
+      "mainecoon",
+      "mainecoon_kizil",
+      "mainecoon_siyah",
+      "mainecoon_gumus",
+      "mainecoon_mavi",
+      "mainecoon_beyazli",
+      "mainecoon_calico"
+    ],
+    "ragdoll": [
+      "ragdoll",
+      "ragdoll_blue",
+      "ragdoll_chocolate",
+      "ragdoll_lilac",
+      "ragdoll_red",
+      "ragdoll_bicolor"
+    ],
+    "siamese": [
+      "siamese",
+      "siamese_blue",
+      "siamese_chocolate",
+      "siamese_lilac",
+      "siamese_red"
+    ],
+    "angora": [
+      "angora",
+      "angora_siyah",
+      "angora_gri",
+      "angora_krem",
+      "angora_kizil",
+      "angora_tekir",
+      "angora_calico",
+      "angora_siyahbeyaz"
+    ],
+    "van": [
+      "van",
+      "van_kizil",
+      "van_krem",
+      "van_siyah",
+      "van_tekir"
+    ],
+    "bengal": [
+      "bengal",
+      "bengal_snow",
+      "bengal_silver",
+      "bengal_charcoal"
+    ],
+    "abyssinian": [
+      "abyssinian",
+      "abyssinian_sorrel",
+      "abyssinian_mavi",
+      "abyssinian_fawn"
+    ],
+    "sphynx": [
+      "sphynx",
+      "sphynx_siyah",
+      "sphynx_beyaz",
+      "sphynx_gri",
+      "sphynx_lekeli",
+      "sphynx_kizil"
+    ],
+    "tuxedo": [
+      "tuxedo",
+      "tuxedo_gri"
+    ],
+    "tekir": [
+      "tekir",
+      "sarman",
+      "gri",
+      "krem",
+      "komur",
+      "kara",
+      "beyazli",
+      "beyazsarman",
+      "beyazgri",
+      "alacasiyah",
+      "alacasari",
+      "calico",
+      "karey",
+      "vanli"
+    ]
+  },
+  "anims": {
+    "stand": {
+      "row": 0,
+      "frames": 12,
+      "fps": 8,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 12,
+      "fps": 14,
+      "loop": true,
+      "speed": 38
+    },
+    "run": {
+      "row": 2,
+      "frames": 8,
+      "fps": 16,
+      "loop": true,
+      "speed": 150
+    },
+    "sit": {
+      "row": 3,
+      "frames": 12,
+      "fps": 6,
+      "loop": true
+    },
+    "groom": {
+      "row": 4,
+      "frames": 8,
+      "fps": 8,
+      "loop": true
+    },
+    "stretch": {
+      "row": 5,
+      "frames": 12,
+      "fps": 8,
+      "loop": false
+    },
+    "sleep": {
+      "row": 6,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "purr": {
+      "row": 7,
+      "frames": 10,
+      "fps": 8,
+      "loop": false
+    },
+    "held": {
+      "row": 8,
+      "frames": 9,
+      "fps": 8,
+      "loop": true,
+      "anchor": [
+        41,
+        30
+      ]
+    },
+    "fall": {
+      "row": 9,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "land": {
+      "row": 10,
+      "frames": 4,
+      "fps": 14,
+      "loop": false
+    },
+    "jump": {
+      "row": 11,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "watch": {
+      "row": 12,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "peek": {
+      "row": 13,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "pounce": {
+      "row": 14,
+      "frames": 18,
+      "fps": 12,
+      "loop": false
+    },
+    "knead": {
+      "row": 15,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "yawn": {
+      "row": 16,
+      "frames": 14,
+      "fps": 8,
+      "loop": false
+    },
+    "tailchase": {
+      "row": 17,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "scratch": {
+      "row": 18,
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "hit": [
+        74,
+        62
+      ]
+    },
+    "tap": {
+      "row": 19,
+      "frames": 18,
+      "fps": 12,
+      "loop": false,
+      "hit": [
+        78,
+        56
+      ]
+    },
+    "sniff": {
+      "row": 20,
+      "frames": 20,
+      "fps": 10,
+      "loop": false,
+      "hit": [
+        81,
+        45
+      ]
+    },
+    "hiss": {
+      "row": 21,
+      "frames": 14,
+      "fps": 10,
+      "loop": false
+    },
+    "loaf": {
+      "row": 22,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "itch": {
+      "row": 23,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "shake": {
+      "row": 24,
+      "frames": 12,
+      "fps": 16,
+      "loop": false
+    },
+    "roll": {
+      "row": 25,
+      "frames": 24,
+      "fps": 12,
+      "loop": false
+    },
+    "sleepside": {
+      "row": 26,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "slowblink": {
+      "row": 27,
+      "frames": 12,
+      "fps": 6,
+      "loop": false
+    },
+    "welcome": {
+      "row": 28,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "drink": {
+      "row": 29,
+      "frames": 12,
+      "fps": 8,
+      "loop": true
+    },
+    "trail": {
+      "row": 30,
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "speed": 19
+    },
+    "dig": {
+      "row": 31,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    }
+  }
+}

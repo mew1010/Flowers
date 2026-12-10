@@ -6,7 +6,9 @@
 <title>Flowers</title>
 <!--
   Flowers ayar penceresi
-  - Ana program (host/Flowers.exe) WebView2 içinde açar; tarayıcıda tek başına açılınca arayüzü denemek için sahte veri kullanır
+  - Ana program (host/Flowers.exe) WebView2 içinde app.html kabuğunun bir iframe'i olarak açar (?embedded=1&relay=1): sayfa iletilerini parent.postMessage({app:'flowers', m}) ile
+    kabuğa verir, ana programdan gelenleri {host: metin} olarak alır; kabuk "app":"alive" taşıyanları Alive sayfasına yönlendirir. Alive sekmesindeyken pencere oranı serbesttir (fitOff).
+    Tarayıcıda tek başına açılınca arayüzü denemek için sahte veri kullanır
   - Tema ve parametreler themes.json'dan gelir, denetimler listeye göre kendiliğinden üretilir
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
@@ -242,6 +244,10 @@
     letter-spacing: 0; vertical-align: 2px; cursor: pointer; white-space: nowrap; transition: color .15s; }
   .top-ver:hover { color: var(--text); }
   .top-ver:empty { display: none; }
+  /* app.html kabuğunda: cam anahtar adın yerini alır (ilk satır 48 px, anahtarın boyu); beta ve sürüm anahtarın sağında kalır */
+  html.embedded .brand-name { display: none; }
+  html.embedded .brand { display: flex; align-items: center; min-height: 48px; padding-left: 254px; }
+  html.embedded .top { padding-left: 24px; }
   .update-link { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-weight: 600;
     cursor: pointer; white-space: nowrap; transition: background .15s; }
   .update-link:hover:not(:disabled) { background: var(--accent-soft); }
@@ -388,7 +394,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">Flowers<span class="beta">beta</span><button type="button" class="top-ver" id="menuVersion" data-i18n-title="whatsNewHistoryTitle"></button></div>
+  <div class="brand"><span class="brand-name">Flowers</span><span class="beta">beta</span><button type="button" class="top-ver" id="menuVersion" data-i18n-title="whatsNewHistoryTitle"></button></div>
   <div class="top-right">
     <div class="stats" id="stats" data-i18n-title="statsTitle" title="">
       <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>
@@ -489,7 +495,13 @@
 
 <script>
 'use strict';
-const host = window.chrome && window.chrome.webview;
+const query = new URLSearchParams(location.search);
+if (query.has('embedded')) document.documentElement.classList.add('embedded');
+// app.html kabuğunda (?embedded=1&relay=1) iletiler üst sayfa üzerinden gider: sayfa parent.postMessage({app:'flowers', m}) gönderir, gelenleri {host: metin} olarak alır
+const host = query.has('relay')
+  ? { postMessage: m => parent.postMessage({ app: 'flowers', m }, '*'),
+      addEventListener: (type, fn) => addEventListener('message', e => { if (e.source === parent && e.data && typeof e.data.host === 'string') fn({ data: e.data.host }); }) }
+  : window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
@@ -1122,6 +1134,7 @@ new ResizeObserver(layoutPreview).observe($('stage'));
 addEventListener('blur', () => toPreview({ t: 'settings', v: { fps: 15 } }));
 addEventListener('focus', () => toPreview({ t: 'settings', v: { fps: 30, cap30: true } }));   // pencere boyutu ya da uyarılar değişince de yeniden hesaplanır
 addEventListener('message', e => {
+  if (e.source === parent && e.data && e.data.refit) { state.fitA = null; layoutPreview(); return; }   // kabuk: Alive sekmesinden döndük, pencere oranı yeniden istensin
   if (e.source !== frame.contentWindow) return;
   const m = JSON.parse(e.data);
   if (m.t === 'ready') {                 // önizleme sayfası hazır: önce ayarlar, sonra simgeler

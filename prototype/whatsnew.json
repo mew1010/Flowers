@@ -486,5 +486,18 @@
       "Matched Maldives nighttime bioluminescence to the Miami beach theme",
       "Removed the unnecessary clear video cache button from the settings panel"
     ]
+  },
+  "0.3.0": {
+    "major": true,
+    "tr": [
+      "Alive geldi: görev çubuğunda dolaşan kedi artık Flowers'ın içinde; ayar penceresinin başındaki cam anahtarla Flowers ve Alive arasında geçilir",
+      "Alive sekmesinde kedinin cinsi, boyu, hareketliliği ve hatırlatmalar (su iç, ayağa kalk, kendi hatırlatmalarınız) var; kedi tepsi menüsünden çağrılır, uyutulur ya da gizlenir",
+      "Eski Alive ayarlarınız ilk açılışta kendiliğinden alınır"
+    ],
+    "en": [
+      "Alive is here: the cat that roams your taskbar now lives inside Flowers; a glass switch at the top of the settings window flips between Flowers and Alive",
+      "The Alive tab has the cat's breed, size, activity and reminders (drink water, stand up, your own); call, put to sleep or hide the cat from the tray menu",
+      "Your old Alive settings are imported automatically on first launch"
+    ]
   }
 }

@@ -1,0 +1,232 @@
+{
+  "id": "dog",
+  "name": {
+    "tr": "Köpek",
+    "en": "Dog"
+  },
+  "logical": 96,
+  "feet": [
+    50,
+    88
+  ],
+  "cell": 128,
+  "kitten": 0.7,
+  "coats": [
+    "golden",
+    "husky",
+    "corgi"
+  ],
+  "anims": {
+    "stand": {
+      "row": 0,
+      "frames": 12,
+      "fps": 8,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 12,
+      "fps": 14,
+      "loop": true,
+      "speed": 24
+    },
+    "run": {
+      "row": 2,
+      "frames": 8,
+      "fps": 16,
+      "loop": true,
+      "speed": 150
+    },
+    "sit": {
+      "row": 3,
+      "frames": 12,
+      "fps": 6,
+      "loop": true
+    },
+    "groom": {
+      "row": 4,
+      "frames": 8,
+      "fps": 8,
+      "loop": true
+    },
+    "stretch": {
+      "row": 5,
+      "frames": 12,
+      "fps": 8,
+      "loop": false
+    },
+    "sleep": {
+      "row": 6,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "purr": {
+      "row": 7,
+      "frames": 10,
+      "fps": 8,
+      "loop": false
+    },
+    "held": {
+      "row": 8,
+      "frames": 9,
+      "fps": 8,
+      "loop": true,
+      "anchor": [
+        41,
+        30
+      ]
+    },
+    "fall": {
+      "row": 9,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "land": {
+      "row": 10,
+      "frames": 4,
+      "fps": 14,
+      "loop": false
+    },
+    "jump": {
+      "row": 11,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "watch": {
+      "row": 12,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "peek": {
+      "row": 13,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "pounce": {
+      "row": 14,
+      "frames": 18,
+      "fps": 12,
+      "loop": false
+    },
+    "knead": {
+      "row": 15,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "yawn": {
+      "row": 16,
+      "frames": 14,
+      "fps": 8,
+      "loop": false
+    },
+    "tailchase": {
+      "row": 17,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "scratch": {
+      "row": 18,
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "hit": [
+        74,
+        62
+      ]
+    },
+    "tap": {
+      "row": 19,
+      "frames": 18,
+      "fps": 12,
+      "loop": false,
+      "hit": [
+        78,
+        56
+      ]
+    },
+    "sniff": {
+      "row": 20,
+      "frames": 20,
+      "fps": 10,
+      "loop": false,
+      "hit": [
+        81,
+        45
+      ]
+    },
+    "hiss": {
+      "row": 21,
+      "frames": 14,
+      "fps": 10,
+      "loop": false
+    },
+    "loaf": {
+      "row": 22,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "itch": {
+      "row": 23,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "shake": {
+      "row": 24,
+      "frames": 12,
+      "fps": 16,
+      "loop": false
+    },
+    "roll": {
+      "row": 25,
+      "frames": 24,
+      "fps": 12,
+      "loop": false
+    },
+    "sleepside": {
+      "row": 26,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "slowblink": {
+      "row": 27,
+      "frames": 12,
+      "fps": 6,
+      "loop": false
+    },
+    "welcome": {
+      "row": 28,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "drink": {
+      "row": 29,
+      "frames": 12,
+      "fps": 8,
+      "loop": true
+    },
+    "trail": {
+      "row": 30,
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "speed": 12
+    },
+    "dig": {
+      "row": 31,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    }
+  }
+}

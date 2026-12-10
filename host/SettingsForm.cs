@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-// Ayar penceresi: içinde WebView2 ile prototype/settings.html
+// Ayar penceresi: içinde WebView2 ile prototype/app.html (Flowers ve Alive ayar sayfaları yan yana)
 class SettingsForm : Form
 {
     readonly WebView2 web;
@@ -67,13 +67,14 @@ class SettingsForm : Form
                 try
                 {
                     string msg = a.TryGetWebMessageAsString();
+                    if (msg.StartsWith("{\"t\":\"fitOff\"")) { fitOn = false; return; }      // Alive sekmesi: pencere boyu serbest
                     var o = msg.StartsWith("{\"t\":\"fit\"") ? Json.Parse(msg) as Dictionary<string, object> : null;
                     if (o != null) { Fit(Convert.ToDouble(o["a"]) / 10000, Convert.ToDouble(o["b"])); return; }
                     host.OnSettingsMessage(msg);
                 }
                 catch (Exception ex) { Log.Write("Ayar iletisi işlenemedi: " + ex.Message); }
             };
-            string settingsUrl = "https://app.local/settings.html?v=" + Uri.EscapeDataString(Application.ProductVersion);
+            string settingsUrl = "https://app.local/app.html?v=" + Uri.EscapeDataString(Application.ProductVersion);
             Log.Write("Ayar sayfası: " + settingsUrl);
             core.Navigate(settingsUrl);
         }

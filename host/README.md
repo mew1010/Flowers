@@ -43,3 +43,4 @@ Deneme için `FLOWERS_PROFILE_DIR` ortam değişkenine tam yol verilebilir: ayar
 Ayar sayfası `hello`, `set`, `reset`, `theme`, `lang`, `pref` gibi iletiler gönderir; ana program başlangıç ayarlarını ve simge dikdörtgenlerini yollar.
 
 Tema sayfası `ready` gönderince ana program sırayla ayarları ve simge yerlerini iletir; sonrasında ayar, simge ve duraklatma değişikliklerini bildirir. Ayar ve tema sayfaları aynı yerel sanal alan adından yüklenir.
+- Canlı (Alive): `Pets.cs` (ayarlar, hatırlatmalar, ayar iletileri), `PetWindow.cs` (saydam pencere), `Brain.cs` (davranış), `Bubble.cs`, `Desktop.cs`, `Effects.cs`, `Reminders.cs`. Çizimler `prototype/alive/pets/` altında; yoksa canlı başlamaz, duvar kâğıdı etkilenmez. Ayarlar `%LOCALAPPDATA%\Flowers\alive.json`.

@@ -1,0 +1,329 @@
+// Canlılar (Alive): görev çubuğunda yaşayan kedi (PetWindow, Brain), hatırlatmalar, ayar iletileri.
+// Eski Alive.exe'nin kodudur; tepsi, güncelleme, tek örnek ve ayar penceresi artık Flowers'ınkini kullanır (DesktopHost.cs).
+// Ayar sayfası prototype/alive/settings.html; app.html içinde Flowers sayfasıyla yan yana durur, iletiler "app":"alive" ile ayrılır.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Text;
+using System.Windows.Forms;
+
+// %LOCALAPPDATA%\Flowers\alive.json; yalnız tanınan değerler kabul edilir. Dosya yoksa eski Alive.exe'nin settings.json'ı okunur
+static class PetSettings
+{
+    static readonly string FilePath = Path.Combine(Log.DataDir, "alive.json");
+    public static string Pet = "cat";
+    public static string Name = "";                     // kullanıcının verdiği ad (boşsa "kedin")
+    public static string Coat = "mainecoon";            // cins: pet.json "coats" listesinden
+    public static bool Kitten;                          // 1-2 aylık yavru hâli
+    public static int Size = 158;                       // mantıksal px: 94 küçük, 125 orta, 158 büyük
+    public static string Activity = "playful";          // calm, normal, playful
+    public static bool Windows = true;                  // pencerelerin üstüne çıkma
+    public static bool Interact = true;                 // ekranla oynama: çizik, pati izi
+    public static bool Quiet = true;                    // yazarken çalışılan pencerenin önünden çekilme
+    public static bool Hidden;                          // canlı gizli (tepsi menüsü ya da ayar sayfası)
+    public static string LastGreet = "";                // son selamlama (yyyy-MM-dd:m veya :n)
+    public static readonly Reminders Reminders = new Reminders(DateTime.Now);
+
+    public static readonly int[] Sizes = { 94, 125, 158 };
+    public static readonly string[] Activities = { "calm", "normal", "playful" };
+    public const int NameMax = 24;
+
+    public static double ActivityFactor { get { return Activity == "calm" ? 1.56 : Activity == "playful" ? 3.84 : 2.4; } }
+
+    public static void Load()
+    {
+        try
+        {
+            string path = FilePath;
+            if (!File.Exists(path))
+            {
+                string old = InstallProfile.Isolated ? "" : Path.Combine(Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Alive"), "settings.json");
+                if (old == "" || !File.Exists(old)) return;
+                path = old;
+            }
+            var root = Json.Parse(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+            if (root == null) return;
+            object v;
+            if (root.TryGetValue("name", out v) && v is string) Name = CleanName((string)v);
+            if (root.TryGetValue("coat", out v) && v is string) Coat = (string)v;   // canlının listesinde yoksa ilk cins kullanılır
+            if (root.TryGetValue("kitten", out v) && v is bool) Kitten = (bool)v;
+            if (root.TryGetValue("size", out v) && v is int)
+            {
+                int n = (int)v, old = Math.Max(Array.IndexOf(new[] { 64, 80, 96 }, n), Array.IndexOf(new[] { 78, 104, 132 }, n));   // eski boylar
+                if (Array.IndexOf(Sizes, n) >= 0) Size = n;
+                else if (old >= 0) Size = Sizes[old];
+            }
+            if (root.TryGetValue("activity", out v) && Array.IndexOf(Activities, v as string) >= 0) Activity = (string)v;
+            if (root.TryGetValue("windows", out v) && v is bool) Windows = (bool)v;
+            if (root.TryGetValue("interact", out v) && v is bool) Interact = (bool)v;
+            if (root.TryGetValue("quiet", out v) && v is bool) Quiet = (bool)v;
+            if (root.TryGetValue("hidden", out v) && v is bool) Hidden = (bool)v;
+            if (root.TryGetValue("lastGreet", out v) && v is string) LastGreet = (string)v;
+            if (root.TryGetValue("reminders", out v)) Reminders.Apply(v, DateTime.Now);
+            Log.Write("Canlı ayarları okundu: " + Coat + ", " + Size + ", " + Activity);
+        }
+        catch (Exception ex) { Log.Write("Canlı ayarları okunamadı (varsayılanlar kullanılacak): " + ex.Message); }
+    }
+
+    public static void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Log.DataDir);
+            string tmp = FilePath + ".tmp";               // önce geçici dosya: yarıda kesilen yazma ayarları bozmasın
+            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "kitten", Kitten,
+                "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden,
+                "lastGreet", LastGreet, "reminders", Reminders.Data(true))), new UTF8Encoding(false));
+            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
+        }
+        catch (Exception ex) { Log.Write("Canlı ayarları kaydedilemedi: " + ex.Message); }
+    }
+
+    // ad: denetim karakterleri atılır, kırpılır, en çok 24 karakter
+    public static string CleanName(string s)
+    {
+        var b = new StringBuilder();
+        foreach (char ch in s) if (!char.IsControl(ch)) b.Append(ch);
+        string n = b.ToString().Trim();
+        return n.Length > NameMax ? n.Substring(0, NameMax) : n;
+    }
+}
+
+class PetHost : IDisposable
+{
+    readonly List<PetDef> pets = new List<PetDef>();
+    PetDef def;
+    readonly PetWindow win;
+    readonly Action<string> send;                       // ayar penceresine ileti (pencere kapalıysa yutulur)
+    readonly Func<bool> hostHidden;                     // oturum kilitli ya da ekran kapalı
+    readonly Func<bool> newsOpen;                       // yenilikler penceresi açık: selamlama beklesin
+    readonly ToolStripMenuItem callItem, sleepItem, hideItem;
+    public readonly ToolStripItem[] MenuItems;
+    DateTime saveDue = DateTime.MaxValue, nextRemLeft, lastRemind = DateTime.Now;
+    readonly DateTime startedAt = DateTime.Now;
+    string lastRemLeft = "";
+
+    public PetHost(string petsDir, Func<bool> hostHidden, Func<bool> newsOpen, Action<string> send)
+    {
+        this.hostHidden = hostHidden;
+        this.newsOpen = newsOpen;
+        this.send = send;
+        PetSettings.Load();
+        var order = new List<string> { "cat", "dog" };
+        if (Directory.Exists(petsDir))
+            foreach (string d in Directory.GetDirectories(petsDir))
+            {
+                string id = Path.GetFileName(d);
+                if (!order.Contains(id) && File.Exists(Path.Combine(d, "pet.json"))) order.Add(id);
+            }
+        foreach (string id in order)
+        {
+            string d = Path.Combine(petsDir, id);
+            if (File.Exists(Path.Combine(d, "pet.json"))) pets.Add(PetDef.Load(d));
+        }
+        if (pets.Count == 0) throw new FileNotFoundException("Canlı çizimleri bulunamadı: " + petsDir);
+        foreach (PetDef p in pets) if (p.Id == PetSettings.Pet) def = p;
+        if (def == null) def = pets[0];
+        PetSettings.Pet = def.Id;
+        if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
+
+        callItem = new ToolStripMenuItem("", null, delegate { Call(); });
+        sleepItem = new ToolStripMenuItem("", null, delegate { win.Pet.SetSleep(!win.Pet.Sleeping); });
+        hideItem = new ToolStripMenuItem("", null, delegate { SetHidden(!PetSettings.Hidden); });
+        MenuItems = new ToolStripItem[] { callItem, sleepItem, hideItem };
+        ApplyTexts();
+
+        win = new PetWindow(def);
+        win.Pet.Activity = PetSettings.ActivityFactor;
+        win.Hidden = delegate { return PetSettings.Hidden || this.hostHidden() || FullscreenFront(); };
+        win.Pet.CanUseWindows = PetSettings.Windows;
+        win.Pet.CanInteract = PetSettings.Interact;
+        win.Pet.Polite = PetSettings.Quiet;
+        win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
+        win.Show();
+    }
+
+    public void SetMenu(ContextMenuStrip menu) { win.PopupMenu = menu; }
+
+    public void ApplyTexts()
+    {
+        callItem.Text = I18n.T("trayCall");
+        sleepItem.Text = I18n.T(win != null && win.Pet.Sleeping ? "trayWake" : "traySleep");
+        hideItem.Text = I18n.T("trayHide");
+        hideItem.Checked = PetSettings.Hidden;
+    }
+
+    void Post(params object[] kv)
+    {
+        var o = Json.Obj(kv);
+        o["app"] = "alive";                             // app.html iletiyi Alive sayfasına yönlendirir
+        send(Json.Stringify(o));
+    }
+
+    void SaveSoon() { saveDue = DateTime.Now.AddMilliseconds(600); }
+
+    void SetHidden(bool on)
+    {
+        PetSettings.Hidden = on;
+        hideItem.Checked = on;
+        SaveSoon();
+        Post("t", "show", "v", !on);
+    }
+
+    // Çağırınca imlecin üstünden ekrana düşer
+    void Call()
+    {
+        if (PetSettings.Hidden) SetHidden(false);
+        win.CallTo(Cursor.Position.X);
+    }
+
+    // Ayar sayfasından gelen iletiler (Windows ile başlat, dil ve güncelleme Flowers'ınkilerdir, burada işlenmez); değerler yalnız tanınan listelerden kabul edilir
+    // common: ana programın ortak alanları (lang, langEff, autostart, isolated, version)
+    public void Handle(Dictionary<string, object> m, Dictionary<string, object> common)
+    {
+        object t, v;
+        m.TryGetValue("t", out t);
+        m.TryGetValue("v", out v);
+        switch (t as string)
+        {
+            case "hello":
+            {
+                lastRemLeft = "";
+                var petList = new List<object>();
+                foreach (PetDef p in pets) petList.Add(Json.Obj("id", p.Id, "name", p.Name));
+                var init = Json.Obj("t", "init", "pet", def.Id, "pets", petList, "name", PetSettings.Name,
+                    "coat", def.Coats.Contains(PetSettings.Coat) ? PetSettings.Coat : def.Coats[0], "coats", def.Coats, "kitten", PetSettings.Kitten,
+                    "size", PetSettings.Size, "activity", PetSettings.Activity, "windows", PetSettings.Windows, "interact", PetSettings.Interact,
+                    "quiet", PetSettings.Quiet, "show", !PetSettings.Hidden, "whatsNew", null, "welcome", false,
+                    "reminders", PetSettings.Reminders.Data(false, DateTime.Now), "intervals", Reminders.Intervals);
+                foreach (var kv in common) init[kv.Key] = kv.Value;
+                init["app"] = "alive";
+                send(Json.Stringify(init));
+                break;
+            }
+            case "pref":
+                object key;
+                if (m.TryGetValue("key", out key)) SetPref(key as string, v);
+                break;
+            case "reminders":                           // hatırlatma listesi (eklendi, silindi, açıldı / kapandı, aralığı değişti)
+                object list;
+                if (m.TryGetValue("list", out list)) { PetSettings.Reminders.Apply(list, DateTime.Now); lastRemLeft = ""; Log.Write("Hatırlatmalar: " + PetSettings.Reminders.List.Count); SaveSoon(); }
+                break;
+        }
+    }
+
+    void SetPref(string key, object v)
+    {
+        if (key == "pet" && v is string)
+        {
+            PetDef next = null;
+            foreach (PetDef p in pets) if (p.Id == (string)v) { next = p; break; }
+            if (next == null) return;
+            def = next;
+            PetSettings.Pet = def.Id;
+            if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
+            win.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
+            Log.Write("Tercih: pet = " + def.Id);
+            SaveSoon();
+            return;
+        }
+        if (key == "coat" && def.Coats.Contains(v as string)) PetSettings.Coat = (string)v;
+        else if (key == "name" && v is string) PetSettings.Name = PetSettings.CleanName((string)v);
+        else if (key == "kitten" && v is int) PetSettings.Kitten = (int)v == 1;
+        else if (key == "interact" && v is int) win.Pet.CanInteract = PetSettings.Interact = (int)v == 1;
+        else if (key == "quiet" && v is int) win.Pet.Polite = PetSettings.Quiet = (int)v == 1;
+        else if (key == "size" && v is int && Array.IndexOf(PetSettings.Sizes, (int)v) >= 0) PetSettings.Size = (int)v;
+        else if (key == "activity" && Array.IndexOf(PetSettings.Activities, v as string) >= 0) { PetSettings.Activity = (string)v; win.Pet.Activity = PetSettings.ActivityFactor; }
+        else if (key == "windows" && v is int) win.Pet.CanUseWindows = PetSettings.Windows = (int)v == 1;
+        else if (key == "show" && v is int) { SetHidden((int)v == 0); Log.Write("Tercih: show = " + v); return; }
+        else return;
+        if (key == "coat" || key == "kitten" || key == "size") win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
+        Log.Write("Tercih: " + key + " = " + v);
+        SaveSoon();
+    }
+
+    // Öndeki pencere bütün ekranı kaplıyor (tam ekran video, oyun, sunum): canlı gizlenir
+    static readonly int OwnPid = Process.GetCurrentProcess().Id;
+    static bool FullscreenFront()
+    {
+        IntPtr fg = Native.GetForegroundWindow();
+        if (fg == IntPtr.Zero || !Native.IsWindowVisible(fg) || Native.IsCloaked(fg)) return false;
+        if (Native.IsDesktopOrTaskbar(Native.ClassOf(fg))) return false;
+        uint pid;
+        Native.GetWindowThreadProcessId(fg, out pid);
+        if (pid == OwnPid) return false;
+        Native.RECT r;
+        Native.GetWindowRect(fg, out r);
+        Rectangle s = Screen.FromHandle(fg).Bounds;
+        return s.Equals(Screen.PrimaryScreen.Bounds) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+    }
+
+    // Yarım saniyede bir (HostContext.Watch)
+    public void Tick(bool settingsOpen)
+    {
+        Remind();
+        Greet();
+        if (settingsOpen && DateTime.Now >= nextRemLeft)
+        {
+            nextRemLeft = DateTime.Now.AddSeconds(2);
+            var leftMap = PetSettings.Reminders.LeftMap(DateTime.Now);
+            string cur = Json.Stringify(leftMap);
+            if (cur != lastRemLeft) { lastRemLeft = cur; Post("t", "remLeft", "map", leftMap); }
+        }
+        if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; PetSettings.Save(); }
+    }
+
+    // Vakti gelen hatırlatma, kedi görünürken ve başka balon yokken söylenir
+    void Remind()
+    {
+        DateTime now = DateTime.Now;
+        double dt = (now - lastRemind).TotalSeconds;
+        lastRemind = now;
+        if (dt < 0 || dt > 60) dt = 0;                  // uyku ya da saat değişikliği sayılmaz
+        Reminder r = PetSettings.Reminders.Tick(now, dt, Native.IdleMs() / 1000.0);
+        if (r == null || win.Asking || win.Hidden()) return;
+        string text = r.Kind == "water" ? I18n.T("remindWater") : r.Kind == "stand" ? I18n.T("remindStand") : r.Text;
+        Log.Write("Hatırlatma: " + r.Kind);
+        win.Ask(text, I18n.T("remindOk"), I18n.T("remindLater"), delegate(bool ok)
+        {
+            DateTime doneAt = DateTime.Now;
+            if (ok) PetSettings.Reminders.Done(r, doneAt); else PetSettings.Reminders.Later(r, doneAt);
+            lastRemLeft = "";
+            SaveSoon();
+            Post("t", "reminders", "list", PetSettings.Reminders.Data(false, doneAt));   // bir kezlik olan kapanmış olabilir
+        }, r.Kind == "water");   // su hatırlatmasında kabın başında su içer
+    }
+
+    // Sabah günaydın, gece geç saatte dinlenme önerisi (tıklamadan kendiliğinden kapanır)
+    void Greet()
+    {
+        DateTime now = DateTime.Now;
+        if ((now - startedAt).TotalSeconds < 6 || win.Asking || win.Hidden() || newsOpen()) return;
+        string today = now.ToString("yyyy-MM-dd");
+        int hour = now.Hour;
+        if (hour >= 6 && hour < 12 && PetSettings.LastGreet != today + ":m")
+        {
+            PetSettings.LastGreet = today + ":m"; SaveSoon();
+            win.Say(I18n.T("greetMorning"), 5.0);
+        }
+        else if ((hour >= 23 || hour < 4) && Native.IdleMs() < 60000)
+        {
+            string nightKey = (hour < 4 ? now.AddDays(-1) : now).ToString("yyyy-MM-dd") + ":n";
+            if (PetSettings.LastGreet != nightKey)
+            {
+                PetSettings.LastGreet = nightKey; SaveSoon();
+                win.Say(I18n.T("greetNight"), 5.5);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        if (saveDue != DateTime.MaxValue) PetSettings.Save();
+        win.Close();
+    }
+}

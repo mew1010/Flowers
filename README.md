@@ -1,6 +1,6 @@
 # Flowers
 
-Masaüstü simgelerini manzaranın parçası yapan, Windows için canlı duvar kâğıdı.
+Masaüstü simgelerini manzaranın parçası yapan, Windows için canlı duvar kâğıdı. İçinde Alive de var: görev çubuğunda dolaşan bir kedi.
 
 ## Kurulum
 
@@ -30,6 +30,16 @@ host\bin\Flowers.exe --exit
 - **Pil ve boşta:** fiş çekiliyken ya da 5 dakika klavye ve fare kullanılmayınca duvar kâğıdı 15 fps'e iner.
 - **Otomatik mevsim** (Orman): ağaçlar takvime uyar; güney yarımkürede mevsimler ters.
 - **Otomatik günün saati:** Windows bölgenize göre güneşi izler. Ülkenin ya da saat diliminin ortası esas alındığı için gün batımı yaklaşık 45 dakika şaşabilir.
+
+## Alive (canlılar)
+
+Bütün pencerelerin üstünde dolaşan, görev çubuğunu zemin olarak kullanan bir kedi. Pencerelerin üstüne zıplar, kenarlarından aşağı bakar, mırlar, ara sıra ekrana çizik atar; tam ekran uygulamada, kilitli oturumda ve kapalı ekranda gizlenir. Ayar penceresinin başındaki cam anahtar **Flowers** ve **Alive** sayfaları arasında geçirir.
+
+- **Tıklama:** kedi mırlar. **Basılı tutup sürükleme:** ensesinden kaldırılır, bırakınca fırlatıldığı hızla düşer. **Sağ tıklama** tepsi menüsünü açar (çağır, uyut, gizle dahil).
+- **Alive sekmesi:** on dört cins (tekir, British Shorthair, Scottish Fold, İran, Maine Coon, Ragdoll, Van, Ankara, Siyam, smokin, Bengal, Sfenks, Rus mavisi, Habeş) ve her birinin kürk renkleri, yetişkin ya da yavru, ad, boy, hareketlilik, pencerelerin üstüne çıkma, ekranla oynama, yazarken önünden çekilme ve **Canlı görünsün** anahtarı.
+- **Hatırlatmalar:** su iç (saatte bir) ve ayağa kalk (yarım saatte bir); kendi hatırlatmalarınız belli bir saatte ya da 20 dakika ile 4 saat arası aralıkla söylenir. Vakti gelince kedinin başında balon çıkar.
+- Ayarlar `%LOCALAPPDATA%\Flowers\alive.json` içindedir; eski Alive.exe'nin `%LOCALAPPDATA%\Alive\settings.json` dosyası ilk açılışta okunur.
+- Başlıktaki CPU, RAM ve GPU değeri Flowers sekmesinde tüm programı (WebView2 dahil), Alive sekmesinde yalnız kedinin yaşadığı ana süreci gösterir.
 
 ## Güncelleme
 

@@ -92,6 +92,16 @@
     "statsNoGpu": "GPU usage is not available on this PC"
   },
   "host": {
+    "greetMorning": "Good morning!",
+    "greetNight": "Getting late — time for some rest?",
+    "remindLater": "In 10 min",
+    "remindOk": "OK",
+    "remindStand": "Time to stand up!",
+    "remindWater": "Time to drink some water!",
+    "trayCall": "Call",
+    "trayHide": "Hide",
+    "traySleep": "Put to sleep",
+    "trayWake": "Wake up",
     "traySettings": "Settings…",
     "trayPause": "Pause animation",
     "trayAutostart": "Start with Windows",

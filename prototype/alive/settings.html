@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alive</title>
+<!--
+  Alive ayar sayfası (Flowers'ın ayar sayfasının görünümü)
+  - Ana program (host/bin/Flowers.exe) WebView2 içinde ../app.html kabuğunun bir iframe'i olarak açar (?embedded=1&relay=1); app.local = prototype klasörü.
+    Kabuk iletileri aktarır: bu sayfa parent.postMessage({app:'alive', m}) ile gönderir, ana programdan gelenler {host: metin} olarak alınır;
+    ana programa giden her iletiye kabuk "app":"alive" ekler, ana programdan gelen ve "app":"alive" taşıyan iletiler bu sayfaya yönlenir.
+    ?embedded=1: kabuğun cam anahtarı başlığın solunu kaplar (marka gizli), genel ayarlar (dil, Windows ile başlat) Flowers sayfasındadır
+  - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /alive/settings.html)
+  - Ana programla iletiler (JSON metni):
+      gönderilen: hello / pref {key,v} (pet, name, coat, kitten, size, activity, windows, interact, quiet, show, lang, autostart)
+                  / reminders {list} (bütün liste, her değişiklikte) / whatsNewSeen / updateCheck / updateProgram
+      alınan: init {pet,pets,name,coat,coats,kitten,size,activity,windows,interact,quiet,show,lang,langEff,autostart,isolated,version,whatsNew,welcome,reminders,intervals}
+              / reminders {list} (balondaki cevaptan sonra; bir kezlik olan kapanmış olabilir)
+              / remLeft {map} (aralıklı hatırlatmalarda id: kalan dk, -1 = kapalı)
+              / show {v} (tepsiden gizlendi / gösterildi) / lang {eff} / autostart {v} / updateState {version,status,error,percent?} (checking / available / installing / latest / error; percent yoksa çubuk gösterilmez)
+              / stats {cpu,ram,gpu} (2 saniyede bir, yalnız Alive.exe; cpu ve gpu yüzde, ram MB, -1 = alınamadı)
+      hatırlatma: {id, kind (water, stand, custom), on, every (dk; 0 ise belli saatte)}; aralıklı olanda isteğe bağlı left (kalan dk); custom ayrıca {text, at (gece yarısından beri dk), repeat (once, daily, weekdays)}
+      whatsNew: güncellemeden sonra {dil: [madde]} (yoksa null); welcome: ilk kurulum. Pencere kapanınca whatsNewSeen gönderilir
+-->
+<style>
+  :root {
+    --bg: #0e1a2b; --panel: #15253a; --panel-2: #1d314b; --line: #2b4463;
+    --text: #eef6fb; --muted: #a9c0d4; --faint: #829db5;
+    --accent: #ff9a3c; --accent-ink: #2a1300; --accent-soft: rgba(255, 154, 60, .13); --track: #2b4463;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column;
+    background: radial-gradient(1100px 520px at 12% -8%, rgba(255, 154, 60, .10), transparent 65%), radial-gradient(900px 500px at 105% 105%, rgba(63, 140, 255, .08), transparent 60%), var(--bg);
+    color: var(--text); min-width: 760px; font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none;
+  }
+  html:not(.ready) body { visibility: hidden; }   /* metinler dile göre doldurulmadan gösterme */
+  /* app.html kabuğunda: cam anahtar başlığın solunu kaplar; dil ve Windows ile başlat Flowers sayfasındadır */
+  html.embedded .brand, html.embedded .sec-general { display: none; }
+  html.embedded .top { min-height: 72px; padding: 12px 24px 12px 278px; }
+  html.embedded .top-right { margin-left: auto; }
+  h1, h2, p { margin: 0; }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 24px; }
+  .brand { font-size: 34px; line-height: 1; font-weight: 750; letter-spacing: -1.1px; color: var(--accent); }
+  .top-right { display: flex; align-items: center; gap: 12px; color: var(--muted); }
+  .top-right select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 7px; cursor: pointer; }
+  .top-right select:hover { border-color: var(--accent); }
+  #version { user-select: text; }
+
+  /* Üstte önizleme ve ayarlar (ayar kartı içeriği kadar), altta tam genişlikte cins şeridi; önizleme kalan boyu doldurur */
+  .layout { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: 1fr auto;
+    grid-template-areas: "main side" "strip strip"; gap: 14px; padding: 0 24px 12px; }
+  .main { grid-area: main; display: flex; flex-direction: column; gap: 12px; }
+  .side { grid-area: side; align-self: start; padding: 14px 16px; }
+  .side h2 { margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .side .sec + .sec { margin-top: 10px; }
+  .side .switch-row { padding: 4px 0; }
+  .card { min-width: 0; border-radius: 20px; padding: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #fff), var(--panel) 60%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px rgba(3, 10, 20, .25); }
+  h2 { font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+  .sec + .sec { margin-top: 14px; }
+  .note { color: var(--muted); font-size: 12px; }
+
+  /* Önizleme: masaüstü ve görev çubuğu */
+  .stage { position: relative; flex: 1; min-height: 150px; border-radius: 14px; overflow: hidden; cursor: pointer;
+    background: linear-gradient(160deg, #2e5f8a, #1b3550 70%); }
+  .stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: rgba(12, 20, 32, .88); border-top: 1px solid rgba(255, 255, 255, .08); }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+
+  /* Maskot seçimi: cins kartlarıyla aynı görünümde (Kedi, Köpek ve ileride yeni hayvanlar) */
+  .mascot-head { font-size: 14px; font-weight: 650; color: var(--text); margin: 0 0 6px; }
+  /* Ad ve yaş seçimi maskot kartlarının hemen yanında, alt alta */
+  .mascot-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .mascot-tools { flex: 0 1 172px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .age-seg { padding: 2px; border-radius: 10px; }
+  .age-seg button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+  .pet-list { flex: none; display: flex; gap: 10px; flex-wrap: nowrap; padding: 2px 2px 4px; }
+  .pet-card { flex: 0 0 132px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 264px; } .pet-card { flex-basis: 118px; } }
+
+  /* Dil seçimi (Flowers'taki gibi sağ panelde bayraklı) */
+  .flag-row { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 4px 0; }
+  .flags { display: flex; gap: 6px; }
+  .flags button { padding: 2px; border: 2px solid transparent; border-radius: 7px; background: transparent; line-height: 0; opacity: .5; cursor: pointer; transition: opacity .15s, border-color .15s; }
+  .flags button:hover { opacity: 1; }
+  .flags button[aria-pressed="true"] { border-color: var(--accent); opacity: 1; }
+  .flags svg { width: 30px; height: 20px; border-radius: 3px; }
+
+  /* Bölümlü seçim */
+  .seg { display: flex; padding: 3px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+  .seg button { flex: 1; padding: 5px 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+  .switch-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 7px 0; cursor: pointer; }
+  .switch-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch { flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--track); position: relative; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s, background .15s; }
+  .switch-row input:checked + .switch { background: var(--accent); }
+  .switch-row input:checked + .switch::after { transform: translateX(14px); background: var(--accent-ink); }
+  .switch-row input:focus-visible + .switch { outline: 2px solid var(--muted); outline-offset: 3px; }
+  .switch-row.off { opacity: .45; cursor: not-allowed; }
+
+  .actions { display: flex; gap: 8px; }
+  .btn { flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .btn.primary:hover { opacity: .88; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .link { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-weight: 600; cursor: pointer; }
+  .link:disabled { opacity: .6; cursor: default; }
+
+  .update-pop { width: 340px; padding: 22px; text-align: center; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+  .update-pop::backdrop { background: rgba(5, 12, 22, .6); }
+  .update-pop b { display: block; font-size: 15px; }
+  .update-pop p { margin-top: 6px; color: var(--muted); font-size: 12px; user-select: text; }
+  .update-bar { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .update-bar[hidden] { display: none; }
+  .update-bar div { flex: 1; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .update-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); transition: width .4s ease; }
+  .update-bar span { min-width: 38px; text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .update-pop form { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+  .toast { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; max-width: calc(100% - 32px); padding: 16px 28px; pointer-events: none;
+    font-size: 16px; font-weight: 600; background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+  .toast:empty { opacity: 0; }
+  .whatsnew-pop { width: 420px; text-align: left; }
+  .whatsnew-pop b, .whatsnew-pop #whatsNewVersion { text-align: center; }
+  .whatsnew-pop ul { list-style: disc; margin: 14px 0 0; padding: 0 0 0 18px; max-height: 46vh; overflow: auto; font-size: 13px; line-height: 1.5; user-select: text; }
+  .whatsnew-pop li { margin-top: 5px; }
+  .whatsnew-pop li::marker { color: var(--accent); }
+  .whatsnew-pop .btn { flex: none; padding: 8px 28px; }
+
+  /* Ad: dar ve kompakt; yazılıyken yumuşak koyu kapsül, boşken davetkâr kesikli çerçeve */
+  .name { display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 8px; border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, .09); background: rgba(10, 18, 30, .42); cursor: text;
+    transition: background .15s, border-color .15s, box-shadow .15s; }
+  .name:hover { background: rgba(10, 18, 30, .58); border-color: rgba(255, 255, 255, .18); }
+  .name:has(input:placeholder-shown) { border: 1.5px dashed rgba(255, 154, 60, .65); background: rgba(255, 154, 60, .10); }
+  .name:has(input:placeholder-shown):hover { background: rgba(255, 154, 60, .15); border-color: var(--accent); }
+  .name:focus-within { border: 1.5px solid var(--accent); background: rgba(10, 18, 30, .78); box-shadow: 0 0 0 3px rgba(255, 154, 60, .15); }
+  .name svg { flex: none; width: 13px; height: 13px; color: var(--faint); opacity: .75; transition: color .15s, opacity .15s; }
+  .name:hover svg, .name:focus-within svg, .name:has(input:placeholder-shown) svg { color: var(--accent); opacity: 1; }
+  .name input { flex: 1; min-width: 0; font: inherit; font-size: 13.5px; font-weight: 650; color: var(--text); background: transparent; border: 0; outline: 0; user-select: text; }
+  .name input::placeholder { font-size: 12.5px; font-weight: 500; color: #ffb66b; opacity: .95; }
+
+  /* Cins şeridi (Flowers'ın tema satırı gibi): iki satır, yana kayar; kenarda devamı varsa solar. Sıra pet.json'daki cins sırası */
+  .strip { grid-area: strip; min-width: 0; }
+  .strip h2 { margin-bottom: 2px; }
+  .coat-list { display: grid; grid-template-columns: repeat(var(--cols), minmax(124px, 1fr)); gap: 10px;
+    overflow-x: auto; overflow-y: hidden; padding: 2px 2px 6px; }
+  .coat-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
+  .coat-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
+  .coat-list.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
+  .coat-list::-webkit-scrollbar { height: 10px; }
+  .coat-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 5px; }
+  .coat { display: flex; flex-direction: column; min-width: 0; padding: 0; border-radius: 14px; border: 1px solid transparent; background: var(--panel);
+    text-align: left; cursor: pointer; transition: transform .15s, background .12s; }
+  .coat:hover { transform: translateY(-2px); background: var(--panel-2); }
+  .coat .thumb { display: grid; place-items: center; height: 60px; border-radius: 13px; background: var(--panel-2); }
+  .coat canvas { width: 104px; height: 60px; }
+  .coat b { padding: 3px 9px 5px; font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .coat[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255, 154, 60, .7), 0 8px 22px rgba(255, 154, 60, .22); }
+  .coat[aria-pressed="true"] b { color: var(--accent); }
+  .coat.group .thumb { position: relative; }
+  .coat.group .thumb::after { content: ''; position: absolute; top: 9px; right: 10px; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+
+  /* Kürk baloncuğu: gruplu karta (Tekir) basınca kartın üstünde açılır, tüm kürk renkleri küçük resimle sıralanır */
+  .strip.fur-open h2 { visibility: hidden; }
+  .fur-pop { position: fixed; z-index: 30; width: 560px; padding: 12px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line);
+    box-shadow: 0 18px 44px rgba(3, 10, 20, .55); animation: furIn .14s ease-out; }
+  .fur-pop[hidden] { display: none; }
+  .fur-pop::after { content: ''; position: absolute; left: var(--ax, 50%); bottom: -7px; width: 12px; height: 12px; margin-left: -6px; background: var(--panel);
+    border: solid var(--line); border-width: 0 1px 1px 0; transform: rotate(45deg); }
+  .fur-pop.below::after { bottom: auto; top: -7px; border-width: 1px 0 0 1px; }
+  .fur-pop h3 { margin: 0 2px 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .fur-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .fur { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0 0 4px; border-radius: 12px; border: 1px solid transparent; background: #263c58; cursor: pointer; transition: transform .15s; }
+  .fur:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--panel-2) 88%, #fff); }
+  .fur canvas { width: 90px; height: 54px; }
+  .fur span { padding: 0 5px; font-size: 11.5px; font-weight: 600; line-height: 1.2; text-align: center; min-height: 2.4em; }
+  .fur[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255, 154, 60, .7); }
+  .fur[aria-pressed="true"] span { color: var(--accent); }
+  @keyframes furIn { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+  @media (prefers-reduced-motion: reduce) { .fur-pop { animation: none; } }
+
+  /* Ayar kartında iki sekme: ayarlar ve hatırlatmalar */
+  .tabs { display: flex; gap: 4px; margin: -2px -4px 6px; padding: 3px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+  .tabs button { flex: 1; padding: 6px 4px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; font-weight: 600; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-selected="true"] { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .tabs .count { display: inline-grid; place-items: center; min-width: 17px; height: 17px; margin-left: 5px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; }
+  .tabs .count:empty { display: none; }
+  .rem { display: flex; align-items: center; gap: 9px; padding: 3px 0; }
+  .rem .ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--panel-2); color: var(--accent); }
+  .rem .ic svg { width: 17px; height: 17px; }
+  .rem .tx { flex: 1; min-width: 0; }
+  .rem .tx.edit { cursor: pointer; }
+  .rem .tx.edit:hover b { color: var(--accent); }
+  .rem .tx b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rem .tx b.own { display: block; }
+  .rem .tx b:not(.own) { margin-right: 6px; }
+  .rem .tx small { display: block; color: var(--muted); font-size: 11.5px; }
+  .rem .tx small:empty { display: none; }
+  .rem select { font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; cursor: pointer; }
+  .rem .switch-row { padding: 0; }
+  .rem .x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: pointer; font-size: 15px; line-height: 1; }
+  .rem .x:hover { background: var(--accent-soft); color: var(--text); }
+  .rem.off .tx, .rem.off .ic { opacity: .5; }
+  .own-list { max-height: 136px; overflow-y: auto; }   /* taşarsa kayar */
+  .sub { margin: 6px 0 1px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .add { width: 100%; margin-top: 6px; padding: 6px; border-radius: 10px; border: 1.5px dashed var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; cursor: pointer; }
+  .add:hover:not(:disabled) { background: rgba(255, 154, 60, .2); }
+  .add:disabled { opacity: .45; cursor: not-allowed; }
+  .remnote { margin-top: 5px; color: var(--faint); font-size: 11.5px; line-height: 1.4; cursor: help; }
+  .rem-pop { width: 380px; text-align: left; }
+  .rem-pop label.f { display: block; margin: 14px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .rem-pop input[type=text] { width: 100%; height: 36px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1.5px solid var(--accent); border-radius: 10px; outline: 0; user-select: text; }
+  .rem-pop .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .rem-pop .row[hidden] { display: none; }
+  .rem-pop input[type=time], .rem-pop select { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; color-scheme: dark; }
+  .rem-pop .seg { flex: 1; }
+  .rem-pop form { justify-content: flex-end; }
+  .rem-pop .btn { flex: none; padding: 8px 20px; }
+
+  /* Kaynak kullanımı (Flowers'taki gibi) */
+  .stats { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+    color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: help; }
+  .stats b { margin-left: 4px; color: var(--text); font-weight: 600; }
+  .stats b.ok { color: #4ccf7f; }
+  .stats b.mid { color: #f0b04a; }
+  .stats b.high { color: #ff6b6b; }
+  .stats i { width: 1px; height: 12px; background: var(--line); }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 class="brand">Alive</h1>
+  <div class="top-right">
+    <div class="stats" id="stats">
+      <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>
+    </div>
+    <span id="version"></span>
+    <button class="link" id="updateCheck" data-t="updateCheck"></button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="card main">
+    <div class="stage"><canvas id="stage"></canvas></div>
+    <div>
+      <h2 class="mascot-head" data-t="mascot"></h2>
+      <div class="mascot-row">
+        <div class="pet-list" id="pets" role="group"></div>
+        <div class="mascot-tools">
+          <label class="name">
+            <input id="name" maxlength="24" autocomplete="off" spellcheck="false">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/></svg>
+          </label>
+          <div class="seg age-seg" id="ages" role="group"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="card side">
+    <div class="tabs" role="tablist"><button role="tab" id="tabSet" data-t="tabSettings"></button><button role="tab" id="tabRem"><span data-t="tabReminders"></span><span class="count" id="remCount"></span></button></div>
+    <div id="paneRem" role="tabpanel" hidden>
+      <div class="rem" id="rem_water"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 4 6 7.2 6 10.5a6 6 0 0 1-12 0c0-3.3 3-6.5 6-10.5z"/></svg></span><span class="tx"><b data-t="remWater"></b><select></select><small></small></span><label class="switch-row"><input type="checkbox"><span class="switch"></span></label></div>
+      <div class="rem" id="rem_stand"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="M12 7.5v7M8 10l4-2 4 2M12 14.5l-3 6M12 14.5l3 6"/></svg></span><span class="tx"><b data-t="remStand"></b><select></select><small></small></span><label class="switch-row"><input type="checkbox"><span class="switch"></span></label></div>
+      <p class="sub" data-t="remOwn"></p>
+      <div class="own-list" id="ownList"></div>
+      <button class="add" id="remAdd" data-t="remAdd"></button>
+      <p class="remnote" data-t="remNote" id="remNote"></p>
+    </div>
+    <div id="paneSet" role="tabpanel">
+    <div class="sec">
+      <h2 data-t="size"></h2>
+      <div class="seg" id="size"></div>
+    </div>
+    <div class="sec">
+      <h2 data-t="activity"></h2>
+      <div class="seg" id="activity"></div>
+    </div>
+    <div class="sec">
+      <h2 data-t="behavior"></h2>
+      <label class="switch-row"><span data-t="show"></span><input type="checkbox" id="show"><span class="switch"></span></label>
+      <label class="switch-row"><span data-t="windows"></span><input type="checkbox" id="windows"><span class="switch"></span></label>
+      <label class="switch-row" id="interactRow"><span data-t="interact"></span><input type="checkbox" id="interact"><span class="switch"></span></label>
+      <label class="switch-row" id="quietRow"><span data-t="quiet"></span><input type="checkbox" id="quiet"><span class="switch"></span></label>
+    </div>
+    <div class="sec sec-general">
+      <h2 data-t="general"></h2>
+      <div class="flag-row">
+        <span id="langLabel" data-t="lang"></span>
+        <span class="flags" id="flags" role="group" aria-labelledby="langLabel">
+          <button type="button" data-lang="tr" lang="tr" title="Türkçe" aria-label="Türkçe"><svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#e30a17" d="M0 0h30v20H0z"/><circle cx="10" cy="10" r="5" fill="#fff"/><circle cx="11.25" cy="10" r="4" fill="#e30a17"/><path fill="#fff" d="M13.9 10l4.52-1.47-2.79 3.85V7.62l2.79 3.85z"/></svg></button>
+          <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
+        </span>
+      </div>
+      <label class="switch-row" id="autostartRow"><span data-t="autostart"></span><input type="checkbox" id="autostart"><span class="switch"></span></label>
+    </div>
+    </div>
+  </aside>
+
+  <section class="strip">
+    <h2 data-t="coat"></h2>
+    <div class="coat-list" id="coats"></div>
+  </section>
+</main>
+
+<div class="fur-pop" id="furPop" role="dialog" aria-labelledby="furTitle" hidden>
+  <h3 id="furTitle"></h3>
+  <div class="fur-grid" id="furGrid"></div>
+</div>
+
+<dialog class="update-pop" id="updatePop" aria-labelledby="updateTitle" aria-describedby="updateDetail">
+  <b id="updateTitle"></b>
+  <p id="updateDetail"></p>
+  <div class="update-bar" id="updateBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div><i id="updateFill"></i></div><span id="updatePercent"></span></div>
+  <form method="dialog">
+    <button class="btn" value="later" data-t="later"></button>
+    <button class="btn primary" type="button" id="updateProgram"></button>
+  </form>
+</dialog>
+<dialog class="update-pop whatsnew-pop" id="whatsNewPop" aria-labelledby="whatsNewTitle">
+  <b id="whatsNewTitle"></b><p id="whatsNewVersion"></p>
+  <ul id="whatsNewList"></ul>
+  <form method="dialog"><button class="btn primary" data-t="gotIt" autofocus></button></form>
+</dialog>
+<dialog class="update-pop rem-pop" id="remPop" aria-labelledby="remNewTitle">
+  <b id="remNewTitle" data-t="remNew"></b>
+  <label class="f" for="remText" data-t="remWhat"></label>
+  <input type="text" id="remText" maxlength="60" autocomplete="off" spellcheck="false">
+  <label class="f" data-t="remWhen"></label>
+  <div class="seg" id="remMode"></div>
+  <div class="row" id="remAtRow"><input type="time" id="remAt" required><div class="seg" id="remRepeat"></div></div>
+  <div class="row" id="remEveryRow" hidden><select id="remEvery"></select><span class="note" data-t="remEveryNote"></span></div>
+  <form method="dialog"><button class="btn" value="no" data-t="remCancel"></button><button class="btn primary" value="ok" id="remSave" data-t="remSave"></button></form>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+if (query.has('embedded')) document.documentElement.classList.add('embedded');
+const host = query.has('relay')
+  ? { postMessage: m => parent.postMessage({ app: 'alive', m }, '*'),
+      addEventListener: (type, fn) => addEventListener('message', e => { if (e.source === parent && e.data && typeof e.data.host === 'string') fn({ data: e.data.host }); }) }
+  : window.chrome && window.chrome.webview;
+const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
+const state = { pet: 'cat', pets: [], name: '', coat: 'mainecoon', coats: [], kitten: false, size: 158, activity: 'playful', windows: true, interact: true, quiet: true,
+  lang: 'auto', autostart: false, version: '', updateStatus: '', updateVersion: '', updateError: '', reminders: [], intervals: [20, 30, 45, 60, 90, 120, 180, 240] };
+
+/* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
+let texts = {}, lang = 'en';
+const t = (k, v = {}) => String(texts[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
+async function setLang(code) {
+  lang = code === 'tr' ? 'tr' : 'en';
+  document.documentElement.lang = lang;
+  texts = (await (await fetch('i18n/' + lang + '.json', { cache: 'no-store' })).json()).ui;
+  render();
+}
+const petName = () => state.name.trim() || t('petFallback');
+
+/* ---------- Sprite sayfaları: pets/<id>/pet.json ve küçük resim şeridi ---------- */
+const defs = {};
+async function loadPet(id) {
+  if (defs[id]) return defs[id];
+  const def = await (await fetch('pets/' + id + '/pet.json')).json();
+  def.images = {};
+  const th = new Image();
+  th.onload = () => { def.thumbs = th; drawThumbs(); };
+  th.onerror = () => { def.thumbsFailed = true; drawThumbs(); };
+  th.src = 'pets/' + id + '/thumbs.png';
+  return defs[id] = def;
+}
+// Sayfa (<cins>[-kitten].png) ilk gerektiğinde yüklenir, gelince yalnızca eksik küçük resimler yenilenir
+function sheet(def, name) {
+  let img = def.images[name];
+  if (!img) {
+    img = def.images[name] = new Image();
+    img.onload = () => { if (!def.thumbs) drawThumbs(); };
+    img.src = 'pets/' + def.id + '/' + name + '.png';
+  }
+  return img.complete && img.naturalWidth ? img : null;
+}
+// Bir kareyi tuvale çizer; x, y ayakların yeri (CSS px), h hücre boyu
+function drawFrame(ctx, def, anim, i, x, y, h, dir, coat = state.coat, kitten = state.kitten) {
+  if (!def.coats.includes(coat)) coat = def.coats[0];
+  const a = def.anims[anim], cell = def.cell, img = sheet(def, coat + (kitten && def.kitten ? '-kitten' : ''));
+  if (!img) return;
+  const k = h / def.logical;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(x), Math.round(y));
+  if (dir < 0) ctx.scale(-1, 1);
+  ctx.drawImage(img, (i % a.frames) * cell, a.row * cell, cell, cell, -def.feet[0] * k, -def.feet[1] * k, h, h);
+  ctx.restore();
+}
+
+/* ---------- Önizleme: görev çubuğunda dolaşan seçili canlı + mini izler ---------- */
+const SCRIPT = [['walk', 4], ['sit', 3], ['scratch', 1], ['tap', 1.5], ['knead', 3], ['groom', 2.5], ['walk', 3], ['pounce', 1.5], ['sniff', 2], ['run', 1.6], ['hiss', 1.4], ['run', 1], ['tailchase', 2], ['stretch', 1.5], ['sleep', 4], ['yawn', 1.75], ['purr', 1.25], ['stand', 1.5]];
+const TAP_AT = [.28, .48, .68], TAP_OFF = [[-7, 3], [2, -5], [8, 2]];
+const scene = { x: 120, dir: 1, step: 0, t: 0, last: 0, override: null, hitMask: 0, marks: [] };
+function addStageMark(kind, def, anim, size, h, dx = 0, dy = 0) {
+  const k = size / def.logical, hit = anim.hit || def.feet;
+  const mx = scene.x + scene.dir * (hit[0] + dx - def.feet[0]) * k;
+  const my = (h - 30) + (hit[1] + dy - def.feet[1]) * k;
+  scene.marks.push({ kind, x: mx, y: my, dir: scene.dir, s: k * .7, age: 0 });
+  if (scene.marks.length > 8) scene.marks.shift();
+}
+function drawStageMarks(ctx) {
+  for (const m of scene.marks) {
+    const a = m.age < .15 ? m.age / .15 : m.age < 1.8 ? 1 : Math.max(0, 1 - (m.age - 1.8) / 1.2);
+    if (a <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(m.x, m.y);
+    ctx.scale(m.s * m.dir, m.s);
+    if (m.kind === 'scratch') {
+      ctx.strokeStyle = 'rgba(246,244,238,.88)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) { const ox = -5 + i * 5; ctx.beginPath(); ctx.moveTo(ox, -13); ctx.quadraticCurveTo(ox + 2.5, 0, ox + 1.5, 13); ctx.stroke(); }
+    } else if (m.kind === 'paw') {
+      ctx.fillStyle = 'rgba(232,236,244,.55)';
+      ctx.beginPath(); ctx.ellipse(0, 4, 6.5, 4.5, 0, 0, 2 * Math.PI); ctx.fill();
+      for (const [bx, by] of [[-7, -4], [-2.5, -8], [2.5, -8], [7, -4]]) { ctx.beginPath(); ctx.ellipse(bx, by, 2.3, 3, 0, 0, 2 * Math.PI); ctx.fill(); }
+    } else {
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
+      g.addColorStop(0, 'rgba(232,238,245,.65)'); g.addColorStop(1, 'rgba(232,238,245,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 18, 12, 0, 0, 2 * Math.PI); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+function tick(now) {
+  const cv = $('stage'), def = defs[state.pet];
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const dt = Math.min(.1, (now - scene.last) / 1000 || 0); scene.last = now;
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  for (let i = scene.marks.length - 1; i >= 0; i--) { scene.marks[i].age += dt; if (scene.marks[i].age >= 3) scene.marks.splice(i, 1); }
+  if (def) {
+    const [anim, dur] = scene.override ? [scene.override.anim, scene.override.dur] : SCRIPT[scene.step];
+    const a = def.anims[anim] || def.anims.stand, size = state.size * (state.kitten && def.kitten || 1);   // yavru küçük
+    cv.dataset.anim = anim;
+    scene.t += dt;
+    if (a.speed) {
+      scene.x += scene.dir * a.speed * (size / def.logical) * dt;
+      if (scene.x > w - 50) { scene.x = w - 50; scene.dir = -1; } else if (scene.x < 50) { scene.x = 50; scene.dir = 1; }
+    }
+    const len = a.frames / a.fps, u = len > 0 ? scene.t / len : 0;
+    if (anim === 'scratch' && !(scene.hitMask & 1) && u >= .5) { scene.hitMask |= 1; addStageMark('scratch', def, a, size, h); }
+    if (anim === 'sniff' && !(scene.hitMask & 1) && u >= .45) { scene.hitMask |= 1; addStageMark('fog', def, a, size, h); }
+    if (anim === 'tap') TAP_AT.forEach((at, i) => { if (!(scene.hitMask & (1 << i)) && u >= at) { scene.hitMask |= 1 << i; addStageMark('paw', def, a, size, h, TAP_OFF[i][0], TAP_OFF[i][1]); } });
+    const n = Math.floor(scene.t * a.fps), frame = a.loop ? n % a.frames : Math.min(n, a.frames - 1);
+    drawFrame(ctx, def, anim, frame, scene.x, h - 30, size, scene.dir);
+    drawStageMarks(ctx);
+    if (scene.t >= dur) {
+      scene.t = 0; scene.hitMask = 0;
+      if (scene.override) scene.override = null;
+      else { scene.step = (scene.step + 1) % SCRIPT.length; if (Math.random() < .5) scene.dir = -scene.dir; }
+    }
+  }
+  requestAnimationFrame(tick);
+}
+$('stage').onclick = () => {
+  const def = defs[state.pet], purr = def && def.anims.purr;
+  scene.override = { anim: 'purr', dur: purr ? purr.frames / purr.fps : 1.25 };
+  scene.t = 0; scene.hitMask = 0;
+};
+$('stage').addEventListener('mousemove', e => {
+  const anim = scene.override ? scene.override.anim : SCRIPT[scene.step][0];
+  if (anim !== 'stand' && anim !== 'sit') return;
+  const mx = e.clientX - $('stage').getBoundingClientRect().left;
+  if (Math.abs(mx - scene.x) > 8) scene.dir = mx > scene.x ? 1 : -1;
+});
+
+// Kart üstünde küçük, duran resim: thumbs.png varsa tek şeritten, yoksa tam sayfadan çizer
+function thumb(def, coat, kitten, w, h, cv = document.createElement('canvas')) {
+  const k = devicePixelRatio || 1;
+  cv.width = w * k; cv.height = h * k;
+  const ctx = cv.getContext('2d'); ctx.scale(k, k);
+  const s = h * (kitten ? 1.04 : 1.1), sc = s / def.logical;
+  if (def.thumbs && def.thumbs.complete && def.thumbs.naturalWidth) {
+    const idx = Math.max(0, def.coats.indexOf(coat)), row = kitten && def.kitten ? 1 : 0, cell = def.cell;
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(w / 2), Math.round(h - 2));
+    ctx.drawImage(def.thumbs, idx * cell, row * cell, cell, cell, -def.feet[0] * sc, -def.feet[1] * sc, s, s);
+    ctx.restore();
+  } else if (coat === state.coat || def.thumbsFailed || def.images[coat + (kitten && def.kitten ? '-kitten' : '')]) {
+    drawFrame(ctx, def, 'walk', 0, w / 2, h - 2, s, 1, coat, kitten);
+  }
+  return cv;
+}
+function drawThumbs() {
+  const def = defs[state.pet];
+  $('pets').querySelectorAll('button.pet-card').forEach(b => {
+    const d = defs[b.dataset.pet];
+    if (!d) return;
+    const isAct = d.id === state.pet;
+    thumb(d, isAct ? state.coat : d.coats[0], isAct ? state.kitten : false, 104, 60, b.querySelector('canvas'));
+  });
+  if (!def) return;
+  $('coats').querySelectorAll('button.coat').forEach(b => thumb(def, b.dataset.shown || b.dataset.coat, state.kitten, 104, 60, b.querySelector('canvas')));
+  refreshFur();
+}
+
+// Kürk baloncuğu: kartın üstünde (yer yoksa altında) açılır; seçince, dışına basınca, Esc ile ya da kayınca kapanır
+const furPop = $('furPop');
+const pickCoat = c => { state.coat = c; send({ t: 'pref', key: 'coat', v: c }); closeFur(); render(); };
+function closeFur() { furPop.hidden = true; $('coats').closest('.strip').classList.remove('fur-open'); }
+function refreshFur() {
+  if (furPop.hidden) return;
+  const def = defs[state.pet];
+  $('furTitle').textContent = t('furTitle');
+  furPop.querySelectorAll('.fur').forEach(b => {
+    b.setAttribute('aria-pressed', b.dataset.coat === state.coat);
+    b.title = b.querySelector('span').textContent = texts['fur_' + b.dataset.coat] ?? t('coat_' + b.dataset.coat);   // kısa ad (yalnız renk), yoksa tam ad
+    thumb(def, b.dataset.coat, state.kitten, 90, 54, b.querySelector('canvas'));
+  });
+}
+function toggleFur(card, list) {
+  if (!furPop.hidden && furPop.dataset.for === card.dataset.coat) return closeFur();
+  furPop.dataset.for = card.dataset.coat;
+  $('furGrid').replaceChildren(...list.map(c => {
+    const b = document.createElement('button');
+    b.className = 'fur'; b.dataset.coat = c;
+    b.append(document.createElement('canvas'), document.createElement('span'));
+    b.onclick = () => pickCoat(c);
+    return b;
+  }));
+  furPop.hidden = false; card.closest('.strip').classList.add('fur-open');   // baloncuk "Cins" başlığını örter: başlık gizlenir
+  refreshFur();
+  const r = card.getBoundingClientRect(), w = furPop.offsetWidth, h = furPop.offsetHeight;
+  const left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), innerWidth - w - 12), above = r.top - h - 12 >= 8;
+  furPop.style.left = left + 'px'; furPop.style.top = (above ? r.top - h - 12 : r.bottom + 12) + 'px';
+  furPop.style.setProperty('--ax', (r.left + r.width / 2 - left) + 'px');
+  furPop.classList.toggle('below', !above);
+}
+document.addEventListener('pointerdown', e => { if (!furPop.hidden && !furPop.contains(e.target) && !e.target.closest('.coat.group')) closeFur(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !furPop.hidden) closeFur(); });
+addEventListener('resize', closeFur);
+$('coats').addEventListener('scroll', closeFur, { passive: true });
+
+// Şeritte sağda ya da solda görünmeyen kart varsa o kenar solar; dikey tekerlek şeridi yatay kaydırır
+const fadeCoats = () => { const l = $('coats'); l.classList.toggle('fade-l', l.scrollLeft > 2); l.classList.toggle('fade-r', l.scrollLeft + l.clientWidth < l.scrollWidth - 2); };
+$('coats').addEventListener('scroll', fadeCoats, { passive: true });
+$('coats').addEventListener('wheel', e => {
+  const l = $('coats');
+  if (l.scrollWidth > l.clientWidth && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+    l.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }
+}, { passive: false });
+addEventListener('resize', fadeCoats);
+
+/* ---------- Arayüz ---------- */
+function seg(id, values, key) {
+  const el = $(id), sig = values.join(',');
+  if (el.dataset.sig !== sig) {
+    el.dataset.sig = sig;
+    el.replaceChildren(...values.map(v => {
+      const b = document.createElement('button');
+      b.onclick = () => { state[key] = v; send({ t: 'pref', key, v }); render(); };
+      return b;
+    }));
+  }
+  Array.from(el.children).forEach((b, i) => {
+    const v = values[i];
+    b.textContent = t(key + '_' + v);
+    b.setAttribute('aria-pressed', state[key] === v);
+  });
+}
+function render() {
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  const def = defs[state.pet];
+  let needThumbs = false;
+  const petSig = state.pets.map(p => p.id).join(',');
+  if ($('pets').dataset.sig !== petSig) {
+    $('pets').dataset.sig = petSig;
+    needThumbs = true;
+    $('pets').replaceChildren(...state.pets.map(p => {
+      const b = document.createElement('button');
+      b.className = 'coat pet-card'; b.dataset.pet = p.id;
+      const box = document.createElement('div'); box.className = 'thumb'; box.append(document.createElement('canvas'));
+      b.append(box, document.createElement('b'));
+      b.onclick = () => {
+        if (state.pet === p.id) return;
+        state.pet = p.id;
+        const d = defs[p.id];
+        if (d && !d.coats.includes(state.coat)) state.coat = d.coats[0];
+        send({ t: 'pref', key: 'pet', v: p.id });
+        render();
+      };
+      return b;
+    }));
+  }
+  Array.from($('pets').children).forEach(b => {
+    const id = b.dataset.pet;
+    b.setAttribute('aria-pressed', id === state.pet);
+    b.querySelector('b').textContent = t('pet_' + id);
+  });
+  $('name').placeholder = t('namePlaceholder');
+  $('name').setAttribute('aria-label', t('name'));
+  if (document.activeElement !== $('name')) $('name').value = state.name;
+  $('ages').setAttribute('aria-label', t('age'));
+  $('pets').setAttribute('aria-label', t('mascot'));
+  const ageVals = def && def.kitten ? [false, true] : [];
+  const ageSig = (def ? def.id : '') + ':' + ageVals.length;
+  if ($('ages').dataset.sig !== ageSig) {
+    $('ages').dataset.sig = ageSig;
+    $('ages').replaceChildren(...ageVals.map(k => {
+      const b = document.createElement('button');
+      b.dataset.k = k ? '1' : '0';
+      b.onclick = () => { state.kitten = k; send({ t: 'pref', key: 'kitten', v: k ? 1 : 0 }); render(); };
+      return b;
+    }));
+  }
+  Array.from($('ages').children).forEach(b => {
+    const k = b.dataset.k === '1';
+    b.setAttribute('aria-pressed', k === state.kitten);
+    b.title = t(k ? 'ageNote_kitten' : 'ageNote_adult');
+    b.textContent = t(k ? 'age_kitten' : 'age_adult');
+  });
+  const groups = def && def.groups || {}, members = new Set(Object.values(groups).flat());
+  const coats = def ? def.coats.filter(c => groups[c] || !members.has(c)) : [];   // gruptaki kürkler (Tekir) yalnız baloncukta, kartta grubun başı görünür
+  const coatSig = (def ? def.id : '') + ':' + coats.join(',');
+  if ($('coats').dataset.sig !== coatSig) {
+    $('coats').dataset.sig = coatSig;
+    needThumbs = true;
+    $('coats').replaceChildren(...coats.map(c => {
+      const b = document.createElement('button');
+      b.className = 'coat'; b.dataset.coat = c;
+      const box = document.createElement('div'); box.className = 'thumb'; box.append(document.createElement('canvas'));
+      b.append(box, document.createElement('b'));
+      b.onclick = () => groups[c] ? toggleFur(b, groups[c]) : pickCoat(c);
+      return b;
+    }));
+    const cols = coats.length <= 6 ? coats.length : Math.ceil(coats.length / 2);
+    $('coats').style.gridTemplateColumns = coats.length <= 6 ? `repeat(${cols}, minmax(124px, 148px))` : '';
+    $('coats').style.setProperty('--cols', cols);
+  }
+  Array.from($('coats').children).forEach(b => {
+    const c = b.dataset.coat, g = groups[c], shown = g && g.includes(state.coat) ? state.coat : c;   // grup kartı seçili kürkü gösterir
+    b.dataset.shown = shown; b.classList.toggle('group', !!g);
+    b.setAttribute('aria-pressed', g ? g.includes(state.coat) : c === state.coat);
+    b.title = t('coat_' + shown);
+    b.querySelector('b').textContent = t('coat_' + shown);
+  });
+  refreshFur();
+  const thumbSig = [def ? def.id : '', state.coat, state.kitten ? 1 : 0, def && def.thumbs ? 1 : 0].join(':');
+  if (needThumbs || $('coats').dataset.thumbSig !== thumbSig) {
+    $('coats').dataset.thumbSig = thumbSig;
+    drawThumbs();
+  }
+  fadeCoats();
+  seg('size', [94, 125, 158], 'size');
+  seg('activity', ['calm', 'normal', 'playful'], 'activity');
+  $('interactRow').title = t('interactNote'); $('quietRow').title = t('quietNote');
+  $('show').checked = state.show; $('windows').checked = state.windows; $('interact').checked = state.interact; $('quiet').checked = state.quiet;
+  $('autostart').checked = state.autostart;
+  $('autostartRow').classList.toggle('off', !!state.isolated);
+  $('autostart').disabled = !!state.isolated;
+  $('flags').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+  $('version').textContent = t('version', { version: state.version });
+  showUpdate();
+  showStats();
+  showReminders();
+}
+for (const k of ['show', 'windows', 'interact', 'quiet']) $(k).onchange = e => { state[k] = e.target.checked; send({ t: 'pref', key: k, v: state[k] ? 1 : 0 }); };
+$('autostart').onchange = e => send({ t: 'pref', key: 'autostart', v: e.target.checked ? 1 : 0 });
+// ad yazıldıkça kaydedilir (yarım saniye bekleyip; odak/pencere kapanışında hemen gönderilir)
+let nameTimer, nameDirty = false;
+function flushName(redraw) {
+  clearTimeout(nameTimer);
+  if (!nameDirty) return;
+  nameDirty = false;
+  send({ t: 'pref', key: 'name', v: state.name.trim() });
+  if (redraw) render();
+}
+$('name').oninput = e => { state.name = e.target.value; nameDirty = true; clearTimeout(nameTimer); nameTimer = setTimeout(() => flushName(true), 500); };
+$('name').onblur = () => flushName(true);
+$('name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+addEventListener('pagehide', () => flushName(false));
+$('flags').querySelectorAll('button').forEach(b => {
+  b.onclick = () => {
+    const code = b.dataset.lang;
+    state.lang = code;
+    send({ t: 'pref', key: 'lang', v: code });
+    setLang(code);
+  };
+});
+
+/* ---------- Hatırlatmalar: liste her değişiklikte bütünüyle ana programa gider ---------- */
+function showTab(v) {
+  $('paneRem').hidden = v !== 'rem'; $('paneSet').hidden = v === 'rem';
+  $('tabRem').setAttribute('aria-selected', v === 'rem'); $('tabSet').setAttribute('aria-selected', v !== 'rem');
+}
+$('tabSet').onclick = () => showTab('set'); $('tabRem').onclick = () => showTab('rem');
+showTab('set');
+const saveReminders = () => { send({ t: 'reminders', list: state.reminders }); showReminders(); };
+// 45 → "her 45 dk", 90 → "her 1,5 saat"
+const everyText = m => m < 60 ? t('everyMin', { n: m }) : t('everyHour', { n: (m / 60).toLocaleString(lang) });
+const clock = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+function leftText(m) {
+  if (typeof m !== 'number' || m < 0) return '';
+  if (m <= 1) return t('remLeftSoon');
+  if (m < 60) return t('remLeftMin', { n: m });
+  const h = Math.floor(m / 60), rm = m % 60;
+  return rm ? t('remLeftHourMin', { n: h, m: rm }) : t('remLeftHour', { n: h });
+}
+function intervalSelect(sel, value) {
+  sel.replaceChildren(...state.intervals.map(m => Object.assign(document.createElement('option'), { value: m, textContent: everyText(m), selected: m === value })));
+}
+function showReminders() {
+  $('remCount').textContent = state.reminders.filter(r => r.on).length || '';
+  for (const kind of ['water', 'stand']) {
+    const r = state.reminders.find(x => x.id === kind), row = $('rem_' + kind);
+    if (!r) continue;
+    row.classList.toggle('off', !r.on);
+    intervalSelect(row.querySelector('select'), r.every);
+    row.querySelector('select').onchange = e => { r.every = +e.target.value; r.left = r.every; saveReminders(); };
+    row.querySelector('small').textContent = r.on ? leftText(r.left) : '';
+    row.querySelector('input').checked = r.on;
+    row.querySelector('input').onchange = e => { r.on = e.target.checked; r.left = r.on ? r.every : -1; saveReminders(); };
+  }
+  const custom = state.reminders.filter(r => r.kind === 'custom');
+  $('ownList').replaceChildren(...custom.map(r => {
+    const row = document.createElement('div');
+    row.className = 'rem' + (r.on ? '' : ' off');
+    row.innerHTML = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">'
+      + (r.every ? '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>' : '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>')
+      + '</svg></span><span class="tx edit"><b class="own"></b><small></small></span><label class="switch-row"><input type="checkbox"><span class="switch"></span></label><button class="x">×</button>';
+    const tx = row.querySelector('.tx');
+    tx.title = t('remEdit');
+    tx.onclick = () => openEditRem(r);
+    row.querySelector('b').textContent = r.text;
+    const lt = r.on && r.every ? leftText(r.left) : '';
+    row.querySelector('small').textContent = r.every ? everyText(r.every) + (lt ? ' · ' + lt : '') : clock(r.at) + ' · ' + t('rep_' + r.repeat);
+    const sw = row.querySelector('input');
+    sw.checked = r.on;
+    sw.onchange = () => { r.on = sw.checked; if (r.every) r.left = r.on ? r.every : -1; saveReminders(); };
+    const x = row.querySelector('.x');
+    x.title = t('remDelete'); x.setAttribute('aria-label', t('remDelete'));
+    x.onclick = () => { state.reminders = state.reminders.filter(o => o !== r); saveReminders(); };
+    return row;
+  }));
+  $('remAdd').disabled = custom.length >= 20;
+  $('remAdd').title = custom.length >= 20 ? t('remLimit') : '';
+  $('remNote').title = t('remNoteTitle');
+  $('remText').placeholder = t('remWhatPlaceholder');
+}
+// Yeni / düzenle hatırlatma penceresi: belli saatte (bir kez, her gün, hafta içi) ya da belli aralıkla
+const draft = { editId: null, mode: 'at', repeat: 'daily', every: 60 };
+const draftOk = () => { $('remSave').disabled = !$('remText').value.trim() || (draft.mode === 'at' && !$('remAt').value); };
+function showDraft() {
+  $('remMode').replaceChildren(...['at', 'every'].map(m => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t(m === 'at' ? 'remAt' : 'remEvery') });
+    b.setAttribute('aria-pressed', draft.mode === m);
+    b.onclick = () => { draft.mode = m; showDraft(); };
+    return b;
+  }));
+  $('remRepeat').replaceChildren(...['once', 'daily', 'weekdays'].map(v => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t('rep_' + v) });
+    b.setAttribute('aria-pressed', draft.repeat === v);
+    b.onclick = () => { draft.repeat = v; showDraft(); };
+    return b;
+  }));
+  $('remAtRow').hidden = draft.mode !== 'at'; $('remEveryRow').hidden = draft.mode === 'at';
+  intervalSelect($('remEvery'), draft.every);
+  draftOk();
+}
+function openEditRem(r) {
+  draft.editId = r.id;
+  draft.mode = r.every ? 'every' : 'at';
+  draft.repeat = r.repeat || 'daily';
+  draft.every = r.every || 60;
+  $('remNewTitle').textContent = t('remEdit');
+  $('remSave').textContent = t('remUpdate');
+  $('remText').value = r.text;
+  $('remAt').value = clock(r.at || ((new Date().getHours() + 1) % 24) * 60);
+  showDraft();
+  $('remPop').showModal();
+  $('remText').focus();
+}
+$('remEvery').onchange = e => { draft.every = +e.target.value; };
+$('remText').oninput = $('remAt').oninput = draftOk;
+$('remAdd').onclick = () => {
+  draft.editId = null;
+  $('remNewTitle').textContent = t('remNew');
+  $('remSave').textContent = t('remSave');
+  $('remText').value = ''; $('remAt').value = String((new Date().getHours() + 1) % 24).padStart(2, '0') + ':00';   // bir sonraki tam saat
+  showDraft();
+  $('remPop').showModal();
+  $('remText').focus();
+};
+$('remPop').addEventListener('close', () => {
+  if ($('remPop').returnValue !== 'ok') return;
+  const text = $('remText').value.trim(), [hh, mm] = $('remAt').value.split(':').map(Number);
+  if (!text) return;
+  const every = draft.mode === 'at' ? 0 : draft.every, at = draft.mode === 'at' ? hh * 60 + mm : 0;
+  const existing = draft.editId ? state.reminders.find(r => r.id === draft.editId) : null;
+  if (existing) {
+    existing.text = text;
+    existing.every = every;
+    existing.at = at;
+    existing.repeat = draft.repeat;
+    existing.left = every ? (existing.on ? every : -1) : undefined;
+  } else {
+    state.reminders.push({ id: 'c' + Date.now().toString(36), kind: 'custom', text, on: true, every, at, repeat: draft.repeat,
+      left: every ? every : undefined });
+  }
+  saveReminders();
+  if (!existing) $('ownList').scrollTop = $('ownList').scrollHeight;   // yeni eklenen görünsün
+});
+
+/* ---------- Güncelleme: durum ana programdan gelir ---------- */
+function showUpdate() {
+  const s = state.updateStatus, busy = s === 'installing', failed = s === 'error';
+  $('updateCheck').disabled = busy || s === 'checking';
+  $('updateCheck').textContent = t(s === 'checking' ? 'updateChecking' : 'updateCheck');
+  $('updateTitle').textContent = t(failed ? 'updateFailedTitle' : 'updateAvailable');
+  $('updateDetail').textContent = busy ? t('updateInstalling') : failed ? t({ local: 'updateFailedLocal', net: 'updateFailedNet' }[state.updateError] || 'updateFailed') : t('updateVersion', { version: state.updateVersion });
+  $('updateProgram').disabled = busy;
+  const later = $('updatePop').querySelector('button[value="later"]');
+  if (later) later.hidden = busy;
+  const p = Math.max(0, Math.min(100, Math.round(state.updatePercent || 0)));
+  $('updateBar').hidden = !busy || state.updatePercent == null;
+  $('updateBar').setAttribute('aria-valuenow', p);
+  $('updateFill').style.width = p + '%';
+  $('updatePercent').textContent = t('updatePercent', { n: p });
+  $('updateProgram').textContent = t(busy ? 'updateWorking' : failed ? 'updateRetry' : 'updateProgram');
+}
+$('updatePop').addEventListener('cancel', e => { if (state.updateStatus === 'installing') e.preventDefault(); });
+$('updateCheck').onclick = () => send({ t: 'updateCheck' });
+$('updateProgram').onclick = () => send({ t: 'updateProgram' });
+/* ---------- Yenilikler (güncellemeden sonra) ya da ilk kurulumda hoş geldin: ekranın ortasında ---------- */
+let news = null, welcome = false;
+function renderWhatsNew() {
+  const items = news && (news[lang] || news.en) || [];
+  $('whatsNewTitle').textContent = welcome && !items.length ? t('welcomeTitle', { name: petName() }) : t('whatsNewTitle');
+  $('whatsNewVersion').textContent = items.length ? t('whatsNewVersion', { version: state.version }) : '';
+  $('whatsNewList').replaceChildren(...(items.length ? items : [t('welcomeBody')]).map(text => Object.assign(document.createElement('li'), { textContent: text })));
+  $('whatsNewList').style.listStyle = items.length ? '' : 'none';
+  $('whatsNewList').style.paddingLeft = items.length ? '' : '0';
+}
+function showWhatsNew() {
+  if (!news && !welcome) return;
+  renderWhatsNew();
+  if (!$('whatsNewPop').open) $('whatsNewPop').showModal();
+}
+$('whatsNewPop').addEventListener('close', () => { news = null; welcome = false; send({ t: 'whatsNewSeen' }); });
+/* ---------- Kaynak kullanımı: cpu ve gpu yüzde, ram MB, alınamayan -1 ---------- */
+// Renk eşikleri [turuncu buradan başlar, bunun üstü kırmızı]: masaüstü kedisi hafif olmalı
+const LIMITS = { cpu: [2, 5], ram: [200, 400], gpu: [5, 15] };
+const level = (v, [mid, high]) => v > high ? 'high' : v >= mid ? 'mid' : 'ok';
+console.assert([1, 2, 5, 6].map(v => level(v, LIMITS.cpu)).join() === 'ok,mid,mid,high', 'kullanım eşikleri');
+const pct = n => lang === 'tr' ? '%' + n : n + '%';   // Türkçede yüzde işareti sayıdan önce
+let lastStats = null;
+function showStats(m = lastStats) {
+  if (!m) return;
+  lastStats = m;
+  const num = v => typeof v === 'number' && v >= 0;
+  let busy = false;
+  const put = (id, key, text) => {
+    const v = num(m[key]) ? Math.round(m[key]) : null;   // renk ekranda yazan sayıya göre
+    const lv = v === null ? '' : level(v, LIMITS[key]);
+    $(id).textContent = v === null ? '–' : text(v);
+    $(id).className = lv;
+    busy = busy || lv === 'mid' || lv === 'high';
+  };
+  put('stCpu', 'cpu', pct);
+  put('stRam', 'ram', v => v >= 1024 ? (v / 1024).toFixed(1) + ' GB' : v + ' MB');
+  put('stGpu', 'gpu', pct);
+  $('stats').title = t('statsTitle') + (num(m.gpu) ? '' : '\n' + t('statsNoGpu')) + (busy ? '\n' + t('statsHigh') : '');
+}
+
+let toastTimer;
+function toast(text) { $('toast').textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 3500); }
+
+function onHost(m) {
+  if (m.t === 'init') {
+    Object.assign(state, m);
+    state.show = m.show !== false;
+    news = m.whatsNew || null; welcome = !!m.welcome;
+    Promise.all(state.pets.map(p => loadPet(p.id))).then(() => setLang(m.langEff)).then(() => { document.documentElement.classList.add('ready'); showWhatsNew();
+      const on = $('coats').querySelector('[aria-pressed="true"]'); if (on) $('coats').scrollLeft = on.offsetLeft - $('coats').clientWidth / 2; });   // seçili cins görünsün
+  }
+  else if (m.t === 'lang') setLang(m.eff).then(() => { if ($('whatsNewPop').open) renderWhatsNew(); });
+  else if (m.t === 'autostart') { state.autostart = !!m.v; render(); }
+  else if (m.t === 'show') { state.show = !!m.v; render(); }
+  else if (m.t === 'stats') showStats(m);
+  else if (m.t === 'reminders') { state.reminders = m.list || []; showReminders(); }
+  else if (m.t === 'remLeft') {
+    const map = m.map || {};
+    state.reminders.forEach(r => { if (Object.prototype.hasOwnProperty.call(map, r.id)) r.left = map[r.id]; });
+    showReminders();
+  }
+  else if (m.t === 'updateState') {
+    const before = state.updateStatus, wasChecking = before === 'checking';
+    state.updateVersion = String(m.version || ''); state.updateStatus = m.status || ''; state.updateError = m.error || ''; state.updatePercent = m.percent == null ? null : m.percent;
+    showUpdate();
+    const offer = state.updateVersion && ['available', 'installing', 'error'].includes(state.updateStatus) && !(state.updateStatus === 'error' && state.updateError === 'check');
+    if (!offer) { if ($('updatePop').open) $('updatePop').close(); }
+    else if (!$('updatePop').open && before !== state.updateStatus) $('updatePop').showModal();
+    if (wasChecking && state.updateStatus === 'latest') toast(t('updateLatest', { version: state.updateVersion }));
+    else if (wasChecking && state.updateStatus === 'error' && state.updateError === 'check') toast(t('updateCheckFailed'));
+  }
+}
+
+if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
+else onHost({ t: 'init', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
+  windows: true, interact: true, quiet: true, show: true, lang: 'auto', langEff: navigator.language.startsWith('tr') ? 'tr' : 'en', autostart: true, version: '0.0.0',
+  reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }],
+  whatsNew: new URLSearchParams(location.search).has('news') ? { tr: ['Örnek yenilik'], en: ['Sample news'] } : null });   // tarayıcıda sahte veri
+if (!host) setInterval(() => onHost({ t: 'stats', cpu: .3 + Math.random(), ram: 90 + Math.random() * 10, gpu: Math.random() }), 2000);   // ana program yok: sahte veri
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

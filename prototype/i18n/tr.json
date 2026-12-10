@@ -92,6 +92,16 @@
     "statsNoGpu": "Ekran kartı verisi bu bilgisayarda alınamıyor"
   },
   "host": {
+    "greetMorning": "Günaydın!",
+    "greetNight": "Geç oldu, biraz dinlenelim mi?",
+    "remindLater": "10 dk sonra",
+    "remindOk": "Tamam",
+    "remindStand": "Ayağa kalkma vakti!",
+    "remindWater": "Su içme vakti!",
+    "trayCall": "Çağır",
+    "trayHide": "Gizle",
+    "traySleep": "Uyut",
+    "trayWake": "Uyandır",
     "traySettings": "Ayarlar…",
     "trayPause": "Animasyonu duraklat",
     "trayAutostart": "Windows ile başlat",

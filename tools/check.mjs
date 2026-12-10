@@ -50,6 +50,17 @@ if (en && tr) {
     if (!hostAll.includes(`"${k}"`)) fail(`i18n/en.json: host.${k} host/*.cs içinde kullanılmıyor`);
 }
 
+// 2b. Alive ayar sayfası (prototype/alive): dil dosyaları aynı anahtarları taşır, sayfadaki data-t anahtarları tanımlı
+const aliveHtml = read('prototype/alive/settings.html');
+const aliveEn = readJson('prototype/alive/i18n/en.json');
+const aliveTr = readJson('prototype/alive/i18n/tr.json');
+if (aliveEn && aliveTr) {
+  for (const k of Object.keys(aliveEn.ui || {})) if (!(k in (aliveTr.ui || {}))) fail(`alive/i18n/tr.json: ui.${k} eksik`);
+  for (const k of Object.keys(aliveTr.ui || {})) if (!(k in (aliveEn.ui || {}))) fail(`alive/i18n/tr.json: ui.${k} fazlalık`);
+  for (const m of aliveHtml.matchAll(/data-t="([^"]+)"/g))
+    if (!(m[1] in (aliveEn.ui || {}))) fail(`alive/settings.html: bilinmeyen UI anahtarı ${m[1]}`);
+}
+
 // 3. Tema doğrulamaları + themes.json <-> i18n/tr.json + tema sayfaları
 const usedParamKeys = new Set();
 const discreteParamKeys = new Set();

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers</title>
+<!--
+  Ayar penceresinin kabuğu: Flowers (settings.html) ve Alive (alive/settings.html) ayar sayfaları iki iframe'dir; başlıktaki cam anahtar birini gösterir.
+  - Ana program (host/Flowers.exe) bu sayfayı WebView2 içinde açar. İframe'ler ?embedded=1&relay=1 ile yüklenir ve ana programla bu sayfa üzerinden konuşur;
+    tarayıcıda (node prototype/serve.mjs, /app.html) yalnız ?embedded=1 verilir, sayfalar kendi sahte verileriyle çalışır
+  - Sayfadan ana programa: iframe parent.postMessage({app, m}) gönderir, kabuk m metnini aynen iletir (Alive'ınkine "app":"alive" eklenir)
+  - Ana programdan sayfaya: "app":"alive" taşıyan ileti Alive iframe'ine, gerisi Flowers iframe'ine gider ({host: metin})
+  - Ana programa giden: {"t":"fitOff"} (Alive sekmesi: pencere oranı serbest). Flowers iframe'ine giden: {refit:true} (Flowers'a dönüş: oran yeniden istenir)
+  - Seçili sekme localStorage'da tutulur; görünmeyen iframe display:none olur (önizleme animasyonları durur), Alive iframe'i ilk gösterildiğinde yüklenir
+-->
+<style>
+  @property --accent { syntax: "<color>"; inherits: true; initial-value: #2ad4c4; }
+  @property --ink { syntax: "<color>"; inherits: true; initial-value: #06222a; }
+  :root { --accent: #2ad4c4; --ink: #06222a; color-scheme: dark; transition: --accent .55s ease, --ink .55s ease; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1a2b; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0e1a2b; display: none; opacity: 0; transform: translateX(var(--off));
+    transition: opacity .4s ease, transform .55s cubic-bezier(.3, 1.2, .5, 1); }
+  iframe.on { opacity: 1; transform: none; }
+  #flowers { --off: -28px; }
+  #alive { --off: 28px; }
+
+  /* Liquid glass anahtar: buzlu cam, kayan "thumb" seçili uygulamanın rengini taşır */
+  #sw { position: absolute; z-index: 2; left: 24px; top: 12px; display: flex; width: 240px; height: 48px; padding: 4px; border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, .18); background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .35), 0 12px 32px rgba(0, 0, 0, .4);
+    -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
+  #thumb { position: absolute; left: 4px; top: 4px; width: 116px; height: 38px; border-radius: 19px; border: 1px solid rgba(255, 255, 255, .4);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, .16)), color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, .04)));
+    box-shadow: inset 0 -7px 12px rgba(255, 255, 255, .07), 0 6px 20px color-mix(in srgb, var(--accent) 50%, transparent);
+    transition: transform .6s cubic-bezier(.3, 1.45, .5, 1); }
+  #thumb::before { content: ""; position: absolute; left: 14px; right: 14px; top: 2px; height: 13px; border-radius: 13px; background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0)); }
+  #sw button { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 19px; background: none;
+    color: #a9c0d4; font: 650 14px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; transition: color .3s; }
+  #sw button[aria-pressed="true"] { color: #fff; }
+  #sw button:hover { color: #fff; }
+  #sw button:focus-visible { outline: 2px solid #a9c0d4; outline-offset: 2px; }
+  #sw svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; }
+  @media (prefers-reduced-motion: reduce) { iframe, #thumb, :root { transition: none; } }
+</style>
+</head>
+<body>
+<iframe id="flowers" title="Flowers"></iframe>
+<iframe id="alive" title="Alive"></iframe>
+<div id="sw" role="group" aria-label="Flowers / Alive">
+  <span id="thumb" aria-hidden="true"></span>
+  <button type="button" id="bFlowers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6.5" r="3"/><circle cx="17.2" cy="10.3" r="3"/><circle cx="15.2" cy="16.4" r="3"/><circle cx="8.8" cy="16.4" r="3"/><circle cx="6.8" cy="10.3" r="3"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>Flowers</button>
+  <button type="button" id="bAlive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16.2" rx="4.6" ry="3.6"/><circle cx="6" cy="11.2" r="1.9"/><circle cx="9.6" cy="7.2" r="1.9"/><circle cx="14.4" cy="7.2" r="1.9"/><circle cx="18" cy="11.2" r="1.9"/></svg>Alive</button>
+</div>
+<script>
+'use strict';
+const host = window.chrome && window.chrome.webview;
+const version = new URLSearchParams(location.search).get('v') || '';
+const frames = { flowers: document.getElementById('flowers'), alive: document.getElementById('alive') };
+const pages = { flowers: 'settings.html', alive: 'alive/settings.html' };
+const colors = { flowers: ['#2ad4c4', '#06222a'], alive: ['#ff9a3c', '#2a1300'] };
+const buttons = { flowers: document.getElementById('bFlowers'), alive: document.getElementById('bAlive') };
+let current = null;
+
+function show(app, instant) {
+  if (app === current || !frames[app]) return;
+  const other = app === 'flowers' ? 'alive' : 'flowers', f = frames[app], o = frames[other];
+  const first = current === null;
+  current = app;
+  try { localStorage.setItem('app', app); } catch (e) { }
+  document.documentElement.style.setProperty('--accent', colors[app][0]);
+  document.documentElement.style.setProperty('--ink', colors[app][1]);
+  document.getElementById('thumb').style.transform = app === 'alive' ? 'translateX(116px)' : 'none';
+  for (const k in buttons) buttons[k].setAttribute('aria-pressed', String(k === app));
+  if (!f.getAttribute('src')) f.src = pages[app] + '?embedded=1' + (host ? '&relay=1' : '') + '&v=' + encodeURIComponent(version);
+  f.style.display = 'block';
+  if (instant) f.style.transition = 'none';
+  void f.offsetWidth;                                   // display:block uygulansın, sonra geçiş başlasın
+  f.classList.add('on');
+  if (instant) { void f.offsetWidth; f.style.transition = ''; }
+  o.classList.remove('on');
+  clearTimeout(o.hideTimer);
+  o.hideTimer = setTimeout(() => { if (current !== other) o.style.display = 'none'; }, instant ? 0 : 650);   // gizli iframe çizim yapmaz
+  if (host && !first) {
+    if (app === 'alive') host.postMessage('{"t":"fitOff"}');
+    else setTimeout(() => f.contentWindow.postMessage({ refit: true }, '*'), 100);
+  }
+}
+
+buttons.flowers.onclick = () => show('flowers');
+buttons.alive.onclick = () => show('alive');
+document.getElementById('sw').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const app = e.key === 'ArrowRight' ? 'alive' : 'flowers';
+  show(app); buttons[app].focus();
+});
+
+if (host) {
+  // sayfalardan ana programa
+  addEventListener('message', e => {
+    const d = e.data;
+    if (!d || typeof d.m !== 'string') return;
+    if (d.app === 'flowers' && e.source === frames.flowers.contentWindow) host.postMessage(d.m);
+    else if (d.app === 'alive' && e.source === frames.alive.contentWindow) {
+      try { const o = JSON.parse(d.m); o.app = 'alive'; host.postMessage(JSON.stringify(o)); } catch (x) { }
+    }
+  });
+  // ana programdan sayfalara
+  host.addEventListener('message', e => {
+    let m;
+    try { m = JSON.parse(e.data); } catch (x) { return; }
+    const f = frames[m && m.app === 'alive' ? 'alive' : 'flowers'].contentWindow;
+    if (f) f.postMessage({ host: e.data }, '*');
+  });
+}
+
+let saved = null;
+try { saved = localStorage.getItem('app'); } catch (e) { }
+show(saved === 'alive' ? 'alive' : 'flowers', true);
+</script>
+</body>
+</html>
