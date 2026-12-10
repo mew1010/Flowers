@@ -23,6 +23,7 @@ static class PetSettings
     public static bool Windows = true;                  // pencerelerin üstüne çıkma
     public static bool Interact = true;                 // ekranla oynama: çizik, pati izi
     public static bool Quiet = true;                    // yazarken çalışılan pencerenin önünden çekilme
+    public static string Monitor = "";                  // canlının ekranı (Screen.DeviceName); boş = birincil ekran
     public static bool Hidden;                          // canlı gizli (tepsi menüsü ya da ayar sayfası)
     public static bool Welcomed = true;                 // karşılama penceresi gösterildi (ayar dosyası hiç yoksa false)
     public static string LastGreet = "";                // son selamlama (yyyy-MM-dd:m veya :n)
@@ -31,6 +32,8 @@ static class PetSettings
     public static readonly int[] Sizes = { 94, 125, 158 };
     public static readonly string[] Activities = { "calm", "normal", "playful" };
     public const int NameMax = 24;
+
+    public static Screen Pick() { return Settings.Find(Monitor); }
 
     public static double ActivityFactor { get { return Activity == "calm" ? 1.56 : Activity == "playful" ? 3.84 : 2.4; } }
 
@@ -63,6 +66,7 @@ static class PetSettings
             if (root.TryGetValue("interact", out v) && v is bool) Interact = (bool)v;
             if (root.TryGetValue("quiet", out v) && v is bool) Quiet = (bool)v;
             if (root.TryGetValue("hidden", out v) && v is bool) Hidden = (bool)v;
+            if (root.TryGetValue("monitor", out v) && v is string) Monitor = (string)v;
             if (root.TryGetValue("welcomed", out v) && v is bool) Welcomed = (bool)v;
             if (root.TryGetValue("lastGreet", out v) && v is string) LastGreet = (string)v;
             if (root.TryGetValue("reminders", out v)) Reminders.Apply(v, DateTime.Now);
@@ -77,7 +81,7 @@ static class PetSettings
         {
             Directory.CreateDirectory(Log.DataDir);
             Json.WriteAtomic(FilePath, Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "kitten", Kitten,
-                "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden,
+                "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden, "monitor", Monitor,
                 "welcomed", Welcomed, "lastGreet", LastGreet, "reminders", Reminders.Data(true)));
         }
         catch (Exception ex) { Log.Write("Canlı ayarları kaydedilemedi: " + ex.Message); }
@@ -198,7 +202,7 @@ class PetHost : IDisposable
                 var init = Json.Obj("t", "init", "pet", def.Id, "pets", petList, "name", PetSettings.Name,
                     "coat", def.Coats.Contains(PetSettings.Coat) ? PetSettings.Coat : def.Coats[0], "coats", def.Coats, "kitten", PetSettings.Kitten,
                     "size", PetSettings.Size, "activity", PetSettings.Activity, "windows", PetSettings.Windows, "interact", PetSettings.Interact,
-                    "quiet", PetSettings.Quiet, "show", !PetSettings.Hidden, "whatsNew", null, "welcome", !PetSettings.Welcomed,
+                    "quiet", PetSettings.Quiet, "monitors", Settings.MonitorList(), "monitor", PetSettings.Monitor, "show", !PetSettings.Hidden, "whatsNew", null, "welcome", !PetSettings.Welcomed,
                     "reminders", PetSettings.Reminders.Data(false, DateTime.Now), "intervals", Reminders.Intervals);
                 foreach (var kv in common) init[kv.Key] = kv.Value;
                 init["app"] = "alive";
@@ -207,9 +211,6 @@ class PetHost : IDisposable
             }
             case "whatsNewSeen":                        // karşılama penceresi kapandı
                 if (!PetSettings.Welcomed) { PetSettings.Welcomed = true; SaveSoon(); }
-                break;
-            case "call":                                // ayar sayfasındaki Çağır düğmesi
-                Call();
                 break;
             case "pref":
                 object key;
@@ -244,6 +245,7 @@ class PetHost : IDisposable
         else if (key == "quiet" && v is int) win.Pet.Polite = PetSettings.Quiet = (int)v == 1;
         else if (key == "size" && v is int && Array.IndexOf(PetSettings.Sizes, (int)v) >= 0) PetSettings.Size = (int)v;
         else if (key == "activity" && Array.IndexOf(PetSettings.Activities, v as string) >= 0) { PetSettings.Activity = (string)v; win.Pet.Activity = PetSettings.ActivityFactor; }
+        else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v, false)) { PetSettings.Monitor = (string)v; win.Relocate(); }
         else if (key == "windows" && v is int) win.Pet.CanUseWindows = PetSettings.Windows = (int)v == 1;
         else if (key == "show" && v is int) { SetHidden((int)v == 0); Log.Write("Tercih: show = " + v); return; }
         else return;
@@ -265,7 +267,14 @@ class PetHost : IDisposable
         Native.RECT r;
         Native.GetWindowRect(fg, out r);
         Rectangle s = Screen.FromHandle(fg).Bounds;
-        return s.Equals(Screen.PrimaryScreen.Bounds) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+        return s.Equals(PetSettings.Pick().Bounds) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+    }
+
+    // Ekran takıldı / çıkarıldı: sayfaya yeni liste, canlının ekranı yoksa birincile geçer
+    public void ScreensChanged()
+    {
+        Post("t", "monitors", "monitors", Settings.MonitorList(), "monitor", PetSettings.Monitor);
+        if (win != null) win.Relocate();
     }
 
     // Yarım saniyede bir (HostContext.Watch)

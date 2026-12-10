@@ -29,21 +29,21 @@
   #alive { --off: 28px; }
 
   /* Liquid glass anahtar: buzlu cam, kayan "thumb" seçili uygulamanın rengini taşır */
-  #sw { position: relative; flex: none; display: flex; width: 240px; height: 48px; padding: 4px; border-radius: 24px;
+  #sw { position: relative; flex: none; display: flex; width: 264px; height: 52px; padding: 4px; border-radius: 26px;
     border: 1px solid rgba(255, 255, 255, .18); background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .35), 0 12px 32px rgba(0, 0, 0, .4);
     -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
-  #thumb { position: absolute; left: 4px; top: 4px; width: 116px; height: 38px; border-radius: 19px; border: 1px solid rgba(255, 255, 255, .4);
+  #thumb { position: absolute; left: 4px; top: 4px; width: 128px; height: 42px; border-radius: 21px; border: 1px solid rgba(255, 255, 255, .4);
     background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, .16)), color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, .04)));
     box-shadow: inset 0 -7px 12px rgba(255, 255, 255, .07), 0 6px 20px color-mix(in srgb, var(--accent) 50%, transparent);
     transition: transform .6s cubic-bezier(.3, 1.45, .5, 1); }
   #thumb::before { content: ""; position: absolute; left: 14px; right: 14px; top: 2px; height: 13px; border-radius: 13px; background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0)); }
-  #sw button { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0; border: 0; border-radius: 19px; background: none;
-    color: #a9c0d4; font: 650 14px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; transition: color .3s; }
+  #sw button { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0; border: 0; border-radius: 21px; background: none;
+    color: #a9c0d4; font: 650 16px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; transition: color .3s; }
   #sw button[aria-pressed="true"] { color: #fff; }
   #sw button:hover { color: #fff; }
   #sw button:focus-visible { outline: 2px solid #a9c0d4; outline-offset: 2px; }
-  #sw svg { width: 24px; height: 24px; flex: none; filter: saturate(.55) brightness(.9); transition: filter .3s, transform .4s cubic-bezier(.3, 1.6, .5, 1); }   /* renkli simge; seçili değilken soluk */
+  #sw svg { width: 27px; height: 27px; flex: none; filter: saturate(.55) brightness(.9); transition: filter .3s, transform .4s cubic-bezier(.3, 1.6, .5, 1); }   /* renkli simge; seçili değilken soluk */
   #sw button[aria-pressed="true"] svg, #sw button:hover svg { filter: none; }
   #sw button[aria-pressed="true"] svg { transform: scale(1.12) rotate(-6deg); }
   @media (prefers-reduced-motion: reduce) { iframe, #thumb, :root { transition: none; } }
@@ -114,7 +114,7 @@ function show(app, instant) {
   try { localStorage.setItem('app', app); } catch (e) { }
   document.documentElement.style.setProperty('--accent', colors[app][0]);
   document.documentElement.style.setProperty('--ink', colors[app][1]);
-  document.getElementById('thumb').style.transform = app === 'alive' ? 'translateX(116px)' : 'none';
+  document.getElementById('thumb').style.transform = app === 'alive' ? 'translateX(128px)' : 'none';
   for (const k in buttons) buttons[k].setAttribute('aria-pressed', String(k === app));
   showStats();
   if (!f.getAttribute('src')) f.src = pages[app] + '?embedded=1' + (host ? '&relay=1' : '') + '&v=' + encodeURIComponent(version);

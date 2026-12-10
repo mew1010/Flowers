@@ -550,5 +550,22 @@
       "In a small window Alive's breed cards wrap to the next row instead of hiding off to the side, and the window opens at least tall enough for the Alive page",
       "Tooltips (the i icons and hints) appear as glass bubbles"
     ]
+  },
+  "0.3.4": {
+    "major": false,
+    "tr": [
+      "Alive artık birden çok ekranda: kedinin yaşayacağı ekranı Ayarlar'dan seçebilirsin (iki ve daha fazla ekran varken görünür)",
+      "Maskot başlığının yanında ad alanı; yetişkin ve yavru seçimi küçük resimlerle",
+      "Üstteki Flowers / Alive anahtarı biraz büyüdü",
+      "Gereksiz yerlerdeki ✓ onayı kaldırıldı (kartlara, seçim şeritlerine basınca çıkmaz)",
+      "\"Çağır\" düğmesi kaldırıldı; kediyi tepsi menüsünden hâlâ çağırabilirsin"
+    ],
+    "en": [
+      "Alive now supports several screens: pick the screen your pet lives on in Settings (shown when you have two or more)",
+      "The name field sits next to the Mascot heading; adult and kitten are chosen with small pictures",
+      "The Flowers / Alive switch at the top is a little bigger",
+      "The ✓ confirmation no longer shows where it is not needed (cards, option strips)",
+      "The \"Call\" button was removed; you can still call your pet from the tray menu"
+    ]
   }
 }

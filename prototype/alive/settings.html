@@ -12,11 +12,12 @@
     ?embedded=1: kabuğun ortak üst çubuğu (anahtar, sürüm, kaynak kullanımı, güncelleme) boş .top'un üstünde durur; genel ayarlar (dil, Windows ile başlat) Flowers sayfasındadır
   - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /alive/settings.html)
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / pref {key,v} (pet, name, coat, kitten, size, activity, windows, interact, quiet, show, lang, autostart)
-                  / reminders {list} (bütün liste, her değişiklikte) / whatsNewSeen / call (canlıyı çağır)
-      alınan: init {pet,pets,name,coat,coats,kitten,size,activity,windows,interact,quiet,show,lang,langEff,autostart,isolated,version,whatsNew,welcome,reminders,intervals}
+      gönderilen: hello / pref {key,v} (pet, name, coat, kitten, size, activity, windows, interact, quiet, monitor, show, lang, autostart)
+                  / reminders {list} (bütün liste, her değişiklikte) / whatsNewSeen
+      alınan: init {pet,pets,name,coat,coats,kitten,size,activity,windows,interact,quiet,monitors,monitor,show,lang,langEff,autostart,isolated,version,whatsNew,welcome,reminders,intervals}
               / reminders {list} (balondaki cevaptan sonra; bir kezlik olan kapanmış olabilir)
               / remLeft {map} (aralıklı hatırlatmalarda id: kalan dk, -1 = kapalı)
+              / monitors {monitors,monitor} (ekran takıldı / çıkarıldı)
               / show {v} (tepsiden gizlendi / gösterildi) / lang {eff} / autostart {v}
               / petState {v} (ayar penceresi açıkken, değişince: walking, resting, sleeping, grooming, purring, playing, held, hidden)
               (updateState ve stats iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
@@ -67,18 +68,20 @@
   .pet-status { display: flex; align-items: center; gap: 8px; margin-top: -4px; color: var(--muted); font-size: 12.5px; }
   .pet-status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: background .3s, box-shadow .3s; }
   .pet-status .dot.off { background: var(--faint); box-shadow: none; }
-  #callBtn { margin-left: auto; padding: 4px 14px; font-size: 12.5px; }
   .own-list .empty { display: grid; justify-items: center; gap: 6px; padding: 12px 8px 6px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.4; }
   .own-list .empty svg { width: 34px; height: 34px; color: var(--accent); opacity: .85; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
 
   /* Maskot seçimi: cins kartlarıyla aynı görünümde (Kedi, Köpek ve ileride yeni hayvanlar) */
-  .mascot-head { font-size: 14px; font-weight: 650; color: var(--text); margin: 0 0 6px; }
-  /* Ad ve yaş seçimi maskot kartlarının hemen yanında, alt alta */
+  .mascot-top { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .mascot-head { margin: 0; font-size: 14px; font-weight: 650; color: var(--text); }
+  .mascot-top .name { width: 200px; }
+  /* Yaş seçimi maskot kartlarının yanında: yetişkin ve yavru küçük resimle */
   .mascot-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
-  .mascot-tools { flex: 0 1 172px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-  .age-seg { padding: 2px; border-radius: 10px; }
-  .age-seg button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+  .age-seg:empty { display: none; }
+  .age-seg { flex: none; padding: 3px; border-radius: 16px; }
+  .age-seg button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 12px 4px; border-radius: 13px; font-size: 12px; white-space: nowrap; }
+  .age-seg canvas { width: 56px; height: 36px; }
   .pet-list { flex: none; display: flex; gap: 10px; flex-wrap: nowrap; padding: 2px 2px 4px; }
   .pet-card { flex: 0 0 132px; }
   @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 264px; } .pet-card { flex-basis: 118px; } }
@@ -149,7 +152,7 @@
   .strip.fur-open h2 { visibility: hidden; }
   .fur-pop { position: fixed; z-index: 30; width: 560px; padding: 12px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line);
     box-shadow: 0 18px 44px rgba(3, 10, 20, .55); animation: furIn .14s ease-out; }
-  .fur-pop[hidden] { display: none; }
+  .fur-pop[hidden], .switch-row[hidden] { display: none; }
   .fur-pop::after { content: ''; position: absolute; left: var(--ax, 50%); bottom: -7px; width: 12px; height: 12px; margin-left: -6px; background: var(--panel);
     border: solid var(--line); border-width: 0 1px 1px 0; transform: rotate(45deg); }
   .fur-pop.below::after { bottom: auto; top: -7px; border-width: 1px 0 0 1px; }
@@ -182,7 +185,7 @@
   .rem .tx b:not(.own) { margin-right: 6px; }
   .rem .tx small { display: block; color: var(--muted); font-size: 11.5px; }
   .rem .tx small:empty { display: none; }
-  .rem select { font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; cursor: pointer; }
+  #monitor, .rem select { font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px 4px; cursor: pointer; }
   .rem .switch-row { padding: 0; }
   .rem .x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: pointer; font-size: 15px; line-height: 1; }
   .rem .x:hover { background: var(--accent-soft); color: var(--text); }
@@ -212,18 +215,18 @@
 <main class="layout">
   <section class="card main">
     <div class="stage"><canvas id="stage"></canvas></div>
-    <div class="pet-status"><i class="dot" id="petDot" aria-hidden="true"></i><span id="petStatus" role="status"></span><button type="button" class="ghost-btn" id="callBtn" data-t="callPet"></button></div>
+    <div class="pet-status"><i class="dot" id="petDot" aria-hidden="true"></i><span id="petStatus" role="status"></span></div>
     <div>
-      <h2 class="mascot-head" data-t="mascot"></h2>
+      <div class="mascot-top">
+        <h2 class="mascot-head" data-t="mascot"></h2>
+        <label class="name">
+          <input id="name" maxlength="24" autocomplete="off" spellcheck="false">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/></svg>
+        </label>
+      </div>
       <div class="mascot-row">
         <div class="pet-list" id="pets" role="group"></div>
-        <div class="mascot-tools">
-          <label class="name">
-            <input id="name" maxlength="24" autocomplete="off" spellcheck="false">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/></svg>
-          </label>
-          <div class="seg age-seg" id="ages" role="group"></div>
-        </div>
+        <div class="seg age-seg" id="ages" role="group"></div>
       </div>
     </div>
   </section>
@@ -253,6 +256,7 @@
       <label class="switch-row"><span data-t="windows"></span><input type="checkbox" id="windows"><span class="switch"></span></label>
       <label class="switch-row" id="interactRow"><span data-t="interact"></span><input type="checkbox" id="interact"><span class="switch"></span></label>
       <label class="switch-row" id="quietRow"><span data-t="quiet"></span><input type="checkbox" id="quiet"><span class="switch"></span></label>
+      <label class="switch-row" id="monitorRow" hidden><span data-t="monitor"></span><select id="monitor"></select></label>
     </div>
     <div class="sec sec-general">
       <h2 data-t="general"></h2>
@@ -305,7 +309,7 @@ const host = query.has('relay')
       addEventListener: (type, fn) => addEventListener('message', e => { if (e.source === parent && e.data && typeof e.data.host === 'string') fn({ data: e.data.host }); }) }
   : window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
-const state = { pet: 'cat', pets: [], name: '', coat: 'mainecoon', coats: [], kitten: false, size: 158, activity: 'playful', windows: true, interact: true, quiet: true,
+const state = { pet: 'cat', pets: [], monitors: [], monitor: '', name: '', coat: 'mainecoon', coats: [], kitten: false, size: 158, activity: 'playful', windows: true, interact: true, quiet: true,
   lang: 'auto', autostart: false, version: '', updateStatus: '', updateVersion: '', updateError: '', reminders: [], intervals: [20, 30, 45, 60, 90, 120, 180, 240] };
 
 /* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
@@ -324,7 +328,6 @@ function showPetStatus() {
   $('petStatus').textContent = st ? t('petStatus', { name: petName(), what: t('petState_' + st) }) : '';
   $('petDot').classList.toggle('off', st === 'hidden' || st === 'sleeping' || !st);
 }
-$('callBtn').onclick = () => send({ t: 'call' });
 
 /* ---------- Sprite sayfaları: pets/<id>/pet.json ve küçük resim şeridi ---------- */
 const defs = {};
@@ -468,6 +471,7 @@ function drawThumbs() {
     thumb(d, isAct ? state.coat : d.coats[0], isAct ? state.kitten : false, 104, 60, b.querySelector('canvas'));
   });
   if (!def) return;
+  $('ages').querySelectorAll('button').forEach(b => thumb(def, state.coat, b.dataset.k === '1', 56, 36, b.querySelector('canvas')));
   $('coats').querySelectorAll('button.coat').forEach(b => thumb(def, b.dataset.shown || b.dataset.coat, state.kitten, 104, 60, b.querySelector('canvas')));
   refreshFur();
 }
@@ -527,6 +531,15 @@ function seg(id, values, key) {
     b.setAttribute('aria-pressed', state[key] === v);
   });
 }
+// Ekran seçimi (Flowers'taki gibi yalnız birden çok ekran varsa görünür); artık takılı olmayan ekran birincil gösterilir
+function showMonitors() {
+  const l = state.monitors || [];
+  $('monitorRow').hidden = l.length < 2;
+  const cur = l.some(m => m.id === state.monitor) ? state.monitor : '';
+  $('monitor').replaceChildren(...l.map((m, i) => Object.assign(document.createElement('option'),
+    { value: m.id, textContent: `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''), selected: m.id === cur })));
+}
+$('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
 function render() {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
   showPetStatus();
@@ -569,6 +582,7 @@ function render() {
     $('ages').replaceChildren(...ageVals.map(k => {
       const b = document.createElement('button');
       b.dataset.k = k ? '1' : '0';
+      b.append(document.createElement('canvas'), document.createElement('span'));
       b.onclick = () => { state.kitten = k; send({ t: 'pref', key: 'kitten', v: k ? 1 : 0 }); render(); };
       return b;
     }));
@@ -577,7 +591,7 @@ function render() {
     const k = b.dataset.k === '1';
     b.setAttribute('aria-pressed', k === state.kitten);
     b.title = t(k ? 'ageNote_kitten' : 'ageNote_adult');
-    b.textContent = t(k ? 'age_kitten' : 'age_adult');
+    b.querySelector('span').textContent = t(k ? 'age_kitten' : 'age_adult');
   });
   const groups = def && def.groups || {}, members = new Set(Object.values(groups).flat());
   const coats = def ? def.coats.filter(c => groups[c] || !members.has(c)) : [];   // gruptaki kürkler (Tekir) yalnız baloncukta, kartta grubun başı görünür
@@ -612,6 +626,8 @@ function render() {
   }
   seg('size', [94, 125, 158], 'size');
   seg('activity', ['calm', 'normal', 'playful'], 'activity');
+  showMonitors();
+  $('monitorRow').title = t('monitorNote');
   $('interactRow').title = t('interactNote'); $('quietRow').title = t('quietNote');
   $('show').checked = state.show; $('windows').checked = state.windows; $('interact').checked = state.interact; $('quiet').checked = state.quiet;
   $('autostart').checked = state.autostart;
@@ -800,6 +816,7 @@ function onHost(m) {
   else if (m.t === 'lang') setLang(m.eff).then(() => { if ($('whatsNewPop').open) renderWhatsNew(); });
   else if (m.t === 'autostart') { state.autostart = !!m.v; render(); }
   else if (m.t === 'show') { state.show = !!m.v; render(); }
+  else if (m.t === 'monitors') { state.monitors = m.monitors || []; state.monitor = m.monitor || ''; showMonitors(); }
   else if (m.t === 'petState') { state.petState = m.v; showPetStatus(); }
   else if (m.t === 'reminders') { state.reminders = m.list || []; showReminders(); }
   else if (m.t === 'remLeft') {
@@ -810,7 +827,7 @@ function onHost(m) {
 }
 
 if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
-else onHost({ t: 'init', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
+else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
   windows: true, interact: true, quiet: true, show: true, lang: 'auto', langEff: navigator.language.startsWith('tr') ? 'tr' : 'en', autostart: true, version: '0.0.0',
   reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }],
   whatsNew: new URLSearchParams(location.search).has('news') ? { tr: ['Örnek yenilik'], en: ['Sample news'] } : null });   // tarayıcıda sahte veri

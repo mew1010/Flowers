@@ -36,7 +36,7 @@ host\bin\Flowers.exe --exit
 Bütün pencerelerin üstünde dolaşan, görev çubuğunu zemin olarak kullanan bir kedi. Pencerelerin üstüne zıplar, kenarlarından aşağı bakar, mırlar, ara sıra ekrana çizik atar; tam ekran uygulamada, kilitli oturumda ve kapalı ekranda gizlenir. Ayar penceresinin başındaki cam anahtar **Flowers** ve **Alive** sayfaları arasında geçirir.
 
 - **Tıklama:** kedi mırlar. **Basılı tutup sürükleme:** ensesinden kaldırılır, bırakınca fırlatıldığı hızla düşer. **Sağ tıklama** tepsi menüsünü açar (çağır, uyut, gizle dahil).
-- **Alive sekmesi:** on dört cins (tekir, British Shorthair, Scottish Fold, İran, Maine Coon, Ragdoll, Van, Ankara, Siyam, smokin, Bengal, Sfenks, Rus mavisi, Habeş) ve her birinin kürk renkleri, yetişkin ya da yavru, ad, boy, hareketlilik, pencerelerin üstüne çıkma, ekranla oynama, yazarken önünden çekilme ve **Canlı görünsün** anahtarı.
+- **Alive sekmesi:** on dört cins (tekir, British Shorthair, Scottish Fold, İran, Maine Coon, Ragdoll, Van, Ankara, Siyam, smokin, Bengal, Sfenks, Rus mavisi, Habeş) ve her birinin kürk renkleri, yetişkin ya da yavru, ad, boy, hareketlilik, pencerelerin üstüne çıkma, ekranla oynama, yazarken önünden çekilme, birden çok ekranda yaşayacağı ekran ve **Canlı görünsün** anahtarı.
 - **Hatırlatmalar:** su iç (saatte bir) ve ayağa kalk (yarım saatte bir); kendi hatırlatmalarınız belli bir saatte ya da 20 dakika ile 4 saat arası aralıkla söylenir. Vakti gelince kedinin başında balon çıkar.
 - Ayarlar `%LOCALAPPDATA%\Flowers\alive.json` içindedir; eski Alive.exe'nin `%LOCALAPPDATA%\Alive\settings.json` dosyası ilk açılışta okunur.
 - Başlıktaki CPU, RAM ve GPU değeri Flowers sekmesinde tüm programı (WebView2 dahil), Alive sekmesinde yalnız kedinin yaşadığı ana süreci gösterir.

@@ -187,12 +187,32 @@ static class Settings
     public static string Monitor = "";                 // genel tercih: duvar kâğıdının ekranı (Screen.DeviceName); boş = birincil ekran, "*" = tüm ekranlar
 
     // Ayar önizlemesinin ölçüsü / seçili tek ekran; "*" iken birincil ekran döner
-    public static Screen Pick()
+    public static Screen Pick() { return Find(Monitor); }
+
+    // Ekran kimliğinden ekran (boş, "*" ya da artık takılı olmayan ekran: birincil). Duvar kâğıdı ve canlı ortak kullanır
+    public static Screen Find(string id)
     {
-        if (Monitor != "" && Monitor != "*")
+        if (!string.IsNullOrEmpty(id) && id != "*")
             foreach (Screen s in Screen.AllScreens)
-                if (s.DeviceName == Monitor) return s;
+                if (s.DeviceName == id) return s;
         return Screen.PrimaryScreen;
+    }
+
+    // Ayar sayfalarındaki ekran listesi; kimlik birincil ekranda boştur
+    public static List<object> MonitorList()
+    {
+        var l = new List<object>();
+        foreach (Screen s in Screen.AllScreens)
+            l.Add(Json.Obj("id", s.Primary ? "" : s.DeviceName, "w", s.Bounds.Width, "h", s.Bounds.Height, "primary", s.Primary));
+        return l;
+    }
+
+    // Sayfadan gelen ekran kimliği geçerli mi (birincil: boş, ya da takılı bir ekran)
+    public static bool KnownMonitor(string id, bool allowAll)
+    {
+        if (id == "" || (allowAll && id == "*")) return true;
+        if (id != null) foreach (Screen s in Screen.AllScreens) if (s.DeviceName == id && !s.Primary) return true;
+        return false;
     }
 
     // Kurulacak ekran listesi ("*" iken birincil başta, ek ekranlar sessiz kurulur)

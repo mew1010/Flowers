@@ -666,7 +666,7 @@ class HostContext : ApplicationContext
                 lastHadLoad = false;
                 Rectangle scr = Settings.Pick().Bounds;
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "params", Settings.Params,
-                    "screen", Json.Obj("w", scr.Width, "h", scr.Height), "monitors", MonitorList(), "monitor", Settings.Monitor,
+                    "screen", Json.Obj("w", scr.Width, "h", scr.Height), "monitors", Settings.MonitorList(), "monitor", Settings.Monitor,
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
                     "langEff", I18n.Code, "langSys", I18n.Sys,
                     "fps", Settings.Fps, "res", Settings.Res, "vol", Settings.Vol, "mute", Settings.Mute, "sun", Place.Sun,
@@ -1002,24 +1002,14 @@ class HostContext : ApplicationContext
         foreach (WallpaperForm f in forms.ToArray()) f.Shutdown();
     }
 
-    static List<object> MonitorList()
-    {
-        var l = new List<object>();
-        foreach (Screen s in Screen.AllScreens)
-            l.Add(Json.Obj("id", s.Primary ? "" : s.DeviceName, "w", s.Bounds.Width, "h", s.Bounds.Height, "primary", s.Primary));
-        return l;
-    }
-
     void SetMonitor(string id)
     {
-        bool known = id == "" || id == "*";
-        if (id != null) foreach (Screen s in Screen.AllScreens) if (s.DeviceName == id && !s.Primary) known = true;
-        if (!known || id == Settings.Monitor) return;
+        if (!Settings.KnownMonitor(id, true) || id == Settings.Monitor) return;
         Settings.Monitor = id;
         SaveSoon();
         Rectangle scr = Settings.Pick().Bounds;
         if (settingsWin != null)
-            settingsWin.Post(Json.Stringify(Json.Obj("t", "screen", "w", scr.Width, "h", scr.Height, "monitors", MonitorList(), "monitor", Settings.Monitor)));
+            settingsWin.Post(Json.Stringify(Json.Obj("t", "screen", "w", scr.Width, "h", scr.Height, "monitors", Settings.MonitorList(), "monitor", Settings.Monitor)));
         RebuildForms();
         Log.Write("Ekran: " + (id == "" ? "birincil" : id == "*" ? "tümü" : id));
     }
@@ -1088,8 +1078,9 @@ class HostContext : ApplicationContext
         {
             Rectangle scr = Settings.Pick().Bounds;
             if (settingsWin != null)
-                settingsWin.Post(Json.Stringify(Json.Obj("t", "screen", "w", scr.Width, "h", scr.Height, "monitors", MonitorList(), "monitor", Settings.Monitor)));
+                settingsWin.Post(Json.Stringify(Json.Obj("t", "screen", "w", scr.Width, "h", scr.Height, "monitors", Settings.MonitorList(), "monitor", Settings.Monitor)));
             RebuildForms();
+            if (pet != null) pet.ScreensChanged();
             Log.Write("Ekran düzeni değişti; duvar kâğıdı yeniden kuruluyor");
         }
         PumpStats();

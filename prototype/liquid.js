@@ -27,7 +27,7 @@
   if (document.fonts) document.fonts.ready.then(later);
   later();
 
-  // 2) Değişen kontrolün köşesinde kısa "tamam" tiki (yalnız kullanıcı eylemi)
+  // 2) Değişen kontrolün köşesinde kısa "tamam" tiki (yalnız kullanıcı eylemi; anahtar, kaydırıcı, açılır liste). Seçimi kendiliğinden belli olan kartlarda, hapta ve bayraklarda yok
   const tick = el => {
     if (!el) return;
     const r = el.getBoundingClientRect();
@@ -48,8 +48,6 @@
     if (!e.isTrusted || !e.target.closest) return;
     const li = e.target.closest('.dd-list li');
     if (li) { tick(document.querySelector('.dd-btn[aria-expanded="true"]')); return; }
-    const el = e.target.closest('.seg button, .coat, .pet-card, .theme, .flags button');
-    if (el && el.getAttribute('aria-pressed') !== 'true' && !el.classList.contains('on')) tick(el);
   }, true);
   // 3) Cam ipucu: yerel title balonu yerine (title okunur kalır, hover/odakta data-tip'e alınır; dokunmatikte yoktur)
   let tip = null, tipFor = null, tipTimer = 0;
