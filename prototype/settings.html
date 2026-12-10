@@ -199,10 +199,10 @@
   .param .track { width: 140px; }
 
   /* ---------- Genel ayarlar paneli: önizlemenin sağında (eski çark menüsü) ---------- */
-  .side { grid-area: side; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 14px 14px 12px; }
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 12px 14px 10px; }
   .side::-webkit-scrollbar { width: 6px; } .side::-webkit-scrollbar-thumb { background: var(--track); border-radius: 3px; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* yalnız ekran okuyucu için */
-  .side .switch-row, .side .menu-row { display: flex; align-items: center; gap: 10px; padding: 2px 2px; color: var(--text); font-size: 12.5px; border-radius: 10px; }
+  .side .switch-row, .side .menu-row { display: flex; align-items: center; gap: 10px; padding: 1px 2px; color: var(--text); font-size: 12.5px; border-radius: 10px; }
   .side .switch-row > span:not(.chip), .side .menu-row > span:not(.chip):not(.flags):not(.vol-val) { flex: 1; min-width: 0; }
   .side .switch-row .switch { margin-left: auto; }
   .side .menu-row input[type=range] { width: 100%; margin: 0; }
@@ -215,13 +215,12 @@
   .chip-btn.off { color: var(--faint); }
   .chip-btn.off .x { display: inline; }
   .side .flags { margin-left: auto; }
-  .side-group { margin: 10px 2px 0; color: var(--muted); font-size: 12px; font-weight: 650; }
-  .side-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 28px; align-content: start; }   /* geniş panelde iki sütun */
+  .side-group { margin: 8px 2px 0; color: var(--muted); font-size: 12px; font-weight: 650; }
+  .side-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px 28px; align-content: start; }   /* geniş panelde iki sütun; dar panelde alt alta, satır boşluğu başlık aralığını verir */
   .side-col { display: flex; flex-direction: column; gap: 0; min-width: 0; }
   .side .chip { width: 24px; height: 24px; }
   .side-col:first-child > .side-group:first-child { margin-top: 2px; }
-  .side { container-type: inline-size; }
-  @container (min-width: 556px) { .side-col + .side-col > .side-group:first-child { margin-top: 2px; } }   /* iki sütunda başlıklar aynı hizada */
+  .side-col + .side-col > .side-group:first-child { margin-top: 2px; }   /* (.side'a container-type verilmez: açılan listelerin position:fixed konumunu karta bağlar) */
   .side-note { margin-top: auto; padding: 10px 2px 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
 
   /* renkli simge rozeti: her ayar ve seçenek kendi renk geçişine sahip */
@@ -312,13 +311,15 @@
   html.glass { --glass: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04));
     --glass-edge: rgba(255, 255, 255, .16);
     --glass-shine: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .22), inset 0 0 12px rgba(255, 255, 255, .04); }
-  html.glass .card:not(.controls), html.glass .stats, html.glass .gal-panel, html.glass .dd-list {
+  html.glass .card:not(.controls):not(.side), html.glass .stats, html.glass .gal-panel, html.glass .dd-list {
     background: var(--glass); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
     box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
   /* Alt çubukta bulanıklık ayrı katmanda: öğenin kendisindeki backdrop-filter içindeki açılır listelerin (position: fixed) konumunu bozar */
   html.glass .controls { position: relative; isolation: isolate; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
   html.glass .controls::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
     -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
+  /* Yan kartta da bulanıklık yok: içinde açılır listeler var (position: fixed), backdrop-filter olsa kartın içine hapsolurlar */
+  html.glass .side { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
   html.glass .dd-list { background: linear-gradient(180deg, rgba(40, 60, 85, .72), rgba(20, 34, 52, .78)); }
   /* Düğmeler, anahtar, kaydırıcı ve kutucuklar liquid.css içinde */
   /* Açılır pencereler, ipuçları, bildirimler */

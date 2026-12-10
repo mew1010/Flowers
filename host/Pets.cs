@@ -105,8 +105,6 @@ class PetHost : IDisposable
     readonly Action<string> send;                       // ayar penceresine ileti (pencere kapalıysa yutulur)
     readonly Func<bool> hostHidden;                     // oturum kilitli ya da ekran kapalı
     readonly Func<bool> newsOpen;                       // yenilikler penceresi açık: selamlama beklesin
-    readonly ToolStripMenuItem callItem, sleepItem, hideItem;
-    public readonly ToolStripItem[] MenuItems;
     DateTime saveDue = DateTime.MaxValue, nextRemLeft, lastRemind = DateTime.Now;
     readonly DateTime startedAt = DateTime.Now;
     string lastRemLeft = "", lastState = "";
@@ -135,12 +133,6 @@ class PetHost : IDisposable
         PetSettings.Pet = def.Id;
         if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
 
-        callItem = new ToolStripMenuItem("", null, delegate { Call(); });
-        sleepItem = new ToolStripMenuItem("", null, delegate { win.Pet.SetSleep(!win.Pet.Sleeping); });
-        hideItem = new ToolStripMenuItem("", null, delegate { SetHidden(!PetSettings.Hidden); });
-        MenuItems = new ToolStripItem[] { callItem, sleepItem, hideItem };
-        ApplyTexts();
-
         win = new PetWindow(def);
         win.Pet.Activity = PetSettings.ActivityFactor;
         win.Hidden = delegate { return PetSettings.Hidden || this.hostHidden() || FullscreenFront(); };
@@ -152,14 +144,6 @@ class PetHost : IDisposable
     }
 
     public void SetMenu(ContextMenuStrip menu) { win.PopupMenu = menu; }
-
-    public void ApplyTexts()
-    {
-        callItem.Text = I18n.T("trayCall");
-        sleepItem.Text = I18n.T(win != null && win.Pet.Sleeping ? "trayWake" : "traySleep");
-        hideItem.Text = I18n.T("trayHide");
-        hideItem.Checked = PetSettings.Hidden;
-    }
 
     void Post(params object[] kv)
     {
@@ -173,16 +157,8 @@ class PetHost : IDisposable
     void SetHidden(bool on)
     {
         PetSettings.Hidden = on;
-        hideItem.Checked = on;
         SaveSoon();
         Post("t", "show", "v", !on);
-    }
-
-    // Çağırınca imlecin üstünden ekrana düşer
-    void Call()
-    {
-        if (PetSettings.Hidden) SetHidden(false);
-        win.CallTo(Cursor.Position.X);
     }
 
     // Ayar sayfasından gelen iletiler (Windows ile başlat, dil ve güncelleme Flowers'ınkilerdir, burada işlenmez); değerler yalnız tanınan listelerden kabul edilir

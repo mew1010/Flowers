@@ -321,12 +321,6 @@ class PetWindow : Form
         pet.Call(w.Left + (w.Right - w.Left) * 0.7, w);
     }
 
-    public void CallTo(int x)
-    {
-        pet.Call(x, CurrentWorld());
-        if (!Visible) Show();
-    }
-
     void Tick()
     {
         double now = clock.Elapsed.TotalSeconds, dt = now - last;

@@ -558,14 +558,25 @@
       "Maskot başlığının yanında ad alanı; yetişkin ve yavru seçimi küçük resimlerle",
       "Üstteki Flowers / Alive anahtarı biraz büyüdü",
       "Gereksiz yerlerdeki ✓ onayı kaldırıldı (kartlara, seçim şeritlerine basınca çıkmaz)",
-      "\"Çağır\" düğmesi kaldırıldı; kediyi tepsi menüsünden hâlâ çağırabilirsin"
+      "\"Çağır\" düğmesi kaldırıldı"
     ],
     "en": [
       "Alive now supports several screens: pick the screen your pet lives on in Settings (shown when you have two or more)",
       "The name field sits next to the Mascot heading; adult and kitten are chosen with small pictures",
       "The Flowers / Alive switch at the top is a little bigger",
       "The ✓ confirmation no longer shows where it is not needed (cards, option strips)",
-      "The \"Call\" button was removed; you can still call your pet from the tray menu"
+      "The \"Call\" button was removed"
+    ]
+  },
+  "0.3.5": {
+    "major": false,
+    "tr": [
+      "Tepsi menüsü sadeleşti: yalnızca Güncelleme, Ayarlar, Windows ile başlat ve Çıkış kaldı",
+      "Birden çok ekran varken Ekran listesini açınca ayar kartının yana kayması düzeltildi"
+    ],
+    "en": [
+      "The tray menu is simpler: only Update, Settings, Start with Windows and Exit remain",
+      "Fixed the settings card sliding sideways when opening the Screen list on multi-monitor setups"
     ]
   }
 }

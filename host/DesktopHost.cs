@@ -164,7 +164,7 @@ class HostContext : ApplicationContext
     readonly string pageDir;
     Dictionary<string, List<string>> whatsNew;
     readonly NotifyIcon tray;
-    readonly ToolStripMenuItem pauseItem, muteItem, autoStartItem, settingsItem, updateItem, exitItem;
+    readonly ToolStripMenuItem autoStartItem, settingsItem, updateItem, exitItem;
     readonly ResourceMonitor monitor = new ResourceMonitor();
     readonly ResourceMonitor petMonitor = new ResourceMonitor { OwnOnly = true };   // canlı: yalnız ana program süreci
     PetHost pet;                                            // canlı (Alive); çizimleri bulunamazsa null
@@ -222,8 +222,6 @@ class HostContext : ApplicationContext
         hotkey.Pressed += delegate { ShowMenu(); };
         Log.Write(hotkeyOk ? "Ctrl+Alt+H kısayolu kaydedildi" : "Ctrl+Alt+H kısayolu kaydedilemedi (başka program kullanıyor olabilir)");
 
-        pauseItem = new ToolStripMenuItem(I18n.T("trayPause"), null, delegate { SetPause(!manualPause); });
-        muteItem = new ToolStripMenuItem(I18n.T("trayMute"), null, delegate { ToggleMute(); });
         autoStartItem = new ToolStripMenuItem(I18n.T("trayAutostart"), null, delegate { SetAutoStart(!autoStartItem.Checked); });
         autoStartItem.Checked = IsAutoStart();
         if (autoStartItem.Checked && AutoStartValue() != "")
@@ -259,15 +257,9 @@ class HostContext : ApplicationContext
         tray.Icon = AppIcon.Create();
         tray.Text = "Alive in Flowers";
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange(new ToolStripItem[] { updateItem, new ToolStripSeparator(), settingsItem, pauseItem, muteItem });
-        if (pet != null)
-        {
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.AddRange(pet.MenuItems);
-            pet.SetMenu(menu);                          // kediye sağ tık aynı menüyü açar
-        }
-        menu.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), autoStartItem, new ToolStripSeparator(), exitItem });
-        menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); muteItem.Checked = Settings.Mute; if (pet != null) pet.ApplyTexts(); };
+        menu.Items.AddRange(new ToolStripItem[] { updateItem, settingsItem, autoStartItem, new ToolStripSeparator(), exitItem });
+        if (pet != null) pet.SetMenu(menu);             // kediye sağ tık aynı menüyü açar
+        menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); };
         tray.ContextMenuStrip = menu;
         tray.MouseUp += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) OpenSettings(); };
         tray.Visible = true;
@@ -294,12 +286,9 @@ class HostContext : ApplicationContext
     void ApplyTrayTexts()
     {
         settingsItem.Text = I18n.T("traySettings");
-        pauseItem.Text = I18n.T("trayPause");
-        muteItem.Text = I18n.T("trayMute");
         autoStartItem.Text = I18n.T("trayAutostart");
         updateItem.Text = UpdateItemText();
         exitItem.Text = I18n.T("trayExit");
-        if (pet != null) pet.ApplyTexts();
     }
 
     static string UpdateItemText()
@@ -329,17 +318,7 @@ class HostContext : ApplicationContext
     void SetPause(bool on)
     {
         manualPause = on;
-        pauseItem.Checked = on;
         if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "paused", "v", on)));
-    }
-
-    void ToggleMute()
-    {
-        Settings.Mute = !Settings.Mute;
-        SaveSoon();
-        BroadcastSettings();
-        if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "sound", "vol", Settings.Vol, "mute", Settings.Mute)));
-        Log.Write(Settings.Mute ? "Ses kapatıldı" : "Ses açıldı");
     }
 
     void PrepareWhatsNew()
