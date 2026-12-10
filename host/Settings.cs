@@ -121,6 +121,14 @@ static class Json
     static JavaScriptSerializer S { get { return serializer ?? (serializer = new JavaScriptSerializer()); } }
     public static object Parse(string s) { return S.DeserializeObject(s); }
     public static string Stringify(object o) { return S.Serialize(o); }
+    public static Dictionary<string, object> Read(string path) { return Parse(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>; }
+    // önce geçici dosya: yarıda kesilen yazma ayar dosyasını bozmasın
+    public static void WriteAtomic(string path, object o)
+    {
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, Stringify(o), new UTF8Encoding(false));
+        if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+    }
     public static Dictionary<string, object> Obj(params object[] kv)
     {
         var d = new Dictionary<string, object>();
@@ -261,7 +269,7 @@ static class Settings
         try
         {
             if (!File.Exists(FilePath)) return;
-            var root = Json.Parse(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>;
+            var root = Json.Read(FilePath);
             if (root == null) return;
             object v;
             if (root.TryGetValue("theme", out v) && v is string) Theme = (string)v;
@@ -294,11 +302,9 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            string tmp = FilePath + ".tmp";               // önce geçici dosya: yarıda kesilen yazma ayarları bozmasın
-            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 1, "theme", Theme, "lang", Lang, "seen", SeenVersion,
+            Json.WriteAtomic(FilePath, Json.Obj("version", 1, "theme", Theme, "lang", Lang, "seen", SeenVersion,
                 "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0,
-                "interact", Interact ? 1 : 0, "monitor", Monitor, "favs", Favs, "params", Params)), new UTF8Encoding(false));
-            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
+                "interact", Interact ? 1 : 0, "monitor", Monitor, "favs", Favs, "params", Params));
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
     }
@@ -339,7 +345,7 @@ static class I18n
     {
         try
         {
-            var root = Json.Parse(File.ReadAllText(Path.Combine(Path.Combine(pageDir, "i18n"), code + ".json"), Encoding.UTF8)) as Dictionary<string, object>;
+            var root = Json.Read(Path.Combine(Path.Combine(pageDir, "i18n"), code + ".json"));
             object h;
             return root != null && root.TryGetValue("host", out h) ? h as Dictionary<string, object> : null;
         }

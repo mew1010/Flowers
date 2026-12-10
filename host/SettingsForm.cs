@@ -27,7 +27,7 @@ class SettingsForm : Form
         int initW = Math.Min((int)(1040 * s), (int)(wa.Width * 0.94));
         int initH = Math.Min((int)(840 * s), (int)(wa.Height * 0.92));
         ClientSize = new Size(initW, initH);            // açılışta Fit hedefine yakın boyut: sıçrama ve daralma olmaz
-        MinimumSize = new Size(Math.Min((int)(1020 * s), wa.Width), Math.Min((int)(680 * s), wa.Height));   // üst çubuk tek satırda kalır; en, boya göre ayarlanır (Fit)
+        MinimumSize = new Size(Math.Min((int)(1020 * s), wa.Width), Math.Min((int)(750 * s), wa.Height));   // üst çubuk tek satırda kalır, Alive sayfası kaydırmadan sığar (~710 px iç boy); en, boya göre ayarlanır (Fit)
         BackColor = Color.FromArgb(14, 26, 43);       // settings.html --bg ile aynı
 
         web = new WebView2();

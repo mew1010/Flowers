@@ -89,7 +89,12 @@
     "dblclickReset": "Sıfırlamak için çift tıklayın ({v})",
     "statsTitle": "Flowers'ın şu an kullandığı kaynaklar (duvar kâğıdı ve bu ayar penceresi dahil). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
     "statsHigh": "Kullanım yüksek: FPS sınırını, kaliteyi ya da canlılığı düşürün",
-    "statsNoGpu": "Ekran kartı verisi bu bilgisayarda alınamıyor"
+    "statsNoGpu": "Ekran kartı verisi bu bilgisayarda alınamıyor",
+    "updateBadge": "Güncelle · {version}",
+    "updatePercent": "%{n}",
+    "statsTitlePet": "Kedinin şu an kullandığı kaynaklar (bu ayar penceresi hariç). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
+    "statsHighPet": "Kullanım yüksek: hareketliliği ya da boyu düşürün",
+    "sidePerf": "Performans"
   },
   "host": {
     "greetMorning": "Günaydın!",

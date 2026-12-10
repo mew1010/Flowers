@@ -22,6 +22,7 @@ if (version && !/^\d+\.\d+\.\d+$/.test(version.version || '')) fail('tools/versi
 if (whatsnew && version && !whatsnew[version.version]) fail(`prototype/whatsnew.json: ${version.version} kaydı eksik`);
 
 const settingsHtml = read('prototype/settings.html');
+const appHtml = read('prototype/app.html');   // ortak üst çubuk: anahtarlarını Flowers'ın ui bölümünden alır
 const hostFiles = fs.readdirSync(path.join(root, 'host')).filter(f => f.endsWith('.cs')).sort();
 const hostCode = hostFiles.map(f => ({ name: f, text: read(`host/${f}`) }));
 const hostAll = hostCode.map(x => x.text).join('\n');
@@ -37,11 +38,12 @@ if (en && tr) {
   const uiKeys = new Set(Object.keys(en.ui || {}));
   for (const m of settingsHtml.matchAll(/data-i18n(?:-title)?="([^"]+)"/g))
     if (!uiKeys.has(m[1])) fail(`settings.html: bilinmeyen UI anahtarı ${m[1]}`);
-  for (const m of settingsHtml.matchAll(/\bt\(\s*['"]([^'"]+)['"]/g))
-    if (!uiKeys.has(m[1])) fail(`settings.html: t('${m[1]}') en.json'da yok`);
+  for (const [name, text] of [['settings.html', settingsHtml], ['app.html', appHtml]])
+    for (const m of text.matchAll(/\bt\(\s*['"]([^'"]+)['"]/g))
+      if (!uiKeys.has(m[1])) fail(`${name}: t('${m[1]}') en.json'da yok`);
   for (const k of uiKeys)
-    if (!settingsHtml.includes(`"${k}"`) && !settingsHtml.includes(`'${k}'`))
-      fail(`i18n/en.json: ui.${k} settings.html içinde kullanılmıyor`);
+    if (![settingsHtml, appHtml].some(x => x.includes(`"${k}"`) || x.includes(`'${k}'`)))
+      fail(`i18n/en.json: ui.${k} settings.html ya da app.html içinde kullanılmıyor`);
 
   const hostKeys = new Set(Object.keys(en.host || {}));
   for (const m of hostAll.matchAll(/I18n\.T\(\s*"([^"]+)"/g))

@@ -89,7 +89,12 @@
     "dblclickReset": "Double-click to reset ({v})",
     "statsTitle": "Resources Flowers is using right now (wallpaper and this settings window). CPU and GPU in percent, memory in MB.",
     "statsHigh": "Usage is high: try lowering the FPS limit, quality or liveliness",
-    "statsNoGpu": "GPU usage is not available on this PC"
+    "statsNoGpu": "GPU usage is not available on this PC",
+    "updateBadge": "Update · {version}",
+    "updatePercent": "{n}%",
+    "statsTitlePet": "Resources the pet is using right now (this settings window excluded). CPU and GPU are shown as a percentage, memory in MB.",
+    "statsHighPet": "High usage: lower the activity or the size",
+    "sidePerf": "Performance"
   },
   "host": {
     "greetMorning": "Good morning!",

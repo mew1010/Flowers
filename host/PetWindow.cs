@@ -25,7 +25,7 @@ class PetDef
 
     public static PetDef Load(string dir)
     {
-        var root = (Dictionary<string, object>)Json.Parse(File.ReadAllText(Path.Combine(dir, "pet.json"), Encoding.UTF8));
+        var root = Json.Read(Path.Combine(dir, "pet.json"));
         var d = new PetDef { Id = (string)root["id"], Dir = dir, Logical = Convert.ToDouble(root["logical"]) };
         var feet = (object[])root["feet"];
         d.FeetX = Convert.ToDouble(feet[0]); d.FeetY = Convert.ToDouble(feet[1]);

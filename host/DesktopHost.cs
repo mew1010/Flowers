@@ -350,7 +350,7 @@ class HostContext : ApplicationContext
         {
             try
             {
-                var root = Json.Parse(File.ReadAllText(Path.Combine(pageDir, "whatsnew.json"), Encoding.UTF8)) as Dictionary<string, object>;
+                var root = Json.Read(Path.Combine(pageDir, "whatsnew.json"));
                 var versions = new List<string>();
                 if (root != null) foreach (string k in root.Keys) if (IsNewer(k, seen) && !IsNewer(k, cur)) versions.Add(k);
                 versions.Sort((a, b) => IsNewer(a, b) ? -1 : 1);

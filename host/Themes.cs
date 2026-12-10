@@ -27,7 +27,7 @@ static class Themes
             var list = new List<Dictionary<string, object>>();
             try
             {
-                var root = Json.Parse(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+                var root = Json.Read(path);
                 if (root != null)
                 {
                     foreach (object o in (System.Collections.IEnumerable)root["themes"])

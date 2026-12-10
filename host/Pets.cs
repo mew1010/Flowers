@@ -46,7 +46,7 @@ static class PetSettings
                 if (old == "" || !File.Exists(old)) { Welcomed = false; return; }   // canlıyı ilk kez kullanıyor
                 path = old;
             }
-            var root = Json.Parse(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+            var root = Json.Read(path);
             if (root == null) return;
             object v;
             if (root.TryGetValue("name", out v) && v is string) Name = CleanName((string)v);
@@ -76,11 +76,9 @@ static class PetSettings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            string tmp = FilePath + ".tmp";               // önce geçici dosya: yarıda kesilen yazma ayarları bozmasın
-            File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "kitten", Kitten,
+            Json.WriteAtomic(FilePath, Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "kitten", Kitten,
                 "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden,
-                "welcomed", Welcomed, "lastGreet", LastGreet, "reminders", Reminders.Data(true))), new UTF8Encoding(false));
-            if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
+                "welcomed", Welcomed, "lastGreet", LastGreet, "reminders", Reminders.Data(true)));
         }
         catch (Exception ex) { Log.Write("Canlı ayarları kaydedilemedi: " + ex.Message); }
     }
@@ -107,7 +105,7 @@ class PetHost : IDisposable
     public readonly ToolStripItem[] MenuItems;
     DateTime saveDue = DateTime.MaxValue, nextRemLeft, lastRemind = DateTime.Now;
     readonly DateTime startedAt = DateTime.Now;
-    string lastRemLeft = "";
+    string lastRemLeft = "", lastState = "";
 
     public PetHost(string petsDir, Func<bool> hostHidden, Func<bool> newsOpen, Action<string> send)
     {
@@ -194,7 +192,7 @@ class PetHost : IDisposable
         {
             case "hello":
             {
-                lastRemLeft = "";
+                lastRemLeft = ""; lastState = "";
                 var petList = new List<object>();
                 foreach (PetDef p in pets) petList.Add(Json.Obj("id", p.Id, "name", p.Name));
                 var init = Json.Obj("t", "init", "pet", def.Id, "pets", petList, "name", PetSettings.Name,
@@ -209,6 +207,9 @@ class PetHost : IDisposable
             }
             case "whatsNewSeen":                        // karşılama penceresi kapandı
                 if (!PetSettings.Welcomed) { PetSettings.Welcomed = true; SaveSoon(); }
+                break;
+            case "call":                                // ayar sayfasındaki Çağır düğmesi
+                Call();
                 break;
             case "pref":
                 object key;
@@ -279,7 +280,27 @@ class PetHost : IDisposable
             string cur = Json.Stringify(leftMap);
             if (cur != lastRemLeft) { lastRemLeft = cur; Post("t", "remLeft", "map", leftMap); }
         }
+        if (settingsOpen)                               // ayar sayfasında "şu an ne yapıyor" yazısı
+        {
+            string st = StateName();
+            if (st != lastState) { lastState = st; Post("t", "petState", "v", st); }
+        }
         if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; PetSettings.Save(); }
+    }
+
+    string StateName()
+    {
+        if (PetSettings.Hidden) return "hidden";
+        switch (win.Pet.State)
+        {
+            case PetState.Walk: case PetState.Run: case PetState.Trail: return "walking";
+            case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: return "resting";
+            case PetState.Sleep: return "sleeping";
+            case PetState.Groom: case PetState.Itch: case PetState.Shake: return "grooming";
+            case PetState.Purr: case PetState.Knead: return "purring";
+            case PetState.Held: return "held";
+            default: return "playing";
+        }
     }
 
     // Vakti gelen hatırlatma, kedi görünürken ve başka balon yokken söylenir

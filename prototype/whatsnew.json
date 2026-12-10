@@ -525,5 +525,30 @@
       "The Flowers / Alive switch has colorful icons",
       "The top bar fits on one line: the pause rule note moved to an (i) icon, and the FPS and update labels are shorter"
     ]
+  },
+  "0.3.3": {
+    "major": true,
+    "tr": [
+      "Tüm arayüz cam görünümlü: düğmeler, kaydırıcılar, anahtarlar, kartlar ve pencereler",
+      "Flowers ve Alive artık tek üst çubuğu paylaşıyor: sürüm, CPU/RAM/GPU ve Güncelle düğmesi her iki sekmede aynı",
+      "Güncelleme varsa düğmede sürüm numarası görünür; indirirken ilerleme düğmenin içinde dolar",
+      "Alive: seçili seçenek cam bir hapla kayarak değişir, boy değişince önizleme yumuşakça büyür/küçülür",
+      "Alive: kedinin şu an ne yaptığı yazıyor, \"Çağır\" düğmesiyle yanına gelir",
+      "Alive: hatırlatma yokken boş durum yazısı; Flowers: FPS ve Kalite Genel kartında Performans başlığı altında",
+      "Bir ayarı değiştirince kısa bir ✓ ile onay görürsün",
+      "Küçük pencerede Alive'ın cins kartları artık yana kayıp gizlenmez, alt satıra sarılır; pencere en az Alive sayfasını gösterecek boyda açılır",
+      "İpuçları (i simgeleri ve açıklamalar) cam balon olarak görünür"
+    ],
+    "en": [
+      "The whole interface is glass: buttons, sliders, switches, cards and dialogs",
+      "Flowers and Alive now share one top bar: version, CPU/RAM/GPU and the Update button are the same on both tabs",
+      "When an update is available the button shows the version; download progress fills inside the button",
+      "Alive: the selected option slides with a glass pill, and the preview grows/shrinks smoothly when you change the size",
+      "Alive: shows what your pet is doing right now, and a \"Call\" button brings it to you",
+      "Alive: an empty-state message when there are no reminders; Flowers: FPS and Quality moved to a Performance group in the General card",
+      "Changing a setting shows a brief ✓ confirmation",
+      "In a small window Alive's breed cards wrap to the next row instead of hiding off to the side, and the window opens at least tall enough for the Alive page",
+      "Tooltips (the i icons and hints) appear as glass bubbles"
+    ]
   }
 }
