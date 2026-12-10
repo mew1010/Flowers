@@ -499,5 +499,18 @@
       "The Alive tab has the cat's breed, size, activity and reminders (drink water, stand up, your own); call, put to sleep or hide the cat from the tray menu",
       "Your old Alive settings are imported automatically on first launch"
     ]
+  },
+  "0.3.1": {
+    "major": false,
+    "tr": [
+      "Alive sekmesinde güncelleme sırasında ilerleme yüzdesi görünür",
+      "Alive'ı ilk kullananlara hoş geldin penceresi gösterilir",
+      "İlk kurulumda Flowers Windows ile birlikte başlar (tepsiden ya da ayarlardan kapatılabilir)"
+    ],
+    "en": [
+      "The Alive tab shows update progress as a percentage",
+      "First-time Alive users get a welcome window",
+      "On first install Flowers starts with Windows (can be turned off from the tray or settings)"
+    ]
   }
 }

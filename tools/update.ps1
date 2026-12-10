@@ -20,12 +20,15 @@ function Start-Flowers { Start-Process $exe -WorkingDirectory $bin }   # zaten a
 try {
     Set-Location -LiteralPath $root
     $before = git rev-parse HEAD
-    $env:LC_ALL = 'C'   # git iletileri İngilizce kalsın: aşağıdaki neden eşleştirmesi buna bakar
-    # git hata satırlarını stderr'e yazar; PowerShell 5.1 bunu 'Stop' ile istisnaya çevirmesin
-    $ErrorActionPreference = 'Continue'
-    $out = (git pull --ff-only origin main 2>&1 | ForEach-Object { "$_" }) -join ' '
-    $code = $LASTEXITCODE
-    $ErrorActionPreference = 'Stop'
+    $env:LC_ALL = 'C'   # git iletileri İngilizce kalsın: aşağıdaki neden eşleştirmesi ve programdaki yüzde buna bakar
+    # git stderr'i doğrudan dosyaya yazar ("Receiving objects:  45%"); program yüzdeyi git çalışırken buradan okur
+    $gitErr = Join-Path $logDir 'update-progress.txt'
+    $p = Start-Process git -ArgumentList 'pull', '--ff-only', '--progress', 'origin', 'main' -WorkingDirectory $root -NoNewWindow -PassThru `
+        -RedirectStandardError $gitErr -RedirectStandardOutput (Join-Path $logDir 'update-git.txt')
+    $null = $p.Handle   # Windows PowerShell 5.1: çıkış kodu ancak tutamaç alınmışsa okunur
+    $p.WaitForExit()
+    $code = $p.ExitCode
+    $out = ((Get-Content -LiteralPath $gitErr -Encoding UTF8) -split "`r" | Where-Object { $_.Trim() -and $_ -notmatch '\d+%' }) -join ' '
     $env:LC_ALL = $null   # yeniden açılan programa geçmesin
     $pullFail = 0   # -Silent çıkış kodu, programdaki hata yazısını seçer: 2 yerel değişiklik, 3 indirilemedi
     if ($code -ne 0) {

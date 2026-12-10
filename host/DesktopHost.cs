@@ -17,6 +17,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
@@ -184,6 +185,7 @@ class HostContext : ApplicationContext
     string notifiedVersion;
     readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer();
     Process updateProc;
+    int updatePercent = -1;   // yalnız kurulurken; update.ps1'in yazdığı git ilerlemesinden (-1: bilinmiyor)
     const string VersionApiUrl = "https://api.github.com/repos/mew1010/Flowers/contents/tools/version.json?ref=main";
     const string VersionUrl = "https://raw.githubusercontent.com/mew1010/Flowers/main/tools/version.json";
     volatile bool checkReady;
@@ -424,6 +426,7 @@ class HostContext : ApplicationContext
     string UpdateStateMessage(string app)
     {
         var o = Json.Obj("t", "updateState", "version", updateVersion, "status", updateStatus, "error", updateError);
+        o["percent"] = updateStatus == "installing" && updatePercent >= 0 ? (object)updatePercent : null;
         if (app != null) o["app"] = app;
         return Json.Stringify(o);
     }
@@ -562,7 +565,8 @@ class HostContext : ApplicationContext
         }
         try
         {
-            updateStatus = "installing"; updateError = "";
+            try { File.Delete(ProgressFile); } catch { }   // önceki güncellemenin %100'ü görünmesin
+            updateStatus = "installing"; updateError = ""; updatePercent = 0;
             PostUpdateState();
             if (!quiet) Balloon(I18n.T("updateFound", "version", updateVersion));
             var psi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + script + "\" -Silent");
@@ -793,6 +797,35 @@ class HostContext : ApplicationContext
         if (ShowTrayMenu != null) ShowTrayMenu.Invoke(tray, null);
     }
 
+    // update.ps1'in yazdığı git stderr'i; git ilerlemeyi \r ile aynı satıra yazar
+    static readonly string ProgressFile = Path.Combine(Log.DataDir, "update-progress.txt");
+    static readonly Regex ProgressLine = new Regex(@"^(Receiving objects|Unpacking objects|Resolving deltas|Updating files):\s+(\d+)%");
+
+    // İndirme %0-90, delta çözme %90-98, dosyaların yazılması %98-100; bulunamazsa -1
+    static int ReadProgress()
+    {
+        try
+        {
+            using (var f = new FileStream(ProgressFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                var buf = new byte[Math.Min(f.Length, 1024)];
+                f.Seek(-buf.Length, SeekOrigin.End);
+                int n = f.Read(buf, 0, buf.Length);
+                string[] lines = Encoding.ASCII.GetString(buf, 0, n).Split('\r', '\n');
+                for (int i = lines.Length - 1; i >= 0; i--)
+                {
+                    Match m = ProgressLine.Match(lines[i]);
+                    if (!m.Success) continue;
+                    int p = Math.Min(int.Parse(m.Groups[2].Value), 100);
+                    string phase = m.Groups[1].Value;
+                    return phase == "Resolving deltas" ? 90 + p * 8 / 100 : phase == "Updating files" ? 98 + p * 2 / 100 : p * 90 / 100;
+                }
+            }
+        }
+        catch { }
+        return -1;
+    }
+
     void ShowWelcomeOnce(bool hotkeyOk)
     {
         try
@@ -800,6 +833,7 @@ class HostContext : ApplicationContext
             string flag = Path.Combine(Log.DataDir, "welcome.shown");
             if (File.Exists(flag)) return;
             Directory.CreateDirectory(Log.DataDir);
+            SetAutoStart(true);   // ilk kurulumda Windows ile başlar (sonra tepsiden ya da ayarlardan kapatılabilir)
             tray.ShowBalloonTip(10000, I18n.T("welcomeTitle"),
                 I18n.T("welcomeBody", "hotkey", hotkeyOk ? I18n.T("welcomeHotkey") : ""), ToolTipIcon.Info);
             File.WriteAllText(flag, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
@@ -1035,6 +1069,11 @@ class HostContext : ApplicationContext
         if (exitEvent.WaitOne(0)) { Exit(); return; }
         if (menuEvent.WaitOne(0)) ShowMenu();
         if (checkReady) { checkReady = false; FinishUpdateCheck(); }
+        if (updateProc != null && !updateProc.HasExited)
+        {
+            int p = ReadProgress();
+            if (p > updatePercent) { updatePercent = p; PostUpdateState(); }
+        }
         if (updateProc != null && updateProc.HasExited)
         {
             int exitCode = updateProc.ExitCode;

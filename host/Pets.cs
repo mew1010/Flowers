@@ -24,6 +24,7 @@ static class PetSettings
     public static bool Interact = true;                 // ekranla oynama: çizik, pati izi
     public static bool Quiet = true;                    // yazarken çalışılan pencerenin önünden çekilme
     public static bool Hidden;                          // canlı gizli (tepsi menüsü ya da ayar sayfası)
+    public static bool Welcomed = true;                 // karşılama penceresi gösterildi (ayar dosyası hiç yoksa false)
     public static string LastGreet = "";                // son selamlama (yyyy-MM-dd:m veya :n)
     public static readonly Reminders Reminders = new Reminders(DateTime.Now);
 
@@ -42,7 +43,7 @@ static class PetSettings
             {
                 string old = InstallProfile.Isolated ? "" : Path.Combine(Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Alive"), "settings.json");
-                if (old == "" || !File.Exists(old)) return;
+                if (old == "" || !File.Exists(old)) { Welcomed = false; return; }   // canlıyı ilk kez kullanıyor
                 path = old;
             }
             var root = Json.Parse(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
@@ -62,6 +63,7 @@ static class PetSettings
             if (root.TryGetValue("interact", out v) && v is bool) Interact = (bool)v;
             if (root.TryGetValue("quiet", out v) && v is bool) Quiet = (bool)v;
             if (root.TryGetValue("hidden", out v) && v is bool) Hidden = (bool)v;
+            if (root.TryGetValue("welcomed", out v) && v is bool) Welcomed = (bool)v;
             if (root.TryGetValue("lastGreet", out v) && v is string) LastGreet = (string)v;
             if (root.TryGetValue("reminders", out v)) Reminders.Apply(v, DateTime.Now);
             Log.Write("Canlı ayarları okundu: " + Coat + ", " + Size + ", " + Activity);
@@ -77,7 +79,7 @@ static class PetSettings
             string tmp = FilePath + ".tmp";               // önce geçici dosya: yarıda kesilen yazma ayarları bozmasın
             File.WriteAllText(tmp, Json.Stringify(Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "kitten", Kitten,
                 "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden,
-                "lastGreet", LastGreet, "reminders", Reminders.Data(true))), new UTF8Encoding(false));
+                "welcomed", Welcomed, "lastGreet", LastGreet, "reminders", Reminders.Data(true))), new UTF8Encoding(false));
             if (File.Exists(FilePath)) File.Replace(tmp, FilePath, null); else File.Move(tmp, FilePath);
         }
         catch (Exception ex) { Log.Write("Canlı ayarları kaydedilemedi: " + ex.Message); }
@@ -198,13 +200,16 @@ class PetHost : IDisposable
                 var init = Json.Obj("t", "init", "pet", def.Id, "pets", petList, "name", PetSettings.Name,
                     "coat", def.Coats.Contains(PetSettings.Coat) ? PetSettings.Coat : def.Coats[0], "coats", def.Coats, "kitten", PetSettings.Kitten,
                     "size", PetSettings.Size, "activity", PetSettings.Activity, "windows", PetSettings.Windows, "interact", PetSettings.Interact,
-                    "quiet", PetSettings.Quiet, "show", !PetSettings.Hidden, "whatsNew", null, "welcome", false,
+                    "quiet", PetSettings.Quiet, "show", !PetSettings.Hidden, "whatsNew", null, "welcome", !PetSettings.Welcomed,
                     "reminders", PetSettings.Reminders.Data(false, DateTime.Now), "intervals", Reminders.Intervals);
                 foreach (var kv in common) init[kv.Key] = kv.Value;
                 init["app"] = "alive";
                 send(Json.Stringify(init));
                 break;
             }
+            case "whatsNewSeen":                        // karşılama penceresi kapandı
+                if (!PetSettings.Welcomed) { PetSettings.Welcomed = true; SaveSoon(); }
+                break;
             case "pref":
                 object key;
                 if (m.TryGetValue("key", out key)) SetPref(key as string, v);
