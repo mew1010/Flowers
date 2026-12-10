@@ -578,5 +578,14 @@
       "The tray menu is simpler: only Update, Settings, Start with Windows and Exit remain",
       "Fixed the settings card sliding sideways when opening the Screen list on multi-monitor setups"
     ]
+  },
+  "0.3.6": {
+    "major": false,
+    "tr": [
+      "Alive önizlemesinde kedi bazen görünmüyordu: görsel bir kez yüklenemezse ya da bir karede hata olursa önizleme artık kendini toparlıyor"
+    ],
+    "en": [
+      "The Alive preview could sometimes show no cat: if the image fails to load once or a frame errors, the preview now recovers by itself"
+    ]
   }
 }

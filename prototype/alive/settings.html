@@ -13,7 +13,7 @@
   - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /alive/settings.html)
   - Ana programla iletiler (JSON metni):
       gönderilen: hello / pref {key,v} (pet, name, coat, kitten, size, activity, windows, interact, quiet, monitor, show, lang, autostart)
-                  / reminders {list} (bütün liste, her değişiklikte) / whatsNewSeen
+                  / reminders {list} (bütün liste, her değişiklikte) / whatsNewSeen / log {v} (sayfa hatası, günlüğe yazılır)
       alınan: init {pet,pets,name,coat,coats,kitten,size,activity,windows,interact,quiet,monitors,monitor,show,lang,langEff,autostart,isolated,version,whatsNew,welcome,reminders,intervals}
               / reminders {list} (balondaki cevaptan sonra; bir kezlik olan kapanmış olabilir)
               / remLeft {map} (aralıklı hatırlatmalarda id: kalan dk, -1 = kapalı)
@@ -309,6 +309,10 @@ const host = query.has('relay')
       addEventListener: (type, fn) => addEventListener('message', e => { if (e.source === parent && e.data && typeof e.data.host === 'string') fn({ data: e.data.host }); }) }
   : window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
+// Sayfadaki betik ve görsel hataları ana programın günlüğüne düşer (yalnız ilk birkaçı), "kedi görünmüyor" gibi durumlar incelenebilsin
+let logged = 0;
+const logErr = v => { if (logged++ < 8) send({ t: 'log', v }); };
+addEventListener('error', e => logErr(e.message + ' ' + e.filename + ':' + e.lineno));
 const state = { pet: 'cat', pets: [], monitors: [], monitor: '', name: '', coat: 'mainecoon', coats: [], kitten: false, size: 158, activity: 'playful', windows: true, interact: true, quiet: true,
   lang: 'auto', autostart: false, version: '', updateStatus: '', updateVersion: '', updateError: '', reminders: [], intervals: [20, 30, 45, 60, 90, 120, 180, 240] };
 
@@ -347,6 +351,7 @@ function sheet(def, name) {
   if (!img) {
     img = def.images[name] = new Image();
     img.onload = () => { if (!def.thumbs) drawThumbs(); };
+    img.onerror = () => { logErr('görsel yüklenemedi ' + img.src); setTimeout(() => { if (def.images[name] === img) delete def.images[name]; }, 1500); };   // yüklenemediyse bir süre sonra yeniden denenir (bozuk Image önbellekte kalmaz)
     img.src = 'pets/' + def.id + '/' + name + '.png';
   }
   return img.complete && img.naturalWidth ? img : null;
@@ -354,7 +359,7 @@ function sheet(def, name) {
 // Bir kareyi tuvale çizer; x, y ayakların yeri (CSS px), h hücre boyu
 function drawFrame(ctx, def, anim, i, x, y, h, dir, coat = state.coat, kitten = state.kitten) {
   if (!def.coats.includes(coat)) coat = def.coats[0];
-  const a = def.anims[anim], cell = def.cell, img = sheet(def, coat + (kitten && def.kitten ? '-kitten' : ''));
+  const a = def.anims[anim] || def.anims.stand, cell = def.cell, img = sheet(def, coat + (kitten && def.kitten ? '-kitten' : ''));
   if (!img) return;
   const k = h / def.logical;
   ctx.save();
@@ -400,6 +405,7 @@ function drawStageMarks(ctx) {
   }
 }
 function tick(now) {
+  requestAnimationFrame(tick);   // önce istenir: bir karedeki hata önizleme döngüsünü kalıcı durdurmasın
   const cv = $('stage'), def = defs[state.pet];
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
@@ -431,7 +437,6 @@ function tick(now) {
       else { scene.step = (scene.step + 1) % SCRIPT.length; if (Math.random() < .5) scene.dir = -scene.dir; }
     }
   }
-  requestAnimationFrame(tick);
 }
 $('stage').onclick = () => {
   const def = defs[state.pet], purr = def && def.anims.purr;

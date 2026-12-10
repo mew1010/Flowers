@@ -108,6 +108,7 @@ class PetHost : IDisposable
     DateTime saveDue = DateTime.MaxValue, nextRemLeft, lastRemind = DateTime.Now;
     readonly DateTime startedAt = DateTime.Now;
     string lastRemLeft = "", lastState = "";
+    int logLines;
 
     public PetHost(string petsDir, Func<bool> hostHidden, Func<bool> newsOpen, Action<string> send)
     {
@@ -185,6 +186,9 @@ class PetHost : IDisposable
                 send(Json.Stringify(init));
                 break;
             }
+            case "log":                                 // sayfadaki hata (en çok 8 kez, kısaltılır)
+                if (v is string && logLines++ < 8) Log.Write("Alive sayfası: " + ((string)v).Substring(0, Math.Min(((string)v).Length, 300)));
+                break;
             case "whatsNewSeen":                        // karşılama penceresi kapandı
                 if (!PetSettings.Welcomed) { PetSettings.Welcomed = true; SaveSoon(); }
                 break;
