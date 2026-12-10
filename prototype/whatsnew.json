@@ -512,5 +512,18 @@
       "First-time Alive users get a welcome window",
       "On first install Flowers starts with Windows (can be turned off from the tray or settings)"
     ]
+  },
+  "0.3.2": {
+    "major": false,
+    "tr": [
+      "Uygulamanın adı \"Alive in Flowers\" oldu ve yeni bir simgesi var: çiçeğin ortasında kedi",
+      "Flowers / Alive anahtarının simgeleri artık renkli",
+      "Üst çubuk tek satırda: durma kuralı notu (i) simgesine taşındı, FPS ve Güncelleme düğmeleri kısaldı"
+    ],
+    "en": [
+      "The app is now called \"Alive in Flowers\" and has a new icon: a cat in the middle of a flower",
+      "The Flowers / Alive switch has colorful icons",
+      "The top bar fits on one line: the pause rule note moved to an (i) icon, and the FPS and update labels are shorter"
+    ]
   }
 }

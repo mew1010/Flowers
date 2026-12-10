@@ -257,7 +257,7 @@ class HostContext : ApplicationContext
 
         tray = new NotifyIcon();
         tray.Icon = AppIcon.Create();
-        tray.Text = "Flowers";
+        tray.Text = "Alive in Flowers";
         var menu = new ContextMenuStrip();
         menu.Items.AddRange(new ToolStripItem[] { updateItem, new ToolStripSeparator(), settingsItem, pauseItem, muteItem });
         if (pet != null)

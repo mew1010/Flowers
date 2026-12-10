@@ -17,8 +17,8 @@ class SettingsForm : Form
     {
         this.pageDir = pageDir;
         this.host = host;
-        Text = "Flowers";
-        AccessibleName = "Flowers";
+        Text = "Alive in Flowers";
+        AccessibleName = "Alive in Flowers";
         ShowIcon = true;
         Icon = AppIcon.Create();
         StartPosition = FormStartPosition.CenterScreen;

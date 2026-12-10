@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flowers</title>
+<title>Alive in Flowers</title>
 <!--
   Ayar penceresinin kabuğu: Flowers (settings.html) ve Alive (alive/settings.html) ayar sayfaları iki iframe'dir; başlıktaki cam anahtar birini gösterir.
   - Ana program (host/Flowers.exe) bu sayfayı WebView2 içinde açar. İframe'ler ?embedded=1&relay=1 ile yüklenir ve ana programla bu sayfa üzerinden konuşur;
@@ -40,7 +40,9 @@
   #sw button[aria-pressed="true"] { color: #fff; }
   #sw button:hover { color: #fff; }
   #sw button:focus-visible { outline: 2px solid #a9c0d4; outline-offset: 2px; }
-  #sw svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; }
+  #sw svg { width: 24px; height: 24px; flex: none; filter: saturate(.55) brightness(.9); transition: filter .3s, transform .4s cubic-bezier(.3, 1.6, .5, 1); }   /* renkli simge; seçili değilken soluk */
+  #sw button[aria-pressed="true"] svg, #sw button:hover svg { filter: none; }
+  #sw button[aria-pressed="true"] svg { transform: scale(1.12) rotate(-6deg); }
   @media (prefers-reduced-motion: reduce) { iframe, #thumb, :root { transition: none; } }
 </style>
 </head>
@@ -49,8 +51,8 @@
 <iframe id="alive" title="Alive"></iframe>
 <div id="sw" role="group" aria-label="Flowers / Alive">
   <span id="thumb" aria-hidden="true"></span>
-  <button type="button" id="bFlowers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6.5" r="3"/><circle cx="17.2" cy="10.3" r="3"/><circle cx="15.2" cy="16.4" r="3"/><circle cx="8.8" cy="16.4" r="3"/><circle cx="6.8" cy="10.3" r="3"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>Flowers</button>
-  <button type="button" id="bAlive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="16.2" rx="4.6" ry="3.6"/><circle cx="6" cy="11.2" r="1.9"/><circle cx="9.6" cy="7.2" r="1.9"/><circle cx="14.4" cy="7.2" r="1.9"/><circle cx="18" cy="11.2" r="1.9"/></svg>Alive</button>
+  <button type="button" id="bFlowers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="gFl" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#ffc2dc"/><stop offset="1" stop-color="#ff5d9e"/></radialGradient><radialGradient id="gFc" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#ffb81f"/></radialGradient></defs><g fill="url(#gFl)" stroke="#d93a7d" stroke-width=".6"><circle cx="12" cy="6.2" r="3.9"/><circle cx="17.9" cy="10.5" r="3.9"/><circle cx="15.7" cy="17.4" r="3.9"/><circle cx="8.3" cy="17.4" r="3.9"/><circle cx="6.1" cy="10.5" r="3.9"/></g><circle cx="12" cy="12.2" r="3.2" fill="url(#gFc)" stroke="#e08a00" stroke-width=".6"/></svg>Flowers</button>
+  <button type="button" id="bAlive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gCt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbe6b"/><stop offset="1" stop-color="#f58a2a"/></linearGradient></defs><g fill="url(#gCt)" stroke="#b85a10" stroke-width=".7" stroke-linejoin="round"><path d="M3.6 2.8 10 7.4 4 12.6Z"/><path d="M20.4 2.8 14 7.4 20 12.6Z"/><ellipse cx="12" cy="14" rx="9" ry="7.9"/></g><path d="M5.3 5.6 8.4 7.9 5.4 10.4ZM18.7 5.6 15.6 7.9 18.6 10.4Z" fill="#ffb3c4"/><path d="M12 7.6v2.4M9.6 8.2l.5 1.8M14.4 8.2l-.5 1.8" stroke="#c4601a" stroke-width=".9" stroke-linecap="round"/><ellipse cx="12" cy="17.4" rx="3.9" ry="2.8" fill="#fff0d6"/><g fill="#2b1708"><ellipse cx="8.3" cy="13.2" rx="1.35" ry="1.8"/><ellipse cx="15.7" cy="13.2" rx="1.35" ry="1.8"/></g><g fill="#fff"><circle cx="8.8" cy="12.5" r=".5"/><circle cx="16.2" cy="12.5" r=".5"/></g><path d="M10.9 15.9h2.2l-1.1 1.3Z" fill="#ff6f8d"/><path d="M12 17.2v.9M12 18.1c-.6.7-1.4.7-2 .2M12 18.1c.6.7 1.4.7 2 .2" fill="none" stroke="#7a3d12" stroke-width=".6" stroke-linecap="round"/></svg>Alive</button>
 </div>
 <script>
 'use strict';
