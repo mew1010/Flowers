@@ -94,6 +94,10 @@
     "updatePercent": "%{n}",
     "statsTitlePet": "Kedinin şu an kullandığı kaynaklar (bu ayar penceresi hariç). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
     "statsHighPet": "Kullanım yüksek: hareketliliği ya da boyu düşürün",
+    "panicTitle": "Acil durdur: duvar kâğıdı, Alive ve Aura hemen durur (görüntülü görüşme, sunum vb. için)",
+    "panicOnTitle": "Her şey durduruldu. Devam ettirmek için tıkla",
+    "panicOn": "Flowers, Alive ve Aura durduruldu",
+    "panicOff": "Devam ediyor",
     "statsTitleAura": "Aura efektlerinin şu an kullandığı kaynaklar (Alive'ın payı dahil; bu ayar penceresi ve duvar kâğıdı hariç). İşlemci ve ekran kartı yüzde, bellek MB olarak gösterilir.",
     "statsHighAura": "Yüksek kullanım: şiddeti azaltın ya da daha hafif bir efekt seçin",
     "sidePerf": "Performans"

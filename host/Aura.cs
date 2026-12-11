@@ -90,6 +90,8 @@ class AuraHost : IDisposable
         nextCheck = DateTime.MinValue;
     }
 
+    public void Refresh() { nextCheck = DateTime.MinValue; }                 // bir sonraki Tick duraklatma durumunu hemen yeniden okur
+
     public void ScreensChanged()
     {
         Post("t", "monitors", "monitors", Settings.MonitorList(), "monitor", AuraSettings.Monitor);
@@ -199,6 +201,13 @@ sealed class AuraWindow : Form
     }
     protected override bool ShowWithoutActivation { get { return true; } }
 
+    // Fare hiçbir zaman bu pencereye "değmez": isabet sınaması her zaman altındaki pencereye geçer (imleç ve tıklamalar etkilenmez)
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0084 /* WM_NCHITTEST */) { m.Result = (IntPtr)(-1) /* HTTRANSPARENT */; return; }
+        base.WndProc(ref m);
+    }
+
     // Tam ekran bir uygulama öndeyken (oyun, video): gizlenir, zamanlayıcı durur
     public bool Paused
     {
@@ -281,7 +290,7 @@ sealed class AuraWindow : Form
         if (++raiseTick >= 60)                          // iki saniyede bir: başka üstte-duran pencerelerin altında kalmasın
         {
             raiseTick = 0;
-            Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            Native.RaiseTopmost(Handle);
         }
     }
 

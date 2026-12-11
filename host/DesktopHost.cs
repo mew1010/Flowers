@@ -181,6 +181,7 @@ class HostContext : ApplicationContext
     SettingsForm settingsWin;
     DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue;
     bool manualPause, exiting, planned;
+    bool panic;                                             // acil durdurma: duvar kâğıdı, Alive ve Aura birlikte durur (kaydedilmez)
     string autoStartSw;
     string updateVersion, updateStatus = "", updateError = "";
     bool updateAuto, updateQuiet, updateBusy;
@@ -245,11 +246,11 @@ class HostContext : ApplicationContext
 
         try
         {
-            pet = new PetHost(Path.Combine(pageDir, @"alive\pets"), delegate { return hotkey.Locked || hotkey.DisplayOff; },
+            pet = new PetHost(Path.Combine(pageDir, @"alive\pets"), delegate { return hotkey.Locked || hotkey.DisplayOff || panic; },
                 delegate { return whatsNew != null; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); });
         }
         catch (Exception ex) { Log.Write("Canlı başlatılamadı: " + ex); }
-        try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); },
+        try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff || panic; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); },
             pet == null ? (AuraWindow.CatProbe)null : pet.CatFeet); }
         catch (Exception ex) { Log.Write("Aura başlatılamadı: " + ex); }
 
@@ -324,6 +325,16 @@ class HostContext : ApplicationContext
     {
         manualPause = on;
         if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "paused", "v", on)));
+    }
+
+    // Acil durdurma: Alive ve Aura hemen gizlenir, duvar kâğıdı yarım saniye içinde durur (WallpaperForm.PollForeground)
+    void SetPanic(bool on)
+    {
+        if (panic == on) return;
+        panic = on;
+        Log.Write(on ? "Acil durdurma: hepsi durdu" : "Acil durdurma kalktı");
+        if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "panic", "v", on)));
+        if (aura != null) { aura.Refresh(); aura.Tick(settingsWin != null); }
     }
 
     void PrepareWhatsNew()
@@ -658,7 +669,7 @@ class HostContext : ApplicationContext
                     "shade", Settings.Shade, "duck", Settings.Duck, "interact", Settings.Interact, "favs", Settings.Favs,
                     "cachedVideos", Videos.CachedFiles(),
                     "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
-                    "paused", manualPause, "version", CurrentVersion(), "whatsNew", whatsNew)));
+                    "paused", manualPause, "panic", panic, "version", CurrentVersion(), "whatsNew", whatsNew)));
                 settingsWin.Post(Settings.SlowMsg());
                 if (updateStatus != "") PostUpdateState();
                 WallpaperForm main = MainForm;
@@ -726,6 +737,12 @@ class HostContext : ApplicationContext
                     Settings.SetFavs((System.Collections.IEnumerable)v);
                     SaveSoon();
                 }
+                break;
+            }
+            case "panic":
+            {
+                object v;
+                if (m.TryGetValue("v", out v) && v is int) SetPanic((int)v == 1);
                 break;
             }
             case "pause":
@@ -980,7 +997,7 @@ class HostContext : ApplicationContext
             bool silent = i > 0;
             var f = new WallpaperForm(pageDir, page, screens[i], bg, silent);
             f.SettingsJson = delegate { return SettingsMessage(f); };
-            f.HostPause = delegate { return manualPause ? "elle" : hotkey.Locked ? "oturum kilitli" : hotkey.DisplayOff ? "ekran kapalı" : null; };
+            f.HostPause = delegate { return panic ? "acil durdurma" : manualPause ? "elle" : hotkey.Locked ? "oturum kilitli" : hotkey.DisplayOff ? "ekran kapalı" : null; };
             if (!silent)
             {
                 f.IconsChanged += delegate(string json) { if (settingsWin != null) settingsWin.Post(json); };

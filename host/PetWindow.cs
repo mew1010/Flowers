@@ -377,7 +377,7 @@ class PetWindow : Form
         if (++topmostTick >= 60)
         {
             topmostTick = 0;
-            Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            Native.RaiseTopmost(Handle);
             if (bubble != null) bubble.RaiseTopmost();
         }
     }

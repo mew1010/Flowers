@@ -88,7 +88,7 @@ class BubbleWindow : Form
 
     public void RaiseTopmost()
     {
-        if (Visible) Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        if (Visible) Native.RaiseTopmost(Handle);
     }
 
     // Kuyruğun ucu (x, y) kedinin başının üstüne gelir; balon ekrandan taşmaz

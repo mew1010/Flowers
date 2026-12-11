@@ -62,6 +62,21 @@ static class Native
     [DllImport("user32.dll")] public static extern IntPtr SetParent(IntPtr child, IntPtr parent);
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int index, int value);
+    // Üstte-duran penceremizi yeniden en üste alır, ama yalnız başka bir programın üstte-duran penceresi önüne geçtiyse (ya da kendi bayrağı kaybolduysa).
+    // Boşuna z sırası değişimi, fare imlecinin altındaki pencerenin imleci yeniden sormasına yol açar: imleç ok/el/tıklama arasında titrer
+    public static void RaiseTopmost(IntPtr h)
+    {
+        bool need = (GetWindowLong(h, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
+        uint own, pid;
+        GetWindowThreadProcessId(h, out own);
+        for (IntPtr w = GetWindow(h, 3 /* GW_HWNDPREV */); !need && w != IntPtr.Zero; w = GetWindow(w, 3))
+        {
+            if (!IsWindowVisible(w) || (GetWindowLong(w, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0) continue;
+            GetWindowThreadProcessId(w, out pid);
+            need = pid != own;
+        }
+        if (need) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);

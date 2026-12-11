@@ -642,5 +642,16 @@
       "Aura: changing the level no longer covers the ground at once; particles build up and thin out gradually from the top",
       "Aura: snowflakes, leaves and raindrops are smoother, with a much less pixelated look"
     ]
+  },
+  "0.4.5": {
+    "major": false,
+    "tr": [
+      "Yeni acil durdurma düğmesi (CPU/GPU göstergesinin solunda): duvar kâğıdı, Alive ve Aura'yı tek tıkla durdurur, yine tıklayınca devam ettirir",
+      "Fare imlecinin anlık değişmesi (ok, el, tıklama) için düzeltme: üstte duran pencereler artık gereksiz yere yeniden öne alınmıyor, Aura fareye hiç değmiyor"
+    ],
+    "en": [
+      "New emergency stop button (left of the CPU/GPU readout): pauses the wallpaper, Alive and Aura with one click, and resumes on the next",
+      "Fix for the mouse pointer briefly flickering (arrow, hand, click): topmost windows are no longer re-raised needlessly, and Aura never intercepts the mouse"
+    ]
   }
 }

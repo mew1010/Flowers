@@ -12,6 +12,7 @@
     tarayıcıda (node prototype/serve.mjs, /app.html) yalnız ?embedded=1 verilir, sayfalar kendi sahte verileriyle çalışır
   - Sayfadan ana programa: iframe parent.postMessage({app, m}) gönderir, kabuk m metnini aynen iletir (Alive'ınkine "app":"alive", Aura'nınkine "app":"aura" eklenir)
   - Ana programdan sayfaya: "app":"alive" taşıyan ileti Alive, "app":"aura" taşıyan Aura iframe'ine, gerisi Flowers iframe'ine gider ({host: metin})
+  - Acil durdurma düğmesi (CPU/GPU göstergesinin solunda): Flowers, Alive ve Aura'yı birlikte durdurur. Ana programa {"t":"panic","v":0|1} gider; ana programdan {"t":"panic","v":bool} gelir (init'te de "panic"). Kaydedilmez: program yeniden başlayınca her şey çalışır
   - Ana programa giden: {"t":"updateCheck"} / {"t":"updateProgram"} ve {"t":"fitOff"} (Alive ve Aura sekmeleri: pencere oranı serbest). Flowers iframe'ine giden: {refit:true} (Flowers'a dönüş: oran yeniden istenir)
   - Seçili sekme localStorage'da tutulur; görünmeyen iframe display:none olur (önizleme animasyonları durur), Alive ve Aura iframe'leri ilk gösterildiklerinde yüklenir
   - Kaynak kullanımı: Alive ve Aura aynı süreçte çalışır, ana programın ("app":"alive" taşıyan) ölçümü ikisinde de gösterilir
@@ -60,6 +61,9 @@
   #ver:empty { display: none; }
   #bar .spacer { flex: 1; pointer-events: none; }
   button:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
+  .panic { padding: 5px 9px; display: inline-flex; align-items: center; color: #ff8a8a; }
+  .panic svg { width: 16px; height: 16px; display: block; }
+  .panic[aria-pressed="true"] { background: #d83b3b; color: #fff; animation: lgPulse 2.4s ease-in-out infinite; }
   .update-pop::backdrop { background: rgba(5, 12, 22, .45); }
   .update-pop { margin: auto; }
 </style>
@@ -78,6 +82,7 @@
 </div>
   <span class="beta">beta</span><button type="button" id="ver"></button>
   <span class="spacer"></span>
+  <button type="button" class="ghost-btn panic" id="panic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg></button>
   <div class="stats" id="stats" title="">
     <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>
   </div>
@@ -188,6 +193,7 @@ async function setLang(code) {
 function showTexts() {
   $('ver').textContent = appVersion ? 'v' + appVersion : '';
   $('ver').title = t('whatsNewHistoryTitle');
+  showPanic();
   $('updateClose').textContent = t('close');
   $('histOk').textContent = t('gotIt');
   showUpdate(); showStats();
@@ -276,14 +282,25 @@ $('ver').onclick = async () => {
   } catch (e) { }
 };
 
+let panicOn = false;
+function showPanic() {
+  const b = $('panic');
+  b.setAttribute('aria-pressed', String(panicOn));
+  b.title = b.ariaLabel = t(panicOn ? 'panicOnTitle' : 'panicTitle');
+}
+$('panic').addEventListener('click', () => { send({ t: 'panic', v: +!panicOn }); if (!host) setPanic(!panicOn); });
+function setPanic(on) { if (on === panicOn) return; panicOn = on; showPanic(); toast(t(on ? 'panicOn' : 'panicOff')); }
+
 // Ana programdan gelen iletilerden kabuğu ilgilendirenler (sayfalara da aynen iletilir)
 function onHost(m) {
   if (!m) return;
   const own = m.app !== 'alive' && m.app !== 'aura';   // Flowers iletileri uygulamanın geneli için geçerlidir
   if ((m.t === 'init' || m.t === 'lang') && own) {
     if (m.t === 'init' && m.version) appVersion = String(m.version);
+    if (m.t === 'init') { panicOn = !!m.panic; showPanic(); }
     setLang(m.t === 'init' ? m.langEff : m.eff);
   }
+  else if (m.t === 'panic' && own) setPanic(!!m.v);
   else if (m.t === 'stats') { if (own) stats.flowers = m; else stats.alive = stats.aura = m; showStats(); }   // Alive ve Aura aynı süreçte: ölçüm ortak
   else if (m.t === 'updateState' && own) onUpdateState(m);
 }
