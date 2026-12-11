@@ -629,5 +629,18 @@
     "en": [
       "Aura: precipitation is 30% slower; fallen flakes and leaves now stay put and sit right on the taskbar edge"
     ]
+  },
+  "0.4.4": {
+    "major": false,
+    "tr": [
+      "Aura: kar, yağmur ve yapraklar kiraz çiçeği kadar yavaş yağıyor, tüm yağışlar biraz daha yavaşladı",
+      "Aura: seviye değişince yerler bir anda dolmuyor; parçacıklar tepeden başlayarak yavaşça çoğalıyor ve azalıyor",
+      "Aura: kar taneleri, yapraklar ve damlalar yumuşatıldı; piksel görünümü azaldı"
+    ],
+    "en": [
+      "Aura: snow, rain and leaves now fall as gently as cherry blossoms, and all precipitation is a little slower",
+      "Aura: changing the level no longer covers the ground at once; particles build up and thin out gradually from the top",
+      "Aura: snowflakes, leaves and raindrops are smoother, with a much less pixelated look"
+    ]
   }
 }

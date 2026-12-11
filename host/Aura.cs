@@ -172,7 +172,8 @@ sealed class AuraWindow : Form
     int level = 2, scale = 3, bw, bh, frame, raiseTick;
     Rectangle bounds;
     IntPtr dc, bmp, bits, oldBmp;
-    int[] row;
+    int[] pix;                                          // büyütülmüş kare (bw x bh)
+    readonly AuraUpscaler up = new AuraUpscaler();
     bool paused;
     public delegate bool CatProbe(out double x, out double y, out bool moving);
     public CatProbe Cat;
@@ -225,7 +226,7 @@ sealed class AuraWindow : Form
             int lw = Math.Max(1, b.Width / scale), lh = Math.Max(1, b.Height / scale);
             bw = lw * scale; bh = lh * scale;
             canvas = new AuraCanvas(lw, lh);
-            row = new int[bw];
+            pix = new int[bw * bh];
             FreeBitmap();
             var bmi = new Native.BITMAPINFOHEADER { biSize = 40, biWidth = bw, biHeight = -bh, biPlanes = 1, biBitCount = 32 };
             IntPtr screenDc = Native.GetDC(IntPtr.Zero);
@@ -268,20 +269,8 @@ sealed class AuraWindow : Form
         ProbeCat();
         fx.Draw(canvas, clock.Elapsed.TotalSeconds, level, frame++);
         if (fx.Outlined) canvas.Edge(0x10203a, 0.5);
-        // tuval kendi boyunun "scale" katına, en yakın komşuyla büyütülür: her satır bir kez hazırlanır, scale kez yazılır
-        int w = canvas.W, h = canvas.H, s = scale;
-        int[] src = canvas.Buf;
-        for (int y = 0; y < h; y++)
-        {
-            int o = y * w;
-            for (int x = 0, d = 0; x < w; x++)
-            {
-                int p = src[o + x];
-                for (int k = 0; k < s; k++) row[d++] = p;
-            }
-            for (int k = 0; k < s; k++)
-                Marshal.Copy(row, 0, new IntPtr(bits.ToInt64() + ((long)(y * s + k) * bw) * 4), bw);
-        }
+        up.Run(canvas, scale, pix, fx.Smooth);
+        Marshal.Copy(pix, 0, bits, pix.Length);
         var dst = new Native.POINT(bounds.Left, bounds.Top);
         var size = new Native.SIZE(bw, bh);
         var from = new Native.POINT(0, 0);

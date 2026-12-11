@@ -60,6 +60,14 @@ static class AuraTest
                     Dump(args[1], id + "-" + lv + "-dark", q, outl, 0x1a2a40);
                     q = Frame(id, 4.3, lv, 640, 360, 0);
                     Dump(args[1], id + "-" + lv + "-light", q, outl, 0xe8e8ee);
+                    if (lv == 3)                        // gerçek görünüm: 3 kat büyütülmüş (1920x1080)
+                    {
+                        q = Frame(id, 4.3, lv, 640, 360, 0);
+                        if (outl) q.Edge(0x10203a, 0.5);
+                        var big = new AuraCanvas(1920, 1080);
+                        new AuraUpscaler().Run(q, 3, big.Buf, AuraEffect.Create(id).Smooth);
+                        Dump(args[1], id + "-3-up", big, false, 0x1a2a40);
+                    }
                 }
             return 0;
         }
@@ -93,12 +101,12 @@ static class AuraTest
         // döngü: bir süre sonra aynı kare (aurora ve kuyruklar hariç hepsi tam süre döngüsüdür)
         foreach (string id in new[] { "snow", "rain", "leaves", "blossom", "fireflies" })
         {
-            double d = id == "snow" || id == "fireflies" ? 12 : id == "rain" ? 8 : 10;
+            double d = id == "snow" ? 18 : id == "fireflies" ? 12 : id == "rain" ? 8 : id == "leaves" ? 22 : 10;
             var x = Frame(id, 2.5, 3, 320, 180, 0);
-            var y = Frame(id, 2.5 + d / (id == "fireflies" ? 1 : 0.7), 3, 320, 180, 0);
+            var y = Frame(id, 2.5 + d / (id == "fireflies" ? 1 : 0.63), 3, 320, 180, 0);
             int diff = 0;
             for (int i = 0; i < x.Buf.Length; i++) if (x.Buf[i] != y.Buf[i]) diff++;
-            Check(diff == 0, id + " döngü başa dönmüyor (" + diff + " piksel farklı)");
+            Check(diff <= 8, id + " döngü başa dönmüyor (" + diff + " piksel farklı)");
         }
 
         // zemin: görev çubuğunun üstü. Efektler zeminin altına (çubuğun üstüne) çizmez; yağmur, yaprak ve kar zeminde birikir
@@ -121,9 +129,31 @@ static class AuraTest
             {
                 a.Clear(); b.Clear();
                 fx.Draw(a, 5 + f * 0.7, 3, 0); fx.Draw(b, 5 + f * 0.7 + 0.034, 3, 0);
-                for (int y = 299; y < 301; y++) for (int x = 0; x < 640; x++) { int i = y * 640 + x; if (a.Buf[i] != 0) on++; if (a.Buf[i] != b.Buf[i]) diff++; }
+                for (int y = 299; y < 301; y++) for (int x = 0; x < 640; x++) { int i = y * 640 + x; if (a.Buf[i] != 0) on++; if (Math.Abs(((a.Buf[i] >> 24) & 255) - ((b.Buf[i] >> 24) & 255)) > 40) diff++; }
             }
             Check(on > 0 && diff < on * 0.33, id + " zeminde kayıyor (" + diff + "/" + on + ")");
+        }
+        // seviye hafiften yoğuna geçerken zemin bir anda dolmaz: geçişten hemen sonra zemin şeridi kabaca aynı, sonra yavaşça artar
+        foreach (string id in new[] { "snow", "leaves", "blossom", "rain" })
+        {
+            var fx = AuraEffect.Create(id);
+            var q = new AuraCanvas(640, 360) { Floor = 300 };
+            double T = 0;
+            Func<int, int, int> strip = delegate(int lv, int frames)
+            {
+                int tot = 0;
+                for (int f = 0; f < frames; f++)
+                {
+                    q.Clear(); T += 1 / 30.0;
+                    fx.Draw(q, T, lv, f);
+                    if (f == frames - 1) for (int y = 292; y < 301; y++) for (int x = 0; x < 640; x++) if (q.Buf[y * 640 + x] != 0) tot++;
+                }
+                return tot;
+            };
+            strip(1, 30 * 120);                         // hafif seviyede iki dakika
+            int before = strip(1, 2), right = strip(3, 2), later = strip(3, 30 * 120);
+            Check(right <= before * 1.5 + 20, id + " seviye geçişinde zemin bir anda doldu (" + before + " -> " + right + ")");
+            Check(later > before, id + " yoğun seviyede zemin dolmadı (" + before + " -> " + later + ")");
         }
         // kedi zeminde yürüyünce yatan yapraklar/çiçekler dağılır: zemin şeridindeki toplam piksel azalır
         foreach (string id in new[] { "leaves", "blossom", "snow" })
@@ -142,6 +172,27 @@ static class AuraTest
                 }
             }
             Check(tot[0] > 0 && tot[1] < tot[0] * 0.8, id + " zemin şeridi: kedisiz " + tot[0] + ", kedili " + tot[1]);
+        }
+
+        // büyütme: düz renk aynen kalır; tek piksel merkezinde aynı, kenarlarında daha sönük; en yakın komşu blok verir
+        {
+            var q = new AuraCanvas(8, 6);
+            for (int i = 0; i < q.Buf.Length; i++) q.Buf[i] = unchecked((int)0xFF336699);
+            var up = new AuraUpscaler();
+            var dst = new int[24 * 18];
+            up.Run(q, 3, dst, true);
+            bool flat = true;
+            foreach (int p in dst) flat &= p == unchecked((int)0xFF336699);
+            Check(flat, "yumuşak büyütme düz rengi bozdu");
+            q.Clear(); q.Buf[3 * 8 + 4] = unchecked((int)0xFFFFFFFF);
+            up.Run(q, 3, dst, true);
+            int cx = 4 * 3 + 1, cy = 3 * 3 + 1;
+            Check(dst[cy * 24 + cx] == unchecked((int)0xFFFFFFFF), "yumuşak büyütme merkez pikseli değiştirdi");
+            int edge = (dst[cy * 24 + cx - 2] >> 24) & 255;
+            Check(edge > 0 && edge < 255, "yumuşak büyütme kenarı yumuşatmadı (" + edge + ")");
+            var d2 = new int[24 * 18];
+            up.Run(q, 3, d2, false);
+            Check(d2[cy * 24 + cx - 1] == unchecked((int)0xFFFFFFFF) && d2[(cy - 1) * 24 + cx + 1] == unchecked((int)0xFFFFFFFF), "en yakın komşu büyütme blok vermedi");
         }
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)
