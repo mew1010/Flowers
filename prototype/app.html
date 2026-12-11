@@ -61,8 +61,8 @@
   #ver:empty { display: none; }
   #bar .spacer { flex: 1; pointer-events: none; }
   button:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
-  .panic { padding: 5px 9px; display: inline-flex; align-items: center; color: #ff8a8a; }
-  .panic svg { width: 16px; height: 16px; display: block; }
+  .panic { padding: 7px 14px 7px 11px; display: inline-flex; align-items: center; gap: 7px; color: #ff8a8a; font-size: 13.5px; }
+  .panic svg { width: 21px; height: 21px; display: block; }
   .panic[aria-pressed="true"] { background: #d83b3b; color: #fff; animation: lgPulse 2.4s ease-in-out infinite; }
   .update-pop::backdrop { background: rgba(5, 12, 22, .45); }
   .update-pop { margin: auto; }
@@ -82,7 +82,7 @@
 </div>
   <span class="beta">beta</span><button type="button" id="ver"></button>
   <span class="spacer"></span>
-  <button type="button" class="ghost-btn panic" id="panic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg></button>
+  <button type="button" class="ghost-btn panic" id="panic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3.2 22 20.3H2z"/><path d="M12 9.5v5.2"/><circle cx="12" cy="17.4" r=".6" fill="currentColor"/></svg><span id="panicText"></span></button>
   <div class="stats" id="stats" title="">
     <span>CPU<b id="stCpu">–</b></span><i></i><span>RAM<b id="stRam">–</b></span><i></i><span>GPU<b id="stGpu">–</b></span>
   </div>
@@ -287,6 +287,7 @@ function showPanic() {
   const b = $('panic');
   b.setAttribute('aria-pressed', String(panicOn));
   b.title = b.ariaLabel = t(panicOn ? 'panicOnTitle' : 'panicTitle');
+  $('panicText').textContent = t(panicOn ? 'panicLabelOn' : 'panicLabel');
 }
 $('panic').addEventListener('click', () => { send({ t: 'panic', v: +!panicOn }); if (!host) setPanic(!panicOn); });
 function setPanic(on) { if (on === panicOn) return; panicOn = on; showPanic(); toast(t(on ? 'panicOn' : 'panicOff')); }

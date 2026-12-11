@@ -17,18 +17,31 @@ static class AuraTest
         return n;
     }
 
-    static AuraCanvas Frame(string id, double t, int level, int w, int h, int frame)
+    // k: tampon katsayısı (varsayılan 1: hızlı, düşük çözünürlüklü deneme)
+    static AuraCanvas Frame(string id, double t, int level, int w, int h, int frame, int k = 1)
     {
-        var q = new AuraCanvas(w, h);
+        var fx = AuraEffect.Create(id);
+        var q = new AuraCanvas(w, h, k);
+        q.Outline = fx.Outlined;
         if (h == 360) q.Floor = 342;                    // görev çubuğu ~54 ekran pikseli
-        AuraEffect.Create(id).Draw(q, t, level, frame);
+        fx.Draw(q, t, level, frame);
         return q;
     }
 
-    static void Dump(string dir, string name, AuraCanvas q, bool outline, int bg)
+    // Gerçek görünüm: 640x360 mantıksal tuval 1920x1080 ekrana (Hi efektler tam çözünürlükte, kuzey ışıkları büyütülerek)
+    static AuraCanvas Screen(string id, double t, int level)
     {
-        if (outline) q.Edge(0x10203a, 0.55);
-        var b = new byte[q.W * q.H * 3];
+        bool hi = AuraEffect.Create(id).Hi;
+        var q = Frame(id, t, level, 640, 360, 0, hi ? 3 : 1);
+        if (hi) return q;
+        var big = new AuraCanvas(1920, 1080);
+        new AuraUpscaler().Run(q, 3, big.Buf);
+        return big;
+    }
+
+    static void Dump(string dir, string name, AuraCanvas q, int bg)
+    {
+        var b = new byte[q.PW * q.PH * 3];
         for (int i = 0; i < q.Buf.Length; i++)
         {
             int p = q.Buf[i], a = (p >> 24) & 255;
@@ -41,7 +54,7 @@ static class AuraTest
         }
         using (var f = File.Create(Path.Combine(dir, name + ".ppm")))
         {
-            var head = System.Text.Encoding.ASCII.GetBytes("P6\n" + q.W + " " + q.H + "\n255\n");
+            var head = System.Text.Encoding.ASCII.GetBytes("P6\n" + q.PW + " " + q.PH + "\n255\n");
             f.Write(head, 0, head.Length);
             f.Write(b, 0, b.Length);
         }
@@ -55,19 +68,8 @@ static class AuraTest
             foreach (string id in AuraEffect.Ids)
                 for (int lv = 1; lv <= 3; lv++)
                 {
-                    var q = Frame(id, 4.3, lv, 640, 360, 0);
-                    bool outl = AuraEffect.Create(id).Outlined;
-                    Dump(args[1], id + "-" + lv + "-dark", q, outl, 0x1a2a40);
-                    q = Frame(id, 4.3, lv, 640, 360, 0);
-                    Dump(args[1], id + "-" + lv + "-light", q, outl, 0xe8e8ee);
-                    if (lv == 3)                        // gerçek görünüm: 3 kat büyütülmüş (1920x1080)
-                    {
-                        q = Frame(id, 4.3, lv, 640, 360, 0);
-                        if (outl) q.Edge(0x10203a, 0.5);
-                        var big = new AuraCanvas(1920, 1080);
-                        new AuraUpscaler().Run(q, 3, big.Buf, AuraEffect.Create(id).Smooth);
-                        Dump(args[1], id + "-3-up", big, false, 0x1a2a40);
-                    }
+                    Dump(args[1], id + "-" + lv + "-dark", Screen(id, 4.3, lv), 0x1a2a40);
+                    Dump(args[1], id + "-" + lv + "-light", Screen(id, 4.3, lv), 0xe8e8ee);
                 }
             return 0;
         }
@@ -174,32 +176,29 @@ static class AuraTest
             Check(tot[0] > 0 && tot[1] < tot[0] * 0.8, id + " zemin şeridi: kedisiz " + tot[0] + ", kedili " + tot[1]);
         }
 
-        // büyütme: düz renk aynen kalır; tek piksel merkezinde aynı, kenarlarında daha sönük; en yakın komşu blok verir
+        // büyütme (düşük çözünürlüklü efektler): her piksel s x s blok olur
         {
             var q = new AuraCanvas(8, 6);
-            for (int i = 0; i < q.Buf.Length; i++) q.Buf[i] = unchecked((int)0xFF336699);
-            var up = new AuraUpscaler();
+            q.Buf[3 * 8 + 4] = unchecked((int)0xFFFFFFFF);
             var dst = new int[24 * 18];
-            up.Run(q, 3, dst, true);
-            bool flat = true;
-            foreach (int p in dst) flat &= p == unchecked((int)0xFF336699);
-            Check(flat, "yumuşak büyütme düz rengi bozdu");
-            q.Clear(); q.Buf[3 * 8 + 4] = unchecked((int)0xFFFFFFFF);
-            up.Run(q, 3, dst, true);
-            int cx = 4 * 3 + 1, cy = 3 * 3 + 1;
-            Check(dst[cy * 24 + cx] == unchecked((int)0xFFFFFFFF), "yumuşak büyütme merkez pikseli değiştirdi");
-            int edge = (dst[cy * 24 + cx - 2] >> 24) & 255;
-            Check(edge > 0 && edge < 255, "yumuşak büyütme kenarı yumuşatmadı (" + edge + ")");
-            var d2 = new int[24 * 18];
-            up.Run(q, 3, d2, false);
-            Check(d2[cy * 24 + cx - 1] == unchecked((int)0xFFFFFFFF) && d2[(cy - 1) * 24 + cx + 1] == unchecked((int)0xFFFFFFFF), "en yakın komşu büyütme blok vermedi");
+            new AuraUpscaler().Run(q, 3, dst);
+            int white = 0;
+            foreach (int p in dst) if (p != 0) white++;
+            Check(white == 9 && dst[(3 * 3 + 1) * 24 + 4 * 3 + 1] == unchecked((int)0xFFFFFFFF), "büyütme 3x3 blok vermedi (" + white + ")");
+        }
+        // tam çözünürlüklü çizim: K = 3 tamponda her efekt bir şey çizer, boyut K katıdır
+        foreach (string id in AuraEffect.Ids)
+        {
+            var q = Frame(id, 3.7, 2, 160, 90, 0, AuraEffect.Create(id).Hi ? 3 : 1);
+            Check(q.PW == 160 * q.K && q.Buf.Length == q.PW * q.PH && Painted(q) > 0, id + " K=" + q.K + " tamponu boş ya da yanlış boyutta");
         }
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)
         foreach (string id in AuraEffect.Ids)
         {
             var fx = AuraEffect.Create(id);
-            var q = new AuraCanvas(640, 360);
+            var q = new AuraCanvas(640, 360, fx.Hi ? 3 : 1);
+            q.Outline = fx.Outlined;
             var sw = Stopwatch.StartNew();
             const int N = 60;
             for (int f = 0; f < N; f++) { q.Clear(); fx.Draw(q, f / 30.0, 3, f); }

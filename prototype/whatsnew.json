@@ -653,5 +653,16 @@
       "New emergency stop button (left of the CPU/GPU readout): pauses the wallpaper, Alive and Aura with one click, and resumes on the next",
       "Fix for the mouse pointer briefly flickering (arrow, hand, click): topmost windows are no longer re-raised needlessly, and Aura never intercepts the mouse"
     ]
+  },
+  "0.4.6": {
+    "major": false,
+    "tr": [
+      "Aura: kar, yağmur, yaprak, kiraz çiçeği ve ateş böcekleri artık ekranın tam çözünürlüğünde çiziliyor: gerçek altı kollu kar taneleri, keskin ama pürüzsüz yapraklar, çiçekler ve damlalar",
+      "Acil durdurma düğmesi artık ismi olan, biraz daha büyük bir uyarı üçgeni; tepsi menüsünde de \"Acil durdur\" var"
+    ],
+    "en": [
+      "Aura: snow, rain, leaves, cherry blossoms and fireflies are now drawn at full screen resolution: real six-armed snowflakes and crisp, smooth leaves, petals and drops",
+      "The emergency stop button is now a labelled warning triangle, slightly larger, and the tray menu has an \"Emergency stop\" item too"
+    ]
   }
 }

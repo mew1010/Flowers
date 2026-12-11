@@ -174,7 +174,7 @@ sealed class AuraWindow : Form
     int level = 2, scale = 3, bw, bh, frame, raiseTick;
     Rectangle bounds;
     IntPtr dc, bmp, bits, oldBmp;
-    int[] pix;                                          // büyütülmüş kare (bw x bh)
+    int[] pix;                                          // düşük çözünürlüklü efektlerde büyütülmüş kare (bw x bh)
     readonly AuraUpscaler up = new AuraUpscaler();
     bool paused;
     public delegate bool CatProbe(out double x, out double y, out bool moving);
@@ -227,15 +227,16 @@ sealed class AuraWindow : Form
         level = lv;
         if (id != fxId) { fx = AuraEffect.Create(id); fxId = id; }
         Rectangle b = screen.Bounds;
-        if (canvas == null || b != bounds)
+        int k = fx.Hi ? Math.Max(2, (int)Math.Round(b.Height / (double)TargetRows)) : 1;   // tuval katsayısı: Hi ise tampon ekranın kendisi
+        if (canvas == null || b != bounds || canvas.K != k)
         {
             bounds = b;
             // tuval yüksekliği ~TargetRows piksel kalacak biçimde ekran büyütülür (1080p'de 3x); parçacıklar küçülsün diye düşürün, büyüsün diye artırın
             scale = Math.Max(2, (int)Math.Round(b.Height / (double)TargetRows));
             int lw = Math.Max(1, b.Width / scale), lh = Math.Max(1, b.Height / scale);
             bw = lw * scale; bh = lh * scale;
-            canvas = new AuraCanvas(lw, lh);
-            pix = new int[bw * bh];
+            canvas = new AuraCanvas(lw, lh, k);
+            pix = k == 1 ? new int[bw * bh] : null;
             FreeBitmap();
             var bmi = new Native.BITMAPINFOHEADER { biSize = 40, biWidth = bw, biHeight = -bh, biPlanes = 1, biBitCount = 32 };
             IntPtr screenDc = Native.GetDC(IntPtr.Zero);
@@ -275,11 +276,12 @@ sealed class AuraWindow : Form
         if (canvas == null || fx == null || paused) return;
         if (!Visible) Show();
         canvas.Clear();
+        canvas.Outline = fx.Outlined;
         ProbeCat();
         fx.Draw(canvas, clock.Elapsed.TotalSeconds, level, frame++);
-        if (fx.Outlined) canvas.Edge(0x10203a, 0.5);
-        up.Run(canvas, scale, pix, fx.Smooth);
-        Marshal.Copy(pix, 0, bits, pix.Length);
+        int[] frameBuf = canvas.Buf;
+        if (canvas.K == 1) { up.Run(canvas, scale, pix); frameBuf = pix; }
+        Marshal.Copy(frameBuf, 0, bits, frameBuf.Length);
         var dst = new Native.POINT(bounds.Left, bounds.Top);
         var size = new Native.SIZE(bw, bh);
         var from = new Native.POINT(0, 0);

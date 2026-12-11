@@ -165,7 +165,7 @@ class HostContext : ApplicationContext
     readonly string pageDir;
     Dictionary<string, List<string>> whatsNew;
     readonly NotifyIcon tray;
-    readonly ToolStripMenuItem autoStartItem, settingsItem, updateItem, exitItem;
+    readonly ToolStripMenuItem autoStartItem, settingsItem, updateItem, exitItem, panicItem;
     readonly ResourceMonitor monitor = new ResourceMonitor();
     readonly ResourceMonitor petMonitor = new ResourceMonitor { OwnOnly = true };   // canlı: yalnız ana program süreci
     PetHost pet;                                            // canlı (Alive); çizimleri bulunamazsa null
@@ -258,12 +258,13 @@ class HostContext : ApplicationContext
         updateItem = new ToolStripMenuItem(UpdateItemText(), UpdateArrow(), delegate { CheckForUpdates(false); }) { Font = bold };
         settingsItem = new ToolStripMenuItem(I18n.T("traySettings"), null, delegate { OpenSettings(); }) { Font = bold };
         exitItem = new ToolStripMenuItem(I18n.T("trayExit"), null, delegate { Exit(); });
+        panicItem = new ToolStripMenuItem(I18n.T("trayPanic"), null, delegate { SetPanic(!panic); });
 
         tray = new NotifyIcon();
         tray.Icon = AppIcon.Create();
         tray.Text = "Alive in Flowers";
         var menu = new ContextMenuStrip();
-        menu.Items.AddRange(new ToolStripItem[] { updateItem, settingsItem, autoStartItem, new ToolStripSeparator(), exitItem });
+        menu.Items.AddRange(new ToolStripItem[] { updateItem, settingsItem, panicItem, autoStartItem, new ToolStripSeparator(), exitItem });
         if (pet != null) pet.SetMenu(menu);             // kediye sağ tık aynı menüyü açar
         menu.Opening += delegate { autoStartItem.Checked = IsAutoStart(); };
         tray.ContextMenuStrip = menu;
@@ -293,6 +294,7 @@ class HostContext : ApplicationContext
     {
         settingsItem.Text = I18n.T("traySettings");
         autoStartItem.Text = I18n.T("trayAutostart");
+        panicItem.Text = (panic ? I18n.T("trayPanicOn") : I18n.T("trayPanic"));
         updateItem.Text = UpdateItemText();
         exitItem.Text = I18n.T("trayExit");
     }
@@ -332,6 +334,8 @@ class HostContext : ApplicationContext
     {
         if (panic == on) return;
         panic = on;
+        panicItem.Text = (on ? I18n.T("trayPanicOn") : I18n.T("trayPanic"));
+        panicItem.Checked = on;
         Log.Write(on ? "Acil durdurma: hepsi durdu" : "Acil durdurma kalktı");
         if (settingsWin != null) settingsWin.Post(Json.Stringify(Json.Obj("t", "panic", "v", on)));
         if (aura != null) { aura.Refresh(); aura.Tick(settingsWin != null); }
