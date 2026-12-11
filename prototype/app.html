@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alive in Flowers</title>
 <!--
-  Ayar penceresinin kabuğu: Flowers (settings.html) ve Alive (alive/settings.html) ayar sayfaları iki iframe'dir; başlıktaki cam anahtar birini gösterir.
+  Ayar penceresinin kabuğu: Flowers (settings.html), Alive (alive/settings.html) ve Aura (aura/settings.html) ayar sayfaları üç iframe'dir; başlıktaki cam anahtar birini gösterir.
   Ortak olanlar burada, tek yerde durur: üst çubuk (anahtar, sürüm ve yenilikler geçmişi, kaynak kullanımı, güncelleme düğmesi, güncelleme penceresi, bildirim).
   Sayfalar üst çubuğun yerini 72 px'lik boş bir .top ile ayırır. Kabuk ana programdan geçen iletileri dinler: init / lang (dil, sürüm), stats, updateState (Flowers iletisi geçerlidir).
   - Ana program (host/Flowers.exe) bu sayfayı WebView2 içinde açar. İframe'ler ?embedded=1&relay=1 ile yüklenir ve ana programla bu sayfa üzerinden konuşur;
     tarayıcıda (node prototype/serve.mjs, /app.html) yalnız ?embedded=1 verilir, sayfalar kendi sahte verileriyle çalışır
-  - Sayfadan ana programa: iframe parent.postMessage({app, m}) gönderir, kabuk m metnini aynen iletir (Alive'ınkine "app":"alive" eklenir)
-  - Ana programdan sayfaya: "app":"alive" taşıyan ileti Alive iframe'ine, gerisi Flowers iframe'ine gider ({host: metin})
-  - Ana programa giden: {"t":"updateCheck"} / {"t":"updateProgram"} ve {"t":"fitOff"} (Alive sekmesi: pencere oranı serbest). Flowers iframe'ine giden: {refit:true} (Flowers'a dönüş: oran yeniden istenir)
-  - Seçili sekme localStorage'da tutulur; görünmeyen iframe display:none olur (önizleme animasyonları durur), Alive iframe'i ilk gösterildiğinde yüklenir
+  - Sayfadan ana programa: iframe parent.postMessage({app, m}) gönderir, kabuk m metnini aynen iletir (Alive'ınkine "app":"alive", Aura'nınkine "app":"aura" eklenir)
+  - Ana programdan sayfaya: "app":"alive" taşıyan ileti Alive, "app":"aura" taşıyan Aura iframe'ine, gerisi Flowers iframe'ine gider ({host: metin})
+  - Ana programa giden: {"t":"updateCheck"} / {"t":"updateProgram"} ve {"t":"fitOff"} (Alive ve Aura sekmeleri: pencere oranı serbest). Flowers iframe'ine giden: {refit:true} (Flowers'a dönüş: oran yeniden istenir)
+  - Seçili sekme localStorage'da tutulur; görünmeyen iframe display:none olur (önizleme animasyonları durur), Alive ve Aura iframe'leri ilk gösterildiklerinde yüklenir
+  - Kaynak kullanımı: Alive ve Aura aynı süreçte çalışır, ana programın ("app":"alive" taşıyan) ölçümü ikisinde de gösterilir
 -->
 <style>
   @property --accent { syntax: "<color>"; inherits: true; initial-value: #2ad4c4; }
@@ -27,9 +28,10 @@
   iframe.on { opacity: 1; transform: none; }
   #flowers { --off: -28px; }
   #alive { --off: 28px; }
+  #aura { --off: 28px; }
 
   /* Liquid glass anahtar: buzlu cam, kayan "thumb" seçili uygulamanın rengini taşır */
-  #sw { position: relative; flex: none; display: flex; width: 264px; height: 52px; padding: 4px; border-radius: 26px;
+  #sw { position: relative; flex: none; display: flex; width: 392px; height: 52px; padding: 4px; border-radius: 26px;
     border: 1px solid rgba(255, 255, 255, .18); background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .35), 0 12px 32px rgba(0, 0, 0, .4);
     -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
@@ -66,11 +68,13 @@
 <body>
 <iframe id="flowers" title="Flowers"></iframe>
 <iframe id="alive" title="Alive"></iframe>
+<iframe id="aura" title="Aura"></iframe>
 <div id="bar">
-<div id="sw" role="group" aria-label="Flowers / Alive">
+<div id="sw" role="group" aria-label="Flowers / Alive / Aura">
   <span id="thumb" aria-hidden="true"></span>
   <button type="button" id="bFlowers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="gFl" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#ffc2dc"/><stop offset="1" stop-color="#ff5d9e"/></radialGradient><radialGradient id="gFc" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#ffb81f"/></radialGradient></defs><g fill="url(#gFl)" stroke="#d93a7d" stroke-width=".6"><circle cx="12" cy="6.2" r="3.9"/><circle cx="17.9" cy="10.5" r="3.9"/><circle cx="15.7" cy="17.4" r="3.9"/><circle cx="8.3" cy="17.4" r="3.9"/><circle cx="6.1" cy="10.5" r="3.9"/></g><circle cx="12" cy="12.2" r="3.2" fill="url(#gFc)" stroke="#e08a00" stroke-width=".6"/></svg>Flowers</button>
   <button type="button" id="bAlive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gCt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbe6b"/><stop offset="1" stop-color="#f58a2a"/></linearGradient></defs><g fill="url(#gCt)" stroke="#b85a10" stroke-width=".7" stroke-linejoin="round"><path d="M3.6 2.8 10 7.4 4 12.6Z"/><path d="M20.4 2.8 14 7.4 20 12.6Z"/><ellipse cx="12" cy="14" rx="9" ry="7.9"/></g><path d="M5.3 5.6 8.4 7.9 5.4 10.4ZM18.7 5.6 15.6 7.9 18.6 10.4Z" fill="#ffb3c4"/><path d="M12 7.6v2.4M9.6 8.2l.5 1.8M14.4 8.2l-.5 1.8" stroke="#c4601a" stroke-width=".9" stroke-linecap="round"/><ellipse cx="12" cy="17.4" rx="3.9" ry="2.8" fill="#fff0d6"/><g fill="#2b1708"><ellipse cx="8.3" cy="13.2" rx="1.35" ry="1.8"/><ellipse cx="15.7" cy="13.2" rx="1.35" ry="1.8"/></g><g fill="#fff"><circle cx="8.8" cy="12.5" r=".5"/><circle cx="16.2" cy="12.5" r=".5"/></g><path d="M10.9 15.9h2.2l-1.1 1.3Z" fill="#ff6f8d"/><path d="M12 17.2v.9M12 18.1c-.6.7-1.4.7-2 .2M12 18.1c.6.7 1.4.7 2 .2" fill="none" stroke="#7a3d12" stroke-width=".6" stroke-linecap="round"/></svg>Alive</button>
+  <button type="button" id="bAura" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gAu" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#d6f5ff"/><stop offset="1" stop-color="#4fb4ec"/></linearGradient></defs><g fill="none" stroke="url(#gAu)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.4 4.6 12 7l2.6-2.4M9.4 19.4 12 17l2.6 2.4M4.1 11.2l3.4-.4-.9-3.3M19.9 12.8l-3.4.4.9 3.3M4.1 12.8l3.4.4-.9 3.3M19.9 11.2l-3.4-.4.9-3.3"/></g></svg>Aura</button>
 </div>
   <span class="beta">beta</span><button type="button" id="ver"></button>
   <span class="spacer"></span>
@@ -100,21 +104,22 @@
 'use strict';
 const host = window.chrome && window.chrome.webview;
 const version = new URLSearchParams(location.search).get('v') || '';
-const frames = { flowers: document.getElementById('flowers'), alive: document.getElementById('alive') };
-const pages = { flowers: 'settings.html', alive: 'alive/settings.html' };
-const colors = { flowers: ['#2ad4c4', '#06222a'], alive: ['#ff9a3c', '#2a1300'] };
-const buttons = { flowers: document.getElementById('bFlowers'), alive: document.getElementById('bAlive') };
+const apps = ['flowers', 'alive', 'aura'];
+const frames = { flowers: document.getElementById('flowers'), alive: document.getElementById('alive'), aura: document.getElementById('aura') };
+const pages = { flowers: 'settings.html', alive: 'alive/settings.html', aura: 'aura/settings.html' };
+const colors = { flowers: ['#2ad4c4', '#06222a'], alive: ['#ff9a3c', '#2a1300'], aura: ['#7fd6ff', '#06202e'] };
+const buttons = { flowers: document.getElementById('bFlowers'), alive: document.getElementById('bAlive'), aura: document.getElementById('bAura') };
 let current = null;
 
 function show(app, instant) {
   if (app === current || !frames[app]) return;
-  const other = app === 'flowers' ? 'alive' : 'flowers', f = frames[app], o = frames[other];
+  const f = frames[app];
   const first = current === null;
   current = app;
   try { localStorage.setItem('app', app); } catch (e) { }
   document.documentElement.style.setProperty('--accent', colors[app][0]);
   document.documentElement.style.setProperty('--ink', colors[app][1]);
-  document.getElementById('thumb').style.transform = app === 'alive' ? 'translateX(128px)' : 'none';
+  document.getElementById('thumb').style.transform = 'translateX(' + apps.indexOf(app) * 128 + 'px)';
   for (const k in buttons) buttons[k].setAttribute('aria-pressed', String(k === app));
   showStats();
   if (!f.getAttribute('src')) f.src = pages[app] + '?embedded=1' + (host ? '&relay=1' : '') + '&v=' + encodeURIComponent(version);
@@ -123,20 +128,25 @@ function show(app, instant) {
   void f.offsetWidth;                                   // display:block uygulansın, sonra geçiş başlasın
   f.classList.add('on');
   if (instant) { void f.offsetWidth; f.style.transition = ''; }
-  o.classList.remove('on');
-  clearTimeout(o.hideTimer);
-  o.hideTimer = setTimeout(() => { if (current !== other) o.style.display = 'none'; }, instant ? 0 : 650);   // gizli iframe çizim yapmaz
+  for (const k of apps) {
+    if (k === app) continue;
+    const o = frames[k];
+    o.classList.remove('on');
+    clearTimeout(o.hideTimer);
+    o.hideTimer = setTimeout(() => { if (current !== k) o.style.display = 'none'; }, instant ? 0 : 650);   // gizli iframe çizim yapmaz
+  }
   if (host && !first) {
-    if (app === 'alive') host.postMessage('{"t":"fitOff"}');
+    if (app !== 'flowers') host.postMessage('{"t":"fitOff"}');
     else setTimeout(() => f.contentWindow.postMessage({ refit: true }, '*'), 100);
   }
 }
 
 buttons.flowers.onclick = () => show('flowers');
 buttons.alive.onclick = () => show('alive');
+buttons.aura.onclick = () => show('aura');
 document.getElementById('sw').addEventListener('keydown', e => {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-  const app = e.key === 'ArrowRight' ? 'alive' : 'flowers';
+  const app = apps[Math.max(0, Math.min(apps.length - 1, apps.indexOf(current) + (e.key === 'ArrowRight' ? 1 : -1)))];
   show(app); buttons[app].focus();
 });
 
@@ -146,8 +156,8 @@ if (host) {
     const d = e.data;
     if (!d || typeof d.m !== 'string') return;
     if (d.app === 'flowers' && e.source === frames.flowers.contentWindow) host.postMessage(d.m);
-    else if (d.app === 'alive' && e.source === frames.alive.contentWindow) {
-      try { const o = JSON.parse(d.m); o.app = 'alive'; host.postMessage(JSON.stringify(o)); } catch (x) { }
+    else if ((d.app === 'alive' || d.app === 'aura') && e.source === frames[d.app].contentWindow) {
+      try { const o = JSON.parse(d.m); o.app = d.app; host.postMessage(JSON.stringify(o)); } catch (x) { }
     }
   });
   // ana programdan sayfalara
@@ -155,7 +165,7 @@ if (host) {
     let m;
     try { m = JSON.parse(e.data); } catch (x) { return; }
     onHost(m);
-    const f = frames[m && m.app === 'alive' ? 'alive' : 'flowers'].contentWindow;
+    const f = frames[m && (m.app === 'alive' || m.app === 'aura') ? m.app : 'flowers'].contentWindow;
     if (f) f.postMessage({ host: e.data }, '*');
   });
 }
@@ -167,7 +177,7 @@ const t = (key, vars) => { let s = ui[key] !== undefined ? ui[key] : key; for (c
 const pct = n => lang === 'tr' ? '%' + n : n + '%';   // Türkçede yüzde işareti sayıdan önce
 const send = o => { if (host) host.postMessage(JSON.stringify(o)); };
 const upd = { status: '', version: '', error: '', percent: null };
-const stats = { flowers: null, alive: null };
+const stats = { flowers: null, alive: null, aura: null };
 
 async function setLang(code) {
   lang = code === 'tr' ? 'tr' : 'en';
@@ -183,8 +193,9 @@ function showTexts() {
   showUpdate(); showStats();
 }
 
-// Renk eşikleri [turuncu buradan başlar, bunun üstü kırmızı]: Flowers duvar kâğıdı için, Alive masaüstü kedisi hafif olmalı için
-const LIMITS = { flowers: { cpu: [5, 15], ram: [1024, 1587], gpu: [15, 35] }, alive: { cpu: [2, 5], ram: [200, 400], gpu: [5, 15] } };   // 1587 MB ekranda hâlâ 1.5 GB yazar, kırmızı 1.6 ile başlar
+// Renk eşikleri [turuncu buradan başlar, bunun üstü kırmızı]: Flowers duvar kâğıdı için, Alive masaüstü kedisi hafif olmalı için, Aura tam ekran bir katman olduğundan biraz daha yüksek
+const LIMITS = { flowers: { cpu: [5, 15], ram: [1024, 1587], gpu: [15, 35] }, alive: { cpu: [2, 5], ram: [200, 400], gpu: [5, 15] }, aura: { cpu: [4, 10], ram: [250, 450], gpu: [8, 20] } };   // 1587 MB ekranda hâlâ 1.5 GB yazar, kırmızı 1.6 ile başlar
+const STATS_TEXT = { flowers: ['statsTitle', 'statsHigh'], alive: ['statsTitlePet', 'statsHighPet'], aura: ['statsTitleAura', 'statsHighAura'] };
 const level = (v, [mid, high]) => v > high ? 'high' : v >= mid ? 'mid' : 'ok';
 function showStats() {
   const app = current || 'flowers', m = stats[app], num = v => typeof v === 'number' && v >= 0;
@@ -200,8 +211,8 @@ function showStats() {
   put('stCpu', 'cpu', pct);
   put('stRam', 'ram', v => v >= 1024 ? (v / 1024).toFixed(1) + ' GB' : v + ' MB');
   put('stGpu', 'gpu', pct);
-  const pet = app === 'alive';
-  $('stats').title = t(pet ? 'statsTitlePet' : 'statsTitle') + (num(m.gpu) ? '' : '\n' + t('statsNoGpu')) + (busy ? '\n' + t(pet ? 'statsHighPet' : 'statsHigh') : '');
+  const [title, high] = STATS_TEXT[app];
+  $('stats').title = t(title) + (num(m.gpu) ? '' : '\n' + t('statsNoGpu')) + (busy ? '\n' + t(high) : '');
 }
 
 // Düğme: denetle → denetleniyor → "Güncelle · 0.3.4" (parlar, tıklayınca pencere açar) → yüzdeyle ilerler
@@ -268,23 +279,23 @@ $('ver').onclick = async () => {
 // Ana programdan gelen iletilerden kabuğu ilgilendirenler (sayfalara da aynen iletilir)
 function onHost(m) {
   if (!m) return;
-  const own = m.app !== 'alive';   // Flowers iletileri uygulamanın geneli için geçerlidir
+  const own = m.app !== 'alive' && m.app !== 'aura';   // Flowers iletileri uygulamanın geneli için geçerlidir
   if ((m.t === 'init' || m.t === 'lang') && own) {
     if (m.t === 'init' && m.version) appVersion = String(m.version);
     setLang(m.t === 'init' ? m.langEff : m.eff);
   }
-  else if (m.t === 'stats') { stats[own ? 'flowers' : 'alive'] = m; showStats(); }
+  else if (m.t === 'stats') { if (own) stats.flowers = m; else stats.alive = stats.aura = m; showStats(); }   // Alive ve Aura aynı süreçte: ölçüm ortak
   else if (m.t === 'updateState' && own) onUpdateState(m);
 }
 if (!host) {   // ana program yok (tarayıcıda deneme): sahte sürüm ve kaynak kullanımı
   if (!appVersion) appVersion = '0.0.0';
-  setInterval(() => { stats.flowers = { cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }; stats.alive = { cpu: 0.5 + Math.random(), ram: 90 + Math.random() * 10, gpu: 1 }; showStats(); }, 2000);
+  setInterval(() => { stats.flowers = { cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }; stats.alive = stats.aura = { cpu: 0.5 + Math.random(), ram: 90 + Math.random() * 10, gpu: 1 }; showStats(); }, 2000);
 }
 setLang(lang);
 
 let saved = null;
 try { saved = localStorage.getItem('app'); } catch (e) { }
-show(saved === 'alive' ? 'alive' : 'flowers', true);
+show(apps.includes(saved) ? saved : 'flowers', true);
 </script>
 </body>
 </html>

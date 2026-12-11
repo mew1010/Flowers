@@ -136,7 +136,7 @@ class PetHost : IDisposable
 
         win = new PetWindow(def);
         win.Pet.Activity = PetSettings.ActivityFactor;
-        win.Hidden = delegate { return PetSettings.Hidden || this.hostHidden() || FullscreenFront(); };
+        win.Hidden = delegate { return PetSettings.Hidden || this.hostHidden() || FullscreenFront(PetSettings.Pick()); };
         win.Pet.CanUseWindows = PetSettings.Windows;
         win.Pet.CanInteract = PetSettings.Interact;
         win.Pet.Polite = PetSettings.Quiet;
@@ -234,9 +234,9 @@ class PetHost : IDisposable
         SaveSoon();
     }
 
-    // Öndeki pencere bütün ekranı kaplıyor (tam ekran video, oyun, sunum): canlı gizlenir
+    // Öndeki pencere verilen ekranın tamamını kaplıyor (tam ekran video, oyun, sunum): canlı ve Aura gizlenir
     static readonly int OwnPid = Process.GetCurrentProcess().Id;
-    static bool FullscreenFront()
+    public static bool FullscreenFront(Screen screen)
     {
         IntPtr fg = Native.GetForegroundWindow();
         if (fg == IntPtr.Zero || !Native.IsWindowVisible(fg) || Native.IsCloaked(fg)) return false;
@@ -247,7 +247,7 @@ class PetHost : IDisposable
         Native.RECT r;
         Native.GetWindowRect(fg, out r);
         Rectangle s = Screen.FromHandle(fg).Bounds;
-        return s.Equals(PetSettings.Pick().Bounds) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+        return s.Equals(screen.Bounds) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
     }
 
     // Ekran takıldı / çıkarıldı: sayfaya yeni liste, canlının ekranı yoksa birincile geçer

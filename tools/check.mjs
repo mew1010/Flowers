@@ -63,6 +63,24 @@ if (aliveEn && aliveTr) {
     if (!(m[1] in (aliveEn.ui || {}))) fail(`alive/settings.html: bilinmeyen UI anahtarı ${m[1]}`);
 }
 
+// 2c. Aura ayar sayfası (prototype/aura): dil dosyaları aynı anahtarları taşır, data-t anahtarları tanımlı, her efektin adı, açıklaması ve küçük resmi var
+const auraHtml = read('prototype/aura/settings.html');
+const auraEn = readJson('prototype/aura/i18n/en.json');
+const auraTr = readJson('prototype/aura/i18n/tr.json');
+if (auraEn && auraTr) {
+  for (const k of Object.keys(auraEn.ui || {})) if (!(k in (auraTr.ui || {}))) fail(`aura/i18n/tr.json: ui.${k} eksik`);
+  for (const k of Object.keys(auraTr.ui || {})) if (!(k in (auraEn.ui || {}))) fail(`aura/i18n/tr.json: ui.${k} fazlalık`);
+  for (const m of auraHtml.matchAll(/data-t="([^"]+)"/g))
+    if (!(m[1] in (auraEn.ui || {}))) fail(`aura/settings.html: bilinmeyen UI anahtarı ${m[1]}`);
+  const ids = (/Ids = \{([^}]*)\}/.exec(read('host/AuraFx.cs')) || [, ''])[1].match(/"([a-z]+)"/g) || [];
+  if (!ids.length) fail('host/AuraFx.cs: AuraEffect.Ids okunamadı');
+  for (const q of ids) {
+    const id = q.slice(1, -1);
+    for (const k of [`effect_${id}`, `effect_${id}_d`]) if (!(k in (auraEn.ui || {}))) fail(`aura/i18n/en.json: ui.${k} eksik`);
+    if (!fs.existsSync(path.join(proto, 'aura', 'thumbs', `${id}.png`))) fail(`prototype/aura/thumbs/${id}.png eksik`);
+  }
+}
+
 // 3. Tema doğrulamaları + themes.json <-> i18n/tr.json + tema sayfaları
 const usedParamKeys = new Set();
 const discreteParamKeys = new Set();

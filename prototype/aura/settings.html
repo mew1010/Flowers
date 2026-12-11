@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aura</title>
+<!--
+  Aura ayar sayfası: bütün pencerelerin üstünde süzülen ekran efektleri (kar, yağmur, yapraklar, kiraz çiçekleri, kuzey ışıkları, ateş böcekleri)
+  - Ana program (host/bin/Flowers.exe, Aura.cs) WebView2 içinde ../app.html kabuğunun bir iframe'i olarak açar (?embedded=1&relay=1); app.local = prototype klasörü.
+    Kabuk iletileri aktarır: bu sayfa parent.postMessage({app:'aura', m}) ile gönderir, ana programdan gelenler {host: metin} olarak alınır;
+    ana programa giden her iletiye kabuk "app":"aura" ekler, ana programdan gelen ve "app":"aura" taşıyan iletiler bu sayfaya yönlenir.
+    ?embedded=1: kabuğun ortak üst çubuğu (anahtar, sürüm, kaynak kullanımı, güncelleme) boş .top'un üstünde durur
+  - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /aura/settings.html)
+  - Ana programla iletiler (JSON metni):
+      gönderilen: hello / pref {key,v} (on 0|1, effect, level 1|2|3, monitor) / log {v} (sayfa hatası, günlüğe yazılır)
+      alınan: init {on,effect,level,effects,monitors,monitor,lang,langEff,autostart,isolated,version}
+              / state {v} (ayar penceresi açıkken, değişince: off, running, paused)
+              / monitors {monitors,monitor} / lang {eff}
+              (updateState ve stats iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
+  - Efektlerin küçük resimleri thumbs/<efekt>.png: host/AuraFx.cs'in kendi çıktısıdır (tests/AuraTest.cs dump), koyu zeminde
+-->
+<style>
+  :root {
+    --accent: #7fd6ff; --accent-ink: #06202e; --accent-soft: rgba(127, 214, 255, .13);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column;
+    background: radial-gradient(55% 45% at 12% 8%, rgba(110, 200, 255, .36), transparent 62%), radial-gradient(50% 55% at 92% 25%, rgba(120, 110, 240, .38), transparent 62%),
+      radial-gradient(60% 45% at 45% 100%, rgba(80, 210, 190, .26), transparent 62%), #0b1424; background-attachment: fixed;
+    color: var(--text); min-width: 760px; font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none;
+  }
+  html:not(.ready) body { visibility: hidden; }   /* metinler dile göre doldurulmadan gösterme */
+  h1, h2, p { margin: 0; }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
+
+  .top { flex: none; height: 72px; }   /* kabuğun (app.html) ortak çubuğu bu boşluğun üstünde durur */
+
+  .layout { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; padding: 0 24px 16px; align-items: start; }
+  .card { min-width: 0; border-radius: 20px; padding: 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, #fff), var(--panel) 60%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px rgba(3, 10, 20, .25); }
+  h2 { font-size: 15px; font-weight: 650; margin-bottom: 8px; }
+  .side h2 { margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .side .sec + .sec { margin-top: 14px; }
+  .note { color: var(--muted); font-size: 12px; line-height: 1.4; }
+
+  /* Efekt kartları: Flowers'ın tema satırı gibi küçük resimli kartlar */
+  .fx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .fx { display: flex; flex-direction: column; min-width: 0; padding: 0; border-radius: 14px; border: 1px solid transparent; background: var(--panel); text-align: left; cursor: pointer; }
+  .fx img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 13px 13px 0 0; image-rendering: pixelated; background: #16243a; }
+  .fx b { padding: 6px 10px 0; font-size: 13.5px; font-weight: 650; }
+  .fx span { padding: 0 10px 8px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+  .fx[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(127, 214, 255, .7), 0 8px 22px rgba(127, 214, 255, .22); }
+  .fx[aria-pressed="true"] b { color: var(--accent); }
+  .list-off .fx { opacity: .55; }
+
+  .switch-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 4px 0; cursor: pointer; font-weight: 650; }
+  .switch-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch { flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--track); position: relative; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s, background .15s; }
+  .switch-row input:checked + .switch { background: var(--accent); }
+  .switch-row input:checked + .switch::after { transform: translateX(14px); background: var(--accent-ink); }
+  .switch-row input:focus-visible + .switch { outline: 2px solid var(--muted); outline-offset: 3px; }
+  .seg { display: flex; }
+  .seg button { flex: 1; padding: 5px 4px; border: 0; background: transparent; cursor: pointer; }
+  .status { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; color: var(--muted); font-size: 12.5px; }
+  .status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: background .3s, box-shadow .3s; }
+  .status .dot.off { background: var(--faint); box-shadow: none; }
+  .status .dot.paused { background: #ffc15a; box-shadow: 0 0 8px #ffc15a; }
+  #monitor { width: 100%; margin-top: 4px; font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 4px; cursor: pointer; }
+  .sec[hidden] { display: none; }
+  .credit { margin-top: 16px; color: var(--faint); font-size: 11px; }
+</style>
+<link rel="stylesheet" href="../liquid.css">
+</head>
+<body>
+<header class="top" aria-hidden="true"></header>
+
+<main class="layout">
+  <section class="card main">
+    <h2 data-t="effects"></h2>
+    <div class="fx-list" id="fxList" role="group"></div>
+  </section>
+
+  <aside class="card side">
+    <div class="sec">
+      <label class="switch-row"><span data-t="show"></span><input type="checkbox" id="on"><span class="switch"></span></label>
+      <div class="status"><i class="dot off" id="dot" aria-hidden="true"></i><span id="status" role="status"></span></div>
+      <p class="note" data-t="showNote"></p>
+    </div>
+    <div class="sec">
+      <h2 data-t="level"></h2>
+      <div class="seg" id="level" role="group"></div>
+    </div>
+    <div class="sec" id="monitorSec" hidden>
+      <h2 data-t="monitor"></h2>
+      <select id="monitor"></select>
+    </div>
+    <p class="credit" data-t="credit"></p>
+  </aside>
+</main>
+
+<script src="../liquid.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+if (query.has('embedded')) document.documentElement.classList.add('embedded');
+const host = query.has('relay')
+  ? { postMessage: m => parent.postMessage({ app: 'aura', m }, '*'),
+      addEventListener: (type, fn) => addEventListener('message', e => { if (e.source === parent && e.data && typeof e.data.host === 'string') fn({ data: e.data.host }); }) }
+  : window.chrome && window.chrome.webview;
+const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
+// Sayfadaki betik hataları ana programın günlüğüne düşer (yalnız ilk birkaçı)
+let logged = 0;
+addEventListener('error', e => { if (logged++ < 8) send({ t: 'log', v: e.message + ' ' + e.filename + ':' + e.lineno }); });
+const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies'], level: 2, monitors: [], monitor: '', run: 'off' };
+
+/* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
+let texts = {};
+const t = k => String(texts[k] ?? k);
+async function setLang(code) {
+  const lang = code === 'tr' ? 'tr' : 'en';
+  document.documentElement.lang = lang;
+  texts = (await (await fetch('i18n/' + lang + '.json', { cache: 'no-store' })).json()).ui;
+  render();
+}
+
+function render() {
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  $('on').checked = state.on;
+  $('fxList').classList.toggle('list-off', !state.on);
+  const sig = state.effects.join(',');
+  if ($('fxList').dataset.sig !== sig) {
+    $('fxList').dataset.sig = sig;
+    $('fxList').replaceChildren(...state.effects.map(id => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'fx'; b.dataset.id = id;
+      b.innerHTML = '<img alt="" loading="lazy"><b></b><span></span>';
+      b.querySelector('img').src = 'thumbs/' + id + '.png';
+      b.onclick = () => { state.effect = id; if (!state.on) { state.on = true; send({ t: 'pref', key: 'on', v: 1 }); } send({ t: 'pref', key: 'effect', v: id }); render(); };   // bir efekte basınca açılır
+      return b;
+    }));
+  }
+  $('fxList').querySelectorAll('button').forEach(b => {
+    const id = b.dataset.id;
+    b.querySelector('b').textContent = t('effect_' + id);
+    b.querySelector('span').textContent = t('effect_' + id + '_d');
+    b.setAttribute('aria-pressed', String(id === state.effect));
+  });
+  $('level').replaceChildren(...[1, 2, 3].map(n => Object.assign(document.createElement('button'), {
+    type: 'button', textContent: t('level_' + n), onclick: () => { state.level = n; send({ t: 'pref', key: 'level', v: n }); render(); } })));
+  $('level').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(state.level === i + 1)));
+  showMonitors();
+  showStatus();
+}
+function showStatus() {
+  const s = state.on ? state.run === 'paused' ? 'paused' : 'running' : 'off';
+  $('status').textContent = t('state_' + s);
+  $('dot').className = 'dot' + (s === 'running' ? '' : ' ' + (s === 'paused' ? 'paused' : 'off'));
+}
+function showMonitors() {
+  const l = state.monitors || [];
+  $('monitorSec').hidden = l.length < 2;
+  const cur = l.some(m => m.id === state.monitor) ? state.monitor : '';
+  $('monitor').replaceChildren(...l.map((m, i) => Object.assign(document.createElement('option'),
+    { value: m.id, textContent: `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''), selected: m.id === cur })));
+}
+$('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
+$('on').onchange = e => { state.on = e.target.checked; send({ t: 'pref', key: 'on', v: state.on ? 1 : 0 }); render(); };
+
+function onHost(m) {
+  if (m.t === 'init') {
+    Object.assign(state, { on: !!m.on, effect: m.effect, level: m.level, effects: m.effects || state.effects, monitors: m.monitors || [], monitor: m.monitor || '' });
+    setLang(m.langEff).then(() => document.documentElement.classList.add('ready'));
+  }
+  else if (m.t === 'lang') setLang(m.eff);
+  else if (m.t === 'state') { state.run = m.v; showStatus(); }
+  else if (m.t === 'monitors') { state.monitors = m.monitors || []; state.monitor = m.monitor || ''; showMonitors(); }
+}
+
+if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
+else {   // tarayıcıda sahte veri
+  onHost({ t: 'init', on: query.has('on'), effect: 'snow', level: 2, monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [],
+    langEff: navigator.language.startsWith('tr') ? 'tr' : 'en' });
+}
+</script>
+</body>
+</html>

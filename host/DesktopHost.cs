@@ -6,6 +6,7 @@
 //   3. Masaüstü simgelerinin yerini okur, tam ekran / gizli masaüstünde duraklatır, ses başka sese göre susar
 //   4. Tepsi simgesinden duraklatma, güncelleme, ayar açma ve çıkış
 //   5. Canlı (Alive, Pets.cs): görev çubuğunda dolaşan kedi; tepsi menüsü, güncelleme ve ayar penceresi bu programınkini kullanır
+//   6. Aura (Aura.cs): bütün pencerelerin üstünde kar, yağmur, yaprak gibi ekran efektleri; tam ekran oyun ve videoda durur
 //
 // Windows'taki .NET Framework derleyicisiyle derlenir (C# 5), bkz. build.ps1.
 
@@ -168,6 +169,7 @@ class HostContext : ApplicationContext
     readonly ResourceMonitor monitor = new ResourceMonitor();
     readonly ResourceMonitor petMonitor = new ResourceMonitor { OwnOnly = true };   // canlı: yalnız ana program süreci
     PetHost pet;                                            // canlı (Alive); çizimleri bulunamazsa null
+    AuraHost aura;                                          // ekran efektleri (Aura); başlatılamazsa null
     readonly AudioWatch audio = new AudioWatch();
     readonly AudioGate audioGate = new AudioGate();
     readonly System.Windows.Forms.Timer watch;
@@ -247,6 +249,8 @@ class HostContext : ApplicationContext
                 delegate { return whatsNew != null; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); });
         }
         catch (Exception ex) { Log.Write("Canlı başlatılamadı: " + ex); }
+        try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); }); }
+        catch (Exception ex) { Log.Write("Aura başlatılamadı: " + ex); }
 
         var bold = new Font(SystemFonts.MenuFont, FontStyle.Bold);
         updateItem = new ToolStripMenuItem(UpdateItemText(), UpdateArrow(), delegate { CheckForUpdates(false); }) { Font = bold };
@@ -637,6 +641,7 @@ class HostContext : ApplicationContext
         if (m == null || settingsWin == null) return;
         object app, t;
         if (m.TryGetValue("app", out app) && "alive".Equals(app)) { OnPetMessage(m); return; }
+        if ("aura".Equals(app)) { OnAuraMessage(m); return; }
         m.TryGetValue("t", out t);
         switch (t as string)
         {
@@ -746,6 +751,7 @@ class HostContext : ApplicationContext
                 ApplyTrayTexts();
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code)));
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code, "app", "alive")));
+                settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code, "app", "aura")));
                 BroadcastSettings();
                 break;
             }
@@ -768,6 +774,17 @@ class HostContext : ApplicationContext
         if (pet == null) return;
         pet.Handle(m, Json.Obj("lang", Settings.Lang, "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated, "version", CurrentVersion()));
         if ("hello".Equals(t) && updateStatus != "") PostUpdateState();
+    }
+
+    // Aura sayfasından gelen iletiler: güncelleme Flowers'ınkiyle ortak, gerisini Aura işler
+    void OnAuraMessage(Dictionary<string, object> m)
+    {
+        object t;
+        m.TryGetValue("t", out t);
+        if ("updateCheck".Equals(t)) { CheckForUpdates(true); return; }
+        if ("updateProgram".Equals(t)) { StartUpdate(true); return; }
+        if (aura == null) return;
+        aura.Handle(m, Json.Obj("lang", Settings.Lang, "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated, "version", CurrentVersion()));
     }
 
     void ShowMenu()
@@ -1060,10 +1077,12 @@ class HostContext : ApplicationContext
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "screen", "w", scr.Width, "h", scr.Height, "monitors", Settings.MonitorList(), "monitor", Settings.Monitor)));
             RebuildForms();
             if (pet != null) pet.ScreensChanged();
+            if (aura != null) aura.ScreensChanged();
             Log.Write("Ekran düzeni değişti; duvar kâğıdı yeniden kuruluyor");
         }
         PumpStats();
         if (pet != null) pet.Tick(settingsWin != null);
+        if (aura != null) aura.Tick(settingsWin != null);
         PostSettingsLoad();
         PollAudio();
         if (settingsEvent.WaitOne(0)) OpenSettings();
@@ -1081,6 +1100,7 @@ class HostContext : ApplicationContext
         if (settingsWin != null) { try { settingsWin.Close(); } catch { } }
         hotkey.Dispose();
         if (pet != null) pet.Dispose();
+        if (aura != null) aura.Dispose();
         tray.Visible = false;
         foreach (WallpaperForm f in forms.ToArray()) f.Shutdown();
         Log.Write("Çıkış");

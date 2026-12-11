@@ -94,6 +94,8 @@
     "updatePercent": "{n}%",
     "statsTitlePet": "Resources the pet is using right now (this settings window excluded). CPU and GPU are shown as a percentage, memory in MB.",
     "statsHighPet": "High usage: lower the activity or the size",
+    "statsTitleAura": "Resources the Aura effects are using right now (Alive's share included; this settings window and the wallpaper excluded). CPU and GPU are shown as a percentage, memory in MB.",
+    "statsHighAura": "High usage: lower the intensity or pick a lighter effect",
     "sidePerf": "Performance"
   },
   "host": {

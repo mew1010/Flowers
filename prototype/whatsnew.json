@@ -587,5 +587,18 @@
     "en": [
       "The Alive preview could sometimes show no cat: if the image fails to load once or a frame errors, the preview now recovers by itself"
     ]
+  },
+  "0.4.0": {
+    "major": true,
+    "tr": [
+      "Yeni bölüm: Aura. Ekranına kar, yağmur, sonbahar yaprakları, kiraz çiçekleri, kuzey ışıkları ya da ateş böcekleri yağdırır",
+      "Hafif, orta ve yoğun şiddet; efektler bütün pencerelerin üstünde süzülür, tıklamayı engellemez, oyun ve tam ekran videoda kendiliğinden durur",
+      "Ayar penceresinin başındaki cam anahtar üç sekmeli oldu: Flowers, Alive, Aura"
+    ],
+    "en": [
+      "New section: Aura. Let snow, rain, autumn leaves, cherry blossoms, northern lights or fireflies drift across your screen",
+      "Light, medium and heavy intensity; the effects float above every window, never block clicks and pause on their own during games and full-screen video",
+      "The glass switch at the top of the settings window now has three tabs: Flowers, Alive, Aura"
+    ]
   }
 }

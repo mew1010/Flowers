@@ -1,0 +1,29 @@
+{
+  "ui": {
+    "show": "Show Aura",
+    "showNote": "Effects float above every window and never block clicks. They pause on their own while a game or video is full screen.",
+    "effects": "Screen effect",
+    "effect_snow": "Snow",
+    "effect_snow_d": "Flakes of three sizes drift in the wind",
+    "effect_rain": "Rain",
+    "effect_rain_d": "Slanted streaks that splash along the bottom edge",
+    "effect_leaves": "Autumn leaves",
+    "effect_leaves_d": "Leaves swing down, flipping as they fall",
+    "effect_blossom": "Cherry blossoms",
+    "effect_blossom_d": "Pink petals spiral on a spring breeze",
+    "effect_aurora": "Northern lights",
+    "effect_aurora_d": "Green and violet curtains of light",
+    "effect_fireflies": "Fireflies",
+    "effect_fireflies_d": "Little lanterns glow and fade as they wander",
+    "level": "Intensity",
+    "level_1": "Light",
+    "level_2": "Medium",
+    "level_3": "Heavy",
+    "monitor": "Screen",
+    "monitorPrimary": "Main screen",
+    "state_off": "Off",
+    "state_running": "Running",
+    "state_paused": "Paused: something is full screen or the screen is locked",
+    "credit": "Pixel effects adapted from the open-source pixelfx library (MIT)."
+  }
+}

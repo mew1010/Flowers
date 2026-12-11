@@ -1,0 +1,29 @@
+{
+  "ui": {
+    "show": "Aura'yı göster",
+    "showNote": "Efektler bütün pencerelerin üstünde süzülür, tıklamayı engellemez. Oyun ya da video tam ekranken kendiliğinden durur.",
+    "effects": "Ekran efekti",
+    "effect_snow": "Kar",
+    "effect_snow_d": "Üç boyda taneler rüzgârda savrulur",
+    "effect_rain": "Yağmur",
+    "effect_rain_d": "Eğik çizgiler, alt kenarda sıçrar",
+    "effect_leaves": "Sonbahar yaprakları",
+    "effect_leaves_d": "Yapraklar sallanıp dönerek düşer",
+    "effect_blossom": "Kiraz çiçekleri",
+    "effect_blossom_d": "Pembe taç yaprakları bahar rüzgârında döner",
+    "effect_aurora": "Kuzey ışıkları",
+    "effect_aurora_d": "Yeşil ve mor ışık perdeleri",
+    "effect_fireflies": "Ateş böcekleri",
+    "effect_fireflies_d": "Minik fenerler dolaşırken yanıp söner",
+    "level": "Şiddet",
+    "level_1": "Hafif",
+    "level_2": "Orta",
+    "level_3": "Yoğun",
+    "monitor": "Ekran",
+    "monitorPrimary": "Ana ekran",
+    "state_off": "Kapalı",
+    "state_running": "Çalışıyor",
+    "state_paused": "Duraklatıldı: tam ekran bir uygulama açık ya da ekran kilitli",
+    "credit": "Piksel efektler açık kaynaklı pixelfx kitaplığından (MIT) uyarlanmıştır."
+  }
+}

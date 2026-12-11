@@ -39,7 +39,13 @@ Bütün pencerelerin üstünde dolaşan, görev çubuğunu zemin olarak kullanan
 - **Alive sekmesi:** on dört cins (tekir, British Shorthair, Scottish Fold, İran, Maine Coon, Ragdoll, Van, Ankara, Siyam, smokin, Bengal, Sfenks, Rus mavisi, Habeş) ve her birinin kürk renkleri, yetişkin ya da yavru, ad, boy, hareketlilik, pencerelerin üstüne çıkma, ekranla oynama, yazarken önünden çekilme, birden çok ekranda yaşayacağı ekran ve **Canlı görünsün** anahtarı.
 - **Hatırlatmalar:** su iç (saatte bir) ve ayağa kalk (yarım saatte bir); kendi hatırlatmalarınız belli bir saatte ya da 20 dakika ile 4 saat arası aralıkla söylenir. Vakti gelince kedinin başında balon çıkar.
 - Ayarlar `%LOCALAPPDATA%\Flowers\alive.json` içindedir; eski Alive.exe'nin `%LOCALAPPDATA%\Alive\settings.json` dosyası ilk açılışta okunur.
-- Başlıktaki CPU, RAM ve GPU değeri Flowers sekmesinde tüm programı (WebView2 dahil), Alive sekmesinde yalnız kedinin yaşadığı ana süreci gösterir.
+- Başlıktaki CPU, RAM ve GPU değeri Flowers sekmesinde tüm programı (WebView2 dahil), Alive ve Aura sekmelerinde yalnız kedinin ve efektlerin yaşadığı ana süreci gösterir (ikisi aynı süreçte olduğundan değer ortaktır).
+
+## Aura (ekran efektleri)
+
+Ayar penceresinin başındaki cam anahtarın üçüncü sekmesi. Ekrana kar, yağmur, sonbahar yaprakları, kiraz çiçekleri, kuzey ışıkları ya da ateş böcekleri yağdırır; **Hafif**, **Orta** ve **Yoğun** şiddet vardır. Efekt bütün pencerelerin üstünde süzülür, fare tıklamalarını engellemez; tam ekran bir oyun ya da video öndeyken, oturum kilitliyken ve ekran kapalıyken durur. Varsayılan olarak kapalıdır; bir efekte basınca açılır.
+
+Piksel sanatı efektler açık kaynaklı [pixelfx](https://github.com/patch-gg/pixelfx) kitaplığından uyarlanmıştır (MIT; bkz. [THIRD-PARTY.md](THIRD-PARTY.md)).
 
 ## Güncelleme
 
