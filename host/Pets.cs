@@ -250,6 +250,15 @@ class PetHost : IDisposable
         return s.Equals(screen.Bounds) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
     }
 
+    // Aura için: kedi görünüyorsa ayaklarının ekran konumu ve yürüyüp yürümediği (yürürken zemindeki yaprakları dağıtır)
+    public bool CatFeet(out double x, out double y, out bool moving)
+    {
+        Pet p = win.Pet;
+        x = p.X; y = p.Y;
+        moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || Math.Abs(p.Vx) > 20;
+        return win.Visible;
+    }
+
     // Ekran takıldı / çıkarıldı: sayfaya yeni liste, canlının ekranı yoksa birincile geçer
     public void ScreensChanged()
     {

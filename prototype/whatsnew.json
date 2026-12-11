@@ -609,5 +609,16 @@
     "en": [
       "Aura: snowflakes, leaves, petals and raindrops are now half the size in every effect, for a finer and more natural look"
     ]
+  },
+  "0.4.2": {
+    "major": false,
+    "tr": [
+      "Aura: görev çubuğu artık yeryüzü; yapraklar, kar ve çiçek yaprakları üstünde birikir, kedi yürüyünce dağılır",
+      "Aura: daha seyrek yoğunluk düzeyleri, daha küçük kar, yaprak; daha pürüzsüz kuzey ışıkları"
+    ],
+    "en": [
+      "Aura: the taskbar is now the ground; leaves, snow and petals pile up on it and scatter when the cat walks by",
+      "Aura: gentler intensity levels, smaller snow and leaves, smoother aurora"
+    ]
   }
 }

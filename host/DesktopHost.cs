@@ -249,7 +249,8 @@ class HostContext : ApplicationContext
                 delegate { return whatsNew != null; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); });
         }
         catch (Exception ex) { Log.Write("Canlı başlatılamadı: " + ex); }
-        try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); }); }
+        try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); },
+            pet == null ? (AuraWindow.CatProbe)null : pet.CatFeet); }
         catch (Exception ex) { Log.Write("Aura başlatılamadı: " + ex); }
 
         var bold = new Font(SystemFonts.MenuFont, FontStyle.Bold);

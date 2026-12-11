@@ -58,9 +58,12 @@ class AuraHost : IDisposable
     string lastState = "";
     int logLines;
 
-    public AuraHost(Func<bool> hostHidden, Action<string> send)
+    readonly AuraWindow.CatProbe cat;                   // kedinin ayakları (canlı kapalıysa ya da yoksa null)
+
+    public AuraHost(Func<bool> hostHidden, Action<string> send, AuraWindow.CatProbe cat)
     {
         this.hostHidden = hostHidden;
+        this.cat = cat;
         this.send = send;
         AuraSettings.Load();
         Apply();
@@ -81,7 +84,7 @@ class AuraHost : IDisposable
             if (win != null) { win.Close(); win.Dispose(); win = null; Log.Write("Aura kapatıldı"); }
             return;
         }
-        if (win == null) win = new AuraWindow();
+        if (win == null) win = new AuraWindow { Cat = cat };
         win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());   // açılırken tam ekran uygulama öndeyse hiç gösterilmez
         win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level);
         nextCheck = DateTime.MinValue;
@@ -141,6 +144,7 @@ class AuraHost : IDisposable
         {
             nextCheck = DateTime.Now.AddMilliseconds(450);
             win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());
+            win.SetFloor(AuraSettings.Pick());          // görev çubuğu taşındı ya da gizlenme ayarı değişti
         }
         if (settingsOpen)                               // ayar sayfasında "şu an ne yapıyor" yazısı
         {
@@ -170,6 +174,8 @@ sealed class AuraWindow : Form
     IntPtr dc, bmp, bits, oldBmp;
     int[] row;
     bool paused;
+    public delegate bool CatProbe(out double x, out double y, out bool moving);
+    public CatProbe Cat;
 
     public AuraWindow()
     {
@@ -230,8 +236,28 @@ sealed class AuraWindow : Form
             oldBmp = Native.SelectObject(dc, bmp);
             SetBounds(b.Left, b.Top, bw, bh);
         }
+        SetFloor(screen);
         if (!Visible && !paused) Show();
         if (!paused) { timer.Start(); Step(); }
+    }
+
+    // Zemin görev çubuğunun üst kenarıdır (çalışma alanının altı); çubuk gizliyse ya da altta değilse ekranın dibi
+    public void SetFloor(Screen screen)
+    {
+        if (canvas != null) canvas.Floor = Math.Max(0, Math.Min(canvas.H - 1, (screen.WorkingArea.Bottom - bounds.Top) / (double)scale - 1));
+    }
+
+    // Kedi zemindeyse (ayakları çubuğun üstünde) tuvale x'ini ve yürüyüp yürümediğini bildirir
+    void ProbeCat()
+    {
+        canvas.CatMoving = false;
+        double x, y; bool mv;
+        if (Cat == null || !Cat(out x, out y, out mv)) return;
+        double dpi = Native.GetDpiForSystem() / 96.0;
+        if (Math.Abs(y - (bounds.Top + (canvas.Floor + 1) * scale)) > 30 * dpi || x < bounds.Left || x >= bounds.Right) return;
+        canvas.CatX = (x - bounds.Left) / scale;
+        canvas.CatR = 36 * dpi / scale;
+        canvas.CatMoving = mv;
     }
 
     void Step()
@@ -239,6 +265,7 @@ sealed class AuraWindow : Form
         if (canvas == null || fx == null || paused) return;
         if (!Visible) Show();
         canvas.Clear();
+        ProbeCat();
         fx.Draw(canvas, clock.Elapsed.TotalSeconds, level, frame++);
         if (fx.Outlined) canvas.Edge(0x10203a, 0.5);
         // tuval kendi boyunun "scale" katına, en yakın komşuyla büyütülür: her satır bir kez hazırlanır, scale kez yazılır

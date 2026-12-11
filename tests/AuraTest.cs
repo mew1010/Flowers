@@ -20,6 +20,7 @@ static class AuraTest
     static AuraCanvas Frame(string id, double t, int level, int w, int h, int frame)
     {
         var q = new AuraCanvas(w, h);
+        if (h == 360) q.Floor = 342;                    // görev çubuğu ~54 ekran pikseli
         AuraEffect.Create(id).Draw(q, t, level, frame);
         return q;
     }
@@ -98,6 +99,34 @@ static class AuraTest
             int diff = 0;
             for (int i = 0; i < x.Buf.Length; i++) if (x.Buf[i] != y.Buf[i]) diff++;
             Check(diff == 0, id + " döngü başa dönmüyor (" + diff + " piksel farklı)");
+        }
+
+        // zemin: görev çubuğunun üstü. Efektler zeminin altına (çubuğun üstüne) çizmez; yağmur, yaprak ve kar zeminde birikir
+        foreach (string id in new[] { "rain", "leaves", "blossom", "aurora" })
+        {
+            var q = new AuraCanvas(640, 360) { Floor = 300 };
+            var fx = AuraEffect.Create(id);
+            int below = 0;
+            for (int f = 0; f < 90; f++) { q.Clear(); fx.Draw(q, 1 + f * 0.2, 3, f); for (int y = 305; y < 360; y++) for (int x = 0; x < 640; x++) if ((q.Buf[y * 640 + x] >> 24) != 0) below++; }
+            Check(below == 0, id + " zeminin altına çizdi (" + below + " piksel)");
+        }
+        // kedi zeminde yürüyünce yatan yapraklar/çiçekler dağılır: zemin şeridindeki toplam piksel azalır
+        foreach (string id in new[] { "leaves", "blossom", "snow" })
+        {
+            int[] tot = new int[2];
+            for (int cat = 0; cat < 2; cat++)
+            {
+                var fx = AuraEffect.Create(id);
+                var q = new AuraCanvas(640, 360) { Floor = 300 };
+                for (int f = 0; f < 600; f++)
+                {
+                    q.Clear();
+                    q.CatMoving = cat == 1; q.CatX = 320; q.CatR = 400;
+                    fx.Draw(q, 1 + f / 30.0, 3, f);
+                    if (f >= 300) for (int y = 290; y < 301; y++) for (int x = 0; x < 640; x++) if (q.Buf[y * 640 + x] != 0) tot[cat]++;
+                }
+            }
+            Check(tot[0] > 0 && tot[1] < tot[0] * 0.8, id + " zemin şeridi: kedisiz " + tot[0] + ", kedili " + tot[1]);
         }
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)
