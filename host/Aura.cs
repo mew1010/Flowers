@@ -244,7 +244,7 @@ sealed class AuraWindow : Form
     // Zemin görev çubuğunun üst kenarıdır (çalışma alanının altı); çubuk gizliyse ya da altta değilse ekranın dibi
     public void SetFloor(Screen screen)
     {
-        if (canvas != null) canvas.Floor = Math.Max(0, Math.Min(canvas.H - 1, (screen.WorkingArea.Bottom - bounds.Top) / (double)scale - 1));
+        if (canvas != null) canvas.Floor = Math.Max(0, Math.Min(canvas.H - 1, Math.Floor((screen.WorkingArea.Bottom - bounds.Top) / (double)scale) - 1));
     }
 
     // Kedi zemindeyse (ayakları çubuğun üstünde) tuvale x'ini ve yürüyüp yürümediğini bildirir

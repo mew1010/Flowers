@@ -620,5 +620,14 @@
       "Aura: the taskbar is now the ground; leaves, snow and petals pile up on it and scatter when the cat walks by",
       "Aura: gentler intensity levels, smaller snow and leaves, smoother aurora"
     ]
+  },
+  "0.4.3": {
+    "major": false,
+    "tr": [
+      "Aura: yağışlar %30 yavaşladı; yere düşenler yerinde sabit duruyor ve görev çubuğunun kenarına tam oturuyor"
+    ],
+    "en": [
+      "Aura: precipitation is 30% slower; fallen flakes and leaves now stay put and sit right on the taskbar edge"
+    ]
   }
 }

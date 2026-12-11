@@ -95,7 +95,7 @@ static class AuraTest
         {
             double d = id == "snow" || id == "fireflies" ? 12 : id == "rain" ? 8 : 10;
             var x = Frame(id, 2.5, 3, 320, 180, 0);
-            var y = Frame(id, 2.5 + d, 3, 320, 180, 0);
+            var y = Frame(id, 2.5 + d / (id == "fireflies" ? 1 : 0.7), 3, 320, 180, 0);
             int diff = 0;
             for (int i = 0; i < x.Buf.Length; i++) if (x.Buf[i] != y.Buf[i]) diff++;
             Check(diff == 0, id + " döngü başa dönmüyor (" + diff + " piksel farklı)");
@@ -109,6 +109,21 @@ static class AuraTest
             int below = 0;
             for (int f = 0; f < 90; f++) { q.Clear(); fx.Draw(q, 1 + f * 0.2, 3, f); for (int y = 305; y < 360; y++) for (int x = 0; x < 640; x++) if ((q.Buf[y * 640 + x] >> 24) != 0) below++; }
             Check(below == 0, id + " zeminin altına çizdi (" + below + " piksel)");
+        }
+        // yatan parçacıklar kımıldamaz: bitişik iki karede zemin şeridi neredeyse aynıdır
+        foreach (string id in new[] { "leaves", "blossom", "snow" })
+        {
+            var fx = AuraEffect.Create(id);
+            var a = new AuraCanvas(640, 360) { Floor = 300 };
+            var b = new AuraCanvas(640, 360) { Floor = 300 };
+            int diff = 0, on = 0;
+            for (int f = 0; f < 40; f++)
+            {
+                a.Clear(); b.Clear();
+                fx.Draw(a, 5 + f * 0.7, 3, 0); fx.Draw(b, 5 + f * 0.7 + 0.034, 3, 0);
+                for (int y = 299; y < 301; y++) for (int x = 0; x < 640; x++) { int i = y * 640 + x; if (a.Buf[i] != 0) on++; if (a.Buf[i] != b.Buf[i]) diff++; }
+            }
+            Check(on > 0 && diff < on * 0.33, id + " zeminde kayıyor (" + diff + "/" + on + ")");
         }
         // kedi zeminde yürüyünce yatan yapraklar/çiçekler dağılır: zemin şeridindeki toplam piksel azalır
         foreach (string id in new[] { "leaves", "blossom", "snow" })
