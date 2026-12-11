@@ -785,6 +785,7 @@ class HostContext : ApplicationContext
         if ("updateProgram".Equals(t)) { StartUpdate(true); return; }
         if (aura == null) return;
         aura.Handle(m, Json.Obj("lang", Settings.Lang, "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated, "version", CurrentVersion()));
+        if ("hello".Equals(t) && updateStatus != "") PostUpdateState();
     }
 
     void ShowMenu()

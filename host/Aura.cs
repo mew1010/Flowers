@@ -87,7 +87,11 @@ class AuraHost : IDisposable
         nextCheck = DateTime.MinValue;
     }
 
-    public void ScreensChanged() { if (win != null) win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level); }
+    public void ScreensChanged()
+    {
+        Post("t", "monitors", "monitors", Settings.MonitorList(), "monitor", AuraSettings.Monitor);
+        if (win != null) win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level);
+    }
 
     public void Handle(Dictionary<string, object> m, Dictionary<string, object> common)
     {
@@ -221,7 +225,7 @@ sealed class AuraWindow : Form
             dc = Native.CreateCompatibleDC(screenDc);
             Native.ReleaseDC(IntPtr.Zero, screenDc);
             bmp = Native.CreateDIBSection(IntPtr.Zero, ref bmi, 0, out bits, IntPtr.Zero, 0);
-            if (bmp == IntPtr.Zero) { Log.Write("Aura: bitmap oluşturulamadı"); canvas = null; return; }
+            if (bmp == IntPtr.Zero) { Log.Write("Aura: bitmap oluşturulamadı"); canvas = null; timer.Stop(); if (Visible) Hide(); return; }   // son kare ekranda donmasın
             oldBmp = Native.SelectObject(dc, bmp);
             SetBounds(b.Left, b.Top, bw, bh);
         }

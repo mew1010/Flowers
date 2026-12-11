@@ -172,14 +172,13 @@ sealed class AuraCanvas
         }
     }
 
-    // Katı piksellerin sağ-alt kenarına koyu, yarı saydam gölge: açık renkli pencerelerin üstünde de seçilsin (beyaz kar beyaz sayfada kaybolmasın)
+    // Katı piksellerin sağ-alt kenarına koyu, yarı saydam gölge: açık renkli pencerelerin üstünde de seçilsin (beyaz kar beyaz sayfada kaybolmasın).
+    // Komşu katı değilse (boş ya da yalnız ışık hâlesi) gölge üstüne bindirilir
     public void Edge(int c, double a)
     {
-        int al = (int)(a * 255), pr = (int)(((c >> 16) & 255) * a), pg = (int)(((c >> 8) & 255) * a), pb = (int)((c & 255) * a);
-        int shade = (al << 24) | (pr << 16) | (pg << 8) | pb;
         for (int y = H - 2; y >= 0; y--)
             for (int x = W - 2; x >= 0; x--)
-                if (((uint)Buf[y * W + x] >> 24) == 255 && Buf[(y + 1) * W + x + 1] == 0) Buf[(y + 1) * W + x + 1] = shade;
+                if (((uint)Buf[y * W + x] >> 24) == 255 && ((uint)Buf[(y + 1) * W + x + 1] >> 24) < 255) BlendPx(x + 1, y + 1, c, a);
     }
 }
 
