@@ -54,10 +54,10 @@ static class AuraTest
             foreach (string id in AuraEffect.Ids)
                 for (int lv = 1; lv <= 3; lv++)
                 {
-                    var q = Frame(id, 4.3, lv, 320, 180, 0);
+                    var q = Frame(id, 4.3, lv, 640, 360, 0);
                     bool outl = AuraEffect.Create(id).Outlined;
                     Dump(args[1], id + "-" + lv + "-dark", q, outl, 0x1a2a40);
-                    q = Frame(id, 4.3, lv, 320, 180, 0);
+                    q = Frame(id, 4.3, lv, 640, 360, 0);
                     Dump(args[1], id + "-" + lv + "-light", q, outl, 0xe8e8ee);
                 }
             return 0;
@@ -100,11 +100,11 @@ static class AuraTest
             Check(diff == 0, id + " döngü başa dönmüyor (" + diff + " piksel farklı)");
         }
 
-        // süre: 320x180 tuvalde kare başına ortalama (yoğun)
+        // süre: 640x360 tuvalde kare başına ortalama (yoğun)
         foreach (string id in AuraEffect.Ids)
         {
             var fx = AuraEffect.Create(id);
-            var q = new AuraCanvas(320, 180);
+            var q = new AuraCanvas(640, 360);
             var sw = Stopwatch.StartNew();
             const int N = 60;
             for (int f = 0; f < N; f++) { q.Clear(); fx.Draw(q, f / 30.0, 3, f); }

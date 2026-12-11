@@ -17,7 +17,7 @@
               / state {v} (ayar penceresi açıkken, değişince: off, running, paused)
               / monitors {monitors,monitor} / lang {eff}
               (updateState ve stats iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
-  - Efektlerin küçük resimleri thumbs/<efekt>.png: host/AuraFx.cs'in kendi çıktısıdır (tests/AuraTest.cs dump), koyu zeminde
+  - Efektlerin küçük resimleri thumbs/<efekt>.png: host/AuraFx.cs'in kendi çıktısıdır (tests/AuraTest.cs dump, 640x360 koyu zemin, 320x180'e alan ortalamasıyla küçültülmüş)
 -->
 <style>
   :root {
@@ -49,7 +49,7 @@
   /* Efekt kartları: Flowers'ın tema satırı gibi küçük resimli kartlar */
   .fx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
   .fx { display: flex; flex-direction: column; min-width: 0; padding: 0; border-radius: 14px; border: 1px solid transparent; background: var(--panel); text-align: left; cursor: pointer; }
-  .fx img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 13px 13px 0 0; image-rendering: pixelated; background: #16243a; }
+  .fx img { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 13px 13px 0 0; background: #16243a; }
   .fx b { padding: 6px 10px 0; font-size: 13.5px; font-weight: 650; }
   .fx span { padding: 0 10px 8px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
   .fx[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(127, 214, 255, .7), 0 8px 22px rgba(127, 214, 255, .22); }

@@ -600,5 +600,14 @@
       "Light, medium and heavy intensity; the effects float above every window, never block clicks and pause on their own during games and full-screen video",
       "The glass switch at the top of the settings window now has three tabs: Flowers, Alive, Aura"
     ]
+  },
+  "0.4.1": {
+    "major": false,
+    "tr": [
+      "Aura: tüm efektlerde taneler, yapraklar ve damlalar yarı boyuta indi; ekran daha ince ve daha doğal görünüyor"
+    ],
+    "en": [
+      "Aura: snowflakes, leaves, petals and raindrops are now half the size in every effect, for a finer and more natural look"
+    ]
   }
 }

@@ -1,7 +1,7 @@
 // Aura'nın çizimleri: kar, yağmur, sonbahar yaprakları, kiraz çiçekleri, kuzey ışıkları, ateş böcekleri.
 // Hareket ve çizim yöntemi pixelfx kitaplığından uyarlanmıştır (MIT; Copyright (c) 2026 Patch, Hugo Duprez / Sprite Fusion); bkz. THIRD-PARTY.md.
 // Windows'a bağlı değildir: yalnızca int[] tuvale çizer. Her çizim yalnızca zamanın işlevidir (durum tutmaz); denemesi tests/AuraTest.cs'te.
-// Tuval düşük çözünürlüklüdür (yaklaşık 320x180; ekrana büyütülür): pixelfx'in 320x180'lik sahnesindeki sayılar bu yüzden aynen kalır.
+// Tuval düşük çözünürlüklüdür (yaklaşık 640x360; ekrana tam sayı katıyla büyütülür). Parçacık sayıları pixelfx'in 320x180'lik sahnesine göre alanla orantılı çoğalır, boyları ve hızları piksel olarak aynen kalır.
 
 using System;
 using System.Collections.Generic;

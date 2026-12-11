@@ -164,7 +164,8 @@ sealed class AuraWindow : Form
     AuraCanvas canvas;
     AuraEffect fx;
     string fxId;
-    int level = 2, scale = 6, bw, bh, frame, raiseTick;
+    const int TargetRows = 360;
+    int level = 2, scale = 3, bw, bh, frame, raiseTick;
     Rectangle bounds;
     IntPtr dc, bmp, bits, oldBmp;
     int[] row;
@@ -213,8 +214,8 @@ sealed class AuraWindow : Form
         if (canvas == null || b != bounds)
         {
             bounds = b;
-            // pixelfx 320x180'lik tuvalde çizilmiştir: tuval yüksekliği ~180 piksel kalacak biçimde ekran büyütülür
-            scale = Math.Max(2, (int)Math.Round(b.Height / 180.0));
+            // tuval yüksekliği ~TargetRows piksel kalacak biçimde ekran büyütülür (1080p'de 3x); parçacıklar küçülsün diye düşürün, büyüsün diye artırın
+            scale = Math.Max(2, (int)Math.Round(b.Height / (double)TargetRows));
             int lw = Math.Max(1, b.Width / scale), lh = Math.Max(1, b.Height / scale);
             bw = lw * scale; bh = lh * scale;
             canvas = new AuraCanvas(lw, lh);
