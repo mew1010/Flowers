@@ -81,15 +81,15 @@ jobs:
 
       - name: İndirme sayfasına yükle (main)
         if: github.ref == 'refs/heads/main'
-        shell: powershell
+        shell: pwsh   # Windows PowerShell 5.1 adım betiğini ANSI okur, Türkçe açıklama bozulur
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Continue'   # "release not found" stderr'i hata sayılmasın; çıkış kodlarına bakılır
+          $notes = "Flowers-Setup.exe dosyasını indirip çalıştırın (yönetici yetkisi gerekmez; Windows uyarı verirse **Ek bilgi › Yine de çalıştır**). Kurucu her zaman son sürümü kurar.`n`nAynı işi Flowers-Kur.cmd de yapar."
           gh release view installer *> $null
-          if ($LASTEXITCODE) {
-            gh release create installer --title 'Flowers kurulum' --latest --notes 'Flowers-Setup.exe dosyasını indirip çalıştırın (yönetici yetkisi gerekmez; Windows uyarı verirse Ek bilgi > Yine de çalıştır). Kurucu her zaman son sürümü kurar.'
-            if ($LASTEXITCODE) { throw 'sürüm oluşturulamadı' }
-          }
+          if ($LASTEXITCODE) { gh release create installer --title 'Flowers kurulum' --latest --notes $notes }
+          else { gh release edit installer --title 'Flowers kurulum' --notes $notes }
+          if ($LASTEXITCODE) { throw 'sürüm oluşturulamadı' }
           gh release upload installer Flowers-Setup.exe Flowers-Kur.cmd --clobber
           if ($LASTEXITCODE) { throw 'yüklenemedi' }
