@@ -979,7 +979,7 @@ FlowersHost.bindContextLoss(cv);
   let lastDraw = 0;
   loop = FlowersHost.createLoop(now => {
     if (step(now, lastDraw)) lastDraw = now;
-  });
+  }, null, () => FlowersHost.stepLimit(P.fps, P.cap30));
 }
 resize();
 buildNoiseTex();

@@ -18,22 +18,49 @@
       (names ? `<i style="background:hsl(${i * 47 % 360} 55% 66%)"></i><span>${names[i % names.length]}</span>` : '<i></i><b></b>') + '</div>').join('');
   }
 
-  // Duraklatılınca requestAnimationFrame / setTimeout hiç planlanmaz (gerçek sıfır CPU); devam edince ya da dürtülünce uyanır
-  function createLoop(onStep, isActive = () => true) {
-    let paused = false, raf = 0, lastT = 0;
-    const tick = now => {
+  // Sıradaki kareye iki ekran yenilemesinden fazla varsa (144 Hz ekranda 30 kare) o ana dek uyur, sonra kare ister:
+  // her yenilemede boşuna uyanılmaz. 60 Hz'de 30 karede bekleme iki yenilemeden kısadır, davranış eskisiyle aynıdır.
+  // Pay (en az iki yenileme, en az 17 ms) Windows'un pilde zamanlayıcıyı 15,6 ms'ye yuvarlamasını karşılar.
+  function frameClock(tick) {
+    let vsync = 16.7, prev = 0, direct = true, raf = 0, timer = 0;
+    const run = now => {
       raf = 0;
+      if (direct && prev && now > prev) vsync += (Math.min(now - prev, 50) - vsync) * 0.2;   // yenileme aralığı yalnız art arda istenen karelerden ölçülür
+      prev = now;
+      tick(now);
+    };
+    const wake = () => { timer = 0; raf = requestAnimationFrame(run); };
+    return {
+      next(due = 0) {                                 // due: sıradaki karenin çizileceği ana kalan ms
+        if (raf || timer) return;
+        const wait = due - Math.max(2 * vsync, 17);
+        direct = !(wait > 4);
+        if (direct) raf = requestAnimationFrame(run); else timer = setTimeout(wake, wait);
+      },
+      cancel() { cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; prev = 0; },
+      busy: () => !!(raf || timer)
+    };
+  }
+
+  // Duraklatılınca requestAnimationFrame / setTimeout hiç planlanmaz (gerçek sıfır CPU); devam edince ya da dürtülünce uyanır
+  // gap: iki kare arası en kısa süre (ms); tema da aynı kuralla çizer: now - son çizim >= gap
+  function createLoop(onStep, isActive, gap = () => 0) {
+    isActive = isActive || (() => true);
+    let paused = false, lastT = 0, drawnAt = 0;
+    const clock = frameClock(now => {
       if (paused || !isActive()) { lastT = 0; return; }
-      raf = requestAnimationFrame(tick);
+      const g = gap();
+      if (!drawnAt || now - drawnAt >= g) drawnAt = now;
+      clock.next(drawnAt + g - now);
       onStep(now, lastT);
       lastT = now;
-    };
-    const poke = () => { if (!paused && !raf && isActive()) raf = requestAnimationFrame(tick); };
+    });
+    const poke = () => { if (!paused && !clock.busy() && isActive()) clock.next(0); };
     const setPaused = v => {
       const next = !!v;
       if (next === paused) return false;
       paused = next;
-      if (paused) { if (raf) { cancelAnimationFrame(raf); raf = 0; } lastT = 0; }
+      if (paused) { clock.cancel(); lastT = 0; }
       else poke();
       return true;
     };
@@ -68,5 +95,5 @@
     return host;
   }
 
-  window.FlowersHost = { stepLimit, bindContextLoss, drawGhosts, createLoop, connect };
+  window.FlowersHost = { stepLimit, bindContextLoss, drawGhosts, frameClock, createLoop, connect };
 })();

@@ -288,7 +288,9 @@ function planet(c, x, y, R, kind, salt, { lumps = 0, tilt, ring, spin = 0 } = {}
   const { gl, canvas, u } = g, k = KINDS[kind], r = rng(salt);
   const px = k.type === 6 ? SCALE / 2 : SCALE;     // bulutsu yumuşaktır: yarım çözünürlük, zayıf ekran kartını zorlamaz
   const half = Math.max(R * (1.15 + lumps), ring ? ring.a + 4 : 0), D = Math.ceil(half * 2 * px);
-  canvas.width = canvas.height = D; gl.viewport(0, 0, D, D);
+  const side = Math.max(canvas.width, D);           // tuval yalnız büyür: her çizimde boyut değiştirmek WebGL arabelleğini baştan kurar
+  if (side !== canvas.width) canvas.width = canvas.height = side;
+  gl.viewport(0, 0, D, D);
   const lean = tilt === undefined ? (r() - 0.5) * 0.9 : tilt;
   gl.uniform1f(u('uD'), D); gl.uniform1f(u('uPr'), R * px); gl.uniform1f(u('uType'), k.type);
   gl.uniform1f(u('uLumps'), lumps); gl.uniform1f(u('uTurb'), k.turb || 0); gl.uniform1f(u('uDim'), night ? 0.55 : 1);
@@ -297,7 +299,7 @@ function planet(c, x, y, R, kind, salt, { lumps = 0, tilt, ring, spin = 0 } = {}
   for (const n of ['A', 'B', 'C']) gl.uniform3fv(u('u' + n), k[n] || [0, 0, 0]);
   gl.uniform3f(u('uRing'), ring ? ring.a / R : 0, ring ? ring.flat : 1, ring ? 1 : 0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  c.drawImage(canvas, x - D / px / 2, y - D / px / 2, D / px, D / px);
+  c.drawImage(canvas, 0, side - D, D, D, x - D / px / 2, y - D / px / 2, D / px, D / px);   // GL sol alttan çizer
 }
 
 /* ---------- Asteroit kuşağı ---------- */
@@ -677,9 +679,11 @@ function draw(now) {
   // Gezegenler kendi eksenlerinde döner: yüzey yeniden çizilir (büyükler sık, küçükler seyrek); ayrı kalıcı katmanda durur, çizilmeyen karede silinmez
   if (s.spin) {
     const now2 = performance.now();
-    for (const p of s.spin) {
+    let budget = P.lively && fade === 1 ? 2 : Infinity;   // bir karede en çok iki gezegen: hepsi aynı karede yenilenince takılma olur
+    for (const p of s.spin.slice().sort((a, b) => a.next - b.next)) {
       const due = P.lively ? now2 >= p.next : p.fadeDrawn !== fade;
       if (!due) continue;
+      if (P.lively && fade === 1 && budget-- <= 0) break;
       p.next = now2 + 1000 / p.rate; p.fadeDrawn = fade;
       const half = Math.max(p.R * (1.15 + (p.opts.lumps || 0)), p.opts.ring ? p.opts.ring.a + 4 : 0) + 3;
       sctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); sctx.save(); sctx.beginPath(); sctx.rect(p.x - half, p.y - half, half * 2, half * 2); sctx.clip();
@@ -753,7 +757,7 @@ function draw(now) {
     lastDraw = now;
     if (P.lively) T += dt;
     if (scene) draw(now);
-  }, () => P.lively > 0 || redraw || userMeteors.length > 0);
+  }, () => P.lively > 0 || redraw || userMeteors.length > 0, () => FlowersHost.stepLimit(P.fps, P.cap30));
 }
 
 /* ---------- Ana program ---------- */

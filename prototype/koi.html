@@ -89,7 +89,6 @@ const PALETTES = {
 
 let params = { ...DEFAULT_PARAMS };
 let paused = false;
-let rafId = 0;
 let isHosted = false;
 let width = window.innerWidth || 1920;
 let height = window.innerHeight || 1080;
@@ -1818,10 +1817,9 @@ function handleResize() {
   rebuildTerrainCache();
 }
 
-function scheduleNextFrame() {
-  if (!paused && !rafId) {
-    rafId = requestAnimationFrame(loop);
-  }
+const clock = FlowersHost.frameClock(now => loop(now));   // yüksek yenilemeli ekranda kareler arasında uyur (theme-host.js)
+function scheduleNextFrame(due = 0) {
+  if (!paused) clock.next(due);
 }
 
 function setPausedState(nextPaused) {
@@ -1829,10 +1827,7 @@ function setPausedState(nextPaused) {
   if (paused === next) return;
   paused = next;
   if (paused) {
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-    }
+    clock.cancel();
   } else {
     lastFrameTime = performance.now();
     scheduleNextFrame();
@@ -1840,13 +1835,12 @@ function setPausedState(nextPaused) {
 }
 
 function loop(now) {
-  rafId = 0;
   if (paused) return;
 
   const frameInterval = 1000 / (params.targetFps || 30);
   const elapsed = now - lastFrameTime;
   if (elapsed < frameInterval * 0.92) {
-    scheduleNextFrame();
+    scheduleNextFrame(lastFrameTime + frameInterval * 0.92 - now);
     return;
   }
 
@@ -1860,7 +1854,7 @@ function loop(now) {
   updateEntities(dt, time);
   renderScene(time);
   window.frameN++;
-  scheduleNextFrame();
+  scheduleNextFrame(lastFrameTime + frameInterval * 0.92 - now);
 }
 
 /* ============================================================================
