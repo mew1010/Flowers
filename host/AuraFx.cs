@@ -212,6 +212,27 @@ sealed class AuraCanvas
         }
     }
 
+    // Yumuşak gölge: merkezde a, kenara doğru söner; açık pencerede beyaz kar kaybolmaz, koyu zeminde zaten görünmez. Zeminin altına inmez
+    public void Shade(double x, double y, double r, double a)
+    {
+        x *= K; y *= K; r *= K;
+        if (r < 0.8 || a <= 0.004) return;
+        int x0 = Math.Max(0, (int)Math.Floor(x - r)), x1 = Math.Min(PW - 1, (int)Math.Ceiling(x + r));
+        int y0 = Math.Max(0, (int)Math.Floor(y - r)), y1 = Math.Min(Math.Min(PH - 1, (int)(Floor * K) - 1), (int)Math.Ceiling(y + r));
+        double ir = 1 / r, a255 = a * 255;
+        for (int py = y0; py <= y1; py++)
+        {
+            double dy = (py + 0.5 - y) * ir;
+            for (int px = x0; px <= x1; px++)
+            {
+                double dx = (px + 0.5 - x) * ir, d2 = dx * dx + dy * dy;
+                if (d2 >= 1) continue;
+                double f = 1 - d2;
+                BlendI(px, py, ShadowColor, (int)(a255 * f * f));
+            }
+        }
+    }
+
     // Disk: kenarı 1 fiziksel piksel boyunca yumuşar; r mantıksal piksel
     public void Disc(double x, double y, double r, int c, double a)
     {
@@ -401,7 +422,6 @@ sealed class SnowFx : AuraEffect
         new double[] { 140, 2, 3, 3, 7, 6, 0.7 },
         new double[] { 24, 2, 3, 8, 15, 9, 1 } };
     static double Gust(double t) { return 10 * Math.Sin(AuraMath.Tau * t / D + 0.6) + 4 * Math.Sin(AuraMath.Tau * 2 * t / D + 2.1); }
-    public override bool Outlined { get { return true; } }
 
     public override void Draw(AuraCanvas q, double t, int level, int frame)
     {
@@ -442,11 +462,12 @@ sealed class SnowFx : AuraEffect
             {
                 bool big = r6 < 0.3;
                 double r = big ? 0.78 : 0.52;
+                q.Shade(x + 0.3, y + 0.45, r * 2.3, 0.3 * fa);           // açık zeminde de seçilsin
                 q.Glow(x, y, r * 3.2, C[6], (big ? 0.5 : 0.32) * fa);   // yumuşak ışıma: kar tanesi sert bir nokta değil
                 q.Disc(x, y, r, big ? White : C[7], fa);
                 continue;
             }
-            if (rest) { q.Glow(x, y, 2.4, C[6], 0.4 * fa); q.Disc(x, y, 0.85, White, fa); continue; }
+            if (rest) { q.Shade(x + 0.3, y + 0.4, 1.9, 0.3 * fa); q.Glow(x, y, 2.4, C[6], 0.4 * fa); q.Disc(x, y, 0.85, White, fa); continue; }
             int rr = r6 < 0.4 ? 2 : r6 < 0.8 ? 3 : 4;
             double spin = (0.5 + AuraMath.Rand(sd, i, j, 7) * 1.1) * (AuraMath.Rand(sd, i, j, 10) < 0.5 ? -1 : 1);
             Crystal(q, x, y, rr, age * spin + AuraMath.Rand(sd, i, j, 8) * AuraMath.Tau);
@@ -457,6 +478,8 @@ sealed class SnowFx : AuraEffect
     static void Crystal(AuraCanvas q, double x, double y, int r, double ang)
     {
         double L = 0.9 * r + 0.9;
+        q.Shade(x + 0.4, y + 0.6, L + 0.9, 0.16);
+        q.Outline = true;                               // kolların ince gölgesi: açık zeminde kristal biçimi seçilsin
         for (int a = 0; a < 6; a++)
         {
             double an = ang + a * Math.PI / 3, ca = Math.Cos(an), sa = Math.Sin(an);
@@ -470,6 +493,7 @@ sealed class SnowFx : AuraEffect
             q.Disc(x + ca * L, y + sa * L, 0.26, White, 1);
         }
         q.Disc(x, y, 0.55, White, 1);
+        q.Outline = false;
         q.Glow(x, y, r * 2 + 3, C[5], 0.13);
     }
 }
