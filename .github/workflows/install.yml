@@ -45,13 +45,13 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\Flowers'
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'
 
-          # Türkçe harfli kullanıcı adı: TEMP kısa (8.3) yol olur (C:\Users\ANL~1\...); 5.1 o yola Set-Location yapamaz
-          $long = Join-Path $env:LOCALAPPDATA ('Kullan' + [char]0x131 + 'c' + [char]0x131 + ' ' + [char]0x15F + 'ek')
-          New-Item -ItemType Directory -Force "$long\Temp" | Out-Null
-          $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($long).ShortPath + '\Temp'
-          try { Set-Location -LiteralPath $short; $broken = 'hayır' } catch { $broken = 'evet' }
-          Set-Location $env:GITHUB_WORKSPACE
-          Write-Host "TEMP = $short (kısa yolda Set-Location bozuk mu: $broken)"
+          # Türkçe harfli kullanıcı adı: TEMP kısa (8.3) yol olur (C:\Users\ANL~1\...); Türkçe Windows'ta 5.1 o yola Set-Location yapamadı
+          Set-Culture tr-TR
+          $long = 'C:\Users\An' + [char]0x131 + 'l Deneme'
+          New-Item -ItemType Directory -Force "$long\AppData\Local\Temp" | Out-Null
+          $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($long).ShortPath + '\AppData\Local\Temp'
+          powershell -NoProfile -Command "try { Set-Location -LiteralPath '$short'; 'kısa yolda Set-Location: çalışıyor' } catch { 'kısa yolda Set-Location: BOZUK - ' + `$_ }; [Globalization.CultureInfo]::CurrentCulture.Name"
+          Write-Host "TEMP = $short"
           $env:TEMP = $short; $env:TMP = $short
 
           $env:FLOWERS_INSTALL_PS1 = "$PWD\tools\install.ps1"   # dalın betiği (exe normalde main'dekini indirir)
