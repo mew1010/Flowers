@@ -17,6 +17,7 @@ static class PetSettings
     public static string Pet = "cat";
     public static string Name = "";                     // kullanıcının verdiği ad (boşsa "kedin")
     public static string Coat = "mainecoon";            // cins: pet.json "coats" listesinden
+    public static readonly Dictionary<string, string> CoatOf = new Dictionary<string, string>();   // tür başına son seçilen cins: köpeğe bakıp kediye dönünce cins kaybolmasın
     public static bool Kitten;                          // 1-2 aylık yavru hâli
     public static int Size = 158;                       // mantıksal px: 94 küçük, 125 orta, 158 büyük
     public static string Activity = "playful";          // calm, normal, playful
@@ -54,6 +55,8 @@ static class PetSettings
             object v;
             if (root.TryGetValue("name", out v) && v is string) Name = CleanName((string)v);
             if (root.TryGetValue("coat", out v) && v is string) Coat = (string)v;   // canlının listesinde yoksa ilk cins kullanılır
+            if (root.TryGetValue("coatOf", out v) && v is Dictionary<string, object>)
+                foreach (var kv in (Dictionary<string, object>)v) if (kv.Value is string) CoatOf[kv.Key] = (string)kv.Value;
             if (root.TryGetValue("kitten", out v) && v is bool) Kitten = (bool)v;
             if (root.TryGetValue("size", out v) && v is int)
             {
@@ -80,7 +83,7 @@ static class PetSettings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            Json.WriteAtomic(FilePath, Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "kitten", Kitten,
+            Json.WriteAtomic(FilePath, Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "coatOf", CoatOf, "kitten", Kitten,
                 "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden, "monitor", Monitor,
                 "welcomed", Welcomed, "lastGreet", LastGreet, "reminders", Reminders.Data(true)));
         }
@@ -210,11 +213,15 @@ class PetHost : IDisposable
             PetDef next = null;
             foreach (PetDef p in pets) if (p.Id == (string)v) { next = p; break; }
             if (next == null) return;
+            PetSettings.CoatOf[def.Id] = PetSettings.Coat;
             def = next;
             PetSettings.Pet = def.Id;
-            if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
+            string last;
+            if (PetSettings.CoatOf.TryGetValue(def.Id, out last) && def.Coats.Contains(last)) PetSettings.Coat = last;
+            else if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
             win.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
-            Log.Write("Tercih: pet = " + def.Id);
+            Post("t", "coat", "v", PetSettings.Coat);
+            Log.Write("Tercih: pet = " + def.Id + ", " + PetSettings.Coat);
             SaveSoon();
             return;
         }
