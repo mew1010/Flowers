@@ -79,9 +79,20 @@ try {
     if ($cmd) { $git = $cmd.Source }
     elseif (-not (Test-Path -LiteralPath $git)) {
         Say 'Git indiriliyor (güncellemeler için)...' 'Downloading Git (for updates)...'
-        $rel = Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers @{ 'User-Agent' = 'Flowers-installer' }
-        $asset = $rel.assets | Where-Object { $_.name -match '^MinGit-[\d.]+-64-bit\.zip$' } | Select-Object -First 1
-        if (-not $asset) { throw 'MinGit not found' }
+        try {
+            $rel = Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers @{ 'User-Agent' = 'Flowers-installer' }
+            $asset = $rel.assets | Where-Object { $_.name -match '^MinGit-[\d.]+-64-bit\.zip$' } | Select-Object -First 1
+        } catch { $asset = $null }
+        if (-not $asset) {
+            # API sınırı (IP başına saatte 60) dolduysa: son sürümün etiketi yönlendirmeden okunur, ad ondan kurulur
+            # shortcut: bu yolda SHA256 denetlenmez (yalnız github.com TLS'i), API varken denetlenir
+            $req = [Net.HttpWebRequest]::Create('https://github.com/git-for-windows/git/releases/latest')
+            $req.AllowAutoRedirect = $false; $req.UserAgent = 'Flowers-installer'
+            $res = $req.GetResponse(); $tag = ($res.Headers['Location'] -split '/')[-1]; $res.Close()
+            if ($tag -notmatch '^v(\d+\.\d+\.\d+)\.windows\.(\d+)$') { throw "MinGit: $tag" }
+            $name = 'MinGit-' + $Matches[1] + $(if ($Matches[2] -ne '1') { '.' + $Matches[2] }) + '-64-bit.zip'
+            $asset = @{ name = $name; browser_download_url = "https://github.com/git-for-windows/git/releases/download/$tag/$name"; digest = $null }
+        }
         $zip = Join-Path $env:TEMP $asset.name
         Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
         if ($asset.digest -and $asset.digest -ne ('sha256:' + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower())) { throw 'MinGit SHA256 mismatch' }
