@@ -85,6 +85,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = 'Continue'   # "release not found" stderr'i hata sayılmasın; çıkış kodlarına bakılır
           gh release view installer *> $null
           if ($LASTEXITCODE) {
             gh release create installer --title 'Flowers kurulum' --latest --notes 'Flowers-Setup.exe dosyasını indirip çalıştırın (yönetici yetkisi gerekmez; Windows uyarı verirse Ek bilgi > Yine de çalıştır). Kurucu her zaman son sürümü kurar.'
