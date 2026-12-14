@@ -45,7 +45,7 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\Flowers'
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'
 
-          # Türkçe harfli kullanıcı adı: TEMP kısa (8.3) yol olur (C:\Users\ANL~1\...); Türkçe Windows'ta 5.1 o yola Set-Location yapamadı
+          # Türkçe harfli kullanıcı adı: TEMP kısa (8.3) yol olur (C:\Users\ANL~1\...); bir kullanıcıda 5.1 o yolu bulamadı (burada tekrarlanmadı), kurulum yine geçmeli
           Set-Culture tr-TR
           $long = 'C:\Users\An' + [char]0x131 + 'l Deneme'
           New-Item -ItemType Directory -Force "$long\AppData\Local\Temp" | Out-Null

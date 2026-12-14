@@ -19,7 +19,7 @@ $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Flowers.lnk'
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Flowers.lnk'
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'
 $repo = 'https://github.com/mew1010/Flowers'
-# Kullanıcı adında Türkçe harf olunca TEMP kısa (8.3) yol olur (C:\Users\ANL~1\...) ve Windows PowerShell 5.1 o yola geçemez
+# Kullanıcı adında Türkçe harf olunca TEMP kısa (8.3) yol olur (C:\Users\ANL~1\...); bir kullanıcıda Windows PowerShell 5.1 o yolu bulamadı
 $tmp = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp'
 if (-not [IO.Directory]::Exists($tmp)) { $tmp = $env:TEMP }
 
@@ -51,7 +51,7 @@ function Test-WebView2 {
 }
 
 try {
-    Set-Location -LiteralPath $tmp   # kaldırırken silinecek klasörde durulmasın
+    Set-Location -LiteralPath $env:SystemRoot   # kaldırırken silinecek klasörde durulmasın; her makinede kısa ASCII yol
     if ($Uninstall) {
         Say 'Flowers kaldırılıyor...' 'Uninstalling Flowers...'
         Stop-Flowers
