@@ -917,15 +917,20 @@ sealed class AuroraFx : AuraEffect
         }
         // en parlak ışınlar ince ışık telleri olarak, yukarı doğru mora solar
         double sx = q.W / (double)GW; sy = q.Floor / 168.0;
+        // her tuval satırına, iki sütuna paylaştırılarak çizilir: kesiksiz, kenarı yumuşak bir tel
         foreach (Ray r in rays)
         {
-            int n = AuraMath.Round(r.H);
-            for (int j = 1; j < n; j++)
+            double rx = (r.X + 160) * sx - 0.5, y0 = (r.Hem + 180) * sy, len = r.H * sy;
+            int ix = (int)Math.Floor(rx), end = (int)Math.Ceiling(y0 - len);
+            double fr = rx - ix;
+            for (int y = (int)Math.Floor(y0) - 1; y > end; y--)
             {
-                double u = (double)j / n;
-                q.Blend((r.X + 160) * sx, (r.Hem - j + 180) * sy, u < 0.35 ? G[5] : u < 0.6 ? AuraMath.Mix(G[5], U[5], 0.5) : U[5], r.K * op * Math.Pow(1 - u, 1.3));
+                double u = (y0 - y) / len, a = r.K * op * Math.Pow(1 - u, 1.3);
+                int col = AuraMath.Mix(G[5], U[5], AuraMath.Smooth(0.3, 0.65, u));
+                q.BlendPx(ix, y, col, a * (1 - fr));
+                q.BlendPx(ix + 1, y, col, a * fr);
             }
-            q.Px((r.X + 160) * sx, (r.Hem + 180) * sy, G[6]);
+            q.Px((r.X + 160) * sx, y0, G[6]);
         }
     }
 
@@ -959,21 +964,25 @@ sealed class AuroraFx : AuraEffect
     static void DoCurtain(Curtain c, int n, double t, AuraMath.Field F, double breath, List<Ray> rays)
     {
         const double X0 = -160, Y0 = -180;
-        double fast = 256 * 2 * t / D, slow = 256 * t / D, p1 = 0, p2 = 0, lastX = -999;
+        double fast = 256 * 2 * t / D, slow = 256 * t / D, p1 = 0, p2 = 0, lastX = -999, px = double.NaN;
         for (double s = c.S0; s < c.S1; s += 0.5)
         {
             double x = s + c.Fold * Math.Sin(AuraMath.Tau * s / c.Flam + Cyc(t, c.Cy[0], n * 2)) + 5 * Math.Sin(AuraMath.Tau * s / 64 + Cyc(t, c.Cy[2], n));
+            // kıvrımda perde yandan görünür, ışık birikir; sınırsız birikim tam boy beyaz bir çizgi yapar, en çok ~3 kata izin verilir
+            double fold = double.IsNaN(px) ? 1 : Math.Max(0.3, Math.Min(1, Math.Abs(x - px) * 2));
+            px = x;
             if (x < X0 - 2 || x >= X0 + GW + 1) continue;
             double hem = c.Y + c.Slope * s + c.Amp * Math.Sin(AuraMath.Tau * s / c.Lam + Cyc(t, c.Cy[1], n * 1.7)) + c.Rip * Math.Sin(AuraMath.Tau * s / 23 - Cyc(t, 7, n));
             double env = AuraMath.Smooth(c.S0, c.S0 + 60, s) * (1 - AuraMath.Smooth(c.S1 - 70, c.S1, s));
             double r1 = AuraMath.Clamp((AuraMath.Sample(F, s * 5 - fast + n * 40, 10 + n * 30) - 0.38) * 3.2), r2 = AuraMath.Clamp((AuraMath.Sample(F, s * 4.3 + fast * 0.7 + n * 90, 50 + n * 13) - 0.35) * 3);
             double patch = AuraMath.Sample(F, s * 0.7 + slow + n * 17, 80 + n * 9);
-            double k = c.K * env * breath * (0.2 + 0.8 * r1) * (0.3 + 1.4 * Math.Max(0, patch - 0.3));
+            double k = c.K * env * breath * (0.2 + 0.8 * r1) * (0.3 + 1.4 * Math.Max(0, patch - 0.3)), kr = k;
+            k *= fold;
             if (k < 0.01) continue;
             double h = c.Height * (0.45 + 0.75 * r2) * (0.75 + 0.5 * patch);
             int xi = (int)Math.Floor(x - X0);
             double fr = x - X0 - xi;
-            if (p1 > 0.75 && p1 >= p2 && p1 >= r1 && Math.Abs(x - lastX) > 2 && k > 0.25) { rays.Add(new Ray { X = x, Hem = hem - 1, H = h * 0.9, K = Math.Min(0.85, k * 0.9) }); lastX = x; }
+            if (p1 > 0.75 && p1 >= p2 && p1 >= r1 && Math.Abs(x - lastX) > 2 && kr > 0.25) { rays.Add(new Ray { X = x, Hem = hem - 1, H = h * 0.9, K = Math.Min(0.85, kr * 0.9) }); lastX = x; }
             p2 = p1;
             p1 = r1;
             if (xi < -1 || xi >= GW) continue;
