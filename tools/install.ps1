@@ -19,18 +19,22 @@ $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Flowers.lnk'
 $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Flowers.lnk'
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'
 $repo = 'https://github.com/mew1010/Flowers'
+# Kullanıcı adında Türkçe harf olunca TEMP kısa (8.3) yol olur (C:\Users\ANL~1\...) ve Windows PowerShell 5.1 o yola geçemez
+$tmp = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp'
+if (-not [IO.Directory]::Exists($tmp)) { $tmp = $env:TEMP }
 
 function New-Shortcut($path, $arguments) {
     $l = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
     $l.TargetPath = $exe; $l.Arguments = $arguments; $l.WorkingDirectory = Split-Path $exe
     $l.IconLocation = "$exe,0"; $l.Description = 'Flowers'; $l.Save()
 }
-# yalnız bu klasördeki kopya; --exit eski duvar kâğıdını geri getirir
+# --exit eski duvar kâğıdını geri getirir. Çıkış sinyali tüm kopyalarda ortaktır: elle kurulmuş başka bir kopya
+# çalışıyorsa o da kapanır (yoksa tek örnek kilidi yeni kurulanı açtırmaz); zorla yalnız bu klasördeki kapatılır.
 function Stop-Flowers {
     if (-not (Test-Path -LiteralPath $exe)) { return }
     & $exe --exit
-    Get-Process Flowers -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } |
-        ForEach-Object { if (-not $_.WaitForExit(15000)) { $_ | Stop-Process -Force } }
+    Get-Process Flowers -ErrorAction SilentlyContinue |
+        ForEach-Object { if (-not $_.WaitForExit(15000) -and $_.Path -eq $exe) { $_ | Stop-Process -Force } }
 }
 function Invoke-Git {
     $ErrorActionPreference = 'Continue'   # git ilerlemeyi stderr'e yazar; hata sayılmasın
@@ -47,7 +51,7 @@ function Test-WebView2 {
 }
 
 try {
-    Set-Location -LiteralPath $env:TEMP   # kaldırırken silinecek klasörde durulmasın
+    Set-Location -LiteralPath $tmp   # kaldırırken silinecek klasörde durulmasın
     if ($Uninstall) {
         Say 'Flowers kaldırılıyor...' 'Uninstalling Flowers...'
         Stop-Flowers
@@ -67,7 +71,7 @@ try {
 
     if (-not (Test-WebView2)) {
         Say 'Microsoft Edge WebView2 kuruluyor...' 'Installing Microsoft Edge WebView2...'
-        $setup = Join-Path $env:TEMP 'MicrosoftEdgeWebview2Setup.exe'
+        $setup = Join-Path $tmp 'MicrosoftEdgeWebview2Setup.exe'
         Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup -UseBasicParsing
         Start-Process -FilePath $setup -ArgumentList '/silent', '/install' -Wait
         Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
@@ -93,7 +97,7 @@ try {
             $name = 'MinGit-' + $Matches[1] + $(if ($Matches[2] -ne '1') { '.' + $Matches[2] }) + '-64-bit.zip'
             $asset = @{ name = $name; browser_download_url = "https://github.com/git-for-windows/git/releases/download/$tag/$name"; digest = $null }
         }
-        $zip = Join-Path $env:TEMP $asset.name
+        $zip = Join-Path $tmp $asset.name
         Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
         if ($asset.digest -and $asset.digest -ne ('sha256:' + (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower())) { throw 'MinGit SHA256 mismatch' }
         Expand-Archive -LiteralPath $zip -DestinationPath $gitDir -Force
@@ -128,6 +132,7 @@ try {
     foreach ($k in $values.Keys) { Set-ItemProperty -Path $uninstallKey -Name $k -Value $values[$k] }
     foreach ($k in 'NoModify', 'NoRepair') { Set-ItemProperty -Path $uninstallKey -Name $k -Value 1 -Type DWord }
 
+    Stop-Flowers   # başka klasörden çalışan eski bir kopya varsa kapanır, yeni kurulan açılır
     Start-Process $exe -WorkingDirectory (Split-Path $exe)
     Say "Flowers $version kuruldu ve açılıyor. Başlat menüsünde de var; Windows ile birlikte açılır (tepsi menüsünden kapatılabilir)." `
         "Flowers $version is installed and starting. It is in the Start menu and starts with Windows (turn off in the tray menu)."
