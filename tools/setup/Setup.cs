@@ -38,6 +38,7 @@ static class Setup
         readonly Button button = new Button();
         readonly Bitmap logo;
         bool running, done;
+        static readonly string LogPath = Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Flowers"), "setup.log");
         public int ExitCode = 1;
 
         public SetupForm(bool auto)
@@ -95,6 +96,7 @@ static class Setup
         void Append(string line)
         {
             if (string.IsNullOrEmpty(line)) return;
+            try { File.AppendAllText(LogPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + line + Environment.NewLine, Encoding.UTF8); } catch { }
             BeginInvoke((MethodInvoker)delegate
             {
                 log.AppendText(line + Environment.NewLine);
@@ -107,6 +109,7 @@ static class Setup
             int code = 1;
             try
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath));
                 string script = Environment.GetEnvironmentVariable("FLOWERS_INSTALL_PS1");
                 bool temp = string.IsNullOrEmpty(script);
                 if (temp)
@@ -131,7 +134,9 @@ static class Setup
                         p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { Append(e.Data); };
                         p.BeginOutputReadLine();
                         p.BeginErrorReadLine();
-                        p.WaitForExit();
+                        // süresiz WaitForExit() çıktı akışının kapanmasını da bekler; akışı devralan bir alt süreç (açılan Flowers) olursa hiç bitmez
+                        while (!p.WaitForExit(500)) { }
+                        Thread.Sleep(300);   // son satırlar okunsun
                         code = p.ExitCode;
                     }
                 }

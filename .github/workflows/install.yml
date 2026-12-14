@@ -46,7 +46,11 @@ jobs:
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'
 
           $env:FLOWERS_INSTALL_PS1 = "$PWD\tools\install.ps1"   # dalın betiği (exe normalde main'dekini indirir)
-          $p = Start-Process .\Flowers-Setup.exe -ArgumentList '--auto' -Wait -PassThru
+          # -Wait değil: 5.1'de açılan Flowers dahil bütün alt süreçleri bekler
+          $p = Start-Process .\Flowers-Setup.exe -ArgumentList '--auto' -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(900000)) { $p | Stop-Process -Force }
+          Get-Content "$env:LOCALAPPDATA\Flowers\setup.log" -ErrorAction SilentlyContinue
           if ($p.ExitCode) { throw "kurulum: $($p.ExitCode)" }
           foreach ($p in "$dir\host\bin\Flowers.exe", "$env:LOCALAPPDATA\Programs\Flowers-git\cmd\git.exe",
                          (Join-Path ([Environment]::GetFolderPath('Programs')) 'Flowers.lnk'),
