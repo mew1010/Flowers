@@ -1,4 +1,4 @@
-# Flowers'ı kaynaktan derler: Windows ile gelen .NET Framework C# derleyicisini kullanır.
+﻿# Flowers'ı kaynaktan derler: Windows ile gelen .NET Framework C# derleyicisini kullanır.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $lib = Join-Path $root 'lib'

@@ -199,7 +199,7 @@ class HostContext : ApplicationContext
     volatile bool audioBusy, audioResultReady, audioOtherPlaying;
     long displayDueTicks;
 
-    WallpaperForm MainForm
+    new WallpaperForm MainForm
     {
         get
         {
