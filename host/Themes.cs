@@ -68,9 +68,10 @@ static class Themes
     }
 
     // Video temasının bulut adresi (themes.json "video"); yalnız https ve düz .mp4 dosya adı kabul edilir
-    public static string VideoFor(string pageDir, string id)
+    public static string VideoFor(string pageDir, string id) { return Video(Find(pageDir, id)); }
+
+    static string Video(Dictionary<string, object> theme)
     {
-        var theme = Find(pageDir, id);
         string url = theme != null && theme.ContainsKey("video") ? theme["video"] as string : null;
         if (url == null || !url.StartsWith("https://")) return null;
         return Regex.IsMatch(VideoName(url), @"^[A-Za-z0-9._-]+\.mp4$") ? url : null;
@@ -81,12 +82,8 @@ static class Themes
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var theme in Ready(pageDir))
         {
-            string url = theme.ContainsKey("video") ? theme["video"] as string : null;
-            if (url != null && url.StartsWith("https://"))
-            {
-                string name = VideoName(url);
-                if (Regex.IsMatch(name, @"^[A-Za-z0-9._-]+\.mp4$")) set.Add(name);
-            }
+            string url = Video(theme);
+            if (url != null) set.Add(VideoName(url));
         }
         return set;
     }

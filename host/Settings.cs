@@ -30,8 +30,9 @@ static class Log
     static readonly object Gate = new object();
     public static readonly string DataDir = InstallProfile.DataDir;
     public static readonly string FilePath = Path.Combine(DataDir, "host.log");
+    static int writes;
 
-    // Açılışta 1 MB'ı aşan günlük host.log.old olur (öncekinin üstüne yazılır)
+    // 1 MB'ı aşan günlük host.log.old olur (öncekinin üstüne yazılır): açılışta ve program haftalarca açık kalırsa diye her 500 yazmada
     public static void Rotate()
     {
         lock (Gate)
@@ -53,6 +54,7 @@ static class Log
         {
             try
             {
+                if (++writes % 500 == 0) Rotate();
                 Directory.CreateDirectory(DataDir);
                 File.AppendAllText(FilePath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + msg + "\r\n");
             }
@@ -245,11 +247,8 @@ static class Settings
     }
     // Duvar kâğıdının o anki kare hızı (kaydedilmez, kullanıcının seçimi kalır)
     public static int WallFps { get { return SlowBy != null ? 15 : Fps; } }
-    public static bool CoverLow;                       // tek ekranlık uyumluluk; çok ekranda her form kendi coverLow değerini yollar
-    public static int WallRes { get { return CoverLow ? 50 : Res; } }
     // Ayar penceresine: kare hızı neden 15'e indi (battery / idle), anlık kare hızı
     public static string SlowMsg() { string s = SlowBy; return Json.Stringify(Json.Obj("t", "slow", "why", s == null ? "" : s == "pilde" ? "battery" : "idle", "fps", WallFps)); }
-    public static Dictionary<string, object> PrefObj() { return PrefObj(false, CoverLow); }
     public static Dictionary<string, object> PrefObj(bool silent, bool coverLow)
     {
         int f = WallFps, res = coverLow ? 50 : Res, vol = silent || Mute || Ducked ? 0 : Vol;

@@ -501,7 +501,7 @@ sealed class RainFx : AuraEffect
     void DrawLayer(AuraCanvas q, double t, int L, int level)
     {
         Layer ly = Ly[L];
-        int sd = 4 * 11 + L, n = Count(q, ly.N, level), nl = Bound(L, n), c0 = C[ly.Col[0]], c1 = C[ly.Col[1]], c2 = C[ly.Col[2]], len = ly.Len;
+        int sd = 4 * 11 + L, n = Count(q, ly.N, level), nl = Bound(L, n), c1 = C[ly.Col[1]], c2 = C[ly.Col[2]], len = ly.Len;
         AuraMath.Field G = AuraMath.MakeField(4 + 21, 256, 128, new[] { 4, 8, 16 });
         double sweep = 256 * t / D, ground = q.Floor - 7;   // "zemin": görev çubuğunun üstü; en yakın damlalar (+6.5) tam kenara düşer
         for (int i = 0; i < nl; i++)
@@ -804,8 +804,6 @@ sealed class AuroraFx : AuraEffect
     const int GW = 320, GH = 180;
     static readonly int[] G = AuraMath.Pal("#081a1e", "#0d3a36", "#13664e", "#1fa06a", "#3fd88e", "#9af7bf", "#e6fff0");
     static readonly int[] U = AuraMath.Pal("#120b2a", "#26164f", "#41208a", "#6a34c0", "#9c62e8", "#d2b4ff", "#f6eeff");
-    static readonly int[] GM = MakeGM();
-    static int[] MakeGM() { var r = new int[7]; for (int i = 0; i < 7; i++) r[i] = AuraMath.Mix(G[i], U[i], 0.5); return r; }
     static readonly float[] I = new float[GW * GH], HV = new float[GW * GH], BL = new float[GW * GH], Tmp = new float[GW * GH];
     static readonly double[] Prof = MakeProf();
     static int[] MakeLut(int[] pal) { var r = new int[121]; for (int i = 0; i <= 120; i++) { double p = 1 + i / 24.0; int lo = Math.Min(5, (int)p); r[i] = AuraMath.Mix(pal[lo], pal[lo + 1], p - lo); } return r; }

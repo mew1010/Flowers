@@ -74,6 +74,14 @@ class SettingsForm : Form
                 }
                 catch (Exception ex) { Log.Write("Ayar iletisi işlenemedi: " + ex.Message); }
             };
+            // Sayfa süreci çöker ya da donarsa boş pencere kalmasın: sayfa yeniden yüklenir ("hello" ile ayarlar yeniden gelir); WebView2'nin kendisi kapandıysa pencere kapanır
+            core.ProcessFailed += delegate(object s, CoreWebView2ProcessFailedEventArgs a)
+            {
+                Log.Write("Ayar sayfası süreci: " + a.ProcessFailedKind);
+                if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) BeginInvoke((Action)Close);
+                else if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited
+                    || a.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) core.Reload();
+            };
             string settingsUrl = "https://app.local/app.html?v=" + Uri.EscapeDataString(Application.ProductVersion);
             Log.Write("Ayar sayfası: " + settingsUrl);
             core.Navigate(settingsUrl);

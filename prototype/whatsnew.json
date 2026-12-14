@@ -664,5 +664,16 @@
       "Aura: snow, rain, leaves, cherry blossoms and fireflies are now drawn at full screen resolution: real six-armed snowflakes and crisp, smooth leaves, petals and drops",
       "The emergency stop button is now a labelled warning triangle, slightly larger, and the tray menu has an \"Emergency stop\" item too"
     ]
+  },
+  "0.4.7": {
+    "major": false,
+    "tr": [
+      "Duvar kâğıdı sayfası çökerse ya da donarsa artık boş kalmıyor, kendiliğinden yeniden açılıyor; ayar penceresi de aynı durumda yeniden yükleniyor",
+      "Güncelleme sırasında yeni sürüm derlenemezse eski sürüme dönülüyor; tepsideki \"Güncelle\" otomatik denetim sürerken de çalışıyor"
+    ],
+    "en": [
+      "If the wallpaper page crashes or freezes it no longer stays blank but reopens by itself; the settings window reloads in the same case",
+      "If a new version fails to build during an update, the previous version is restored; the tray \"Update\" item now works while the automatic check is running"
+    ]
   }
 }

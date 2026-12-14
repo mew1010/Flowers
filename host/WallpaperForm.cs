@@ -19,7 +19,6 @@ class WallpaperForm : Form
     readonly WebView2 web;
     readonly System.Windows.Forms.Timer iconTimer, fgTimer, pointerTimer;
     readonly string pageDir;
-    readonly Screen targetScreen;
     readonly bool isSilent;
     readonly Rectangle screen;
     readonly Rectangle workArea;
@@ -51,7 +50,6 @@ class WallpaperForm : Form
     {
         this.pageDir = pageDir;
         this.page = page;
-        this.targetScreen = targetScreen;
         this.isSilent = silent;
         this.screen = targetScreen.Bounds;
         this.workArea = targetScreen.WorkingArea;

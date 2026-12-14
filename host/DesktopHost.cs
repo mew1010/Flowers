@@ -463,7 +463,9 @@ class HostContext : ApplicationContext
 
     void CheckForUpdates(bool quiet, bool auto = false)
     {
-        if (updateBusy || exiting || updateProc != null) return;
+        if (exiting || updateProc != null) return;
+        bool running = updateBusy;
+        if (running && (auto || !updateAuto)) return;
         updateBusy = true;
         updateQuiet = quiet;
         updateAuto = auto;
@@ -474,6 +476,7 @@ class HostContext : ApplicationContext
             updateError = "";
             PostUpdateState();
         }
+        if (running) return;                            // otomatik denetim sürerken elle istendi: o denetimin sonucu bu isteğinki gibi gösterilir
         ThreadPool.QueueUserWorkItem(delegate
         {
             string latest = null, err = null;

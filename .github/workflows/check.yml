@@ -15,6 +15,11 @@ jobs:
         with:
           node-version: '22'
       - run: node tools/check.mjs
+      - name: Brain ve Aura testleri
+        run: |
+          sudo apt-get install -y -q mono-mcs mono-runtime
+          mcs -r:System.Drawing.dll host/Brain.cs host/Desktop.cs host/Native.cs host/Reminders.cs tests/BrainTest.cs -out:brain-test.exe && mono brain-test.exe
+          mcs host/AuraFx.cs tests/AuraTest.cs -out:aura-test.exe && mono aura-test.exe
 
   build:
     runs-on: windows-latest
