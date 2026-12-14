@@ -2,3 +2,4 @@
 *.png -text
 *.webp -text
 *.mp3 -text
+*.cmd text eol=crlf

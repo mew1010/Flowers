@@ -4,6 +4,20 @@ Masaüstü simgelerini manzaranın parçası yapan, Windows için canlı duvar k
 
 ## Kurulum
 
+64 bit Windows 10/11 ve internet bağlantısı yeterli; yönetici yetkisi gerekmez.
+[Flowers-Kur.cmd](https://github.com/mew1010/Flowers/releases/latest/download/Flowers-Kur.cmd) dosyasını indirip çift tıklayın
+(Windows uyarı verirse **Ek bilgi › Yine de çalıştır**). Kurucu eksikse WebView2'yi ve güncellemeler için git'i (programa özel MinGit)
+kurar, programı `%LOCALAPPDATA%\Programs\Flowers` içine indirip derler, Başlat menüsüne ekler, Windows ile başlatır ve açar.
+Kaldırmak için **Ayarlar › Uygulamalar › Flowers › Kaldır**; ayarlar `%LOCALAPPDATA%\Flowers` içinde kalır.
+
+Aynı kurulum PowerShell'den:
+
+```powershell
+irm https://raw.githubusercontent.com/mew1010/Flowers/main/tools/install.ps1 -OutFile $env:TEMP\flowers-install.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\flowers-install.ps1
+```
+
+### Elle derleme
+
 Gerekenler: 64 bit Windows 10/11, Microsoft Edge WebView2 Runtime. İlk derlemede internet gerekir.
 
 ```powershell
@@ -49,7 +63,7 @@ Piksel sanatı efektler açık kaynaklı [pixelfx](https://github.com/patch-gg/p
 
 ## Güncelleme
 
-Gerekenler: git. Klasör `git clone` ile alınmalı; ZIP olarak indirilen kopya güncellenmez.
+Kurucuyla kurulan program kendini günceller. Elle kurulumda git gerekir: klasör `git clone` ile alınmalı; ZIP olarak indirilen kopya güncellenmez.
 
 ```powershell
 git clone https://github.com/mew1010/Flowers

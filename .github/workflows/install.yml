@@ -1,0 +1,43 @@
+name: Install
+
+# Kurucu, temiz bir Windows'taki gibi denenir: git PATH'ten çıkarılır (MinGit yolu), sonra kur, güncelle, kaldır.
+on:
+  push:
+    paths: [ 'tools/install.ps1', 'tools/update.ps1', 'Flowers-Kur.cmd', 'host/build.ps1', '.github/workflows/install.yml' ]
+  workflow_dispatch:
+
+jobs:
+  install:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kur, güncelle, kaldır
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'git.exe')) }) -join ';'
+          if (Get-Command git -ErrorAction SilentlyContinue) { throw 'git hâlâ bulunuyor' }
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Flowers'
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'
+
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\install.ps1
+          if ($LASTEXITCODE) { throw "kurulum: $LASTEXITCODE" }
+          foreach ($p in "$dir\host\bin\Flowers.exe", "$env:LOCALAPPDATA\Programs\Flowers-git\cmd\git.exe",
+                         (Join-Path ([Environment]::GetFolderPath('Programs')) 'Flowers.lnk'),
+                         (Join-Path ([Environment]::GetFolderPath('Startup')) 'Flowers.lnk'), $key) {
+            if (-not (Test-Path $p)) { throw "eksik: $p" }
+          }
+          (Get-ItemProperty $key) | Format-List DisplayName, DisplayVersion, UninstallString
+
+          # dalın update.ps1'i (MinGit'i kendi bulmalı); yeni sürüm yok, hata da olmamalı
+          Copy-Item tools\update.ps1 "$dir\tools\update.ps1" -Force
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$dir\tools\update.ps1" -Silent
+          if ($LASTEXITCODE) { Get-Content "$env:LOCALAPPDATA\Flowers\update.log"; throw "güncelleme: $LASTEXITCODE" }
+          Get-Content "$env:LOCALAPPDATA\Flowers\update.log" -Tail 2
+
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\install.ps1 -Uninstall
+          if ($LASTEXITCODE) { throw "kaldırma: $LASTEXITCODE" }
+          foreach ($p in $dir, $key, (Join-Path ([Environment]::GetFolderPath('Startup')) 'Flowers.lnk')) {
+            if (Test-Path $p) { throw "kaldı: $p" }
+          }
+          Write-Host 'Kur, güncelle, kaldır: tamam'

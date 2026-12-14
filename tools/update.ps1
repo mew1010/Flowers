@@ -6,6 +6,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $bin = Join-Path $root 'host\bin'
 $exe = Join-Path $bin 'Flowers.exe'
+# install.ps1, sistemde git yoksa programa özel MinGit kurar
+$minGit = Join-Path $env:LOCALAPPDATA 'Programs\Flowers-git\cmd'
+if (-not (Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $minGit)) { $env:Path = "$minGit;$env:Path" }
 
 $logDir = Join-Path $env:LOCALAPPDATA 'Flowers'
 New-Item -ItemType Directory -Force $logDir | Out-Null
@@ -70,6 +73,10 @@ try {
     }
     finally {
         if (Test-Path -LiteralPath $exe) { Start-Flowers }
+    }
+    $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'   # install.ps1 kurduysa: Uygulamalar listesindeki sürüm
+    if ($changed -and (Test-Path $uninstallKey)) {
+        Set-ItemProperty -Path $uninstallKey -Name DisplayVersion -Value (Get-Content -LiteralPath (Join-Path $root 'tools\version.json') -Raw | ConvertFrom-Json).version -ErrorAction SilentlyContinue
     }
     if ($changed) { Write-Step 'Güncellendi.' } elseif (-not $pullFail) { Write-Step 'Yeni sürüm yok.' }
     if (-not $Silent) { Start-Sleep -Seconds 3 }   # pencere kapanmadan sonuç okunsun
