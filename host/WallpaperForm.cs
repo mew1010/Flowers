@@ -168,6 +168,15 @@ class WallpaperForm : Form
             core.Settings.AreDevToolsEnabled = Program.DevMode || InstallProfile.Isolated;
             core.Settings.IsStatusBarEnabled = false;
             core.NavigationCompleted += delegate { Reveal(); };
+            // Sayfa süreci çöker ya da donarsa çağrılar hata vermez, duvar kâğıdı boş kalır: pencere yeniden kurulur (olayın içinden değil, sonra)
+            core.ProcessFailed += delegate(object sender, CoreWebView2ProcessFailedEventArgs args)
+            {
+                CoreWebView2ProcessFailedKind kind = args.ProcessFailedKind;
+                bool pageGone = kind == CoreWebView2ProcessFailedKind.RenderProcessExited || kind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
+                    || kind == CoreWebView2ProcessFailedKind.BrowserProcessExited;   // GPU ve yardımcı süreçleri WebView2 kendisi yeniden başlatır
+                if (!pageGone || shuttingDown || !IsHandleCreated) return;
+                BeginInvoke((Action)delegate { WebDead(new Exception("WebView2 süreci: " + kind)); });
+            };
             // Sayfa hazır olunca ("ready") önce ayarlar, sonra simgeler ve duraklatma durumu gönderilir (kıyı çizgisi ayardaki uzaklığa göre hesaplanır)
             core.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs args)
             {

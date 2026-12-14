@@ -58,7 +58,14 @@ try {
                 ForEach-Object { Write-Step "$_" }
             $code = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
-            if ($code -ne 0) { throw 'Derleme başarısız.' }
+            if ($code -ne 0) {
+                # Eski program yeni sayfalarla açılmasın: çekilen sürüm geri alınır (--keep yerel değişikliklere dokunmaz)
+                if ($changed) {
+                    git reset -q --keep $before
+                    if ($LASTEXITCODE -eq 0) { Write-Step "Derlenemeyen sürüm geri alındı ($before)." } else { Write-Step 'Derlenemeyen sürüm geri alınamadı.' }
+                }
+                throw 'Derleme başarısız.'
+            }
         }
     }
     finally {

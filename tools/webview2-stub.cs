@@ -7,7 +7,8 @@ namespace Microsoft.Web.WebView2.Core {
   public enum CoreWebView2BrowsingDataKinds { DiskCache }
   public class CoreWebView2WebMessageReceivedEventArgs : EventArgs { public string TryGetWebMessageAsString() { return null; } }
   public class CoreWebView2NavigationCompletedEventArgs : EventArgs { public bool IsSuccess; }
-  public class CoreWebView2ProcessFailedEventArgs : EventArgs { }
+  public enum CoreWebView2ProcessFailedKind { BrowserProcessExited, RenderProcessExited, RenderProcessUnresponsive }
+  public class CoreWebView2ProcessFailedEventArgs : EventArgs { public CoreWebView2ProcessFailedKind ProcessFailedKind; }
   public class CoreWebView2Settings { public bool AreDefaultContextMenusEnabled, AreDevToolsEnabled, IsStatusBarEnabled, IsZoomControlEnabled, IsWebMessageEnabled, AreDefaultScriptDialogsEnabled; }
   public class CoreWebView2Profile { public Task ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds k) { return null; } }
   public class CoreWebView2Environment { public string BrowserVersionString; }
