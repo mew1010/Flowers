@@ -46,7 +46,7 @@ static class Setup
             this.auto = auto;
             Text = T("Flowers Kurulumu", "Flowers Setup");
             using (Stream ico = typeof(Setup).Assembly.GetManifestResourceStream("Flowers.ico"))
-                if (ico != null) { Icon = new Icon(ico); ico.Position = 0; logo = new Icon(ico, 48, 48).ToBitmap(); }
+                if (ico != null) { Icon = new Icon(ico); logo = IcoPng(ico, 64); }
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9.5f);
@@ -75,6 +75,25 @@ static class Setup
             Controls.AddRange(new Control[] { pic, title, sub, status, bar, log, button });
             AcceptButton = button;
             if (auto) Shown += delegate { Start(); };
+        }
+
+        // .ico içindeki PNG kare (Icon.ToBitmap PNG sıkıştırılmış kareleri bozuk çizer)
+        static Bitmap IcoPng(Stream ico, int size)
+        {
+            var r = new BinaryReader(ico);
+            ico.Position = 4;
+            int n = r.ReadUInt16();
+            for (int i = 0; i < n; i++)
+            {
+                ico.Position = 6 + 16 * i;
+                int w = r.ReadByte();
+                ico.Position = 6 + 16 * i + 8;
+                int len = r.ReadInt32(), off = r.ReadInt32();
+                if ((w == 0 ? 256 : w) != size) continue;
+                ico.Position = off;
+                return new Bitmap(new MemoryStream(r.ReadBytes(len)));
+            }
+            return null;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
