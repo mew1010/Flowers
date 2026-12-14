@@ -1,5 +1,5 @@
 ﻿# Flowers'ı sıfırdan kurar ya da kaldırır; yönetici yetkisi gerekmez.
-#   Flowers-Kur.cmd bunu indirip çalıştırır; elle: powershell -ExecutionPolicy Bypass -File tools\install.ps1
+#   Flowers-Setup.exe ve Flowers-Kur.cmd bunu indirip çalıştırır; elle: powershell -ExecutionPolicy Bypass -File tools\install.ps1
 #   -Uninstall  kaldırır (Ayarlar > Uygulamalar'daki "Kaldır" bunu çağırır)
 # Kurulum: %LOCALAPPDATA%\Programs\Flowers (git kopyası, tepsideki "Güncelle" bunu çeker); git yoksa
 # programa özel MinGit %LOCALAPPDATA%\Programs\Flowers-git içine iner (update.ps1 orada da arar).
@@ -120,10 +120,11 @@ try {
     Start-Process $exe -WorkingDirectory (Split-Path $exe)
     Say "Flowers $version kuruldu ve açılıyor. Başlat menüsünde de var; Windows ile birlikte açılır (tepsi menüsünden kapatılabilir)." `
         "Flowers $version is installed and starting. It is in the Start menu and starts with Windows (turn off in the tray menu)."
-    Start-Sleep -Seconds 4
+    if (-not [Console]::IsOutputRedirected) { Start-Sleep -Seconds 4 }   # pencere kapanmadan okunsun; Flowers-Setup.exe kendisi gösterir
 }
 catch {
     Say "HATA: $_" "ERROR: $_"
-    if ([Environment]::UserInteractive -and -not $env:CI) { Read-Host $(if ($tr) { 'Kapatmak için Enter' } else { 'Press Enter to close' }) | Out-Null }
+    # Flowers-Setup.exe ve CI çıktıyı okur; Enter beklenmez
+    if (-not [Console]::IsOutputRedirected) { Read-Host $(if ($tr) { 'Kapatmak için Enter' } else { 'Press Enter to close' }) | Out-Null }
     exit 1
 }

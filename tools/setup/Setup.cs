@@ -1,0 +1,166 @@
+// Flowers-Setup.exe: tools/install.ps1'i (main'deki son sürüm) indirip çalıştıran küçük kurulum penceresi.
+// Kurulum mantığı install.ps1'dedir; bu yalnız penceresi. Derleme (Windows, .NET Framework csc):
+//   csc /nologo /target:winexe /codepage:65001 /win32manifest:tools\setup\setup.manifest /win32icon:host\Flowers.ico /resource:host\Flowers.ico,Flowers.ico /out:Flowers-Setup.exe tools\setup\Setup.cs
+// --auto: düğmeye basmadan kurar, bitince çıkar (çıkış kodu install.ps1'inki; deneme için).
+// FLOWERS_INSTALL_PS1: indirmek yerine bu dosyayı çalıştırır (yalnız deneme için).
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+static class Setup
+{
+    const string ScriptUrl = "https://raw.githubusercontent.com/mew1010/Flowers/main/tools/install.ps1";
+    static readonly bool Tr = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr";
+    static string T(string tr, string en) { return Tr ? tr : en; }
+
+    [STAThread]
+    static int Main(string[] args)
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        var form = new SetupForm(Array.IndexOf(args, "--auto") >= 0);
+        Application.Run(form);
+        return form.ExitCode;
+    }
+
+    sealed class SetupForm : Form
+    {
+        readonly bool auto;
+        readonly Label status = new Label();
+        readonly ProgressBar bar = new ProgressBar();
+        readonly TextBox log = new TextBox();
+        readonly Button button = new Button();
+        readonly Bitmap logo;
+        bool running, done;
+        public int ExitCode = 1;
+
+        public SetupForm(bool auto)
+        {
+            this.auto = auto;
+            Text = T("Flowers Kurulumu", "Flowers Setup");
+            using (Stream ico = typeof(Setup).Assembly.GetManifestResourceStream("Flowers.ico"))
+                if (ico != null) { Icon = new Icon(ico); ico.Position = 0; logo = new Icon(ico, 48, 48).ToBitmap(); }
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = new Font("Segoe UI", 9.5f);
+            ClientSize = new Size(520, 330);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+
+            var pic = new PictureBox { Location = new Point(20, 18), Size = new Size(48, 48), SizeMode = PictureBoxSizeMode.Zoom };
+            pic.Image = logo;
+            var title = new Label { Text = "Flowers", Location = new Point(80, 16), AutoSize = true, Font = new Font("Segoe UI Semilight", 20f) };
+            var sub = new Label { Text = T("Canlı duvar kâğıdı, masaüstü kedisi ve ekran efektleri", "Live wallpaper, desktop cat and screen effects"),
+                Location = new Point(83, 54), AutoSize = true, ForeColor = SystemColors.GrayText };
+            status.SetBounds(20, 88, 480, 40);
+            status.Text = T("İnternetten indirilip bu kullanıcı için kurulur; yönetici yetkisi gerekmez. Birkaç dakika sürebilir.",
+                "Downloaded and installed for this user; no administrator rights needed. It can take a few minutes.");
+            bar.SetBounds(20, 132, 480, 8);
+            bar.Style = ProgressBarStyle.Marquee;
+            bar.Visible = false;
+            log.SetBounds(20, 150, 480, 122);
+            log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
+            log.Font = new Font("Consolas", 8.5f);
+            button.SetBounds(380, 284, 120, 30);
+            button.Text = T("Kur", "Install");
+            button.Click += delegate { if (done) Close(); else Start(); };
+            Controls.AddRange(new Control[] { pic, title, sub, status, bar, log, button });
+            AcceptButton = button;
+            if (auto) Shown += delegate { Start(); };
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (running && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;   // yarıda kesilmesin
+            base.OnFormClosing(e);
+        }
+
+        void Start()
+        {
+            running = true;
+            button.Enabled = false;
+            bar.Visible = true;
+            log.Clear();
+            status.Text = T("Kuruluyor...", "Installing...");
+            new Thread(Run) { IsBackground = true }.Start();
+        }
+
+        void Append(string line)
+        {
+            if (string.IsNullOrEmpty(line)) return;
+            BeginInvoke((MethodInvoker)delegate
+            {
+                log.AppendText(line + Environment.NewLine);
+                if (!line.StartsWith(" ") && line.Length < 160) status.Text = line;
+            });
+        }
+
+        void Run()
+        {
+            int code = 1;
+            try
+            {
+                string script = Environment.GetEnvironmentVariable("FLOWERS_INSTALL_PS1");
+                bool temp = string.IsNullOrEmpty(script);
+                if (temp)
+                {
+                    script = Path.Combine(Path.GetTempPath(), "flowers-install-" + Guid.NewGuid().ToString("N") + ".ps1");
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;   // TLS 1.2
+                    using (var wc = new WebClient()) wc.DownloadFile(ScriptUrl, script);
+                }
+                try
+                {
+                    var psi = new ProcessStartInfo("powershell.exe",
+                        "-NoProfile -ExecutionPolicy Bypass -Command \"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '" + script.Replace("'", "''") + "'; exit $LASTEXITCODE\"");
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    psi.RedirectStandardOutput = true;
+                    psi.RedirectStandardError = true;
+                    psi.StandardOutputEncoding = Encoding.UTF8;
+                    psi.StandardErrorEncoding = Encoding.UTF8;
+                    using (var p = Process.Start(psi))
+                    {
+                        p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e) { Append(e.Data); };
+                        p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e) { Append(e.Data); };
+                        p.BeginOutputReadLine();
+                        p.BeginErrorReadLine();
+                        p.WaitForExit();
+                        code = p.ExitCode;
+                    }
+                }
+                finally { if (temp) try { File.Delete(script); } catch { } }
+            }
+            catch (Exception ex) { Append(T("HATA: ", "ERROR: ") + ex.Message); }
+            BeginInvoke((MethodInvoker)delegate { Finish(code); });
+        }
+
+        void Finish(int code)
+        {
+            running = false;
+            ExitCode = code;
+            bar.Visible = false;
+            button.Enabled = true;
+            if (code == 0)
+            {
+                done = true;
+                status.Text = T("Kuruldu. Flowers açıldı; tepsideki çiçek simgesinden ayarlarına ulaşabilirsin.",
+                    "Installed. Flowers is running; open its settings from the flower icon in the tray.");
+                button.Text = T("Kapat", "Close");
+            }
+            else
+            {
+                status.Text = T("Kurulamadı. Ayrıntı aşağıda; internet bağlantısını kontrol edip yeniden dene.",
+                    "Installation failed. See the details below; check your internet connection and try again.");
+                button.Text = T("Yeniden dene", "Try again");
+            }
+            if (auto) Close();
+        }
+    }
+}

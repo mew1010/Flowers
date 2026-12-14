@@ -5,8 +5,8 @@ Masaüstü simgelerini manzaranın parçası yapan, Windows için canlı duvar k
 ## Kurulum
 
 64 bit Windows 10/11 ve internet bağlantısı yeterli; yönetici yetkisi gerekmez.
-[Flowers-Kur.cmd](https://github.com/mew1010/Flowers/releases/latest/download/Flowers-Kur.cmd) dosyasını indirip çift tıklayın
-(Windows uyarı verirse **Ek bilgi › Yine de çalıştır**). Kurucu eksikse WebView2'yi ve güncellemeler için git'i (programa özel MinGit)
+[Flowers-Setup.exe](https://github.com/mew1010/Flowers/releases/latest/download/Flowers-Setup.exe) dosyasını indirip açın ve **Kur**'a basın
+(Windows uyarı verirse **Ek bilgi › Yine de çalıştır**; aynı işi [Flowers-Kur.cmd](https://github.com/mew1010/Flowers/releases/latest/download/Flowers-Kur.cmd) da yapar). Kurucu eksikse WebView2'yi ve güncellemeler için git'i (programa özel MinGit)
 kurar, programı `%LOCALAPPDATA%\Programs\Flowers` içine indirip derler, Başlat menüsüne ekler, Windows ile başlatır ve açar.
 Kaldırmak için **Ayarlar › Uygulamalar › Flowers › Kaldır**; ayarlar `%LOCALAPPDATA%\Flowers` içinde kalır.
 

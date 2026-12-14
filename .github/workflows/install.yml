@@ -1,16 +1,41 @@
 name: Install
 
-# Kurucu, temiz bir Windows'taki gibi denenir: git PATH'ten çıkarılır (MinGit yolu), sonra kur, güncelle, kaldır.
+# Kurucu, temiz bir Windows'taki gibi denenir: git PATH'ten çıkarılır (MinGit yolu), Flowers-Setup.exe ile kur, güncelle, kaldır.
+# main'de Flowers-Setup.exe ve Flowers-Kur.cmd "installer" sürümüne yüklenir (README'deki releases/latest/download bağlantıları).
 on:
   push:
-    paths: [ 'tools/install.ps1', 'tools/update.ps1', 'Flowers-Kur.cmd', 'host/build.ps1', '.github/workflows/install.yml' ]
+    paths: [ 'tools/install.ps1', 'tools/update.ps1', 'tools/setup/**', 'Flowers-Kur.cmd', 'host/build.ps1', 'host/Flowers.ico', '.github/workflows/install.yml' ]
   workflow_dispatch:
 
 jobs:
   install:
     runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Flowers-Setup.exe derle
+        shell: powershell
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 `
+            /win32manifest:tools\setup\setup.manifest /win32icon:host\Flowers.ico /resource:host\Flowers.ico,Flowers.ico `
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:Flowers-Setup.exe tools\setup\Setup.cs
+          if ($LASTEXITCODE) { throw 'Setup derlenemedi' }
+
+      - name: Pencere görüntüsü
+        shell: powershell
+        run: |
+          $p = Start-Process .\Flowers-Setup.exe -PassThru
+          Start-Sleep -Seconds 4
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\setup-window.png")
+          $p | Stop-Process -Force
+
       - name: Kur, güncelle, kaldır
         shell: powershell
         run: |
@@ -20,8 +45,9 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\Flowers'
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Flowers'
 
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools\install.ps1
-          if ($LASTEXITCODE) { throw "kurulum: $LASTEXITCODE" }
+          $env:FLOWERS_INSTALL_PS1 = "$PWD\tools\install.ps1"   # dalın betiği (exe normalde main'dekini indirir)
+          $p = Start-Process .\Flowers-Setup.exe -ArgumentList '--auto' -Wait -PassThru
+          if ($p.ExitCode) { throw "kurulum: $($p.ExitCode)" }
           foreach ($p in "$dir\host\bin\Flowers.exe", "$env:LOCALAPPDATA\Programs\Flowers-git\cmd\git.exe",
                          (Join-Path ([Environment]::GetFolderPath('Programs')) 'Flowers.lnk'),
                          (Join-Path ([Environment]::GetFolderPath('Startup')) 'Flowers.lnk'), $key) {
@@ -41,3 +67,24 @@ jobs:
             if (Test-Path $p) { throw "kaldı: $p" }
           }
           Write-Host 'Kur, güncelle, kaldır: tamam'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: |
+            Flowers-Setup.exe
+            setup-window.png
+
+      - name: İndirme sayfasına yükle (main)
+        if: github.ref == 'refs/heads/main'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view installer *> $null
+          if ($LASTEXITCODE) {
+            gh release create installer --title 'Flowers kurulum' --latest --notes 'Flowers-Setup.exe dosyasını indirip çalıştırın (yönetici yetkisi gerekmez; Windows uyarı verirse Ek bilgi > Yine de çalıştır). Kurucu her zaman son sürümü kurar.'
+            if ($LASTEXITCODE) { throw 'sürüm oluşturulamadı' }
+          }
+          gh release upload installer Flowers-Setup.exe Flowers-Kur.cmd --clobber
+          if ($LASTEXITCODE) { throw 'yüklenemedi' }

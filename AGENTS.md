@@ -2,7 +2,7 @@
 
 - Proje sahibiyle Türkçe konuşulur.
 - Derleme: `powershell -ExecutionPolicy Bypass -File host\build.ps1`; çıktı `host/bin/Flowers.exe`.
-- Kurucu: `Flowers-Kur.cmd` main'deki `tools/install.ps1`'i indirip çalıştırır (kur/`-Uninstall`); `install.ps1` ve `update.ps1` UTF-8 BOM'lu kalmalı (Windows PowerShell 5.1). Değişince GitHub'daki `Install` iş akışı Windows'ta kur-güncelle-kaldır dener.
+- Kurucu: `Flowers-Setup.exe` (`tools/setup/Setup.cs`, yalnız pencere) ve `Flowers-Kur.cmd` main'deki `tools/install.ps1`'i indirip çalıştırır (kur/`-Uninstall`); `install.ps1` ve `update.ps1` UTF-8 BOM'lu kalmalı (Windows PowerShell 5.1). Değişince GitHub'daki `Install` iş akışı Windows'ta exe'yi derleyip kur-güncelle-kaldır dener, main'de ikisini `installer` sürümüne (GitHub Releases) yükler.
 - Önizleme: `node prototype\serve.mjs`, `http://localhost:5178/settings.html`.
 - Tema HTML/JS değişikliği derleme gerektirmez; programı kapatıp açmak yeter.
 - Tepsideki "Güncelle" yeni sürümü `tools/version.json` numarasından anlar; yayımlarken numarayı artır ve `prototype/whatsnew.json`'a o sürümün maddelerini (tr + en) ekle; güncellemeden sonra popup'ta gösterilir.
