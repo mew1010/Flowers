@@ -28,3 +28,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Ses kayıtları
+
+- Sahil ve Maldivler'deki dalga sesi: "Small Waves, Froth and Beach", Joseph SARDIN, [BigSoundBank](https://bigsoundbank.com/small-waves-froth-and-beach-s1447.html), CC0.
+- Akvaryumdaki fokurtu: YouTube, "Relaxing Aquarium Fish Tank Sounds (NO MUSIC)", g-_oTRmEaqw, 3:00–4:00; motor uğultusu ve vınlama süzülmüştür.
+
+Öteki sesler uygulamada üretilir.
