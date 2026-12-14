@@ -480,6 +480,35 @@ function bowl(ctx, b) {
   ctx.restore();
 }
 
+// Corgi kısa bacaklı olduğu için gövde ve baş yere daha yakın. Ayakta/yürürken bütün gövde iner; otururken kalça zaten yerde
+// olduğundan yalnız göğüs, omuz ve baş iner (yoksa kısa ön bacaklar uzayıp Golden boyuna çıkar). Yerinde duran pozlarda
+// (oturma, yatma, tutulma, havada) patiler de kısa bacağa göre omuza/kalçaya yaklaşır; yürüyüş ve koşuda basan pati kaymasın diye dokunulmaz.
+function shortLegPose(f) {
+  if (!BR.shortLeg || f.curl) return f;
+  const dn = (p, k) => p && add(p, P(0, k)), head = k => Object.assign({}, f.head, { y: f.head.y + k });
+  let g = f;
+  if (f.haunch) {
+    const lift = Math.max(0, ...Object.values(f.paws).filter(q => q.reach).map(q => (GROUND - q.y) / 30));   // pati ize uzanırken göğüs de kalkar
+    const k = (KITTEN ? SIT_DROP_KIT : SIT_DROP) * (1 - Math.min(1, lift)), paws = {};
+    for (const n in f.paws) { const q = f.paws[n]; paws[n] = q.y < GROUND - 1 && !q.reach ? Object.assign({}, q, { y: q.y + k }) : q; }   // yalama, pati kaldırma: göğüsle birlikte iner
+    g = Object.assign({}, f, { sho: dn(f.sho, k), shoJoint: dn(f.shoJoint, k), head: head(k), paws });
+  } else if (!f.shoJoint && !f.onGround) {
+    const k = KITTEN ? 3.5 : 5.5;
+    g = Object.assign({}, f, { hip: dn(f.hip, k), sho: dn(f.sho, k), head: head(k), tail: f.tail ? Object.assign({}, f.tail, { base: dn(f.tail.base, k) }) : f.tail });
+  }
+  if (!g.paws) return g;
+  const still = g.haunch || g.shoJoint || g.onGround, flying = Object.values(g.paws).every(q => q.y < GROUND - 1);
+  if (!still && !flying) return g;
+  const paws = {};
+  for (const n in g.paws) {
+    const q = g.paws[n], r = n[0] === 'f' ? (g.shoJoint || g.sho) : (g.hipJoint || g.hip), air = q.y < GROUND - 1 && !g.onGround;
+    paws[n] = q.reach ? q : Object.assign({}, q, { x: r.x + (q.x - r.x) * SHORT_REACH, y: air ? r.y + (q.y - r.y) * SHORT_REACH : q.y });
+  }
+  return Object.assign({}, g, { paws });
+}
+const SHORT_REACH = .78;
+const SIT_DROP = 6.5, SIT_DROP_KIT = 6.5;
+
 function drawCat(ctx, f, c = DOG_COLORS) {
   SHADOW = c.shadow;
   BR = Object.assign({}, BREED_BASE, BREED[Object.keys(COATS).find(k => COATS[k] === c)] || {});
@@ -491,15 +520,7 @@ function drawCat(ctx, f, c = DOG_COLORS) {
     BR.kitten = true;
     c = kitColors(c);
   }
-  // Corgi kısa bacaklı olduğu için ayakta/yürürken gövde ve baş yere daha yakın
-  if (BR.shortLeg && !f.curl && !f.haunch && !f.shoJoint && !f.onGround) {
-    const drop = KITTEN ? 3.5 : 5.5;
-    f = Object.assign({}, f, {
-      hip: add(f.hip, P(0, drop)), sho: add(f.sho, P(0, drop)),
-      head: Object.assign({}, f.head, { y: f.head.y + drop }),
-      tail: f.tail ? Object.assign({}, f.tail, { base: add(f.tail.base, P(0, drop)) }) : f.tail,
-    });
-  }
+  f = shortLegPose(f);
   ctx.save();
   if (f.bowl) bowl(ctx, f.bowl);
   if (f.flipY) { ctx.translate(0, f.flipY.cy); ctx.scale(1, f.flipY.s); ctx.translate(0, -f.flipY.cy); }   // sırtüstü yuvarlanma: gövde uzunlamasına döner (s: 1 → -1)
@@ -576,14 +597,14 @@ const POSES = {
   },
   run(t) {
     const K = [
-      [P(30, 59), P(61, 58), -2.0, [14, 80, .2, .9], [18, 82, .3, .8], [82, 77, .2, -.9], [78, 79, .3, -.8]],
-      [P(31, 61), P(61, 61), -1, [19, 81, .5, .5], [23, 83, .6, .4], [77, 88, 0, 0], [73, 84, .4, -.4]],
-      [P(33, 62), P(60, 62), 1.0, [29, 78, 1, 0], [33, 80, 1, 0], [67.6, 88, 0, 0], [71, 88, 0, 0]],
-      [P(36, 61), P(58, 62), 2.5, [44, 82, .5, -.3], [40, 80, .6, -.2], [57, 86, .4, .4], [61.6, 88, 0, 0]],
+      [P(30, 59), P(61, 58), -2.0, [14, 80, .2, .9], [18, 82, .3, .8], [80, 78, .2, -.9], [76.5, 80, .3, -.8]],
+      [P(31, 61), P(63, 63), -1, [19, 81, .5, .5], [23, 83, .6, .4], [75, 88, 0, 0], [72, 84, .4, -.4]],
+      [P(33, 62), P(61, 63), 1.0, [29, 78, 1, 0], [33, 80, 1, 0], [65.6, 88, 0, 0], [69.5, 88, 0, 0]],
+      [P(36, 61), P(58, 62), 2.5, [44, 82, .5, -.3], [40, 80, .6, -.2], [57, 86, .4, .4], [60.1, 88, 0, 0]],
       [P(37, 59), P(58, 60), 2.5, [46, 88, 0, 0], [42, 85, .4, 0], [55, 80, .75, .5], [59, 82, .75, .4]],
       [P(35, 61), P(59, 59), 1.0, [36.6, 88, 0, 0], [46, 88, 0, 0], [67, 79, .7, -.4], [63, 81, .8, -.3]],
-      [P(32, 62), P(60, 58), -1.0, [27.2, 88, 0, 0], [36.6, 88, 0, 0], [77, 77, .4, -.8], [73, 80, .5, -.7]],
-      [P(30, 60), P(61, 57), -2.0, [19, 84, .3, .7], [23, 86, .3, .6], [82, 76, .2, -.9], [78, 78, .3, -.8]],
+      [P(32, 62), P(60, 58), -1.0, [27.2, 88, 0, 0], [36.6, 88, 0, 0], [76, 78, .4, -.8], [72.5, 80, .5, -.7]],
+      [P(30, 60), P(61, 57), -2.0, [19, 84, .3, .7], [23, 86, .3, .6], [80, 77, .2, -.9], [76.5, 79, .3, -.8]],
     ];
     const k = K[Math.round(t * 8) % 8], hip = add(k[0], P(1, 0)), sho = add(k[1], P(1, 0)), arch = k[2];
     const q = a => fp(a[0] + 1, a[1], a[2], a[3]), [hn, hf, fn, ff] = k.slice(3);
@@ -656,7 +677,7 @@ const POSES = {
       // inişe hazırlık: ön bacaklar öne-aşağı, arka bacaklar geriye-aşağı uzanıp açılır, patiler yere dönük; baş inilecek yere bakar
       hip: P(34, 55), sho: P(59, 54), arch: 2.5,
       head: { x: 67.5, y: 43.5, rot: .2, eye: 'wide' },
-      paws: { hn: fp(31 + k * .4, 82, .05, .3), hf: fp(25.5 + k * .4, 80, .1, .4), fn: fp(67 - k * .4, 81.5, .05, -.3), ff: fp(71.5 - k * .4, 79.5, .1, -.4) },
+      paws: { hn: fp(29 + k * .4, 81, .05, .3), hf: fp(23.5 + k * .4, 79, .1, .4), fn: fp(66 - k * .4, 78.5, .05, -.3), ff: fp(70 - k * .4, 76.5, .1, -.4) },
       tail: { base: P(23, 49), seg: 5.8, angles: [-2.7, -2.4, -2.1, -1.8, -1.5, -1.2].map(a => a + k * .1) },
     };
   },
@@ -717,7 +738,7 @@ const POSES = {
     const mixP = (a, b, k) => fp(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.f, b.f, k), lerp(a.up, b.up, k));
     const paw = t < .42 ? mixP(g, hi, ease(t / .42)) : t < .55 ? mixP(hi, lo, (t - .42) / .13) : mixP(lo, g, ease((t - .55) / .45));
     f.head = { x: 58.5, y: 40.5, rot: t > .3 && t < .6 ? -.12 : -.05, eye: t > .4 && t < .58 ? 'happy' : 'wide' };
-    f.paws = { ff: fp(61, GROUND), fn: paw };
+    f.paws = { ff: fp(61, GROUND), fn: Object.assign(paw, { reach: true }) };   // reach: ekrandaki iz (hit) noktasına değer, Corgi'de de kısalmaz
     return f;
   },
   tap(t) {
@@ -725,7 +746,7 @@ const POSES = {
     const mixP = (a, b, k) => fp(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.f, b.f, k), lerp(a.up, b.up, k));
     const paw = t < .18 ? mixP(g, rest, ease(t / .18)) : t < .78 ? mixP(rest, hit, Math.sin(((t - .18) / .2 % 1) * Math.PI) ** 1.5) : mixP(rest, g, ease((t - .78) / .22));
     f.head = { x: 58.5, y: 40.5, rot: -.14, eye: 'wide', tongue: true };
-    f.paws = { ff: fp(61, GROUND), fn: paw };
+    f.paws = { ff: fp(61, GROUND), fn: Object.assign(paw, { reach: true }) };   // reach: ekrandaki iz (hit) noktasına değer, Corgi'de de kısalmaz
     return f;
   },
   sniff(t) {
@@ -740,7 +761,7 @@ const POSES = {
     return {
       hip: P(lerp(33, 35, k) + sh, lerp(63, 60, k)), sho: P(lerp(58, 56, k) + sh, lerp(62, 61, k)), arch: lerp(0, 3.5, k), puff: k > .3,
       head: { x: lerp(67.5, 66, k) + sh, y: lerp(49, 51, k) - bk * 1.5, rot: lerp(0, -.12, k) - bk * .08, eye: 'wide', ears: k > .3 ? 'flat' : undefined, mouth: bk * .85 },
-      paws: { hn: fp(lerp(37, 40, k), GROUND), hf: fp(lerp(31, 35, k), GROUND), fn: fp(lerp(61, 57, k), GROUND), ff: fp(lerp(56, 52, k), GROUND) },
+      paws: { hn: fp(lerp(37, 40, k), GROUND), hf: fp(lerp(31, 35, k), GROUND), fn: fp(lerp(61, 57, k), GROUND), ff: fp(lerp(56, 53.5, k), GROUND) },
       tail: { base: P(lerp(23, 25, k), lerp(60, 57, k)), seg: 5.4, angles: [-1.9, -1.75, -1.62, -1.55, -1.5, -1.45].map((a, i) => lerp(TAIL[i], a, k) + sh * .05) },
     };
   },
@@ -805,7 +826,7 @@ const POSES = {
     return {
       hip: P(30, 79 - br * .15), sho: P(57, 78.5 - br * .2), arch: 1.2 + br * .5,
       head: { x: 71, y: 79, rot: .1, eye: 'closed' },
-      paws: { hn: fp(16, 83, 0, -1.3), hf: fp(23, 86, 0, -1.4), fn: fp(77 + tw * 1.5, 83 + tw * 1.2, 0, -1.4), ff: fp(74, 86, 0, -1.3) },
+      paws: { hn: fp(19.5, 83, 0, -1.3), hf: fp(23, 86, 0, -1.4), fn: fp(77 + tw * 1.5, 83 + tw * 1.2, 0, -1.4), ff: fp(74, 86, 0, -1.3) },
       tail: { base: P(24, 82), seg: 5, angles: [.2, .1, .05, 0, -.05, -.1].map((a, i) => a + Math.sin(t * 2 * Math.PI - i * .5) * .04), ground: true }, tailFront: true, onGround: true,   // yerde yatıyor: Corgi için ek alçalma yok
       zees,
     };

@@ -1029,7 +1029,7 @@ const POSES = {
     return standBase({
       hip: P(33 + Math.sin(t * 2 * Math.PI) * .5, 63 + bob * .9), sho: P(58, 62 - bob * .55), arch: .6,
       head: { x: 70.5, y: 49.3 - bob * .25, rot: Math.sin(w) * .022, eye: 'open' },
-      paws: { hn: gait(t, 0, 37), fn: gait(t, .73, 61), hf: gait(t, .5, 31), ff: gait(t, .23, 56) },
+      paws: { hn: gait(t, 0, 37), fn: gait(t, .73, 61), hf: gait(t, .5, 32), ff: gait(t, .23, 56) },
       tail: { base: P(23, 60 + bob * .9), seg: 6.5, angles: tailWave(t, .32) },
     });
   },
@@ -1038,14 +1038,14 @@ const POSES = {
     // bacakların yanına gelir (toplanmış uçuş) → arka patiler sırayla basıp iter → yeniden uzanır
     // [kalça, omuz, kambur, yakın arka, uzak arka, yakın ön, uzak ön]; pati: [x, y, bükülme, dönüş]
     const K = [
-      [P(30, 59), P(62, 58), -2.2, [13, 80, .2, .9], [17, 82, .3, .8], [84, 77, .2, -.9], [80, 79, .3, -.8]],
-      [P(31, 61), P(62, 61), -1, [18, 81, .5, .5], [22, 83, .6, .4], [79, 88, 0, 0], [75, 84, .4, -.4]],
-      [P(33, 62), P(61, 62), 1.2, [29, 78, 1, 0], [33, 80, 1, 0], [69.6, 88, 0, 0], [72, 88, 0, 0]],
-      [P(36, 61), P(59, 62), 3.0, [44, 82, .5, -.3], [40, 80, .6, -.2], [58, 86, .4, .4], [62.6, 88, 0, 0]],
-      [P(37, 59), P(59, 60), 3.0, [46, 88, 0, 0], [42, 85, .4, 0], [55, 80, .75, .5], [59, 82, .75, .4]],
-      [P(35, 61), P(60, 59), 1.2, [36.6, 88, 0, 0], [46, 88, 0, 0], [68, 79, .7, -.4], [64, 81, .8, -.3]],
-      [P(32, 62), P(61, 58), -1.2, [27.2, 88, 0, 0], [36.6, 88, 0, 0], [79, 77, .4, -.8], [75, 80, .5, -.7]],
-      [P(30, 60), P(62, 57), -2.2, [18, 84, .3, .7], [22, 86, .3, .6], [84, 76, .2, -.9], [80, 78, .3, -.8]],
+      [P(30, 59), P(62, 58), -2.2, [13, 80, .2, .9], [17, 82, .3, .8], [82, 78, .2, -.9], [78.5, 80, .3, -.8]],
+      [P(31, 61), P(64, 63), -1, [18, 81, .5, .5], [22, 83, .6, .4], [77, 88, 0, 0], [74, 84, .4, -.4]],
+      [P(33, 62), P(62, 63), 1.2, [29, 78, 1, 0], [33, 80, 1, 0], [67.6, 88, 0, 0], [70.5, 88, 0, 0]],
+      [P(36, 61), P(59, 62), 3.0, [44, 82, .5, -.3], [40, 80, .6, -.2], [58, 86, .4, .4], [61.1, 88, 0, 0]],
+      [P(37, 61), P(59, 60), 3.0, [46, 88, 0, 0], [42, 85, .4, 0], [55, 80, .75, .5], [59, 82, .75, .4]],
+      [P(35, 62), P(60, 59), 1.2, [36.6, 88, 0, 0], [46, 88, 0, 0], [68, 79, .7, -.4], [64, 81, .8, -.3]],
+      [P(32, 62), P(61, 58), -1.2, [27.2, 88, 0, 0], [36.6, 88, 0, 0], [78, 78, .4, -.8], [74.5, 80, .5, -.7]],
+      [P(30, 60), P(62, 57), -2.2, [18, 84, .3, .7], [22, 86, .3, .6], [82, 77, .2, -.9], [78.5, 79, .3, -.8]],
     ];
     const k = K[Math.round(t * 8) % 8], hip = add(k[0], P(1.5, 0)), sho = add(k[1], P(1.5, 0)), arch = k[2];
     const q = a => fp(a[0] + 1.5, a[1], a[2], a[3]), [hn, hf, fn, ff] = k.slice(3);
@@ -1083,9 +1083,9 @@ const POSES = {
     // göğüs alçalır, kalça ve kuyruk yukarıda kalır; baş patilerin üstünde, burun hafif yukarı, gözler kısık
     const k = t < .3 ? ease(t / .3) : t < .75 ? 1 : 1 - ease((t - .75) / .25);
     return standBase({
-      hip: P(34, lerp(63, 58, k)), sho: P(lerp(58, 62, k), lerp(62, 76, k)), arch: lerp(0, -4, k),
+      hip: P(34, lerp(63, 59.5, k)), sho: P(lerp(58, 62, k), lerp(62, 76, k)), arch: lerp(0, -4, k),
       head: { x: lerp(70, 77, k), y: lerp(49, 63, k), rot: lerp(0, -.1, k), eye: k > .5 ? 'closed' : 'open' },
-      paws: { hn: fp(37, GROUND), hf: fp(31, GROUND), fn: fp(lerp(61, 81, k), GROUND), ff: fp(lerp(56, 77.5, k), GROUND) },
+      paws: { hn: fp(37, GROUND), hf: fp(lerp(31, 34, k), GROUND), fn: fp(lerp(61, 81, k), GROUND), ff: fp(lerp(56, 77.5, k), GROUND) },
       tail: { base: P(23, lerp(60, 55, k)), seg: 6.5, angles: TAIL.map(a => a + k * .5) },
     });
   },
@@ -1124,7 +1124,7 @@ const POSES = {
       // inişe hazırlık: ön bacaklar öne-aşağı, arka bacaklar geriye-aşağı uzanıp açılır, patiler yere dönük; baş inilecek yere bakar
       hip: P(34, 55), sho: P(59, 54), arch: 2.5,
       head: { x: 70, y: 43.5, rot: .2, eye: 'wide' },
-      paws: { hn: fp(31 + k * .4, 82, .05, .3), hf: fp(25.5 + k * .4, 80, .1, .4), fn: fp(67 - k * .4, 81.5, .05, -.3), ff: fp(71.5 - k * .4, 79.5, .1, -.4) },
+      paws: { hn: fp(29 + k * .4, 81, .05, .3), hf: fp(23.5 + k * .4, 79, .1, .4), fn: fp(66.5 - k * .4, 79.5, .05, -.3), ff: fp(71 - k * .4, 77.5, .1, -.4) },
       tail: { base: P(23, 49), seg: 6.5, angles: [-2.7, -2.4, -2.1, -1.8, -1.5, -1.2].map(a => a + k * .1) },
     };
   },
@@ -1187,7 +1187,7 @@ const POSES = {
     return {
       hip: P(37, 64 - hop), sho: P(53, 62 - hop * .6), arch: 1.5, bodyScale: .9,
       head: { x: 55, y: 47 - hop * .7, rot: .12, eye: 'wide', flip: true },
-      paws: { hn: fp(40, GROUND - hop * .5), hf: fp(34, GROUND - hop * .3), fn: fp(48 - k * 3.5, 70 - hop, .65, .55), ff: fp(59, GROUND - hop * .4) },
+      paws: { hn: fp(40, GROUND - hop * .5), hf: fp(34, GROUND - hop * .3), fn: fp(48 - k * 3.5, 75 - hop, .65, .55), ff: fp(59, GROUND - hop * .4) },
       // kuyruk sırtın üstünden arkada kavis yapar; başla çakışmaz
       tail: { base: P(25, 61 - hop), seg: 5.0, angles: [-2.35, -1.95, -1.5, -1.05, -.55 + k * .35, -.05 + k * .5] },
     };
@@ -1222,7 +1222,8 @@ const POSES = {
   hiss(t) {
     const k = ease(Math.min(1, t / .2)), sh = Math.sin(t * 60) * .35 * k, hs = t > .2 ? Math.min(1, (t - .2) / .1) : 0;
     return {
-      hip: P(lerp(33, 36, k) + sh, lerp(63, 57, k)), sho: P(lerp(58, 56, k) + sh, lerp(62, 59, k)), arch: lerp(0, 9.5, k), puff: k > .3,
+      // bacaklar parmak ucunda dümdüz (boyun %95-97'si, uzamaz); boy sırtın kamburundan gelir: kalça ve omuz biraz alçalır, omurga yükselir
+      hip: P(lerp(33, 36, k) + sh, lerp(63, 65, k)), sho: P(lerp(58, 56, k) + sh, lerp(62, 64, k)), arch: lerp(0, 12.5, k), puff: k > .3,
       head: { x: lerp(70, 66, k) + sh, y: lerp(49, 55, k), rot: lerp(0, .18, k), eye: k > .25 ? 'dilated' : 'wide', ears: k > .3 ? 'flat' : undefined, mouth: hs * (.75 + Math.sin(t * 30) * .08), fangs: hs > .2 },
       paws: { hn: fp(lerp(37, 41, k), GROUND), hf: fp(lerp(31, 36, k), GROUND), fn: fp(lerp(61, 55, k), GROUND), ff: fp(lerp(56, 51, k), GROUND) },
       tail: { base: P(lerp(23, 27, k), lerp(60, 53, k)), seg: lerp(6.5, 5.3, k), angles: [-1.9, -1.75, -1.62, -1.55, -1.5, -1.45, -1.4].map((a, i) => lerp(TAIL[i], a, k) + sh * .05) },
@@ -1282,7 +1283,7 @@ const POSES = {
     return {
       hip: P(30, 79 - br * .15), sho: P(58, 78.5 - br * .2), arch: 1.2 + br * .5,
       head: { x: 72, y: 78.5, rot: .1, eye: 'closed' },
-      paws: { hn: fp(16, 83, 0, -1.3), hf: fp(23, 86, 0, -1.4), fn: fp(79 + tw * 1.5, 83 + tw * 1.2, 0, -1.4), ff: fp(76, 86, 0, -1.3) },
+      paws: { hn: fp(19.5, 83, 0, -1.3), hf: fp(23, 86, 0, -1.4), fn: fp(79 + tw * 1.5, 83 + tw * 1.2, 0, -1.4), ff: fp(76, 86, 0, -1.3) },
       tail: { base: P(24, 82), seg: 5, angles: [.2, .1, .05, 0, -.05, -.1, -.15].map((a, i) => a + Math.sin(t * 2 * Math.PI - i * .5) * .04), ground: true }, tailFront: true,   // kuyruk karnın önünden yere uzanır
       zees,
     };
@@ -1330,12 +1331,12 @@ const POSES = {
   // Kazma: baş yere inik, ön patiler sırayla yeri geriye kazır, toprak geriye savrulur; gövde patilerle birlikte sallanır
   dig(t) {
     const w = t * 2 * Math.PI * 3.5, a = Math.sin(w), b = Math.sin(w + Math.PI), e = t < .1 ? ease(t / .1) : t > .88 ? 1 - ease((t - .88) / .12) : 1;
-    const pull = (v, x0) => { const k = (v + 1) / 2; return fp(x0 + 8 - k * 18, GROUND - Math.sin(k * Math.PI) * 9 * e, .5, -.4); };
+    const pull = (v, x0) => { const k = (v + 1) / 2; return fp(x0 + 5 - k * 12, GROUND - Math.sin(k * Math.PI) * 7.5 * e, .5, -.4); };
     const dirt = [0, 1, 2, 3, 4].map(i => { const u = (t * 3.5 + i / 5) % 1; return { x: 53 - u * 24, y: 86 - Math.sin(u * Math.PI) * 11, r: .9 + (i % 2) * .5, a: e * Math.min(1, (1 - u) * 2) }; });
     return standBase({
       hip: P(33, 62 - Math.abs(a) * .3), sho: P(58, 65 + Math.abs(a) * .5), arch: -1,
       head: { x: 71, y: 72 + a * .8, rot: .62, eye: 'closed' },
-      paws: { hn: fp(37, GROUND), hf: fp(31, GROUND), fn: pull(a, 56), ff: pull(b, 52) },
+      paws: { hn: fp(37, GROUND), hf: fp(31, GROUND), fn: pull(a, 56), ff: pull(b, 54) },
       tail: { base: P(23, 60), seg: 6.5, angles: tailWave(t, .3) },
       dirt,
     });
