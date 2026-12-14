@@ -671,13 +671,19 @@
       "Duvar kâğıdı sayfası çökerse ya da donarsa artık boş kalmıyor, kendiliğinden yeniden açılıyor; ayar penceresi de aynı durumda yeniden yükleniyor",
       "Güncelleme sırasında yeni sürüm derlenemezse eski sürüme dönülüyor; tepsideki \"Güncelle\" otomatik denetim sürerken de çalışıyor",
       "Alive: kediden köpeğe geçip dönünce seçtiğin cins artık unutulmuyor; hatırlatma satırları aynı düzende",
-      "Küçük ekranlarda ayar panelinin altında başka ayar kaldığını bir ok gösteriyor"
+      "Küçük ekranlarda ayar panelinin altında başka ayar kaldığını bir ok gösteriyor",
+      "Alive: kedi ve köpeklerin eklemleri kare kare elden geçti; koşu, tıslama, kazma, düşme ve uykuda bacaklar artık esnemiyor, corgi oturunca ön ayakları kısa kalıyor",
+      "Aura: kar açık renkli zeminde de görünüyor; kuzey ışıklarında kıvrımdaki beyaz çizgi gitti, ışınlar kesiksiz",
+      "Temalar kareler arasında uyuyor (daha az işlemci); Uzay'da gezegenler daha akıcı, İtalya'nın küçük resmi yenilendi"
     ],
     "en": [
       "If the wallpaper page crashes or freezes it no longer stays blank but reopens by itself; the settings window reloads in the same case",
       "If a new version fails to build during an update, the previous version is restored; the tray \"Update\" item now works while the automatic check is running",
       "Alive: switching from cat to dog and back no longer forgets your chosen breed; reminder rows share one layout",
-      "On small screens an arrow shows that more settings are below in the side panel"
+      "On small screens an arrow shows that more settings are below in the side panel",
+      "Alive: every joint of the cats and dogs was reviewed frame by frame; legs no longer stretch while running, hissing, digging, falling or sleeping, and a sitting corgi keeps short front legs",
+      "Aura: snow now shows on light backgrounds; the white streak in aurora folds is gone and rays are continuous",
+      "Themes sleep between frames (less CPU); planets in Space are smoother and the Italy thumbnail was refreshed"
     ]
   }
 }
