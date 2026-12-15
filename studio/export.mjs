@@ -130,7 +130,7 @@ for (const petId of targets) {
     pet: petJson(),
   }));
 
-  const jobs = meta.coats.flatMap(coat => [false, true].map(kitten => ({ coat, kitten })));
+  const jobs = meta.coats.flatMap(coat => (meta.pet.kitten ? [false, true] : [false]).map(kitten => ({ coat, kitten })));
   const workers = [mainPage];
   while (workers.length < workerCount) workers.push(await makePage());
   let nextJob = 0;

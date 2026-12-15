@@ -1,4 +1,4 @@
-// Küpük (Blox) maskotu: bloklu turuncu piksel yaratık; paraşütle iner, jet botlarla zıplar.
+// Claude maskotu: bloklu turuncu piksel yaratık; paraşütle iner, jet botlarla zıplar. Yavru sürümü yok.
 // Kedi/köpekle aynı 32 animasyon ve 128 px hücre; çizim doğrudan 4 px bloklarla yapılır (yumuşatma yok).
 // Hücre pikselinde çalışılır: ayaklar x=64, y=117'de (mantıksal 96'da [48, 88]); yaratık sağa bakar.
 
@@ -10,10 +10,7 @@ const COATS = {
   cobalt: Object.assign({ body: '#5b8bd9', light: '#8bb4f5', dark: '#3960a3' }, FIX),   // Kobalt
   plum:   Object.assign({ body: '#9b6bc9', light: '#c29ae8', dark: '#6e4499' }, FIX),   // Üzüm
 };
-// Yavru: daha kare gövde, aynı boy göz (birbirine yakın), kısa bacak, minik kol
 const ADULT = { bw: 14, bh: 9, leg: 3, armW: 2, armH: 3, eyeH: 2, eyes: [7, 10] };
-const BABY = { bw: 11, bh: 8, leg: 2, armW: 1, armH: 2, eyeH: 2, eyes: [5, 8] };
-const KITTEN_SCALE = .8;
 const CELL = 128, GX = 64, GY = 117, U = 4;
 const GROUND = 88;
 
@@ -205,17 +202,14 @@ const ANIMS = {
 };
 const AIR = new Set(['held', 'fall', 'jump']);
 
-function kitColors(c) { return Object.assign({}, c, { body: mixHex(c.body, '#ffffff', .1), light: mixHex(c.light, '#ffffff', .1), dark: mixHex(c.dark, '#ffffff', .06) }); }
-
-function renderFrame(anim, frame, coat = 'terra', kitten = false) {
-  const G = kitten ? BABY : ADULT, c = kitten ? kitColors(COATS[coat] || COATS.terra) : (COATS[coat] || COATS.terra);
+function renderFrame(anim, frame, coat = 'terra') {
+  const G = ADULT, c = COATS[coat] || COATS.terra;
   const t = frame / ANIMS[anim].frames, p = POSES[anim](t);
-  if (kitten && p.dots) p.dots = p.dots.map(d => [GX + R((d[0] - GX) * .8), d[1]].concat(d.slice(2)));
   const out = document.createElement('canvas'); out.width = out.height = CELL;
   const ctx = out.getContext('2d');
   if (!AIR.has(anim)) {
     ctx.fillStyle = 'rgba(0,0,0,.22)';
-    for (const [w, y] of [[44, GY], [36, GY + 2]]) ctx.fillRect(GX - w / 2 - (kitten ? -6 : 0), y, w - (kitten ? 12 : 0), 2);
+    for (const [w, y] of [[44, GY], [36, GY + 2]]) ctx.fillRect(GX - w / 2, y, w, 2);
   }
   if (p.held) p.dy += 62 - box(p, G).top;                       // tutma noktası (anchor) her boyda gövde üstünde kalsın
   if (p.rot) {
@@ -232,18 +226,18 @@ function renderFrame(anim, frame, coat = 'terra', kitten = false) {
   return out;
 }
 
-function buildSheet(coat = 'terra', kitten = false) {
+function buildSheet(coat = 'terra') {
   const names = Object.keys(ANIMS), maxF = Math.max(...names.map(k => ANIMS[k].frames));
   const cv = document.createElement('canvas'); cv.width = maxF * CELL; cv.height = names.length * CELL;
   const ctx = cv.getContext('2d');
-  names.forEach((an, row) => { for (let i = 0; i < ANIMS[an].frames; i++) ctx.drawImage(renderFrame(an, i, coat, kitten), i * CELL, row * CELL); });
+  names.forEach((an, row) => { for (let i = 0; i < ANIMS[an].frames; i++) ctx.drawImage(renderFrame(an, i, coat), i * CELL, row * CELL); });
   return cv;
 }
 function buildThumbs() {
   const coats = Object.keys(COATS);
-  const cv = document.createElement('canvas'); cv.width = coats.length * CELL; cv.height = 2 * CELL;
+  const cv = document.createElement('canvas'); cv.width = coats.length * CELL; cv.height = CELL;
   const ctx = cv.getContext('2d');
-  coats.forEach((c, i) => { ctx.drawImage(renderFrame('walk', 0, c, false), i * CELL, 0); ctx.drawImage(renderFrame('walk', 0, c, true), i * CELL, CELL); });
+  coats.forEach((c, i) => ctx.drawImage(renderFrame('walk', 0, c), i * CELL, 0));
   return cv;
 }
 // Simge: önden, 16 birimlik ızgarada
@@ -267,7 +261,7 @@ function buildIconStrip(size = 32) {
 function petJson() {
   const anims = {};
   Object.keys(ANIMS).forEach((k, row) => { anims[k] = Object.assign({ row }, ANIMS[k]); });
-  return { id: 'blox', name: { tr: 'Küpük', en: 'Blox' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: KITTEN_SCALE, coats: Object.keys(COATS), anims };
+  return { id: 'blox', name: { tr: 'Claude', en: 'Claude' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: 0, coats: Object.keys(COATS), anims };
 }
 
 if (typeof window !== 'undefined') Object.assign(window, { COATS, ANIMS, POSES, renderFrame, buildSheet, buildThumbs, buildIconStrip, petJson, drawIcon });

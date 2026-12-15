@@ -689,10 +689,10 @@
   "0.4.8": {
     "major": true,
     "tr": [
-      "Alive: yeni maskot Küpük; bloklu piksel yaratık paraşütle iner, jet botlarla zıplar; dört renk ve yavru sürümü"
+      "Alive: yeni maskot Claude; bloklu piksel yaratık paraşütle iner, jet botlarla zıplar; dört renk"
     ],
     "en": [
-      "Alive: new mascot Blox, a blocky pixel critter that parachutes down and jumps with jet boots; four colours and a baby version"
+      "Alive: new mascot Claude, a blocky pixel critter that parachutes down and jumps with jet boots; four colours"
     ]
   }
 }

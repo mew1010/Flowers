@@ -1,8 +1,8 @@
 {
   "id": "blox",
   "name": {
-    "tr": "Küpük",
-    "en": "Blox"
+    "tr": "Claude",
+    "en": "Claude"
   },
   "logical": 96,
   "feet": [
@@ -10,7 +10,7 @@
     88
   ],
   "cell": 128,
-  "kitten": 0.8,
+  "kitten": 0,
   "coats": [
     "terra",
     "moss",
