@@ -685,5 +685,14 @@
       "Aura: snow now shows on light backgrounds; the white streak in aurora folds is gone and rays are continuous",
       "Themes sleep between frames (less CPU); planets in Space are smoother and the Italy thumbnail was refreshed"
     ]
+  },
+  "0.4.8": {
+    "major": true,
+    "tr": [
+      "Alive: yeni maskot Küpük; bloklu piksel yaratık paraşütle iner, jet botlarla zıplar; dört renk ve yavru sürümü"
+    ],
+    "en": [
+      "Alive: new mascot Blox, a blocky pixel critter that parachutes down and jumps with jet boots; four colours and a baby version"
+    ]
   }
 }

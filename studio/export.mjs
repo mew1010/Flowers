@@ -110,7 +110,7 @@ const serializeCanvasFn = async canvas => {
   return { indexed: true, w, h, pal, trns, scan: btoa(bin), colorCount: ordered.length };
 };
 
-const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['cat', 'dog'];
+const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['cat', 'dog', 'blox'];
 const browser = await chromium.launch();
 const workerCount = Math.min(4, Math.max(1, availableParallelism()));
 
