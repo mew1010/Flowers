@@ -261,7 +261,8 @@ function buildIconStrip(size = 32) {
 function petJson() {
   const anims = {};
   Object.keys(ANIMS).forEach((k, row) => { anims[k] = Object.assign({ row }, ANIMS[k]); });
-  return { id: 'blox', name: { tr: 'Claude', en: 'Claude' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: 0, coats: Object.keys(COATS), anims };
+  return { id: 'blox', name: { tr: 'Claude', en: 'Claude' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: 0, coats: Object.keys(COATS),
+    scale: .8, groups: { terra: Object.keys(COATS) }, anims };   // kedi ve köpekten küçük; renkler tek kartta
 }
 
 if (typeof window !== 'undefined') Object.assign(window, { COATS, ANIMS, POSES, renderFrame, buildSheet, buildThumbs, buildIconStrip, petJson, drawIcon });

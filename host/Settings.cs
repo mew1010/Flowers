@@ -159,6 +159,26 @@ static class Place
         catch (Exception ex) { Log.Write("Bölge konumu okunamadı: " + ex.Message); return null; }
     }
 
+    // Güneşin ufuktan yüksekliği, derece (prototype/daylight.js ile aynı NOAA kısa formülü)
+    public static double Elevation(DateTime utc, double lat, double lon)
+    {
+        double rad = Math.PI / 180, g = 2 * Math.PI / 365 * (utc - new DateTime(utc.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalDays;
+        double eq = 229.18 * (0.000075 + 0.001868 * Math.Cos(g) - 0.032077 * Math.Sin(g) - 0.014615 * Math.Cos(2 * g) - 0.040849 * Math.Sin(2 * g));
+        double decl = 0.006918 - 0.399912 * Math.Cos(g) + 0.070257 * Math.Sin(g) - 0.006758 * Math.Cos(2 * g) + 0.000907 * Math.Sin(2 * g)
+            - 0.002697 * Math.Cos(3 * g) + 0.00148 * Math.Sin(3 * g);
+        double h = ((utc.Hour * 60 + utc.Minute + eq) / 4 + lon - 180) * rad;
+        return Math.Asin(Math.Min(1, Math.Sin(lat * rad) * Math.Sin(decl) + Math.Cos(lat * rad) * Math.Cos(decl) * Math.Cos(h))) / rad;
+    }
+
+    // Duvar kâğıdı gece ışığında mı: tema "Gece"ye ayarlı ya da "Otomatik"te güneş 6° altında (konum yoksa saat 19-6). Sayfadaki kuralın aynısı
+    public static bool Night(int mode, DateTime now)
+    {
+        if (mode != 0) return mode == 3;
+        if (Sun != null) return Elevation(now.ToUniversalTime(), Sun[0], Sun[1]) <= -6;
+        double h = now.Hour + now.Minute / 60.0;
+        return h < 6 || h >= 19;
+    }
+
     static bool Read(int geo, int type, out double value)
     {
         value = 0;

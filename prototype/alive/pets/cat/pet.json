@@ -413,6 +413,79 @@
       "frames": 16,
       "fps": 12,
       "loop": false
+    },
+    "knock": {
+      "row": 32,
+      "frames": 24,
+      "fps": 10,
+      "loop": false,
+      "anchor": [
+        48,
+        79
+      ]
+    },
+    "dangle": {
+      "row": 33,
+      "frames": 12,
+      "fps": 5,
+      "loop": true,
+      "anchor": [
+        48,
+        70
+      ]
+    },
+    "headbump": {
+      "row": 34,
+      "frames": 18,
+      "fps": 10,
+      "loop": false
+    },
+    "belly": {
+      "row": 35,
+      "frames": 12,
+      "fps": 6,
+      "loop": true
+    },
+    "kick": {
+      "row": 36,
+      "frames": 16,
+      "fps": 14,
+      "loop": false
+    },
+    "boxin": {
+      "row": 37,
+      "frames": 20,
+      "fps": 10,
+      "loop": false
+    },
+    "box": {
+      "row": 38,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "carry": {
+      "row": 39,
+      "frames": 12,
+      "fps": 14,
+      "loop": true,
+      "speed": 38
+    },
+    "gift": {
+      "row": 40,
+      "frames": 20,
+      "fps": 10,
+      "loop": false,
+      "hit": [
+        80,
+        84
+      ]
+    },
+    "swat": {
+      "row": 41,
+      "frames": 16,
+      "fps": 12,
+      "loop": true
     }
   }
 }

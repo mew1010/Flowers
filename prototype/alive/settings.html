@@ -273,7 +273,7 @@
   </aside>
 
   <section class="strip">
-    <h2 data-t="coat"></h2>
+    <h2 id="coatHead"></h2>
     <div class="coat-list" id="coats"></div>
   </section>
 </main>
@@ -416,7 +416,7 @@ function tick(now) {
   for (let i = scene.marks.length - 1; i >= 0; i--) { scene.marks[i].age += dt; if (scene.marks[i].age >= 3) scene.marks.splice(i, 1); }
   if (def) {
     const [anim, dur] = scene.override ? [scene.override.anim, scene.override.dur] : SCRIPT[scene.step];
-    const a = def.anims[anim] || def.anims.stand, want = state.size * (state.kitten && def.kitten || 1);   // yavru küçük
+    const a = def.anims[anim] || def.anims.stand, want = state.size * (state.kitten && def.kitten || 1) * (def.scale || 1);   // yavru küçük; Claude gibi bazı canlılar pet.json'daki scale ile
     scene.size = scene.size ? scene.size + (want - scene.size) * (1 - Math.exp(-dt * 14)) : want;   // boy değişince önizleme yumuşakça büyür / küçülür
     const size = Math.abs(want - scene.size) < .3 ? want : scene.size;
     cv.dataset.anim = anim;
@@ -489,7 +489,7 @@ function closeFur() { furPop.hidden = true; $('coats').closest('.strip').classLi
 function refreshFur() {
   if (furPop.hidden) return;
   const def = defs[state.pet];
-  $('furTitle').textContent = t('furTitle');
+  $('furTitle').textContent = texts['furTitle_' + state.pet] ?? t('furTitle');
   furPop.querySelectorAll('.fur').forEach(b => {
     b.setAttribute('aria-pressed', b.dataset.coat === state.coat);
     b.title = b.querySelector('span').textContent = texts['fur_' + b.dataset.coat] ?? t('coat_' + b.dataset.coat);   // kısa ad (yalnız renk), yoksa tam ad
@@ -548,6 +548,7 @@ function showMonitors() {
 $('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
 function render() {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  $('coatHead').textContent = texts['coat_' + state.pet + '_head'] ?? t('coat');   // Claude'da cins yok, renk var
   showPetStatus();
   const def = defs[state.pet];
   let needThumbs = false;
@@ -840,7 +841,7 @@ function onHost(m) {
 }
 
 if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
-else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'blox', name: 'Claude' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
+else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }, { id: 'blox', name: 'Claude' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
   windows: true, interact: true, quiet: true, show: true, lang: 'auto', langEff: navigator.language.startsWith('tr') ? 'tr' : 'en', autostart: true, version: '0.0.0',
   reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }],
   whatsNew: new URLSearchParams(location.search).has('news') ? { tr: ['Örnek yenilik'], en: ['Sample news'] } : null });   // tarayıcıda sahte veri

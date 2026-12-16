@@ -119,7 +119,7 @@ class PetHost : IDisposable
         this.newsOpen = newsOpen;
         this.send = send;
         PetSettings.Load();
-        var order = new List<string> { "cat", "dog", "blox", "deer", "rabbit" };
+        var order = new List<string> { "cat", "dog", "deer", "rabbit", "blox" };
         if (Directory.Exists(petsDir))
             foreach (string d in Directory.GetDirectories(petsDir))
             {
@@ -258,11 +258,14 @@ class PetHost : IDisposable
     }
 
     // Aura için: kedi görünüyorsa ayaklarının ekran konumu ve yürüyüp yürümediği (yürürken zemindeki yaprakları dağıtır)
+    // Öteki uygulamalarla bağ: duvar kâğıdı gece mi, Aura kar ya da yaprak yağdırıyor mu
+    public void Link(Func<bool> night, Func<bool> flakes) { win.Night = night; win.Flakes = flakes; }
+
     public bool CatFeet(out double x, out double y, out bool moving)
     {
         Pet p = win.Pet;
         x = p.X; y = p.Y;
-        moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || Math.Abs(p.Vx) > 20;
+        moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || Math.Abs(p.Vx) > 20;
         return win.Visible;
     }
 
@@ -298,8 +301,8 @@ class PetHost : IDisposable
         if (PetSettings.Hidden) return "hidden";
         switch (win.Pet.State)
         {
-            case PetState.Walk: case PetState.Run: case PetState.Trail: return "walking";
-            case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: return "resting";
+            case PetState.Walk: case PetState.Run: case PetState.Trail: case PetState.Carry: return "walking";
+            case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: case PetState.Dangle: case PetState.Box: return "resting";
             case PetState.Sleep: return "sleeping";
             case PetState.Groom: case PetState.Itch: case PetState.Shake: return "grooming";
             case PetState.Purr: case PetState.Knead: return "purring";

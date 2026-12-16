@@ -29,6 +29,18 @@ static class BrainTest
         return d;
     }
 
+    // Kedi: ortak listeye ek olarak yalnız onda olan etkileşim çizimleri
+    static Dictionary<string, AnimInfo> CatAnims()
+    {
+        var d = Anims();
+        Action<string, int, int, bool, double> a = delegate(string n, int f, int fps, bool loop, double sp)
+        { d[n] = new AnimInfo { Frames = f, Fps = fps, Loop = loop, Speed = sp }; };
+        a("knock", 24, 10, false, 0); a("dangle", 12, 5, true, 0); a("headbump", 18, 10, false, 0); a("belly", 12, 6, true, 0); a("kick", 16, 14, false, 0);
+        a("boxin", 20, 10, false, 0); a("box", 12, 4, true, 0); a("carry", 12, 14, true, 38); a("gift", 20, 10, false, 0); a("swat", 16, 12, true, 0);
+        d["knock"].AnchorY = 79; d["dangle"].AnchorY = 70; d["gift"].HitX = 80; d["gift"].HitY = 84;
+        return d;
+    }
+
     static void Run(Pet p, World w, double secs) { for (double t = 0; t < secs; t += 1 / 30.0) p.Update(1 / 30.0, w); }
 
     static Dictionary<string, object> Item(params object[] kv)
@@ -138,6 +150,76 @@ static class BrainTest
         Check(lm2["stand"] == 10 && lm2["water"] == -1, "ertelenen ve kapalı kalan dakikaları");
         var uiData = rs.Data(false, now);
         Check((int)uiData[1]["left"] == 10 && !uiData[2].ContainsKey("left"), "Data(false, now) yalnız aralıklıya left koyar");
+    }
+
+    // Kedinin etkileşimleri: kenardaki eşyayı iter, sarkar, kutuya girer, kar yağarken patiyle vurur, çiçek getirir,
+    // göbek tuzağında imleci yakalar, durgun imlece kafa sürter. Öteki canlılarda (çizimi yok) bunlar hiç olmaz
+    static void CatPlay()
+    {
+        var wl = new World(0, 0, 1920, 1032);
+        wl.Ledges.Add(new Ledge(7, 300, 1100, 700));
+        var seen = new HashSet<PetState>();
+        var flowers = new List<double[]>();
+        double floorErr = 0;
+        for (int seed = 41; seed < 44; seed++)
+        {
+            var c = new Pet(CatAnims(), seed);
+            c.Activity = 3.2; c.Flakes = true;
+            c.Mark = delegate(string kind, double mx, double my) { if (kind == "flower") flowers.Add(new[] { mx - c.X, my - c.Y }); };
+            c.Call(600, wl);
+            for (int i = 0; i < 30 * 3600; i++)
+            {
+                c.See(1700, 300, 1 / 30.0);
+                c.Update(1 / 30.0, wl);
+                seen.Add(c.State);
+                if (c.OnGround && c.On == 0) floorErr = Math.Max(floorErr, Math.Abs(c.Y - wl.Floor));
+            }
+        }
+        Check(floorErr == 0, "kedi oynarken zeminden kopmaz " + floorErr);
+        Check(seen.Contains(PetState.Knock) && seen.Contains(PetState.Dangle), "pencere kenarında eşyayı iter, patisini sarkıtır");
+        Check(seen.Contains(PetState.BoxIn) && seen.Contains(PetState.Box), "kutuya girip içinde oturur");
+        Check(seen.Contains(PetState.Swat), "kar yağarken patiyle vurur");
+        Check(seen.Contains(PetState.Carry) && seen.Contains(PetState.Gift) && flowers.Count > 0, "kazınca çiçek bulup getirir");
+        Check(flowers.TrueForAll(f => Math.Abs(f[1] + 4) < 0.01 && Math.Abs(Math.Abs(f[0]) - 32) < 0.01), "çiçek ağzından düştüğü yerde kalır");
+        Check(seen.Contains(PetState.Belly), "sırtüstü göbeğini açar");
+
+        // göbek tuzağı: imleç göbeğe değince yakalayıp tekmeler, sonra dönüp kalkar
+        var w = new World(0, 0, 1920, 1032);
+        Pet b = null;
+        for (int seed = 1; seed < 80 && b == null; seed++)
+        {
+            var q = new Pet(CatAnims(), seed);
+            q.Call(900, w); Run(q, w, 2);
+            q.Pat();
+            for (int i = 0; i < 30 * 3 && q.State != PetState.Belly; i++) q.Update(1 / 30.0, w);
+            if (q.State == PetState.Belly) b = q;
+        }
+        Check(b != null, "sevilince bazen sırtüstü kalır");
+        if (b != null)
+        {
+            b.See(b.X + 5, b.Y - 20, 1 / 30.0); b.Update(1 / 30.0, w);
+            Check(b.State == PetState.Kick, "göbeğe dokununca yakalayıp tekmeler");
+            bool up = false;
+            for (int i = 0; i < 30 * 6 && !up; i++) { b.See(b.X + 400, b.Y - 300, 1 / 30.0); b.Update(1 / 30.0, w); up = b.State == PetState.Sit; }
+            Check(up, "tekmeden sonra dönüp oturur");
+        }
+
+        // durgun imlece kafa sürter
+        bool bumped = false;
+        for (int seed = 5; seed < 15 && !bumped; seed++)
+        {
+            var hb = new Pet(CatAnims(), seed);
+            hb.UserActive = false; hb.Call(900, w); Run(hb, w, 2);
+            for (int i = 0; i < 30 * 30 && !bumped; i++) { hb.See(hb.X + 50 * hb.Dir, hb.Y - 50, 1 / 30.0); hb.Update(1 / 30.0, w); bumped = hb.State == PetState.HeadBump; }
+        }
+        Check(bumped, "durgun imlece kafa sürter");
+
+        // köpekte bu çizimler yok: aynı oyun hiçbirini seçmez, hata vermez
+        var dg = new Pet(Anims(), 41);
+        dg.Activity = 3.2; dg.Flakes = true; dg.Call(600, wl);
+        bool catOnly = false;
+        for (int i = 0; i < 30 * 1800; i++) { dg.See(1700, 300, 1 / 30.0); dg.Update(1 / 30.0, wl); catOnly |= dg.State > PetState.Dig && dg.State < PetState.Held; dg.Pat(); }
+        Check(!catOnly, "çizimi olmayan canlı kediye özgü davranışlara geçmez");
     }
 
     static int Main()
@@ -568,6 +650,7 @@ static class BrainTest
         Check(pnIn, "kapalıyken çekilmez");
 
         Reminders();
+        CatPlay();
         Console.WriteLine(fails == 0 ? "Tüm testler geçti" : fails + " test başarısız");
         return fails == 0 ? 0 : 1;
     }

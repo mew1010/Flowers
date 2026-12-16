@@ -181,6 +181,19 @@ class HostContext : ApplicationContext
     SettingsForm settingsWin;
     DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue;
     bool manualPause, exiting, planned;
+    static readonly string[] Falling = { "snow", "leaves", "blossom", "dandelion" };   // kedinin patiyle yakalamaya çalıştığı Aura efektleri
+    DateTime nightAt;
+    bool night;
+
+    // Duvar kâğıdı oynuyor ve gece ışığında mı (yarım dakikada bir bakılır): canlı da uykulu olur
+    bool WallNight()
+    {
+        if (DateTime.Now < nightAt) return night;
+        nightAt = DateTime.Now.AddSeconds(30);
+        Dictionary<string, object> p; object v;
+        int mode = Settings.Params.TryGetValue(Settings.Theme, out p) && p.TryGetValue("time", out v) ? Convert.ToInt32(v) : 1;
+        return night = !manualPause && !panic && Place.Night(mode, DateTime.Now);
+    }
     bool panic;                                             // acil durdurma: duvar kâğıdı, Alive ve Aura birlikte durur (kaydedilmez)
     string autoStartSw;
     string updateVersion, updateStatus = "", updateError = "";
@@ -253,6 +266,7 @@ class HostContext : ApplicationContext
         try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff || panic; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); },
             pet == null ? (AuraWindow.CatProbe)null : pet.CatFeet); }
         catch (Exception ex) { Log.Write("Aura başlatılamadı: " + ex); }
+        if (pet != null) pet.Link(WallNight, delegate { return aura != null && AuraSettings.On && Array.IndexOf(Falling, AuraSettings.Effect) >= 0; });
 
         var bold = new Font(SystemFonts.MenuFont, FontStyle.Bold);
         updateItem = new ToolStripMenuItem(UpdateItemText(), UpdateArrow(), delegate { CheckForUpdates(false); }) { Font = bold };

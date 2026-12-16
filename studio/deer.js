@@ -33,6 +33,31 @@ const BREED = {
 };
 let BR = BREED_BASE;
 
+// Renk varyantları (<tür>_<renk>): ayar sayfasında türün kartına basınca baloncukta açılır. kit: {} yavru da aynı renkte (beyaz, siyah)
+const VARIANTS = {};
+function addCoat(id, base, colors, over) {
+  COATS[id] = Object.assign({}, COATS[base], colors);
+  BREED[id] = Object.assign({}, BREED[base], over);
+  (VARIANTS[base] = VARIANTS[base] || [base]).push(id);
+}
+const WHITE_DEER = { fur: '#ece6dc', far: '#d6cec2', stripe: '#c2b8aa', cream: '#faf7f2', line: '#6e6458', ink: '#3a342c', shadow: '90,84,76', nose: '#7a625a', ear: '#e8c8be', hoof: '#5a4c40', hi: [255, 250, 240], kit: {} };
+// Kızıl geyik: gri-kahve kış postu; beyaz (lösistik, nadir)
+addCoat('kizil_kis', 'kizil', { fur: '#7d6553', far: '#64503f', stripe: '#4c3b2d', cream: '#d8c8ac', line: '#2c2016', ink: '#16100a', shadow: '50,38,28', ear: '#a68e7a' });
+addCoat('kizil_beyaz', 'kizil', WHITE_DEER);
+// Ren geyiği: koyu orman ren geyiği; beyaz (evcil sürülerde sık)
+addCoat('ren_orman', 'ren', { fur: '#5e4c3c', far: '#48392c', stripe: '#2e241b', cream: '#e2d8c8', line: '#1e1712', ink: '#0e0b08', shadow: '30,24,18', ear: '#7a6a5a' });
+addCoat('ren_beyaz', 'ren', Object.assign({}, WHITE_DEER, { fur: '#e6e2da', far: '#cdc8be', stripe: '#a8a296', antler: '#e0d4b8' }), { legDark: false });
+// Sığın: kırçıl kış postu; beyaz ("ruh sığını", İsveç ve Kanada'da görülür)
+addCoat('sigin_kis', 'sigin', { fur: '#64544a', far: '#4e4139', stripe: '#382e27', cream: '#bcae9c', ear: '#84705e' });
+addCoat('sigin_beyaz', 'sigin', Object.assign({}, WHITE_DEER, { fur: '#e2ddd2', far: '#c9c3b6', stripe: '#b0a898' }), { legLight: false });
+// Alageyik: dört bilinen renk; menil (açık, belirgin benekli), siyah (benek görünmez), beyaz
+addCoat('alageyik_menil', 'alageyik', { fur: '#c8945c', far: '#a8784a', stripe: '#8c6038', cream: '#fbf3e2', line: '#5a3a1e', ink: '#7a5232', shadow: '90,56,24' });
+addCoat('alageyik_siyah', 'alageyik', { fur: '#3a2c24', far: '#2c211a', stripe: '#1e1612', cream: '#6a5a4c', line: '#140e0a', ink: '#0a0705', shadow: '24,18,14', ear: '#5a4a3e', kit: {} }, { spots: false });
+addCoat('alageyik_beyaz', 'alageyik', WHITE_DEER, { spots: false });
+// Karaca: gri-kahve kış postu; siyah (Kuzey Almanya'da bilinen melanistik karacalar)
+addCoat('karaca_kis', 'karaca', { fur: '#7a6656', far: '#5f4f42', stripe: '#463a30', cream: '#f2ece2', line: '#2c2219', ink: '#150f0b', shadow: '48,38,30', ear: '#a08a78' });
+addCoat('karaca_siyah', 'karaca', { fur: '#2e2622', far: '#221c19', stripe: '#171311', cream: '#5c5048', line: '#0e0b09', ink: '#050404', shadow: '22,18,16', ear: '#4e423a', kit: {} });
+
 let KITTEN = false;
 const KITTEN_SCALE = .68;
 const KIT = { head: 1.22, ear: 1.2, sx: .82, sy: .93, leg: 1.08, lift: 0 };
@@ -908,7 +933,8 @@ function buildIconStrip(size = 32) {
 function petJson() {
   const anims = {};
   Object.keys(ANIMS).forEach((k, row) => { anims[k] = Object.assign({ row }, ANIMS[k]); });
-  return { id: 'deer', name: { tr: 'Geyik', en: 'Deer' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: KITTEN_SCALE, coats: Object.keys(COATS), anims };
+  return { id: 'deer', name: { tr: 'Geyik', en: 'Deer' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: KITTEN_SCALE, coats: Object.keys(COATS), groups: VARIANTS,
+    scale: 1.15, anims };   // kedi ve köpekten iri gösterilir (çizim hücreye sığsın diye ölçek ana programda)
 }
 
 if (typeof window !== 'undefined') Object.assign(window, { DOG_COLORS, COATS, ANIMS, POSES, drawCat, renderFrame, buildSheet, buildThumbs, buildIconStrip, petJson, drawIcon });

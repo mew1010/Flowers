@@ -22,6 +22,7 @@ class PetDef
     public List<string> Coats = new List<string>();
     public double Logical = 96, FeetX = 48, FeetY = 88;
     public double Kitten;                               // yavru sayfalarının (<cins>-kitten.png) gösterim ölçeği; 0: yavru yok
+    public double Scale = 1;                            // canlının seçilen boya göre gösterim ölçeği (Claude daha küçüktür)
 
     public static PetDef Load(string dir)
     {
@@ -34,6 +35,7 @@ class PetDef
         foreach (object c in (object[])root["coats"]) d.Coats.Add((string)c);
         object k;
         if (root.TryGetValue("kitten", out k)) d.Kitten = Convert.ToDouble(k);
+        if (root.TryGetValue("scale", out k)) d.Scale = Convert.ToDouble(k);
         foreach (var kv in (Dictionary<string, object>)root["anims"])
         {
             var a = (Dictionary<string, object>)kv.Value;
@@ -82,6 +84,7 @@ class Sprites : IDisposable
     {
         kitten = kitten && def.Kitten > 0;
         if (kitten) wantScale *= def.Kitten;              // yavru küçük gösterilir; fizik de bu ölçekle küçülür
+        wantScale *= def.Scale;
         if (!def.Coats.Contains(coat)) coat = def.Coats[0];
         cell = def.Cell;
         logical = def.Logical;
@@ -213,6 +216,7 @@ class PetWindow : Form
     bool leftDown;
     double avoidX1 = double.NaN, avoidX2;
     List<Ledge> ledges = new List<Ledge>();
+    public Func<bool> Night, Flakes;                    // duvar kâğıdı gece mi, Aura bir şey yağdırıyor mu (ana program bağlar)
     public Func<bool> Hidden;                           // program kediyi gizlemek istiyor (elle, kilit, tam ekran)
     public ContextMenuStrip PopupMenu;
     readonly List<MarkWindow> marks = new List<MarkWindow>();   // ekrandaki geçici çizikler ve pati izleri
@@ -338,7 +342,8 @@ class PetWindow : Form
 
         int hour = DateTime.Now.Hour;
         uint idle = Native.IdleMs();
-        pet.Drowsy = hour >= 23 || hour < 7 || idle > 3 * 60000;
+        pet.Drowsy = hour >= 23 || hour < 7 || idle > 3 * 60000 || (Night != null && Night());   // duvar kâğıdında gece: o da uykulu
+        pet.Flakes = Flakes != null && Flakes();
         pet.UserActive = idle < 3000;
         if (idle > 10 * 60000) away = true;
         else if (away && idle < 3000) { away = false; pet.Welcome(); }   // uzun aradan dönen kullanıcıyı karşılar

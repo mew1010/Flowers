@@ -17,6 +17,15 @@
     "cobalt",
     "plum"
   ],
+  "scale": 0.8,
+  "groups": {
+    "terra": [
+      "terra",
+      "moss",
+      "cobalt",
+      "plum"
+    ]
+  },
   "anims": {
     "stand": {
       "row": 0,

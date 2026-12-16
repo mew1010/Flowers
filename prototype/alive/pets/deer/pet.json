@@ -16,8 +16,48 @@
     "ren",
     "sigin",
     "alageyik",
-    "karaca"
+    "karaca",
+    "kizil_kis",
+    "kizil_beyaz",
+    "ren_orman",
+    "ren_beyaz",
+    "sigin_kis",
+    "sigin_beyaz",
+    "alageyik_menil",
+    "alageyik_siyah",
+    "alageyik_beyaz",
+    "karaca_kis",
+    "karaca_siyah"
   ],
+  "groups": {
+    "kizil": [
+      "kizil",
+      "kizil_kis",
+      "kizil_beyaz"
+    ],
+    "ren": [
+      "ren",
+      "ren_orman",
+      "ren_beyaz"
+    ],
+    "sigin": [
+      "sigin",
+      "sigin_kis",
+      "sigin_beyaz"
+    ],
+    "alageyik": [
+      "alageyik",
+      "alageyik_menil",
+      "alageyik_siyah",
+      "alageyik_beyaz"
+    ],
+    "karaca": [
+      "karaca",
+      "karaca_kis",
+      "karaca_siyah"
+    ]
+  },
+  "scale": 1.15,
   "anims": {
     "stand": {
       "row": 0,

@@ -27,6 +27,39 @@ const BREED = {
 };
 let BR = BREED_BASE;
 
+// Renk varyantları (<cins>_<renk>, ARBA'nın tanıdığı renklerden): ayar sayfasında cinsin kartına basınca baloncukta açılır
+const VARIANTS = {};
+function addCoat(id, base, colors, over) {
+  COATS[id] = Object.assign({}, COATS[base], colors);
+  BREED[id] = Object.assign({}, BREED[base], over);
+  (VARIANTS[base] = VARIANTS[base] || [base]).push(id);
+}
+const REW = { fur: '#f4f2ee', far: '#dcd8d2', stripe: '#cac4bc', cream: '#ffffff', line: '#7a726a', ink: '#3e3a34', shadow: '90,86,80', hi: [255, 252, 246],
+  eye: '#c43c4c', eyeLight: '#f2909a', eyeEdge: '#6a1420', ear: '#f0b4b4', nose: '#e0909a' };   // kırmızı gözlü beyaz (albino)
+const BLACK = { fur: '#2c2828', far: '#1f1c1c', stripe: '#161414', cream: '#4a4444', line: '#0c0a0a', ink: '#050404', shadow: '20,18,18', hi: [196, 200, 212], ear: '#8a6266', nose: '#6a4a4e' };
+const BLUE = { fur: '#6c7078', far: '#585c64', stripe: '#4a4e56', cream: '#8c9098', line: '#24262a', ink: '#121315', shadow: '34,36,40', hi: [206, 212, 224], ear: '#c09498', nose: '#9a7a80' };
+const CHOC = { fur: '#5e3f2e', far: '#4a3022', stripe: '#3a2418', cream: '#7e5e4a', line: '#221208', ink: '#100804', shadow: '40,24,14', ear: '#b48080', nose: '#946068' };
+const TORT = { fur: '#c9864a', far: '#6e5446', stripe: '#5a4234', cream: '#d8b48c', line: '#3a2414', ink: '#1c1008', shadow: '70,40,16' };   // kaplumbağa: turuncu, yanlar ve uçlar is renginde
+const CHESTNUT = { fur: '#8a6244', far: '#6e4c34', stripe: '#54382a', cream: '#e8d8c4', line: '#2e1c10', ink: '#160d06', shadow: '56,36,20' };
+// Hollanda Lop
+addCoat('lop_siyah', 'lop', BLACK); addCoat('lop_cikolata', 'lop', CHOC); addCoat('lop_mavi', 'lop', BLUE); addCoat('lop_kaplumbaga', 'lop', TORT);
+// Hollanda cücesi
+addCoat('cuce_beyaz', 'cuce', REW); addCoat('cuce_siyah', 'cuce', BLACK); addCoat('cuce_kestane', 'cuce', CHESTNUT);
+addCoat('cuce_samur', 'cuce', { fur: '#7a5a48', far: '#4a3428', stripe: '#3a2820', cream: '#b89880', line: '#24160e', ink: '#120b06', shadow: '44,30,22' });
+// Aslan başlı
+addCoat('aslan_kaplumbaga', 'aslan', TORT); addCoat('aslan_siyah', 'aslan', BLACK); addCoat('aslan_cikolata', 'aslan', CHOC); addCoat('aslan_beyaz', 'aslan', REW);
+// Flaman devi: düz renklerde yaban (agouti) uçlanması olmaz
+addCoat('flaman_celik', 'flaman', { fur: '#4e4e54', far: '#3c3c42', stripe: '#2c2c32', cream: '#8a8a92', line: '#18181c', ink: '#0a0a0c', shadow: '30,30,36', hi: [214, 218, 228] });
+addCoat('flaman_acikgri', 'flaman', { fur: '#a8a49c', far: '#8c887f', stripe: '#6e6a62', cream: '#ece8e2', line: '#3a3833', ink: '#1c1b18', shadow: '66,64,60', hi: [236, 236, 240] });
+addCoat('flaman_acikkahve', 'flaman', { fur: '#d2a868', far: '#b48a50', stripe: '#98703c', cream: '#f4e6cc', line: '#4e3618', ink: '#26190a', shadow: '90,62,24' }, { ticked: false });
+addCoat('flaman_siyah', 'flaman', BLACK, { ticked: false }); addCoat('flaman_mavi', 'flaman', BLUE, { ticked: false }); addCoat('flaman_beyaz', 'flaman', REW, { ticked: false });
+// Hollanda (Dutch): renkli kısım değişir, beyaz desen aynı kalır
+addCoat('dutch_mavi', 'dutch', Object.assign({}, BLUE, { cream: '#f4f2ee' }));
+addCoat('dutch_cikolata', 'dutch', Object.assign({}, CHOC, { cream: '#f4f2ee' }));
+addCoat('dutch_kaplumbaga', 'dutch', Object.assign({}, TORT, { cream: '#f4f2ee' }));
+addCoat('dutch_gri', 'dutch', { fur: '#7c6c5a', far: '#625444', stripe: '#4a3e32', cream: '#f4f2ee', line: '#2a2018', ink: '#14100c', shadow: '48,40,30', hi: [236, 228, 214] });
+addCoat('dutch_celik', 'dutch', { fur: '#46464c', far: '#36363c', stripe: '#28282e', cream: '#f4f2ee', line: '#141418', ink: '#08080a', shadow: '26,26,30', hi: [210, 214, 226] });
+
 let KITTEN = false;
 const KITTEN_SCALE = .66;
 const KIT = { head: 1.25, ear: .8, sx: .84, sy: .9 };
@@ -834,7 +867,7 @@ function buildIconStrip(size = 32) {
 function petJson() {
   const anims = {};
   Object.keys(ANIMS).forEach((k, row) => { anims[k] = Object.assign({ row }, ANIMS[k]); });
-  return { id: 'rabbit', name: { tr: 'Tavşan', en: 'Rabbit' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: KITTEN_SCALE, coats: Object.keys(COATS), anims };
+  return { id: 'rabbit', name: { tr: 'Tavşan', en: 'Rabbit' }, logical: 96, feet: [48, GROUND], cell: CELL, kitten: KITTEN_SCALE, coats: Object.keys(COATS), groups: VARIANTS, anims };
 }
 
 if (typeof window !== 'undefined') Object.assign(window, { DOG_COLORS, COATS, ANIMS, POSES, drawCat, renderFrame, buildSheet, buildThumbs, buildIconStrip, petJson, drawIcon });

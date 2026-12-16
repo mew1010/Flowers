@@ -10,7 +10,8 @@ using System.Windows.Forms;
 // Tıklamayı geçiren, her zaman üstte, saydam küçük pencere: iz HBITMAP olarak önbelleklenir, çizik kısa sürede çizilir ve solar
 class MarkWindow : Form
 {
-    const double Hold = 2.6, Life = 4.2, ScratchDraw = 0.14;   // tam görünür süre, toplam süre, çizik çizilme süresi (sn)
+    const double ScratchDraw = 0.14;                     // çizik çizilme süresi (sn)
+    readonly double Hold = 2.6, Life = 4.2;             // tam görünür süre, toplam süre (sn); hediye çiçek daha uzun kalır
     readonly DateTime born = DateTime.Now;
     readonly double rise;                               // belirme süresi: buğu soluk verdikçe yavaşça oluşur
     readonly bool isScratch;
@@ -29,7 +30,8 @@ class MarkWindow : Form
         StartPosition = FormStartPosition.Manual;
         this.scale = scale;
         this.dir = dir;
-        isScratch = kind != "paw" && kind != "fog";
+        isScratch = kind != "paw" && kind != "fog" && kind != "flower";
+        if (kind == "flower") { Hold = 9; Life = 11; }
         size = (int)Math.Ceiling(56 * scale);
         image = new Bitmap(size, size, PixelFormat.Format32bppArgb);
         at = new Point((int)Math.Round(x) - size / 2, (int)Math.Round(y) - size / 2);
@@ -47,7 +49,8 @@ class MarkWindow : Form
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TranslateTransform(size / 2f, size / 2f);
                 g.ScaleTransform((float)scale * dir, (float)scale);
-                if (kind == "paw") Paw(g); else Fog(g);
+                if (kind == "flower") { g.ResetTransform(); g.SmoothingMode = SmoothingMode.None; Flower(g, size, scale * 4 / 3, dir); }
+                else if (kind == "paw") Paw(g); else Fog(g);
             }
             hbmp = image.GetHbitmap(Color.FromArgb(0));
             image.Dispose(); image = null;
@@ -111,6 +114,22 @@ class MarkWindow : Form
             }
             blob(-10, -6, 5.5f, 7); blob(-4, -11, 5.5f, 7.5f); blob(3, -11, 5.5f, 7.5f); blob(9.5f, -6, 5.5f, 7);
         }
+    }
+
+    // Kedinin getirdiği çiçek: yerde yatan, kedi çizimiyle aynı piksel boyunda küçük pembe çiçek (x: sap → taç, dir yönünde)
+    static readonly string[] FlowerPix = { "......pPp", "..g..PyP.", "gggggPpP.", "...g.....", };
+    static void Flower(Graphics g, int size, double px, int dir)
+    {
+        var col = new Dictionary<char, Color> { { 'g', Color.FromArgb(95, 160, 82) }, { 'p', Color.FromArgb(239, 127, 160) }, { 'P', Color.FromArgb(196, 82, 122) }, { 'y', Color.FromArgb(244, 207, 85) } };
+        int w = FlowerPix[0].Length, h = FlowerPix.Length;
+        float k = (float)Math.Max(1, Math.Round(px)), x0 = size / 2f - w * k / 2, y0 = size / 2f - h * k + k;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                char c = FlowerPix[y][dir > 0 ? x : w - 1 - x];
+                if (c == '.') continue;
+                using (var b = new SolidBrush(col[c])) g.FillRectangle(b, x0 + x * k, y0 + y * k, k, k);
+            }
     }
 
     // Camda buğu: soluğun yoğunlaştığı yumuşak kenarlı beyazımsı leke, ortasında hafif burun izi

@@ -718,5 +718,20 @@
       "The stop button is now called Stop all, in the tray too. A few labels were shortened and fixed",
       "The rabbit's rump looks rounder while running"
     ]
+  },
+  "0.6.0": {
+    "major": true,
+    "tr": [
+      "Kedi artık daha canlı: pencere ucundaki yumağı sana bakarak aşağı itiyor, pencerenin üstünde uzanıp patisini ve kuyruğunu sarkıtıyor, durgun imlece kafa sürtüyor, sırtüstü yatıp göbeğine dokununca imleci yakalayıp tekmeliyor, beliren küçük bir kutuya sığmaya çalışıyor, kazarken bulduğu çiçeği ağzında getirip imlecin yanına bırakıyor",
+      "Uygulamalar arası: Aura kar, yaprak, çiçek ya da karahindiba yağdırırken kedi patisiyle yakalamaya çalışıyor; duvar kâğıdı gece ışığındayken kedi daha uykulu",
+      "Geyik ve tavşana renk seçenekleri: her türün kartından kış postu, beyaz, siyah, çikolata, mavi gibi renkler seçilebiliyor",
+      "Geyik biraz daha büyük; Claude biraz daha küçük, sırada en sonda ve renkleri tek kartta"
+    ],
+    "en": [
+      "The cat is livelier: it pushes a ball off the end of a window while looking at you, lies on top of a window with a paw and its tail dangling, rubs its head on a still cursor, lies belly-up and grabs and kicks the cursor if you touch its tummy, tries to squeeze into a small box, and brings you a flower it dug up, dropping it next to your cursor",
+      "Between the apps: while Aura is snowing, dropping leaves, blossoms or dandelion seeds, the cat tries to catch them; when the wallpaper is in night light the cat gets sleepier",
+      "Colours for the deer and rabbit: pick a winter coat, white, black, chocolate, blue and more from each kind's card",
+      "The deer is a bit bigger; Claude is a bit smaller, last in the list, with its colours on one card"
+    ]
   }
 }

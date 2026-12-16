@@ -16,8 +16,71 @@
     "cuce",
     "aslan",
     "flaman",
-    "dutch"
+    "dutch",
+    "lop_siyah",
+    "lop_cikolata",
+    "lop_mavi",
+    "lop_kaplumbaga",
+    "cuce_beyaz",
+    "cuce_siyah",
+    "cuce_kestane",
+    "cuce_samur",
+    "aslan_kaplumbaga",
+    "aslan_siyah",
+    "aslan_cikolata",
+    "aslan_beyaz",
+    "flaman_celik",
+    "flaman_acikgri",
+    "flaman_acikkahve",
+    "flaman_siyah",
+    "flaman_mavi",
+    "flaman_beyaz",
+    "dutch_mavi",
+    "dutch_cikolata",
+    "dutch_kaplumbaga",
+    "dutch_gri",
+    "dutch_celik"
   ],
+  "groups": {
+    "lop": [
+      "lop",
+      "lop_siyah",
+      "lop_cikolata",
+      "lop_mavi",
+      "lop_kaplumbaga"
+    ],
+    "cuce": [
+      "cuce",
+      "cuce_beyaz",
+      "cuce_siyah",
+      "cuce_kestane",
+      "cuce_samur"
+    ],
+    "aslan": [
+      "aslan",
+      "aslan_kaplumbaga",
+      "aslan_siyah",
+      "aslan_cikolata",
+      "aslan_beyaz"
+    ],
+    "flaman": [
+      "flaman",
+      "flaman_celik",
+      "flaman_acikgri",
+      "flaman_acikkahve",
+      "flaman_siyah",
+      "flaman_mavi",
+      "flaman_beyaz"
+    ],
+    "dutch": [
+      "dutch",
+      "dutch_mavi",
+      "dutch_cikolata",
+      "dutch_kaplumbaga",
+      "dutch_gri",
+      "dutch_celik"
+    ]
+  },
   "anims": {
     "stand": {
       "row": 0,
