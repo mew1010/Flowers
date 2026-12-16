@@ -77,14 +77,15 @@
   .mascot-top { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
   .mascot-head { margin: 0; font-size: 14px; font-weight: 650; color: var(--text); }
   .mascot-top .name { width: 200px; }
-  /* Yaş seçimi maskot kartlarının yanında: yetişkin ve yavru küçük resimle */
-  .mascot-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  /* Yaş seçimi maskot başlığının sağında: yetişkin ve yavru küçük resimle */
+  .mascot-top .age-seg { margin-left: auto; }
   .age-seg:empty { display: none; }
   .age-seg { flex: none; padding: 3px; border-radius: 16px; }
   .age-seg button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 12px 4px; border-radius: 13px; font-size: 12px; white-space: nowrap; }
   .age-seg canvas { width: 56px; height: 36px; }
-  .pet-list { flex: none; display: flex; gap: 10px; flex-wrap: nowrap; padding: 2px 2px 4px; }
-  .pet-card { flex: 0 0 132px; }
+  .pet-list { display: flex; gap: 10px; padding: 2px 2px 4px; }
+  .pet-card { flex: 0 1 132px; }   /* çok maskot olunca kartlar daralır, satır taşmaz */
+  .pet-card canvas { width: 100%; max-width: 104px; height: auto; aspect-ratio: 104 / 60; }
   @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 264px; } .pet-card { flex-basis: 118px; } }
 
   /* Dil seçimi (Flowers'taki gibi sağ panelde bayraklı) */
@@ -224,11 +225,9 @@
           <input id="name" maxlength="24" autocomplete="off" spellcheck="false">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/></svg>
         </label>
-      </div>
-      <div class="mascot-row">
-        <div class="pet-list" id="pets" role="group"></div>
         <div class="seg age-seg" id="ages" role="group"></div>
       </div>
+      <div class="pet-list" id="pets" role="group"></div>
     </div>
   </section>
 
@@ -326,7 +325,7 @@ async function setLang(code) {
   texts = (await (await fetch('i18n/' + lang + '.json', { cache: 'no-store' })).json()).ui;
   render();
 }
-const petName = () => state.name.trim() || t('petFallback');
+const petName = () => state.name.trim() || (texts['petFallback_' + state.pet] ?? t('petFallback'));
 // Gerçek canlının şu anki hâli (ana program petState gönderir: walking, resting, sleeping, grooming, purring, playing, held, hidden)
 function showPetStatus() {
   const st = state.petState;
@@ -837,7 +836,7 @@ function onHost(m) {
 }
 
 if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
-else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'blox', name: 'Claude' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
+else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'blox', name: 'Claude' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
   windows: true, interact: true, quiet: true, show: true, lang: 'auto', langEff: navigator.language.startsWith('tr') ? 'tr' : 'en', autostart: true, version: '0.0.0',
   reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }],
   whatsNew: new URLSearchParams(location.search).has('news') ? { tr: ['Örnek yenilik'], en: ['Sample news'] } : null });   // tarayıcıda sahte veri

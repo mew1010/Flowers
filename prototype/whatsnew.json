@@ -694,5 +694,14 @@
     "en": [
       "Alive: new mascot Claude, a blocky pixel critter that parachutes down and jumps with jet boots; four colours"
     ]
+  },
+  "0.4.9": {
+    "major": true,
+    "tr": [
+      "Alive: yeni canlılar Geyik ve Tavşan; geyikte kızıl geyik, ren geyiği, sığın, alageyik ve karaca, tavşanda Hollanda Lop, cüce, aslan başlı, Flaman devi ve Dutch; benekli geyik ve tavşan yavruları"
+    ],
+    "en": [
+      "Alive: new pets Deer and Rabbit; red deer, reindeer, moose, fallow and roe deer, plus Holland Lop, Netherland Dwarf, Lionhead, Flemish Giant and Dutch rabbits; spotted fawns and baby bunnies"
+    ]
   }
 }

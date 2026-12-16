@@ -119,7 +119,7 @@ class PetHost : IDisposable
         this.newsOpen = newsOpen;
         this.send = send;
         PetSettings.Load();
-        var order = new List<string> { "cat", "dog", "blox" };
+        var order = new List<string> { "cat", "dog", "blox", "deer", "rabbit" };
         if (Directory.Exists(petsDir))
             foreach (string d in Directory.GetDirectories(petsDir))
             {
