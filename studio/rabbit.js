@@ -8,7 +8,7 @@ const COATS = {
   // Hollanda Lop: tıknaz gövde, kısa geniş baş, iki yana sarkan kulaklar; turuncu (fawn) renk, krem karın
   lop: Object.assign({ fur: '#d49352', far: '#b07338', stripe: '#9a5f28', cream: '#f6e6cc', line: '#4a2a10', ink: '#241306', shadow: '86,48,16' }, SHARED),
   // Hollanda cücesi (Netherland Dwarf): en küçük cins; yuvarlak gövde, iri baş ve göz, kısa dik kulak; mavi-gri
-  cuce: Object.assign({ fur: '#8b909c', far: '#6e737e', stripe: '#545864', cream: '#dfe2e8', line: '#2a2c33', ink: '#141519', shadow: '38,40,48', hi: [232, 238, 248] }, SHARED),
+  cuce: Object.assign({ fur: '#828b96', far: '#6c747f', stripe: '#5b636e', cream: '#d6dae0', line: '#2a2e35', ink: '#14161a', shadow: '38,40,48', hi: [212, 216, 222] }, SHARED),
   // Aslan başlı (Lionhead): başın çevresinde yele, kısa kulak; krem-beyaz
   aslan: Object.assign({ fur: '#e8d6b6', far: '#cdb894', stripe: '#b49a72', cream: '#fbf4e6', line: '#5e4a30', ink: '#2c2216', shadow: '96,78,48' }, SHARED),
   // Flaman devi (Flemish Giant): iri uzun gövde, uzun dik kulak; yaban rengi (agouti) kum grisi
@@ -152,7 +152,7 @@ function drawLegRaw(ctx, L, near, c, except) {
   // ayak tabanı/pati açık (Dutch: arka ayak uçları beyaz "stop")
   const from = L.hind ? at(Q[2], Q[3], BR.dutch ? .2 : .55) : Q[2], g = ctx.createLinearGradient(from.x, from.y, end.x, end.y);
   const pc = BR.dutch ? c.cream : mixHex(c.cream, c.fur, .35);
-  g.addColorStop(0, fade(pc)); g.addColorStop(.6, pc); g.addColorStop(1, pc); ctx.globalAlpha = near ? 1 : .7; ctx.fillStyle = g; ctx.fillRect(-60, -60, 220, 220); ctx.globalAlpha = 1;
+  g.addColorStop(0, fade(pc)); g.addColorStop(.6, pc); g.addColorStop(1, pc); ctx.globalAlpha = near ? 1 : .7; ctx.fillStyle = g; ctx.beginPath(); capsule(ctx, from, 4.5, add(end, mul(norm(sub(end, from)), 2)), 4.5); ctx.fill(); ctx.globalAlpha = 1;   // yalnız ayak bölgesi, uyluğa taşmaz
   ctx.restore();
 }
 
@@ -163,18 +163,19 @@ function bodyShape(f) {
   const upright = Math.max(0, -d.y);
   // tavşan gövdesi: arkada iri yuvarlak sağrı, öne doğru incelen sırt, kısa boyun
   const spine = [
+    [-.36, 10.8, 9.0],   // sağrıdan kuyruğa yuvarlak geçiş (köşe olmasın)
     [-.2, 13.6, 11.6],
     [.25, 13.2, 12.2 - upright * 1.5],
-    [.65, 11.2, 11.2 - upright * 2.2],
-    [1.0, 9.0, 9.8 - upright * 1.6],
+    [.65, 11.9, 11.2 - upright * 2.2],
+    [1.0, 9.5, 9.8 - upright * 1.6],
     [1.24, 6.6, 7.0 - upright * .8],
   ];
   const k = BR.body * (f.stretch || 1);
   spine.forEach(r => { r[1] *= BR.body; r[2] *= BR.body; });
   const floor = p => p.y > GROUND + 1 ? P(p.x, GROUND + 1) : p;
   const top = spine.map(([t, rt]) => at(t, rt)), bot = spine.map(([t, , rb]) => floor(at(t, -rb)));
-  const rump = add(at(-.42), mul(d, -1.4 * k)), front = add(at(1.32), mul(d, 2.6));
-  return { pts: [rump, ...top, front, ...bot.reverse()], d, up, at, top, back: spine[0][1], upright, len: L };
+  const rump = add(at(-.43, 2.5 * k), mul(d, -1.2 * k)), front = add(at(1.32), mul(d, 2.6));
+  return { pts: [rump, ...top, front, ...bot.reverse()], d, up, at, top, back: spine[1][1], upright, len: L };
 }
 function tuft(ctx, p, dir, w, h, o = 0) {
   const d = norm(dir), n = P(-d.y, d.x), a = add(p, mul(n, w / 2 + o)), b = add(p, mul(n, -w / 2 - o)), tip = add(add(p, mul(d, h + o)), mul(n, -w * .18));
@@ -399,17 +400,26 @@ const upright = o => Object.assign({
 const zeesAt = (t, x, y) => [0, 1, 2].map(i => { const u = (t + i / 3) % 1; return { x: x + u * 10, y: y - u * 26, s: .55 + u * .6, a: Math.min(1, (1 - u) * 2.2) }; });
 const twitch = t => Math.max(0, Math.sin(t * 2 * Math.PI * 4)) > .7 ? 1 : 0;
 
+// tutulma: bütün pozu tutuş noktası çevresinde sarkaç gibi döndürür (ağırlık hissi)
+function swingPose(f, pv, ang) {
+  const r = p => add(pv, rot(sub(p, pv), ang));
+  ['hip', 'sho', 'shoJoint', 'hipJoint'].forEach(k => { if (f[k]) f[k] = r(f[k]); });
+  const h = r(P(f.head.x, f.head.y)); f.head.x = h.x; f.head.y = h.y; f.head.rot = (f.head.rot || 0) + ang;
+  Object.keys(f.paws).forEach(k => { const p = f.paws[k], q = r(p); f.paws[k] = fp(q.x, q.y, p.f, (p.up || 0) + ang); });
+  return f;
+}
 const POSES = {
   stand(t) {
     const b = Math.sin(t * 2 * Math.PI), blink = t > .72 && t < .8, tw = t > .3 && t < .42 ? Math.sin((t - .3) / .12 * Math.PI) * .3 : 0;
     return crouch({ hip: P(38, 71 - b * .3), sho: P(58, 74 - b * .3), head: { x: HEAD.x, y: HEAD.y - b * .3, rot: b * .02, eye: blink ? 'closed' : 'open', earTwitch: tw, twitch: twitch(t) } });
   },
   walk(t) {
-    // yavaş zıplayarak yürüme: ön patiler sırayla öne, ardından iki arka ayak birlikte öne sekip gövdeyi toplar
-    const hp = ((t + .5) % 1), rise = hp > DUTY ? Math.sin((hp - DUTY) / (1 - DUTY) * Math.PI) : 0, stretch = Math.sin(t * 2 * Math.PI);
-    return { hip: P(38 + stretch * .8, 71 - rise * 3), sho: P(58 + stretch * 1.2, 74 - rise * 1.2),
-      head: { x: HEAD.x + stretch * 1.2, y: HEAD.y - rise * 1.4, rot: -rise * .05, eye: 'open', twitch: twitch(t) },
-      paws: { hn: stepPaw(50, t + .5, HOP, 5, 1), hf: stepPaw(47, t + .55, HOP, 5, 1), fn: stepPaw(62, t, HOP, 4), ff: stepPaw(59, t + .1, HOP, 4) }, tail: { up: rise * .5 } };
+    // yavaş sekme: arka ayaklar iter, gövde öne uzanıp havalanır, ön patiler önde yere iner;
+    // kısa bir an dört ayak da havadadır; sonra arka ayaklar ön patilerin arkasına toplanır, sırt belirgin kamburlaşır
+    const ph = ((t % 1) + 1) % 1, rise = ph > .5 && ph < .95 ? Math.sin((ph - .5) / .45 * Math.PI) : 0, gat = ph < .4 ? Math.sin(ph / .4 * Math.PI) : 0;
+    return { hip: P(38 + gat * 2 - rise * 1.5, 71 - rise * 5.5 + gat * .6), sho: P(58 - gat * 1 + rise * 2.5, 74 - rise * 4.5 + gat * .8), arch: gat * 2.4 - rise * .9,
+      head: { x: HEAD.x - gat * .8 + rise * 2.6, y: HEAD.y - rise * 4.5 + gat * 1.2, rot: -rise * .08 + gat * .06, eye: 'open', ears: rise > .5 ? 'fwd' : undefined, earTwitch: rise * .2, twitch: twitch(t) },
+      paws: { hn: stepPaw(46, t + .65, HOP, 5, 1), hf: stepPaw(43, t + .68, HOP, 5, 1), fn: stepPaw(63, t, HOP, 5), ff: stepPaw(60, t + .04, HOP, 5) }, tail: { up: rise * .5 } };
   },
   run(t) {
     // dörtnal sıçrayış: arka ayaklar ön patilerin önüne geçerek yere vurur, sonra gövde uzanıp havada süzülür
@@ -458,13 +468,16 @@ const POSES = {
     return f;
   },
   held(t) {
-    const d = (Math.round(t * 9) - 4) / 4, a = d * (d > 0 ? .2 : .3);
-    const sw = (p, j, ang, f, up) => { const q = add(j, rot(sub(p, j), ang)); return fp(q.x, q.y, f, up); };
-    const sho = P(50, 46), hip = P(48 - d, 66);
-    return { hip: P(47 - d, 66), sho: P(50, 42), arch: 2, shoJoint: sho, hipJoint: hip,
-      head: { x: 56, y: 30, rot: .1 - a * .05, eye: 'wide', ears: 'held' },
-      paws: { ff: sw(P(57, 54), sho, a * .4, .8, -1.1), fn: sw(P(55, 56), sho, a * .5, .8, -1.1), hf: sw(P(48, 89), hip, a * .8, 0, 1.45), hn: sw(P(53, 90), hip, a, 0, 1.5) },
-      tail: { up: 0 } };
+    // enseden/omuzdan tutulmuş: gövde dike yakın sarkar, ön patiler göğüs önünde aşağı sarkar;
+    // sarkaç gibi sallanır, ortada arka ayaklarını karnına çekip aşağı-geriye sertçe tekmeler (tavşanlar tutulmayı sevmez)
+    const sw = Math.sin(t * 2 * Math.PI), kick = t > .3 && t < .9 ? Math.sin((t - .3) / .6 * Math.PI * 2) * Math.sin((t - .3) / .6 * Math.PI) * 1.3 : 0,   // çırpınma yumuşak başlar ve söner
+      kp = Math.max(0, kick), kn = Math.max(0, -kick);
+    const f = { hip: P(46, 66 - kp * 1.5), sho: P(51, 42), arch: 2 + kp * .8, shoJoint: P(51, 46), hipJoint: P(47, 66),
+      head: { x: 57, y: 30 + kp, rot: .1 + kick * .05, eye: 'wide', ears: 'held', earTwitch: -sw * .6 },
+      paws: { ff: fp(59, 58, .3, -.5), fn: fp(57, 60, .3, -.5),
+        hf: fp(51 + kp * 5, 87 - kp * 14, 0, 1.2 - kp * 1.1), hn: fp(55 - kn * 6, 88 - kn * 2, 0, 1.15 + kn * .6) },
+      tail: { up: Math.abs(kick) * .4 } };
+    return swingPose(f, P(50, 40), sw * .07);
   },
   fall(t) {
     const k = Math.sin(t * 2 * Math.PI);
@@ -505,10 +518,10 @@ const POSES = {
   },
   tailchase(t) {
     // kuyruğuna bakıp kendi etrafında döner gibi seker
-    const k = Math.sin(t * 2 * Math.PI), hop = Math.abs(k) * 3;
-    return crouch({ hip: P(38, 71 - hop), sho: P(58, 74 - hop * .6), arch: 1.5,
-      head: { x: 53 + k, y: 61 - hop * .5, rot: -.3, eye: 'wide', flip: true },
-      paws: { hn: fp(51, GROUND - hop * .5, 0, .3), hf: fp(48, GROUND), fn: fp(61, GROUND - hop * .6, .3), ff: fp(58, GROUND) }, tail: { up: .6 } });
+    const k = Math.sin(t * 2 * Math.PI), hop = Math.abs(k) * 3, lunge = Math.max(0, Math.sin(t * 4 * Math.PI));
+    return crouch({ hip: P(36 + lunge, 71 - hop), sho: P(59, 74 - hop * .6), arch: 1.5 + lunge * .8,
+      head: { x: 52 - lunge * 3.5, y: 57 - hop * .5 + lunge * 2, rot: -.35 - lunge * .25, eye: 'wide', flip: true, mouth: lunge > .6 ? .3 : 0 },
+      paws: { hn: fp(51, GROUND - hop * .5, 0, .3), hf: fp(48, GROUND), fn: fp(61, GROUND - hop * .6, .3), ff: fp(58, GROUND) }, tail: { up: .6 - lunge * .5 } });
   },
   scratch(t) {
     // dik oturup ön patilerle ekranı kazır
@@ -542,7 +555,7 @@ const POSES = {
   },
   itch(t) {
     // arka ayakla kulak arkasını kaşıma: baş yana eğilir, ayak hızlı hızlı kaşır
-    const a = t < .14 ? ease(t / .14) : t > .86 ? 1 - ease((t - .86) / .14) : 1, sc = a > .95 ? Math.sin(t * 2 * Math.PI * 6) : 0;
+    const a = t < .25 ? ease(t / .25) : t > .78 ? 1 - ease((t - .78) / .22) : 1, sc = a > .95 ? Math.sin(t * 2 * Math.PI * 6) : 0;
     const f = crouch({ hip: P(39, 73), sho: P(57, 73), head: { x: 66, y: 62 + a * 4, rot: a * .5, eye: a > .3 ? 'closed' : 'open', ears: a > .5 ? 'held' : undefined, earTwitch: sc * .25 },
       paws: { hf: fp(48, GROUND), fn: fp(62, GROUND), ff: fp(59, GROUND) } });
     f.itchLeg = { root: P(41, 77), paw: mixP(fp(51, GROUND), fp(58 + sc * 1.0, 65 + sc * 1.4, 0, -.85), a) };
@@ -556,10 +569,10 @@ const POSES = {
   roll(t) {
     // "flop": mutlu tavşan kendini yana atar, yatarken arka ayaklarını tekmeler, sonra kalkar
     const over = t < .1 ? 0 : t < .3 ? ease((t - .1) / .2) : t < .72 ? 1 : t < .92 ? 1 - ease((t - .72) / .2) : 0;
-    const wig = over > .98 ? Math.sin(t * 2 * Math.PI * 4) : 0, L = (x, y) => lerp(x, y, over);
+    const wig = over > .98 ? Math.sin(t * 2 * Math.PI * 5) : 0, wig2 = over > .98 ? Math.sin(t * 2 * Math.PI * 5 + 2.2) : 0, L = (x, y) => lerp(x, y, over);
     return { hip: P(L(38, 36), L(71, 79)), sho: P(L(58, 58), L(74, 80)), arch: over * (1 + wig * .15),
       head: { x: L(HEAD.x, 70), y: L(HEAD.y, 78), rot: L(0, .22) + wig * .03, eye: over > .5 ? 'happy' : 'open', ears: over > .5 ? 'flat' : undefined },
-      paws: { hn: fp(L(51, 25) + wig * 2.5, L(GROUND, 84) - Math.max(0, wig) * 2, 0, L(0, -.2)), hf: fp(L(48, 28) - wig * 1.5, L(GROUND, 87), 0, L(0, -.1)),
+      paws: { hn: fp(L(51, 25) + wig * 5, L(GROUND, 83) - Math.max(0, wig) * 5, Math.max(0, wig) * .3, L(0, -.2) - wig * .3), hf: fp(L(48, 28) + wig2 * 4, L(GROUND, 86) - Math.max(0, wig2) * 3, 0, L(0, -.1) - wig2 * .25),
         fn: fp(L(62, 74), L(GROUND, 86), over * .2, L(0, -1.2)), ff: fp(L(59, 71), L(GROUND, 87), over * .2, L(0, -1.2)) }, tail: { up: 0 } };
   },
   sleepside(t) {
