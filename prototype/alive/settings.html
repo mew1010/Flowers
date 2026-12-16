@@ -232,6 +232,7 @@
   </section>
 
   <aside class="card side">
+    <label class="switch-row power-row"><span data-t="show"></span><input type="checkbox" id="show"><span class="switch"></span></label>
     <div class="tabs" role="tablist"><button role="tab" id="tabSet" data-t="tabSettings"></button><button role="tab" id="tabRem"><span data-t="tabReminders"></span><span class="count" id="remCount"></span></button></div>
     <div id="paneRem" role="tabpanel" hidden>
       <div class="rem" id="rem_water"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 4 6 7.2 6 10.5a6 6 0 0 1-12 0c0-3.3 3-6.5 6-10.5z"/></svg></span><span class="tx"><b data-t="remWater"></b><select></select><small></small></span><label class="switch-row"><input type="checkbox"><span class="switch"></span></label></div>
@@ -252,7 +253,6 @@
     </div>
     <div class="sec">
       <h2 data-t="behavior"></h2>
-      <label class="switch-row"><span data-t="show"></span><input type="checkbox" id="show"><span class="switch"></span></label>
       <label class="switch-row"><span data-t="windows"></span><input type="checkbox" id="windows"><span class="switch"></span></label>
       <label class="switch-row" id="interactRow"><span data-t="interact"></span><input type="checkbox" id="interact"><span class="switch"></span></label>
       <label class="switch-row" id="quietRow"><span data-t="quiet"></span><input type="checkbox" id="quiet"><span class="switch"></span></label>
@@ -637,14 +637,18 @@ function render() {
   showMonitors();
   $('monitorRow').title = t('monitorNote');
   $('interactRow').title = t('interactNote'); $('quietRow').title = t('quietNote');
-  $('show').checked = state.show; $('windows').checked = state.windows; $('interact').checked = state.interact; $('quiet').checked = state.quiet;
+  $('show').checked = state.show; if (parent !== window) parent.postMessage({ app: 'alive', power: state.show }, '*');   // kabuktaki açık/kapalı noktası
+  $('windows').checked = state.windows; $('interact').checked = state.interact; $('quiet').checked = state.quiet;
   $('autostart').checked = state.autostart;
   $('autostartRow').classList.toggle('off', !!state.isolated);
   $('autostart').disabled = !!state.isolated;
   $('flags').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   showReminders();
 }
-for (const k of ['show', 'windows', 'interact', 'quiet']) $(k).onchange = e => { state[k] = e.target.checked; send({ t: 'pref', key: k, v: state[k] ? 1 : 0 }); };
+for (const k of ['show', 'windows', 'interact', 'quiet']) $(k).onchange = e => {
+  state[k] = e.target.checked; send({ t: 'pref', key: k, v: state[k] ? 1 : 0 });
+  if (k === 'show' && parent !== window) parent.postMessage({ app: 'alive', power: state.show }, '*');
+};
 $('autostart').onchange = e => send({ t: 'pref', key: 'autostart', v: e.target.checked ? 1 : 0 });
 // ad yazıldıkça kaydedilir (yarım saniye bekleyip; odak/pencere kapanışında hemen gönderilir)
 let nameTimer, nameDirty = false;

@@ -12,9 +12,11 @@
     tarayıcıda (node prototype/serve.mjs, /app.html) yalnız ?embedded=1 verilir, sayfalar kendi sahte verileriyle çalışır
   - Sayfadan ana programa: iframe parent.postMessage({app, m}) gönderir, kabuk m metnini aynen iletir (Alive'ınkine "app":"alive", Aura'nınkine "app":"aura" eklenir)
   - Ana programdan sayfaya: "app":"alive" taşıyan ileti Alive, "app":"aura" taşıyan Aura iframe'ine, gerisi Flowers iframe'ine gider ({host: metin})
-  - Acil durdurma düğmesi (CPU/GPU göstergesinin solunda): Flowers, Alive ve Aura'yı birlikte durdurur. Ana programa {"t":"panic","v":0|1} gider; ana programdan {"t":"panic","v":bool} gelir (init'te de "panic"). Kaydedilmez: program yeniden başlayınca her şey çalışır
+  - Her uygulamanın aç/kapa anahtarı kendi sayfasında, sağ panelin en üstündedir; sayfa durumunu parent.postMessage({app, power: bool}) ile bildirir, anahtardaki adın yanında yeşil (açık) ya da soluk (kapalı) nokta gösterilir.
+    Sekme noktaları hemen dolsun diye görünmeyen iframe'ler de açılıştan kısa süre sonra yüklenir (gizli iframe çizim yapmaz)
+  - "Hepsini durdur" düğmesi (CPU/GPU göstergesinin solunda, üç sekmede de görünür): Flowers, Alive ve Aura'yı birlikte durdurur. Ana programa {"t":"panic","v":0|1} gider; ana programdan {"t":"panic","v":bool} gelir (init'te de "panic"). Kaydedilmez: program yeniden başlayınca her şey çalışır
   - Ana programa giden: {"t":"updateCheck"} / {"t":"updateProgram"} ve {"t":"fitOff"} (Alive ve Aura sekmeleri: pencere oranı serbest). Flowers iframe'ine giden: {refit:true} (Flowers'a dönüş: oran yeniden istenir)
-  - Seçili sekme localStorage'da tutulur; görünmeyen iframe display:none olur (önizleme animasyonları durur), Alive ve Aura iframe'leri ilk gösterildiklerinde yüklenir
+  - Seçili sekme localStorage'da tutulur; görünmeyen iframe display:none olur (önizleme animasyonları durur)
   - Kaynak kullanımı: Alive ve Aura aynı süreçte çalışır, ana programın ("app":"alive" taşıyan) ölçümü ikisinde de gösterilir
 -->
 <style>
@@ -49,6 +51,9 @@
   #sw svg { width: 27px; height: 27px; flex: none; filter: saturate(.55) brightness(.9); transition: filter .3s, transform .4s cubic-bezier(.3, 1.6, .5, 1); }   /* renkli simge; seçili değilken soluk */
   #sw button[aria-pressed="true"] svg, #sw button:hover svg { filter: none; }
   #sw button[aria-pressed="true"] svg { transform: scale(1.12) rotate(-6deg); }
+  #sw .pw { width: 7px; height: 7px; margin-left: -2px; border-radius: 50%; flex: none; background: #5ee08a; box-shadow: 0 0 6px #5ee08a; transition: background .3s, box-shadow .3s; }   /* uygulama açık mı */
+  #sw .pw.off { background: rgba(255, 255, 255, .28); box-shadow: none; }
+  #sw .pw:not(.on):not(.off) { visibility: hidden; }
   @media (prefers-reduced-motion: reduce) { iframe, #thumb, :root { transition: none; } }
 
   /* Ortak üst çubuk: iframe'lerin üstünde, sayfaların ayırdığı 72 px'lik boşlukta */
@@ -76,9 +81,9 @@
 <div id="bar">
 <div id="sw" role="group" aria-label="Flowers / Alive / Aura">
   <span id="thumb" aria-hidden="true"></span>
-  <button type="button" id="bFlowers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="gFl" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#ffc2dc"/><stop offset="1" stop-color="#ff5d9e"/></radialGradient><radialGradient id="gFc" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#ffb81f"/></radialGradient></defs><g fill="url(#gFl)" stroke="#d93a7d" stroke-width=".6"><circle cx="12" cy="6.2" r="3.9"/><circle cx="17.9" cy="10.5" r="3.9"/><circle cx="15.7" cy="17.4" r="3.9"/><circle cx="8.3" cy="17.4" r="3.9"/><circle cx="6.1" cy="10.5" r="3.9"/></g><circle cx="12" cy="12.2" r="3.2" fill="url(#gFc)" stroke="#e08a00" stroke-width=".6"/></svg>Flowers</button>
-  <button type="button" id="bAlive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gCt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbe6b"/><stop offset="1" stop-color="#f58a2a"/></linearGradient></defs><g fill="url(#gCt)" stroke="#b85a10" stroke-width=".7" stroke-linejoin="round"><path d="M3.6 2.8 10 7.4 4 12.6Z"/><path d="M20.4 2.8 14 7.4 20 12.6Z"/><ellipse cx="12" cy="14" rx="9" ry="7.9"/></g><path d="M5.3 5.6 8.4 7.9 5.4 10.4ZM18.7 5.6 15.6 7.9 18.6 10.4Z" fill="#ffb3c4"/><path d="M12 7.6v2.4M9.6 8.2l.5 1.8M14.4 8.2l-.5 1.8" stroke="#c4601a" stroke-width=".9" stroke-linecap="round"/><ellipse cx="12" cy="17.4" rx="3.9" ry="2.8" fill="#fff0d6"/><g fill="#2b1708"><ellipse cx="8.3" cy="13.2" rx="1.35" ry="1.8"/><ellipse cx="15.7" cy="13.2" rx="1.35" ry="1.8"/></g><g fill="#fff"><circle cx="8.8" cy="12.5" r=".5"/><circle cx="16.2" cy="12.5" r=".5"/></g><path d="M10.9 15.9h2.2l-1.1 1.3Z" fill="#ff6f8d"/><path d="M12 17.2v.9M12 18.1c-.6.7-1.4.7-2 .2M12 18.1c.6.7 1.4.7 2 .2" fill="none" stroke="#7a3d12" stroke-width=".6" stroke-linecap="round"/></svg>Alive</button>
-  <button type="button" id="bAura" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gAu" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#d6f5ff"/><stop offset="1" stop-color="#4fb4ec"/></linearGradient></defs><g fill="none" stroke="url(#gAu)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.4 4.6 12 7l2.6-2.4M9.4 19.4 12 17l2.6 2.4M4.1 11.2l3.4-.4-.9-3.3M19.9 12.8l-3.4.4.9 3.3M4.1 12.8l3.4.4-.9 3.3M19.9 11.2l-3.4-.4.9-3.3"/></g></svg>Aura</button>
+  <button type="button" id="bFlowers" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="gFl" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#ffc2dc"/><stop offset="1" stop-color="#ff5d9e"/></radialGradient><radialGradient id="gFc" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#ffb81f"/></radialGradient></defs><g fill="url(#gFl)" stroke="#d93a7d" stroke-width=".6"><circle cx="12" cy="6.2" r="3.9"/><circle cx="17.9" cy="10.5" r="3.9"/><circle cx="15.7" cy="17.4" r="3.9"/><circle cx="8.3" cy="17.4" r="3.9"/><circle cx="6.1" cy="10.5" r="3.9"/></g><circle cx="12" cy="12.2" r="3.2" fill="url(#gFc)" stroke="#e08a00" stroke-width=".6"/></svg>Flowers<i class="pw" id="pwFlowers" aria-hidden="true"></i></button>
+  <button type="button" id="bAlive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gCt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbe6b"/><stop offset="1" stop-color="#f58a2a"/></linearGradient></defs><g fill="url(#gCt)" stroke="#b85a10" stroke-width=".7" stroke-linejoin="round"><path d="M3.6 2.8 10 7.4 4 12.6Z"/><path d="M20.4 2.8 14 7.4 20 12.6Z"/><ellipse cx="12" cy="14" rx="9" ry="7.9"/></g><path d="M5.3 5.6 8.4 7.9 5.4 10.4ZM18.7 5.6 15.6 7.9 18.6 10.4Z" fill="#ffb3c4"/><path d="M12 7.6v2.4M9.6 8.2l.5 1.8M14.4 8.2l-.5 1.8" stroke="#c4601a" stroke-width=".9" stroke-linecap="round"/><ellipse cx="12" cy="17.4" rx="3.9" ry="2.8" fill="#fff0d6"/><g fill="#2b1708"><ellipse cx="8.3" cy="13.2" rx="1.35" ry="1.8"/><ellipse cx="15.7" cy="13.2" rx="1.35" ry="1.8"/></g><g fill="#fff"><circle cx="8.8" cy="12.5" r=".5"/><circle cx="16.2" cy="12.5" r=".5"/></g><path d="M10.9 15.9h2.2l-1.1 1.3Z" fill="#ff6f8d"/><path d="M12 17.2v.9M12 18.1c-.6.7-1.4.7-2 .2M12 18.1c.6.7 1.4.7 2 .2" fill="none" stroke="#7a3d12" stroke-width=".6" stroke-linecap="round"/></svg>Alive<i class="pw" id="pwAlive" aria-hidden="true"></i></button>
+  <button type="button" id="bAura" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gAu" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#d6f5ff"/><stop offset="1" stop-color="#4fb4ec"/></linearGradient></defs><g fill="none" stroke="url(#gAu)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.4 4.6 12 7l2.6-2.4M9.4 19.4 12 17l2.6 2.4M4.1 11.2l3.4-.4-.9-3.3M19.9 12.8l-3.4.4.9 3.3M4.1 12.8l3.4.4-.9 3.3M19.9 11.2l-3.4-.4.9-3.3"/></g></svg>Aura<i class="pw" id="pwAura" aria-hidden="true"></i></button>
 </div>
   <span class="beta">beta</span><button type="button" id="ver"></button>
   <span class="spacer"></span>
@@ -116,6 +121,7 @@ const colors = { flowers: ['#2ad4c4', '#06222a'], alive: ['#ff9a3c', '#2a1300'],
 const buttons = { flowers: document.getElementById('bFlowers'), alive: document.getElementById('bAlive'), aura: document.getElementById('bAura') };
 let current = null;
 
+function load(app) { const f = frames[app]; if (!f.getAttribute('src')) f.src = pages[app] + '?embedded=1' + (host ? '&relay=1' : '') + '&v=' + encodeURIComponent(version); }
 function show(app, instant) {
   if (app === current || !frames[app]) return;
   const f = frames[app];
@@ -127,7 +133,7 @@ function show(app, instant) {
   document.getElementById('thumb').style.transform = 'translateX(' + apps.indexOf(app) * 128 + 'px)';
   for (const k in buttons) buttons[k].setAttribute('aria-pressed', String(k === app));
   showStats();
-  if (!f.getAttribute('src')) f.src = pages[app] + '?embedded=1' + (host ? '&relay=1' : '') + '&v=' + encodeURIComponent(version);
+  load(app);
   f.style.display = 'block';
   if (instant) f.style.transition = 'none';
   void f.offsetWidth;                                   // display:block uygulansın, sonra geçiş başlasın
@@ -283,11 +289,25 @@ $('ver').onclick = async () => {
 };
 
 let panicOn = false;
+// Sekmelerdeki açık/kapalı noktası: sayfalar kendi anahtarlarının durumunu bildirir; hepsi durdurulmuşken hepsi soluk
+const power = {};
+function showPower() {
+  for (const app of apps) {
+    const i = $('pw' + app[0].toUpperCase() + app.slice(1)), on = power[app] && !panicOn;
+    i.className = 'pw' + (app in power ? on ? ' on' : ' off' : '');
+    buttons[app].title = app in power ? t(on ? 'appOn' : 'appOff') : '';
+  }
+}
+addEventListener('message', e => {
+  const d = e.data;
+  if (d && typeof d.power === 'boolean' && apps.includes(d.app) && e.source === frames[d.app].contentWindow) { power[d.app] = d.power; showPower(); }
+});
 function showPanic() {
   const b = $('panic');
   b.setAttribute('aria-pressed', String(panicOn));
   b.title = b.ariaLabel = t(panicOn ? 'panicOnTitle' : 'panicTitle');
   $('panicText').textContent = t(panicOn ? 'panicLabelOn' : 'panicLabel');
+  showPower();
 }
 $('panic').addEventListener('click', () => { send({ t: 'panic', v: +!panicOn }); if (!host) setPanic(!panicOn); });
 function setPanic(on) { if (on === panicOn) return; panicOn = on; showPanic(); toast(t(on ? 'panicOn' : 'panicOff')); }
@@ -314,6 +334,7 @@ setLang(lang);
 let saved = null;
 try { saved = localStorage.getItem('app'); } catch (e) { }
 show(apps.includes(saved) ? saved : 'flowers', true);
+setTimeout(() => apps.forEach(load), 1200);   // sekme noktaları için diğer sayfalar da yüklensin
 </script>
 </body>
 </html>

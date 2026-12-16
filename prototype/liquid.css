@@ -145,3 +145,6 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 3px 8px rg
   opacity: 0; transform: translateY(4px) scale(.97); transition: opacity .15s, transform .22s var(--lg-spring); }
 .lg-tip.on { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .lg-tip { transition: none; } }
+
+/* her uygulamanın aç/kapa anahtarı: üç sayfada da sağ panelin en üstünde, aynı görünümde */
+.power-row { font-weight: 650; font-size: 14px !important; padding: 2px 2px 10px !important; margin-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, .1); }

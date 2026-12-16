@@ -101,18 +101,18 @@ static class AuraTest
         }
 
         // döngü: bir süre sonra aynı kare (aurora ve kuyruklar hariç hepsi tam süre döngüsüdür)
-        foreach (string id in new[] { "snow", "rain", "leaves", "blossom", "fireflies" })
+        foreach (string id in new[] { "snow", "rain", "leaves", "blossom", "fireflies", "dandelion", "meteors" })
         {
-            double d = id == "snow" ? 18 : id == "fireflies" ? 12 : id == "rain" ? 8 : id == "leaves" ? 22 : 10;
+            double d = id == "snow" ? 18 : id == "fireflies" ? 12 : id == "rain" ? 8 : id == "leaves" ? 22 : id == "dandelion" ? 16 : id == "meteors" ? 30 : 10;
             var x = Frame(id, 2.5, 3, 320, 180, 0);
-            var y = Frame(id, 2.5 + d / (id == "fireflies" ? 1 : 0.63), 3, 320, 180, 0);
+            var y = Frame(id, 2.5 + d / (id == "fireflies" || id == "meteors" ? 1 : 0.63), 3, 320, 180, 0);
             int diff = 0;
             for (int i = 0; i < x.Buf.Length; i++) if (x.Buf[i] != y.Buf[i]) diff++;
             Check(diff <= 8, id + " döngü başa dönmüyor (" + diff + " piksel farklı)");
         }
 
         // zemin: görev çubuğunun üstü. Efektler zeminin altına (çubuğun üstüne) çizmez; yağmur, yaprak ve kar zeminde birikir
-        foreach (string id in new[] { "rain", "leaves", "blossom", "aurora" })
+        foreach (string id in new[] { "rain", "leaves", "blossom", "aurora", "dandelion", "meteors" })
         {
             var q = new AuraCanvas(640, 360) { Floor = 300 };
             var fx = AuraEffect.Create(id);
@@ -121,7 +121,7 @@ static class AuraTest
             Check(below == 0, id + " zeminin altına çizdi (" + below + " piksel)");
         }
         // yatan parçacıklar kımıldamaz: bitişik iki karede zemin şeridi neredeyse aynıdır
-        foreach (string id in new[] { "leaves", "blossom", "snow" })
+        foreach (string id in new[] { "leaves", "blossom", "snow", "dandelion" })
         {
             var fx = AuraEffect.Create(id);
             var a = new AuraCanvas(640, 360) { Floor = 300 };
@@ -136,7 +136,7 @@ static class AuraTest
             Check(on > 0 && diff < on * 0.33, id + " zeminde kayıyor (" + diff + "/" + on + ")");
         }
         // seviye hafiften yoğuna geçerken zemin bir anda dolmaz: geçişten hemen sonra zemin şeridi kabaca aynı, sonra yavaşça artar
-        foreach (string id in new[] { "snow", "leaves", "blossom", "rain" })
+        foreach (string id in new[] { "snow", "leaves", "blossom", "rain", "dandelion" })
         {
             var fx = AuraEffect.Create(id);
             var q = new AuraCanvas(640, 360) { Floor = 300 };
@@ -158,7 +158,7 @@ static class AuraTest
             Check(later > before, id + " yoğun seviyede zemin dolmadı (" + before + " -> " + later + ")");
         }
         // kedi zeminde yürüyünce yatan yapraklar/çiçekler dağılır: zemin şeridindeki toplam piksel azalır
-        foreach (string id in new[] { "leaves", "blossom", "snow" })
+        foreach (string id in new[] { "leaves", "blossom", "snow", "dandelion" })
         {
             int[] tot = new int[2];
             for (int cat = 0; cat < 2; cat++)

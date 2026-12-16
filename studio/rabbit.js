@@ -174,7 +174,8 @@ function bodyShape(f) {
   spine.forEach(r => { r[1] *= BR.body; r[2] *= BR.body; });
   const floor = p => p.y > GROUND + 1 ? P(p.x, GROUND + 1) : p;
   const top = spine.map(([t, rt]) => at(t, rt)), bot = spine.map(([t, , rb]) => floor(at(t, -rb)));
-  const rump = add(at(-.43, 2.5 * k), mul(d, -1.2 * k)), front = add(at(1.32), mul(d, 2.6));
+  // öne eğik gövdede (koşu) sağrı dik bir duvar gibi durmasın: biraz geriye taşınır
+  const rump = add(add(at(-.43, 2.5 * k), mul(d, -1.2 * k)), P(-6.5 * k * Math.max(0, d.y - .1), 1.5 * k * Math.max(0, d.y - .1))), front = add(at(1.32), mul(d, 2.6));
   return { pts: [rump, ...top, front, ...bot.reverse()], d, up, at, top, back: spine[1][1], upright, len: L };
 }
 function tuft(ctx, p, dir, w, h, o = 0) {

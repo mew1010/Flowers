@@ -350,6 +350,7 @@
 
 <aside class="card side" id="menu" aria-label="General settings">
     <h2 class="sr-only" data-i18n="sideTitle">General settings</h2>
+    <label class="switch-row power-row" data-i18n-title="playTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.2 6.6a7.3 7.3 0 1 0 9.6 0"/></svg></span><span data-i18n="play">Play wallpaper</span><input type="checkbox" id="playSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
     <div class="side-cols"><div class="side-col">
       <h3 class="side-group" data-i18n="sideGeneral">General</h3>
       <div class="menu-row"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><span id="langLabel" data-i18n="language">Language</span><span class="flags" id="flags" role="group" aria-labelledby="langLabel">
@@ -366,7 +367,6 @@
       </div>
       <label class="switch-row" data-i18n-title="duckTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.500v13L7.500 14.500H4z" fill="currentColor"/><path d="M16 9.500l5 5M21 9.500l-5 5"/></svg></span><span data-i18n="duck">Mute while other audio plays</span><input type="checkbox" id="duck" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <h3 class="side-group" data-i18n="sideDesktop">Desktop</h3>
-      <label class="switch-row" data-i18n-title="pauseTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg></span><span data-i18n="pause">Pause animation</span><input type="checkbox" id="pauseSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="interactTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6.2 1.8L11 19z" fill="currentColor"/></svg></span><span data-i18n="interact">Mouse interaction</span><input type="checkbox" id="interact" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <h3 class="side-group" data-i18n-title="pauseNote" title="">
@@ -490,7 +490,7 @@ function applyStatic() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
   $('flags').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));   // seçili bayrak = kullanılan dil
-  $('pauseSw').checked = state.paused;
+  showPlay();
   $('autostart').checked = state.autostart;
   $('autostart').disabled = !!state.isolated;             // yalıtık kurulum Windows kaydına dokunmaz
   $('autostart').closest('.switch-row').classList.toggle('is-disabled', !!state.isolated);
@@ -571,7 +571,9 @@ function setPrefDD(pref, raw) {
   }
 }
 $('duck').addEventListener('change', e => { state.duck = e.target.checked; send({ t: 'pref', key: 'duck', v: +state.duck }); flashSaved(); });
-$('pauseSw').addEventListener('change', e => { state.paused = e.target.checked; send({ t: 'pause', v: +state.paused }); });   // kaydedilmez (tepsideki gibi)
+// Duvar kâğıdını aç/kapa (kapalı = duraklatılmış; kaydedilmez, tepsideki gibi). Durum kabuğa da bildirilir: sekmedeki açık/kapalı noktası
+function showPlay() { $('playSw').checked = !state.paused; if (parent !== window) parent.postMessage({ app: 'flowers', power: !state.paused }, '*'); }
+$('playSw').addEventListener('change', e => { state.paused = !e.target.checked; send({ t: 'pause', v: +state.paused }); showPlay(); });
 
 /* ---------- Tema listesi ---------- */
 const themeById = id => state.registry.themes.find(t => t.id === id);
@@ -1085,7 +1087,7 @@ function onHost(m) {
     showSound();
   } else if (m.t === 'paused') {                              // tepsi menüsünden duraklatıldı / sürdürüldü
     state.paused = !!m.v;
-    $('pauseSw').checked = state.paused;
+    showPlay();
   } else if (m.t === 'autostart') {                           // gerçek durum (tepsiden de değişebilir)
     state.autostart = !!m.v;
     $('autostart').checked = state.autostart;

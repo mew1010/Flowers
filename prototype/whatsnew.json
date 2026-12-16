@@ -703,5 +703,20 @@
     "en": [
       "Alive: new pets Deer and Rabbit; red deer, reindeer, moose, fallow and roe deer, plus Holland Lop, Netherland Dwarf, Lionhead, Flemish Giant and Dutch rabbits; spotted fawns and baby bunnies"
     ]
+  },
+  "0.5.0": {
+    "major": true,
+    "tr": [
+      "Aura: iki yeni efekt, Karahindiba (rüzgârda süzülüp yere konan paraşütlü tohumlar) ve Yıldız kayması (göğün üstünde soluk yıldızlar, ara sıra kayan meteorlar)",
+      "Her sekmede sağ panelin en üstünde aynı aç/kapa anahtarı: Duvar kâğıdını oynat, Canlıyı göster, Aura'yı göster; üstteki sekme adlarının yanındaki nokta açık olanları gösterir",
+      "Durdur düğmesinin adı artık Hepsini durdur; tepside de öyle. Birkaç metin kısaltıldı ve düzeltildi",
+      "Tavşan koşarken sağrısı artık daha yuvarlak"
+    ],
+    "en": [
+      "Aura: two new effects, Dandelion seeds (parachute seeds drifting on the breeze and settling down) and Shooting stars (faint stars up high with the odd meteor streaking by)",
+      "Every tab now has the same on/off switch at the top of its side panel: Play wallpaper, Show the pet, Show Aura; a dot next to each tab name shows what is on",
+      "The stop button is now called Stop all, in the tray too. A few labels were shortened and fixed",
+      "The rabbit's rump looks rounder while running"
+    ]
   }
 }

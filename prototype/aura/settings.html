@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aura</title>
 <!--
-  Aura ayar sayfası: bütün pencerelerin üstünde süzülen ekran efektleri (kar, yağmur, yapraklar, kiraz çiçekleri, kuzey ışıkları, ateş böcekleri)
+  Aura ayar sayfası: bütün pencerelerin üstünde süzülen ekran efektleri (kar, yağmur, yapraklar, kiraz çiçekleri, kuzey ışıkları, ateş böcekleri, karahindiba, yıldız kayması)
   - Ana program (host/bin/Flowers.exe, Aura.cs) WebView2 içinde ../app.html kabuğunun bir iframe'i olarak açar (?embedded=1&relay=1); app.local = prototype klasörü.
     Kabuk iletileri aktarır: bu sayfa parent.postMessage({app:'aura', m}) ile gönderir, ana programdan gelenler {host: metin} olarak alınır;
     ana programa giden her iletiye kabuk "app":"aura" ekler, ana programdan gelen ve "app":"aura" taşıyan iletiler bu sayfaya yönlenir.
@@ -86,7 +86,7 @@
 
   <aside class="card side">
     <div class="sec">
-      <label class="switch-row"><span data-t="show"></span><input type="checkbox" id="on"><span class="switch"></span></label>
+      <label class="switch-row power-row"><span data-t="show"></span><input type="checkbox" id="on"><span class="switch"></span></label>
       <div class="status"><i class="dot off" id="dot" aria-hidden="true"></i><span id="status" role="status"></span></div>
       <p class="note" data-t="showNote"></p>
     </div>
@@ -115,7 +115,7 @@ const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 // Sayfadaki betik hataları ana programın günlüğüne düşer (yalnız ilk birkaçı)
 let logged = 0;
 addEventListener('error', e => { if (logged++ < 8) send({ t: 'log', v: e.message + ' ' + e.filename + ':' + e.lineno }); });
-const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies'], level: 2, monitors: [], monitor: '', run: 'off' };
+const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies', 'dandelion', 'meteors'], level: 2, monitors: [], monitor: '', run: 'off' };
 
 /* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
 let texts = {};
@@ -130,6 +130,7 @@ async function setLang(code) {
 function render() {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
   $('on').checked = state.on;
+  if (parent !== window) parent.postMessage({ app: 'aura', power: state.on }, '*');   // kabuktaki açık/kapalı noktası
   $('fxList').classList.toggle('list-off', !state.on);
   const sig = state.effects.join(',');
   if ($('fxList').dataset.sig !== sig) {
