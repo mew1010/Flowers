@@ -428,11 +428,10 @@ const POSES = {
       paws: { hn: q(k[2]), hf: q(k[3]), fn: q(k[4]), ff: q(k[5]) }, tail: { up: .8 } };
   },
   sit(t) {
-    // rahat çömelme: gövde biraz alçak, ön patiler önde, kulaklar hafif geride
+    // oturma: ön patiler göğsün altına toplanır (somun duruşu) ama baş dik, gözler açık, kulaklar uyanık
     const br = Math.sin(t * 2 * Math.PI), blink = t > .7 && t < .78;
-    return crouch({ hip: P(38, 73 - br * .25), sho: P(58, 77 - br * .25), shoJoint: P(59, 80),
-      head: { x: 69, y: 66 - br * .25, rot: .05, eye: blink ? 'closed' : 'open', ears: 'held', twitch: twitch(t * .5) },
-      paws: { hn: fp(51, GROUND), hf: fp(48, GROUND), fn: fp(65, GROUND, .2, 0), ff: fp(62, GROUND, .2, 0) } });
+    return loafBase({ hip: P(39, 74.5 - br * .2), sho: P(58, 77 - br * .2),
+      head: { x: 69, y: 64 - br * .25, rot: 0, eye: blink ? 'closed' : 'open', twitch: twitch(t * .5) } });
   },
   groom(t) {
     // dik oturup ön patilerle yüzünü yıkar
@@ -507,8 +506,8 @@ const POSES = {
   tailchase(t) {
     // kuyruğuna bakıp kendi etrafında döner gibi seker
     const k = Math.sin(t * 2 * Math.PI), hop = Math.abs(k) * 3;
-    return crouch({ hip: P(40, 71 - hop), sho: P(56, 73 - hop * .6), arch: 1.5,
-      head: { x: 44 + k, y: 60 - hop * .5, rot: -.2, eye: 'wide', flip: true },
+    return crouch({ hip: P(38, 71 - hop), sho: P(58, 74 - hop * .6), arch: 1.5,
+      head: { x: 53 + k, y: 61 - hop * .5, rot: -.3, eye: 'wide', flip: true },
       paws: { hn: fp(51, GROUND - hop * .5, 0, .3), hf: fp(48, GROUND), fn: fp(61, GROUND - hop * .6, .3), ff: fp(58, GROUND) }, tail: { up: .6 } });
   },
   scratch(t) {
@@ -544,9 +543,9 @@ const POSES = {
   itch(t) {
     // arka ayakla kulak arkasını kaşıma: baş yana eğilir, ayak hızlı hızlı kaşır
     const a = t < .14 ? ease(t / .14) : t > .86 ? 1 - ease((t - .86) / .14) : 1, sc = a > .95 ? Math.sin(t * 2 * Math.PI * 6) : 0;
-    const f = crouch({ hip: P(39, 73), sho: P(57, 72), head: { x: 66, y: 61 + a * 2, rot: a * .35, eye: a > .3 ? 'closed' : 'open', ears: a > .5 ? 'held' : undefined, earTwitch: sc * .25 },
+    const f = crouch({ hip: P(39, 73), sho: P(57, 73), head: { x: 66, y: 62 + a * 4, rot: a * .5, eye: a > .3 ? 'closed' : 'open', ears: a > .5 ? 'held' : undefined, earTwitch: sc * .25 },
       paws: { hf: fp(48, GROUND), fn: fp(62, GROUND), ff: fp(59, GROUND) } });
-    f.itchLeg = { root: P(42, 74), paw: mixP(fp(51, GROUND), fp(60 + sc * 1.2, 52 + sc * 1.6, 0, -2.2), a) };
+    f.itchLeg = { root: P(41, 77), paw: mixP(fp(51, GROUND), fp(58 + sc * 1.0, 65 + sc * 1.4, 0, -.85), a) };
     return f;
   },
   shake(t) {

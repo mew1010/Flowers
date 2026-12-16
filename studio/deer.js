@@ -434,7 +434,7 @@ function drawCat(ctx, f, c = DOG_COLORS) {
   if (legs.fn) drawLeg(ctx, frontLeg(sh, legs.fn), true, c, inBody);
   if (!f.headBehind) drawHead(ctx, f.head, c);
   if (f.itchLeg) drawLeg(ctx, hindLeg(f.itchLeg.root, f.itchLeg.paw), true, c);
-  if (f.dirt) f.dirt.forEach(d => { ctx.globalAlpha = d.a; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 1.2, d.r, 0, 0, 2 * Math.PI); ctx.fillStyle = c.far; ctx.fill(); });
+  if (f.dirt) f.dirt.forEach(d => { ctx.globalAlpha = d.a; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 1.3, d.r * 1.1, 0, 0, 2 * Math.PI); ctx.fillStyle = mixHex(c.line, c.cream, .35); ctx.fill(); });
   ctx.globalAlpha = 1;
   if (f.heart) heart(ctx, f.heart.x, f.heart.y, f.heart.s, f.heart.a, c);
   if (f.zees) f.zees.forEach(z => zee(ctx, z.x, z.y, z.s, z.a, c));
@@ -444,6 +444,7 @@ function drawCat(ctx, f, c = DOG_COLORS) {
 // ---- 32 animasyon pozu ----
 const fp = (x, y, f = 0, up = 0) => ({ x, y, f, up });
 const WALK_STRIDE = 15, DUTY = .66, TRAIL_STRIDE = 9;
+const soft = p => fp(p.x, p.y, p.f * .5, p.up);   // arka bacak salınımda hock daha az katlanır
 const mixP = (a, b, k) => fp(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.f, b.f, k), lerp(a.up, b.up, k));
 function stepPaw(cx, ph, stride = WALK_STRIDE, lift = 6) {
   ph = ((ph % 1) + 1) % 1;
@@ -477,14 +478,14 @@ const POSES = {
     const bob = Math.sin(t * 4 * Math.PI), nod = Math.sin(t * 4 * Math.PI + .8);
     return { hip: P(34, 54 + bob * .5), sho: P(60, 53 - bob * .4),
       head: { x: HEAD.x + nod * .9, y: HEAD.y + 1 + nod * .7, rot: -.02 + nod * .03, eye: 'open' },
-      paws: { hn: stepPaw(37, t), hf: stepPaw(34, t + .5), fn: stepPaw(61, t + .75), ff: stepPaw(58, t + .25) }, tail: { up: 0 } };
+      paws: { hn: soft(stepPaw(37, t)), hf: soft(stepPaw(34, t + .5)), fn: stepPaw(61, t + .75), ff: stepPaw(58, t + .25) }, tail: { up: 0 } };
   },
   run(t) {
     // dörtnal: iki öne uzanma, toplanma, arka itiş; havada kısa süzülme
     const K = [
       [P(32, 50), P(61, 48), 1.5, [22, 80, .25, .9], [26, 82, .2, .8], [80, 74, .35, -.9], [76, 77, .3, -.8]],
-      [P(33, 52), P(62, 54), .5, [28, 75, .9, .3], [32, 78, .8, .3], [74, 88, 0, 0], [71, 84, .4, -.3]],
-      [P(35, 53), P(61, 56), -.5, [42, 74, 1.1, .1], [45, 77, 1.0, .1], [66, 88, 0, 0], [69, 88, 0, 0]],
+      [P(33, 52), P(62, 54), .5, [31, 78, .55, .1], [35, 80, .5, .1], [74, 88, 0, 0], [71, 84, .4, -.3]],
+      [P(35, 53), P(61, 56), -.5, [44, 80, .5, -.2], [47, 83, .45, -.2], [66, 88, 0, 0], [69, 88, 0, 0]],
       [P(37, 51), P(60, 54), .5, [50, 88, 0, 0], [46, 85, .4, 0], [60, 80, .9, .6], [64, 86, .4, .3]],
       [P(37, 49), P(60, 50), 2.5, [46, 88, 0, 0], [50, 88, 0, 0], [62, 72, 1.1, .7], [66, 74, 1.0, .6]],
       [P(35, 50), P(60, 48), 2.0, [38, 88, 0, 0], [43, 88, .1, 0], [72, 74, .6, -.4], [70, 77, .7, -.3]],
@@ -502,7 +503,7 @@ const POSES = {
   groom(t) {
     // yatarken başı böğrüne çevirip yalar
     const k = Math.sin(t * 4 * Math.PI);
-    return bedBase({ head: { x: 47 + k * .8, y: 64 + k * .6, rot: -.7 - k * .08, eye: 'closed', flip: true, tongue: k > 0, ears: 'held' } });
+    return bedBase({ head: { x: 41 + k * .8, y: 70 + k * .6, rot: -.95 - k * .08, eye: 'closed', flip: true, tongue: k > 0, ears: 'held' } });
   },
   stretch(t) {
     const k = t < .3 ? ease(t / .3) : t < .75 ? 1 : 1 - ease((t - .75) / .25);
@@ -607,9 +608,9 @@ const POSES = {
     // arka toynakla başını kaşıma: baş geriye-aşağı döner, yakın arka bacak öne kalkar
     const a = t < .16 ? ease(t / .16) : t > .84 ? 1 - ease((t - .84) / .16) : 1, sc = a > .95 ? Math.sin(t * 2 * Math.PI * 6) : 0;
     const f = standBase({ hip: P(34, 55 + a * 2), sho: P(59, 56 + a * 3), arch: 2 * a,
-      head: { x: lerp(HEAD.x, 66, a), y: lerp(HEAD.y, 60, a), rot: lerp(-.05, .95, a), eye: a > .3 ? 'closed' : 'open', ears: a > .5 ? 'held' : undefined, earTwitch: sc * .25 },
+      head: { x: lerp(HEAD.x, 68, a), y: lerp(HEAD.y, 66, a), rot: lerp(-.05, 1.15, a), eye: a > .3 ? 'closed' : 'open', ears: a > .5 ? 'held' : undefined, earTwitch: sc * .25 },
       paws: { hf: fp(32.5, GROUND), fn: fp(62, GROUND), ff: fp(57, GROUND) } });
-    f.itchLeg = { root: P(35.5, 57 + a * 2), paw: mixP(fp(38, GROUND), fp(62 + sc * 1.2, 65 + sc * 1.4, 1.5, -.4), a) };
+    f.itchLeg = { root: P(35.5, 57 + a * 2), paw: mixP(fp(38, GROUND), fp(63 + sc * 1.2, 73 + sc * 1.2, .5, -1.3), a) };
     return f;
   },
   shake(t) {
@@ -630,9 +631,9 @@ const POSES = {
   sleepside(t) {
     // yan yatmış, bacaklar uzanmış, baş yerde; ara sıra bir toynak seğirir
     const br = Math.sin(t * 2 * Math.PI), tw = t > .55 && t < .72 ? Math.sin((t - .55) / .17 * Math.PI * 3) : 0;
-    return { hip: P(32, 79.5 - br * .15), sho: P(58, 79 - br * .2), arch: 1 + br * .4,
-      head: { x: 76, y: 80, rot: .12, eye: 'closed', ears: 'held' },
-      paws: { hn: fp(14, 85, 0, -1.4), hf: fp(17, 87, 0, -1.4), fn: fp(83 + tw * 1.2, 84 + tw, 0, -1.5), ff: fp(80, 87, 0, -1.5) },
+    return { hip: P(33, 76 - br * .15), sho: P(57, 76 - br * .2), arch: 1 + br * .4,
+      head: { x: 80, y: 80, rot: .2, eye: 'closed', ears: 'held' },
+      paws: { hn: fp(17, 87, .1, -.9), hf: fp(21, 88, .1, -.8), fn: fp(69 + tw * 1.2, 87 - tw, .15, -1.1), ff: fp(65, 88, .15, -1.0) },
       tail: { up: 0 }, zees: zeesAt(t, 80, 66) };
   },
   slowblink(t) {
@@ -659,13 +660,13 @@ const POSES = {
     const w = t * 2 * Math.PI, bob = Math.sin(w * 2) * .5;
     return { hip: P(34, 54 + bob * .3), sho: P(60, 55 + bob * .3), arch: -.4,
       head: { x: 75 + Math.sin(w) * 1.6, y: 70 + Math.sin(w * 2) * 1.1, rot: .95 + Math.sin(w) * .06, eye: 'open', ears: 'fwd' },
-      paws: { hn: stepPaw(37, t, TRAIL_STRIDE, 4), hf: stepPaw(34, t + .5, TRAIL_STRIDE, 4), fn: stepPaw(61, t + .75, TRAIL_STRIDE, 4), ff: stepPaw(58, t + .25, TRAIL_STRIDE, 4) }, tail: { up: .1 } };
+      paws: { hn: soft(stepPaw(37, t, TRAIL_STRIDE, 4)), hf: soft(stepPaw(34, t + .5, TRAIL_STRIDE, 4)), fn: stepPaw(61, t + .75, TRAIL_STRIDE, 4), ff: stepPaw(58, t + .25, TRAIL_STRIDE, 4) }, tail: { up: .1 } };
   },
   dig(t) {
     // ön toynakla yeri kazıma (ren geyiğinin karı eşelemesi gibi); toprak geriye savrulur
     const w = t * 2 * Math.PI * 3, a = Math.sin(w), e = t < .1 ? ease(t / .1) : t > .88 ? 1 - ease((t - .88) / .12) : 1;
     const kk = (a + 1) / 2, paw = fp(66 - kk * 10, GROUND - Math.sin(kk * Math.PI) * 7 * e, Math.sin(kk * Math.PI) * e * .9, .2);
-    const dirt = [0, 1, 2, 3, 4].map(i => { const u = (t * 3 + i / 5) % 1; return { x: 56 - u * 22, y: 86 - Math.sin(u * Math.PI) * 10, r: .9 + (i % 2) * .5, a: e * Math.min(1, (1 - u) * 2) }; });
+    const dirt = [0, 1, 2, 3, 4].map(i => { const u = (t * 3 + i / 5) % 1; return { x: paw.x - 2 - u * 12, y: 87 - Math.sin(u * Math.PI) * 6, r: .9 + (i % 2) * .5, a: e * Math.min(1, (1 - u) * 2) }; });
     return standBase({ hip: P(34, 54), sho: P(60, 56), arch: -.6, head: { x: 76, y: 60, rot: .75, eye: 'open', ears: 'fwd' },
       paws: { hn: fp(38, GROUND), hf: fp(32.5, GROUND), fn: Object.assign(paw, {}), ff: fp(57, GROUND) }, dirt });
   },
