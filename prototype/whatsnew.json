@@ -745,5 +745,15 @@
       "More realistic Aura effects: aurora now ripples smoothly in the upper sky only, fireflies glow as natural warm bokeh, and snow, rain, leaves, blossoms, dandelion seeds and shooting stars look softer and deeper",
       "UI polish: fixed duplicate and empty tooltips, the red Stop all hover colour, reminder dialog clipping, sticky headers and Aura glass cards; the pet now always stays above Aura"
     ]
+  },
+  "0.6.2": {
+    "tr": [
+      "Aura yakın görünüm cilası: kar tanelerindeki sert bokeh halkaları ve zemin birikintileri yumuşatıldı; kiraz çiçeği taçlarındaki dikdörtgen kesik doğal V çentiğine döndü; akçaağaç yaprağının kopuk sapı bağlandı; kuzey ışıklarındaki ince lazer çizgileri, ateş böceklerindeki boncuk izi ve karahindiba tüy uçlarındaki noktalar giderildi",
+      "Üst çubuk düzeltmesi: dar pencerede Güncelleme ara düğmesinin kırpılması giderildi"
+    ],
+    "en": [
+      "Aura close-up polish: softened hard snow bokeh rings and resting drifts, replaced rectangular cherry blossom petal cutouts with smooth V-notches, reconnected maple leaf stems, and removed harsh aurora laser lines, beaded firefly trails and dandelion hair pinhead dots",
+      "Top bar fix: prevented the Check for updates button from clipping in narrower windows"
+    ]
   }
 }

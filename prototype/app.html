@@ -35,21 +35,21 @@
   #aura { --off: 28px; }
 
   /* Liquid glass anahtar: buzlu cam, kayan "thumb" seçili uygulamanın rengini taşır */
-  #sw { position: relative; flex: none; display: flex; width: 392px; height: 52px; padding: 4px; border-radius: 26px;
+  #sw { position: relative; flex: none; display: flex; width: 334px; height: 50px; padding: 4px; border-radius: 25px;
     border: 1px solid rgba(255, 255, 255, .18); background: linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -1px 0 rgba(0, 0, 0, .35), 0 12px 32px rgba(0, 0, 0, .4);
     -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); }
-  #thumb { position: absolute; left: 4px; top: 4px; width: 128px; height: 42px; border-radius: 21px; border: 1px solid rgba(255, 255, 255, .4);
+  #thumb { position: absolute; left: 4px; top: 4px; width: calc((100% - 8px) / 3); height: 40px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, .4);
     background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, .16)), color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, .04)));
     box-shadow: inset 0 -7px 12px rgba(255, 255, 255, .07), 0 6px 20px color-mix(in srgb, var(--accent) 50%, transparent);
-    transition: transform .6s cubic-bezier(.3, 1.45, .5, 1); }
+    transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .6s cubic-bezier(.3, 1.45, .5, 1); }
   #thumb::before { content: ""; position: absolute; left: 14px; right: 14px; top: 2px; height: 13px; border-radius: 13px; background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0)); }
-  #sw button { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0; border: 0; border-radius: 21px; background: none;
-    color: #a9c0d4; font: 650 16px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; transition: color .3s; }
+  #sw button { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; border-radius: 20px; background: none;
+    color: #a9c0d4; font: 650 14.5px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; transition: color .3s; }
   #sw button[aria-pressed="true"] { color: #fff; }
   #sw button:hover { color: #fff; }
   #sw button:focus-visible { outline: 2px solid #a9c0d4; outline-offset: 2px; }
-  #sw svg { width: 27px; height: 27px; flex: none; filter: saturate(.55) brightness(.9); transition: filter .3s, transform .4s cubic-bezier(.3, 1.6, .5, 1); }   /* renkli simge; seçili değilken soluk */
+  #sw svg { width: 22px; height: 22px; flex: none; filter: saturate(.55) brightness(.9); transition: filter .3s, transform .4s cubic-bezier(.3, 1.6, .5, 1); }   /* renkli simge; seçili değilken soluk */
   #sw button[aria-pressed="true"] svg, #sw button:hover svg { filter: none; }
   #sw button[aria-pressed="true"] svg { transform: scale(1.12) rotate(-6deg); }
   #sw .pw { width: 7px; height: 7px; margin-left: -2px; border-radius: 50%; flex: none; background: #5ee08a; box-shadow: 0 0 6px #5ee08a; transition: background .3s, box-shadow .3s; }   /* uygulama açık mı */
@@ -58,23 +58,32 @@
   @media (prefers-reduced-motion: reduce) { iframe, #thumb, :root { transition: none; } }
 
   /* Ortak üst çubuk: iframe'lerin üstünde, sayfaların ayırdığı 72 px'lik boşlukta */
-  #bar { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: 72px; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 24px; pointer-events: none;
+  #bar { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: 72px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 18px; pointer-events: none;
     font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); }
-  #bar > * { pointer-events: auto; }
-  #bar .beta { margin-left: 4px; }
+  #bar > * { pointer-events: auto; flex: none; }
+  #bar .beta { margin-left: 0; }
   #ver { padding: 0; border: 0; background: transparent; color: var(--muted); font: 500 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; transition: color .15s; }
   #ver:hover { color: var(--text); }
   #ver:empty { display: none; }
-  #bar .spacer { flex: 1; pointer-events: none; }
+  #bar .spacer { flex: 1; min-width: 2px; pointer-events: none; }
+  #bar .stats { gap: 4px; padding: 4px 5px; font-size: 11.5px; }
+  #bar .stats b { margin-left: 3px; }
   button:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
-  .panic { padding: 7px 14px 7px 11px; display: inline-flex; align-items: center; gap: 7px; color: #ff8a8a; font-size: 13.5px; }
-  .panic svg { width: 21px; height: 21px; display: block; }
+  #bar .ghost-btn.panic { padding: 5px 10px 5px 8px; display: inline-flex; align-items: center; gap: 5px; color: #ff8a8a; font-size: 12.5px; }
+  #bar .ghost-btn.panic svg { width: 17px; height: 17px; display: block; }
+  #bar #upd { padding: 5px 10px; font-size: 12.5px; }
   #bar .ghost-btn.panic[aria-pressed="true"], #bar .ghost-btn.panic[aria-pressed="true"]:hover:not(:disabled) {
     background: linear-gradient(180deg, #e84b4b, #c83030); border-color: rgba(255, 180, 180, .55); color: #fff; animation: lgPulse 2.4s ease-in-out infinite; }
   #bar .ghost-btn.panic[aria-pressed="true"]:hover:not(:disabled) { filter: brightness(1.1); }
-  .cfg-btn { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; flex: none; }
-  .cfg-btn svg { width: 17px; height: 17px; transition: transform .35s var(--lg-spring); }
+  #bar .ghost-btn.cfg-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; flex: none; }
+  .cfg-btn svg { width: 16px; height: 16px; transition: transform .35s var(--lg-spring); }
   .cfg-btn[aria-expanded="true"] svg { transform: rotate(45deg); }
+  @media (max-width: 980px) {
+    #bar .beta { display: none; }
+    #sw { width: 310px; }
+    #sw button { font-size: 13.5px; gap: 4px; }
+    #sw svg { width: 20px; height: 20px; }
+  }
   .cfg-pop { position: fixed; z-index: 25; top: 64px; right: 16px; width: 252px; padding: 12px 14px; border-radius: 16px;
     background: linear-gradient(180deg, rgba(48, 70, 98, .76), rgba(18, 32, 50, .86)); border: 1px solid var(--lg-rim);
     -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%); box-shadow: var(--lg-shine), 0 18px 44px rgba(0, 0, 0, .45);
@@ -171,7 +180,7 @@ function show(app, instant) {
   try { localStorage.setItem('app', app); } catch (e) { }
   document.documentElement.style.setProperty('--accent', colors[app][0]);
   document.documentElement.style.setProperty('--ink', colors[app][1]);
-  document.getElementById('thumb').style.transform = 'translateX(' + apps.indexOf(app) * 128 + 'px)';
+  document.getElementById('thumb').style.setProperty('--i', apps.indexOf(app));
   for (const k in buttons) buttons[k].setAttribute('aria-pressed', String(k === app));
   showStats();
   load(app);

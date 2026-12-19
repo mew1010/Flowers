@@ -233,6 +233,30 @@ sealed class AuraCanvas
         }
     }
 
+    // Yumuşak kenarlı disk / bulut: merkezden kenara pürüzsüz söner (sert halka kenarı oluşturmaz)
+    public void SoftDisc(double x, double y, double rx, double ry, int c, double a)
+    {
+        if (a <= 0.004) return;
+        x *= K; y *= K; rx *= K; ry *= K;
+        if (rx < 0.7) rx = 0.7;
+        if (ry < 0.7) ry = 0.7;
+        int x0 = Math.Max(0, (int)Math.Floor(x - rx)), x1 = Math.Min(PW - 1, (int)Math.Ceiling(x + rx));
+        int y0 = Math.Max(0, (int)Math.Floor(y - ry)), y1 = Math.Min(PH - 1, (int)Math.Ceiling(y + ry));
+        double irx = 1 / rx, iry = 1 / ry, a255 = a * 255;
+        for (int py = y0; py <= y1; py++)
+        {
+            double dy = (py + 0.5 - y) * iry, dy2 = dy * dy;
+            if (dy2 >= 1) continue;
+            for (int px = x0; px <= x1; px++)
+            {
+                double dx = (px + 0.5 - x) * irx, d2 = dx * dx + dy2;
+                if (d2 >= 1) continue;
+                double f = 1 - d2;
+                BlendI(px, py, c, (int)(a255 * f * f));
+            }
+        }
+    }
+
     // Disk: kenarı 1 fiziksel piksel boyunca yumuşar; r mantıksal piksel
     public void Disc(double x, double y, double r, int c, double a)
     {
@@ -505,20 +529,21 @@ sealed class SnowFx : AuraEffect
             if (L == 1)
             {
                 bool big = r6 < 0.32;
-                double r = big ? 0.82 : 0.52, al = (big ? 0.88 : 0.72) * fa;
-                q.Shade(x + 0.25, y + 0.4, r * 2.1, 0.22 * fa);
-                q.Glow(x, y, r * 3.4, C[6], (big ? 0.42 : 0.28) * fa);
-                q.Disc(x, y, r, big ? White : C[7], al);
+                double r = big ? 1.15 : 0.78, al = (big ? 0.88 : 0.72) * fa;
+                q.Shade(x + 0.25, y + 0.4, r * 1.8, 0.2 * fa);
+                q.Glow(x, y, r * 2.6, C[6], (big ? 0.34 : 0.24) * fa);
+                q.SoftDisc(x, y, r, r, big ? White : C[7], al);
                 continue;
             }
             if (rest)
             {
-                q.Shade(x + 0.25, y + 0.35, 1.8, 0.24 * fa);
-                q.Glow(x, y, 2.3, C[6], 0.35 * fa);
-                q.Disc(x, y, 0.8 + 0.2 * r6, White, 0.9 * fa);
+                double rr = 1.25 + 0.35 * r6;
+                q.Shade(x + 0.25, y + 0.3, rr * 1.4, 0.2 * fa);
+                q.Glow(x, y, rr * 1.8, C[6], 0.26 * fa);
+                q.SoftDisc(x, y, rr, rr * 0.65, White, 0.9 * fa);
                 continue;
             }
-            // Yakın katman: %18 narin kristal, %32 yumuşak ön plan bokeh dairesi, %50 doğal kar topağı
+            // Yakın katman: %18 narin kristal, %32 yumuşak ön plan odak dışı kar bulutu, %50 yumuşak kar topağı
             if (r6 < 0.18)
             {
                 int rr = r6 < 0.08 ? 2 : 3;
@@ -527,20 +552,19 @@ sealed class SnowFx : AuraEffect
             }
             else if (r6 < 0.5)
             {
-                double br = 1.9 + AuraMath.Rand(sd, i, j, 7) * 1.4;
-                q.Shade(x + 0.3, y + 0.5, br * 1.35, 0.09);
-                q.Glow(x, y, br * 2.3, C[6], 0.22);
-                q.Disc(x, y, br, C[7], 0.2);
-                q.Disc(x - br * 0.12, y - br * 0.12, br * 0.52, White, 0.34);
+                double br = 2.0 + AuraMath.Rand(sd, i, j, 7) * 1.3;
+                q.Shade(x + 0.3, y + 0.45, br * 1.1, 0.08);
+                q.Glow(x, y, br * 1.9, C[6], 0.2);
+                q.SoftDisc(x, y, br, br, C[7], 0.42);
+                q.SoftDisc(x, y, br * 0.52, br * 0.52, White, 0.28);
             }
             else
             {
-                double ang = age * 0.8 + AuraMath.Rand(sd, i, j, 8) * AuraMath.Tau, cr = 0.85 + AuraMath.Rand(sd, i, j, 7) * 0.45;
-                q.Shade(x + 0.3, y + 0.45, cr * 2.4, 0.2);
-                q.Glow(x, y, cr * 3.1, C[6], 0.36);
-                q.Disc(x, y, cr, C[7], 0.82);
-                q.Disc(x + Math.Cos(ang) * cr * 0.55, y + Math.Sin(ang) * cr * 0.55, cr * 0.68, White, 0.78);
-                q.Disc(x - Math.Sin(ang) * cr * 0.45, y + Math.Cos(ang) * cr * 0.45, cr * 0.55, C[6], 0.65);
+                double ang = age * 0.8 + AuraMath.Rand(sd, i, j, 8) * AuraMath.Tau, cr = 1.15 + AuraMath.Rand(sd, i, j, 7) * 0.55;
+                q.Shade(x + 0.3, y + 0.45, cr * 1.7, 0.18);
+                q.Glow(x, y, cr * 2.4, C[6], 0.3);
+                q.SoftDisc(x, y, cr, cr, C[7], 0.82);
+                q.SoftDisc(x + Math.Cos(ang) * cr * 0.35, y + Math.Sin(ang) * cr * 0.35, cr * 0.72, cr * 0.72, White, 0.76);
             }
         }
     }
@@ -637,15 +661,15 @@ sealed class RainFx : AuraEffect
         int hot = C[6], cool = C[4];
         double L = 0.22 + 0.14 * size, u = age / L;
         if (u >= 1) return false;
-        if (age < 0.09) q.Disc(x, z - 0.5, 0.4 + 0.25 * size, age < 0.04 ? White : hot, (1 - age * 6) * 0.72);
+        if (age < 0.09) q.SoftDisc(x, z - 0.5, 0.65 + 0.35 * size, 0.45 + 0.2 * size, age < 0.04 ? White : hot, (1 - age * 7) * 0.55);
         if (u > 0.12)
         {
-            double rx = 0.9 + (1.4 + 3.2 * size) * Math.Sqrt(u), ry = rx * 0.28, al = (1 - u) * (0.28 + 0.34 * size);
+            double rx = 0.9 + (1.4 + 3.2 * size) * Math.Sqrt(u), ry = rx * 0.28, al = (1 - u) * (0.2 + 0.25 * size);
             int N = size > 0.5 ? 10 : 8;
             for (int i = 0; i < N; i++)
             {
                 double a0 = AuraMath.Tau * i / N, a1 = AuraMath.Tau * (i + 1) / N;
-                q.Seg(x + Math.Cos(a0) * rx, z - 0.3 + Math.Sin(a0) * ry, x + Math.Cos(a1) * rx, z - 0.3 + Math.Sin(a1) * ry, 0.24, u < 0.55 ? hot : cool, al, al);
+                q.Seg(x + Math.Cos(a0) * rx, z - 0.3 + Math.Sin(a0) * ry, x + Math.Cos(a1) * rx, z - 0.3 + Math.Sin(a1) * ry, 0.2, u < 0.55 ? hot : cool, al, al);
             }
         }
         int nd = size > 0.5 ? 2 : 1, H = (int)Math.Floor(h * 1e6);
@@ -653,7 +677,7 @@ sealed class RainFx : AuraEffect
         {
             double vx = (AuraMath.Rand(H, d, 1) - 0.5) * 2 * (18 + 26 * size), vy = -(46 + AuraMath.Rand(H, d, 2) * 52 * (0.4 + size));
             double y = z - 1 + vy * age + 475 * age * age;
-            if (y < z - 0.5 && age < 0.28) q.Disc(x + vx * age, y, 0.24, age < 0.09 ? White : hot, (1 - age / 0.28) * 0.72);
+            if (y < z - 0.5 && age < 0.28) q.Disc(x + vx * age, y, 0.22, age < 0.09 ? White : hot, (1 - age / 0.28) * 0.56);
         }
         return true;
     }
@@ -739,7 +763,7 @@ sealed class LeavesFx : AuraEffect
     static double Shape(int s, double u, double v)
     {
         if (s == 0) return Math.Abs(u) >= 1 ? 9 : (v * v) / (0.36 * (1 - u * u) * (1.15 - 0.3 * u));
-        if (s == 1) { double r = Math.Sqrt(u * u + v * 1.1 * v * 1.1), a = Atan2(v, u), cs = Math.Abs(Math.Cos(2.5 * a)); return r / (0.62 + 0.38 * cs * Math.Sqrt(cs)); }
+        if (s == 1) { double r = Math.Sqrt(u * u + v * 1.05 * v * 1.05), a = Atan2(v, u), cs = Math.Abs(Math.Cos(2.5 * a)); return r / (0.48 + 0.56 * cs * cs); }
         return Math.Abs(u) >= 1 ? 9 : (v * v) / (0.16 * (1 - u * u));
     }
 
@@ -752,7 +776,7 @@ sealed class LeavesFx : AuraEffect
         if (back) { f0 = AuraMath.Mix(col[1], 0xa69480, 0.25); f1 = AuraMath.Mix(col[2], 0xd0bca4, 0.28); f2 = AuraMath.Mix(col[3], 0xe6d6c0, 0.26); }
         else { f0 = col[2]; f1 = col[3]; f2 = col[4]; }
         int edgeCol = col[1], stemCol = col[0], vein = back ? AuraMath.Mix(col[2], 0xede2ce, 0.45) : col[1];
-        double pd = 1.0 / (Math.Max(0.6, Math.Min(L, wfs)) * K);   // bir fiziksel pikselin d birimindeki boyu
+        double pd = 1.0 / (Math.Max(0.6, Math.Min(L, wfs)) * K), stemStart = shape == 1 ? -0.52 : -0.86, stemEnd = stemStart - 0.38;
         int ya = Math.Max(0, (int)Math.Floor((y - ext) * K)), yb = Math.Min(q.PH - 1, (int)Math.Ceiling((y + ext) * K));
         double hh = wfs * 1.25 + 0.8;
         var lut = new int[17];                                    // iç renk: kenardan kenara f2 -> f1 -> f0
@@ -768,16 +792,21 @@ sealed class LeavesFx : AuraEffect
                 if (lu < -1.45 || lu > 1.3 || ac > hh) continue;
                 double lv = cw / wfs, d = Shape(shape, lu, lv);
                 double covB = AuraMath.Clamp(0.5 + (1.14 - d) / pd), covS = 0;
-                if (lu < -0.9 && lu > -1.26) covS = AuraMath.Clamp(0.5 + (0.36 - ac) * K);   // ince doğal sap
+                if (lu < stemStart && lu > stemEnd)
+                {
+                    double sw = 0.22 + 0.14 * (lu - stemEnd) / (stemStart - stemEnd);
+                    covS = AuraMath.Clamp(0.5 + (sw - ac) * K);   // gövdeye bağlı, uca doğru incelen sap
+                }
                 if (covB <= 0.01 && covS <= 0.01) continue;
                 double w = lv * 0.85 + 0.5 + lu * 0.18;
                 double rimT = AuraMath.Clamp((d - 0.82) / 0.34);
-                double vc = (lu > -0.88 && lu < 0.78 && ac < 0.16 + 0.8 / K) ? AuraMath.Clamp(0.5 + (0.16 - ac) * K) * 0.65 : 0;
-                double rib = (lu > -0.65 && lu < 0.68 && ac > 0.18 && d < 0.92) ? Math.Max(0, 1 - Math.Abs(Math.Sin((lu * 4.5 - Math.Abs(lv) * 2.2) * Math.PI)) * 6) * 0.25 : 0;
+                double vc = (lu > stemStart && lu < 0.78 && ac < 0.16 + 0.8 / K) ? AuraMath.Clamp(0.5 + (0.16 - ac) * K) * 0.6 : 0;
+                double rib = (shape != 1 && lu > -0.62 && lu < 0.65 && ac > 0.16 && d < 0.88)
+                    ? Math.Max(0, 1 - Math.Abs(Math.Sin((lu * 3.0 - Math.Abs(lv) * 1.6) * Math.PI)) * 4.2) * 0.18 * (1 - d * 0.7) : 0;
                 int fill = lut[w <= 0 ? 0 : w >= 1 ? 16 : (int)(w * 16)];
                 double vt = Math.Min(1, vc + rib);
                 if (vt > 0) fill = AuraMath.Mix(fill, vein, vt);
-                int cc = covS > covB ? stemCol : rimT > 0 ? AuraMath.Mix(fill, edgeCol, rimT * 0.32) : fill;
+                int cc = covS > covB ? stemCol : rimT > 0 ? AuraMath.Mix(fill, edgeCol, rimT * 0.3) : fill;
                 q.Plot(px, py, cc, Math.Max(covB, covS) * al, false);
             }
         }
@@ -857,7 +886,7 @@ sealed class BlossomFx : AuraEffect
                 if (u < -1.05 || u > 1.05 || av > hh) continue;
                 double hw = Math.Abs(u) >= 1 ? 0 : 0.55 * Math.Sqrt(1 - u * u) * (1 + 0.35 * u) * lf;
                 double cov = AuraMath.Clamp(0.5 + (hw - av) * K) * AuraMath.Clamp(0.5 + (1 - Math.Abs(u)) * len * K);
-                if (u > 0.7) cov *= AuraMath.Clamp(0.5 + (av - 0.12 * lf) * K);   // uçtaki narin çentik
+                if (u > 0.74) cov *= AuraMath.Clamp(0.5 + (av - ((u - 0.74) * 0.62 - 0.04) * lf) * K);   // uçta pürüzsüz V sakura çentiği
                 if (cov <= 0.01) continue;
                 double vs = vw / lf, mid = AuraMath.Clamp(0.5 - vs * 1.15);
                 int cc = AuraMath.Mix(f0, AuraMath.Mix(f1, f2, mid), AuraMath.Clamp((u + 0.5) / 0.55));
@@ -920,8 +949,8 @@ sealed class AuroraFx : AuraEffect
         for (int i = 0; i < 201; i++)
         {
             double v = i / 200.0;
-            double rise = AuraMath.Smooth(0, 0.045, v);
-            double body = v < 0.16 ? 1.85 - 5.2 * (v - 0.045) * (v - 0.045) * 12 : Math.Pow(Math.Max(0, 1 - v), 1.65) * 1.15;
+            double rise = AuraMath.Smooth(0, 0.09, v);
+            double body = v < 0.2 ? 1.75 - 4.0 * (v - 0.09) * (v - 0.09) * 10 : Math.Pow(Math.Max(0, 1 - v), 1.65) * 1.15;
             p[i] = rise * Math.Max(0, body);
         }
         return p;
@@ -999,19 +1028,18 @@ sealed class AuroraFx : AuraEffect
                 if (k > 0) q.AddPx(cx, cy, lightCol, k * op);
             }
         }
-        // en parlak ışınlar yumuşak ışık telleri olarak yukarı doğru mora solar
+        // en parlak ışınlar yumuşak ışık demetleri olarak yukarı doğru mora solar (1 px lazer çizgisi yok)
         double sx = q.W / (double)GW; sy = q.Floor / 168.0;
+        double[] rw = { 0.14, 0.45, 0.78, 0.45, 0.14 };
         foreach (Ray r in rays)
         {
             double rx = (r.X + 160) * sx - 0.5, y0 = (r.Hem + 180) * sy, len = r.H * sy;
-            int ix = (int)Math.Floor(rx), end = Math.Max(0, (int)Math.Ceiling(y0 - len));
-            double fr = rx - ix;
+            int ix = (int)Math.Round(rx), end = Math.Max(0, (int)Math.Ceiling(y0 - len));
             for (int y = Math.Min(rowsMax - 1, (int)Math.Floor(y0) - 1); y > end; y--)
             {
-                double u = (y0 - y) / len, a = r.K * op * 0.72 * Math.Pow(1 - u, 1.45) * AuraMath.Smooth(0, 0.08, u);
+                double u = (y0 - y) / len, a = r.K * op * 0.34 * Math.Pow(1 - u, 1.5) * AuraMath.Smooth(0, 0.15, u);
                 int col = AuraMath.Mix(G[5], U[5], AuraMath.Smooth(0.28, 0.65, u));
-                q.BlendPx(ix, y, col, a * (1 - fr));
-                q.BlendPx(ix + 1, y, col, a * fr);
+                for (int dx = -2; dx <= 2; dx++) q.BlendPx(ix + dx, y, col, a * rw[dx + 2]);
             }
         }
     }
@@ -1067,11 +1095,11 @@ sealed class AuroraFx : AuraEffect
             p2 = p1;
             p1 = r1;
             if (xi < -1 || xi >= GW) continue;
-            int top = Math.Max(0, (int)Math.Floor(hem - h - Y0)), bot = Math.Min(GH - 1, (int)Math.Floor(hem - Y0) + 5);
+            int top = Math.Max(0, (int)Math.Floor(hem - h - Y0)), bot = Math.Min(GH - 1, (int)Math.Floor(hem - Y0) + 7);
             double inv = 1 / h, k0 = k * 0.5 * (1 - fr), k1 = k * 0.5 * fr, v = (hem - Y0 - 0.5 - top) * inv;
             for (int yi = top; yi <= bot; yi++, v -= inv)
             {
-                double pr = v >= 0 ? Prof[Math.Min(200, (int)(v * 200))] : Math.Max(0, 0.5 * Math.Exp(v * h * 0.65));
+                double pr = v >= 0 ? Prof[Math.Min(200, (int)(v * 200))] : Math.Max(0, 0.45 * Math.Exp(v * h * 0.42));
                 double hv = v + c.Hue < 0 ? 0 : v + c.Hue > 1 ? 1 : v + c.Hue;
                 if (pr <= 0.002) continue;
                 int o = yi * GW + xi;
@@ -1134,31 +1162,30 @@ sealed class FirefliesFx : AuraEffect
         if (g < 0.03) return;
         if (depth == 0)
         {
-            q.Disc(x, y, 0.45, g > 0.55 ? C[4] : C[3], Math.Min(0.85, g * 1.1));
+            q.SoftDisc(x, y, 0.7, 0.7, g > 0.55 ? C[4] : C[3], Math.Min(0.85, g * 1.1));
             q.Glow(x, y, 5.5, C[2], 0.35 * g);
             return;
         }
-        // ışıdığı sürece arkada yumuşak, kısa biyolüminesan iz
+        // ışıdığı sürece arkada boncuksuz, yumuşak sönen hareket izi
         if (g > 0.28)
-            for (int j = 1; j <= 4; j++)
-            {
-                double tx, ty;
-                Pos(q, i, t - j * 0.045, out tx, out ty);
-                q.Disc(tx, ty, 0.32 + (depth == 2 ? 0.14 : 0), C[3], (g - 0.28) * (1 - j / 5.0) * 0.72);
-            }
+        {
+            double tx, ty;
+            Pos(q, i, t - 0.14, out tx, out ty);
+            q.Seg(tx, ty, x, y, depth == 2 ? 0.42 : 0.28, C[3], 0, (g - 0.28) * 0.38);
+        }
         if (depth == 1)
         {
             q.Glow(x, y, 9.5, C[2], 0.45 * g);
             q.Glow(x, y, 3.4, C[4], 0.5 * g);
-            q.Disc(x, y, 0.62, g > 0.45 ? C[5] : C[3], Math.Min(1, 0.25 + g * 0.9));
+            q.SoftDisc(x, y, 0.95, 0.95, g > 0.45 ? C[5] : C[3], Math.Min(1, 0.25 + g * 0.9));
             return;
         }
-        // yakın katman: yapay çizgi gövde yok — sıcak altın bokeh hâlesi ve parlak biyolüminesan çekirdek
+        // yakın katman: sıcak altın bokeh hâlesi ve yumuşak biyolüminesan çekirdek
         q.Glow(x, y, 24, C[2], 0.34 * g);
         q.Glow(x, y, 10, C[3], 0.46 * g);
         q.Glow(x, y, 4.2, C[4], 0.55 * g);
-        q.Disc(x, y, 1.35, C[4], 0.36 * g);
-        q.Disc(x, y, 0.72, C[5], Math.Min(1, 0.3 + g * 0.85));
+        q.SoftDisc(x, y, 1.9, 1.9, C[4], 0.48 * g);
+        q.SoftDisc(x, y, 0.95, 0.95, C[5], Math.Min(1, 0.35 + g * 0.85));
     }
 }
 
@@ -1215,10 +1242,9 @@ sealed class DandelionFx : AuraEffect
             double l = (2.15 + AuraMath.Rand(57, id, 40 + k) * 0.85) * sc;
             double dx = ux * ca - uy * sa, dy = ux * sa + uy * ca;
             double ex = tx + dx * l, ey = Math.Min(lim, ty + dy * l - (rest ? 0 : 0.32 * l * (1 - Math.Abs(sp) * 0.7)));
-            q.Seg(tx, ty, ex, ey, 0.14 * sc, C[2], 0.62 * al, 0.22 * al);
-            q.Disc(ex, ey, 0.2 * sc, C[3], 0.42 * al);
+            q.Seg(tx, ty, ex, ey, 0.15 * sc, C[2], 0.62 * al, 0.04 * al);   // uçta toplu iğne noktası yok, havaya erir
         }
-        q.Disc(tx, ty, 0.32 * sc, C[3], 0.55 * al);
+        q.SoftDisc(tx, ty, 0.55 * sc, 0.55 * sc, C[3], 0.62 * al);
         if (!rest) q.Glow(tx, ty, 4.4 * sc, C[3], 0.11 * al);
     }
 }
