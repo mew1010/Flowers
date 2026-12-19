@@ -264,7 +264,7 @@ class HostContext : ApplicationContext
         }
         catch (Exception ex) { Log.Write("Canlı başlatılamadı: " + ex); }
         try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff || panic; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); },
-            pet == null ? (AuraWindow.CatProbe)null : pet.CatFeet); }
+            pet == null ? (AuraWindow.CatProbe)null : pet.CatFeet, pet == null ? (Action)null : pet.RaiseTopmost); }
         catch (Exception ex) { Log.Write("Aura başlatılamadı: " + ex); }
         if (pet != null) pet.Link(WallNight, delegate { return aura != null && AuraSettings.On && Array.IndexOf(Falling, AuraSettings.Effect) >= 0; });
 
@@ -448,7 +448,6 @@ class HostContext : ApplicationContext
     {
         if (settingsWin == null) return;
         settingsWin.Post(UpdateStateMessage(null));
-        settingsWin.Post(UpdateStateMessage("alive"));
     }
 
     void PostCacheState()
@@ -678,6 +677,12 @@ class HostContext : ApplicationContext
         m.TryGetValue("t", out t);
         switch (t as string)
         {
+            case "shellHello":
+                settingsWin.Post(Json.Stringify(Json.Obj("t", "shellInit", "version", CurrentVersion(),
+                    "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
+                    "panic", panic, "whatsNew", whatsNew)));
+                if (updateStatus != "") PostUpdateState();
+                break;
             case "hello":
                 lastSettingsLoad = "";
                 lastHadLoad = false;
@@ -690,7 +695,7 @@ class HostContext : ApplicationContext
                     "shade", Settings.Shade, "duck", Settings.Duck, "interact", Settings.Interact, "favs", Settings.Favs,
                     "cachedVideos", Videos.CachedFiles(),
                     "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
-                    "paused", manualPause, "panic", panic, "version", CurrentVersion(), "whatsNew", whatsNew)));
+                    "paused", manualPause, "panic", panic, "version", CurrentVersion())));
                 settingsWin.Post(Settings.SlowMsg());
                 if (updateStatus != "") PostUpdateState();
                 WallpaperForm main = MainForm;

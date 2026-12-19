@@ -261,6 +261,8 @@ class PetHost : IDisposable
     // Öteki uygulamalarla bağ: duvar kâğıdı gece mi, Aura kar ya da yaprak yağdırıyor mu
     public void Link(Func<bool> night, Func<bool> flakes) { win.Night = night; win.Flakes = flakes; }
 
+    public void RaiseTopmost() { if (win != null && win.Visible) win.RaiseTopmost(); }
+
     public bool CatFeet(out double x, out double y, out bool moving)
     {
         Pet p = win.Pet;

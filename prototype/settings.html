@@ -12,10 +12,10 @@
   - Tema ve parametreler themes.json'dan gelir, denetimler listeye göre kendiliğinden üretilir
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / favs {v} / pause {v} / autostartWarnSeen / whatsNewSeen / lang {v}
+      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / favs {v} / pause {v} / autostartWarnSeen / lang {v}
       alınan: init {theme,params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,interact,favs,cachedVideos,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v} / cache {cachedVideos}
               / icons {vis,r} / load {p}
-              (updateState ve stats iletilerini kabuk (app.html) alır, bu sayfa kullanmaz; üst çubuk, güncelleme ve sürüm geçmişi kabukta)
+              (updateState, stats ve whatsNew iletilerini kabuk (app.html) alır; üst çubuk, ortak genel ayarlar, güncelleme ve yenilikler kabukta)
 -->
 <style>
   :root {
@@ -59,6 +59,7 @@
   .info { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); font: italic 700 11px/1 Georgia, serif; cursor: help; }   /* durma kuralı: üzerine gelince açıklanır */
   .info:hover, .info:focus-visible { color: var(--text); border-color: var(--muted); }
   html:not(.ready) body { visibility: hidden; }   /* metinler dile göre doldurulmadan gösterme */
+  html.embedded .sec-general { display: none; }   /* app.html kabuğunda Dil ve Windows ile başlat üst çubuktadır */
 
   .switch-row { position: relative; display: flex; align-items: center; gap: 9px; color: var(--muted); cursor: pointer; white-space: nowrap; }
   .switch-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -111,7 +112,7 @@
   .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 6px; }
   .theme-list::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   .theme {
-    position: relative; display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding: 0;
+    position: relative; display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column-reverse; justify-content: flex-end; padding: 0;
     border-radius: 14px; border: 1px solid transparent; background: var(--panel); text-align: left; color: inherit; font: inherit; cursor: pointer;
     transition: box-shadow .12s, border-color .12s, background .12s, transform .15s;
   }
@@ -199,15 +200,15 @@
   .param .track { width: 140px; }
 
   /* ---------- Genel ayarlar paneli: önizlemenin sağında (eski çark menüsü) ---------- */
-  .side { grid-area: side; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 12px 14px 10px; }
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 12px 14px 18px; }
   .side::-webkit-scrollbar { width: 6px; } .side::-webkit-scrollbar-thumb { background: var(--track); border-radius: 3px; }
   /* küçük ekranda (1366x768) alttaki bölüm kesilir: aşağıda ayar kaldığını gösteren ok */
-  .side-more { position: sticky; bottom: -6px; align-self: center; flex: none; display: grid; place-items: center; width: 34px; height: 20px; margin-top: -20px; padding: 0;
+  .side-more { position: sticky; bottom: -14px; align-self: center; flex: none; display: grid; place-items: center; width: 34px; height: 20px; margin-top: -16px; padding: 0;
     border: 1px solid var(--glass-edge, var(--line)); border-radius: 10px; background: var(--panel-2); color: var(--text); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .2s; }
   .side-more svg { width: 14px; height: 14px; }
   .side.more .side-more { opacity: .92; pointer-events: auto; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* yalnız ekran okuyucu için */
-  .side .switch-row, .side .menu-row { display: flex; align-items: center; gap: 10px; padding: 1px 2px; color: var(--text); font-size: 12.5px; border-radius: 10px; }
+  .side .switch-row, .side .menu-row { display: flex; align-items: center; gap: 10px; padding: 2px; color: var(--text); font-size: 12.5px; border-radius: 10px; white-space: normal; line-height: 1.3; }
   .side .switch-row > span:not(.chip), .side .menu-row > span:not(.chip):not(.flags):not(.vol-val) { flex: 1; min-width: 0; }
   .side .switch-row .switch { margin-left: auto; }
   .side .menu-row input[type=range] { width: 100%; margin: 0; }
@@ -222,7 +223,7 @@
   .side .flags { margin-left: auto; }
   .side-group { margin: 8px 2px 0; color: var(--muted); font-size: 12px; font-weight: 650; }
   .side-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px 28px; align-content: start; }   /* geniş panelde iki sütun; dar panelde alt alta, satır boşluğu başlık aralığını verir */
-  .side-col { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+  .side-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .side .chip { width: 24px; height: 24px; }
   .side-col:first-child > .side-group:first-child { margin-top: 2px; }
   .side-col + .side-col > .side-group:first-child { margin-top: 2px; }   /* (.side'a container-type verilmez: açılan listelerin position:fixed konumunu karta bağlar) */
@@ -271,13 +272,7 @@
   .info { position: relative; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--faint);
     color: var(--faint); font: italic 600 11px/1 Georgia, serif; vertical-align: 1px; cursor: help; }
   .info:hover, .info:focus-visible { color: var(--text); border-color: var(--text); }
-  .info::before { content: ""; position: absolute; inset: -6px; }   /* 24 px'lik hedef alanı */
-  .info::after { content: attr(data-tip); position: absolute; z-index: 20; bottom: calc(100% + 8px); left: 50%; transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: max-content; max-width: 240px; padding: 8px 10px;
-    font: normal 400 12px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; text-align: left; white-space: normal; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
-    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility .12s; }
-  .info:hover::after, .info:focus-visible::after { opacity: 1; visibility: visible; }
-
-  /* ---------- Kaynak kullanımı ---------- */
+  .info::before { content: ""; position: absolute; inset: -6px; }   /* 24 px'lik hedef alanı; ipucu balonu liquid.js (.lg-tip) ile tek yerden çizilir */
 
   /* ---------- Alt çubuk ---------- */
   .bottom { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 10px 24px 12px; color: var(--faint); font-size: 12px; }
@@ -294,7 +289,7 @@
     .top { gap: 6px 10px; padding: 12px 20px; }
     .top-right { gap: 8px 12px; }
     .layout { padding: 0 20px; }
-    .theme { flex-basis: 132px; }
+    .theme-item { flex-basis: 132px; }
     .bottom { padding: 8px 20px 10px; }
   }
   @media (max-height: 740px) {
@@ -328,9 +323,6 @@
   html.glass .dd-list { background: linear-gradient(180deg, rgba(40, 60, 85, .72), rgba(20, 34, 52, .78)); }
   /* Düğmeler, anahtar, kaydırıcı ve kutucuklar liquid.css içinde */
   /* Açılır pencereler, ipuçları, bildirimler */
-  html.glass .info::after {
-    background: linear-gradient(180deg, rgba(48, 70, 98, .62), rgba(18, 32, 50, .72)); border-color: var(--glass-edge);
-    -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%); box-shadow: var(--glass-shine), 0 20px 50px rgba(0, 0, 0, .4); }
   html.glass .update-pop::backdrop, html.glass .gallery { background: rgba(5, 12, 22, .45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   html.glass .gal-panel { background: linear-gradient(180deg, rgba(48, 70, 98, .55), rgba(18, 32, 50, .7)); }
   html.glass .gal-x:hover, html.glass .gal-x:focus-visible { background: rgba(255, 255, 255, .14); }
@@ -351,7 +343,7 @@
 <aside class="card side" id="menu" aria-label="General settings">
     <h2 class="sr-only" data-i18n="sideTitle">General settings</h2>
     <label class="switch-row power-row" data-i18n-title="playTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.2 6.6a7.3 7.3 0 1 0 9.6 0"/></svg></span><span data-i18n="play">Play wallpaper</span><input type="checkbox" id="playSw" role="switch"><i class="switch" aria-hidden="true"></i></label>
-    <div class="side-cols"><div class="side-col">
+    <div class="side-cols"><div class="side-col sec-general">
       <h3 class="side-group" data-i18n="sideGeneral">General</h3>
       <div class="menu-row"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/></svg></span><span id="langLabel" data-i18n="language">Language</span><span class="flags" id="flags" role="group" aria-labelledby="langLabel">
         <button type="button" data-lang="tr" lang="tr" title="Türkçe" aria-label="Türkçe"><svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#e30a17" d="M0 0h30v20H0z"/><circle cx="10" cy="10" r="5" fill="#fff"/><circle cx="11.25" cy="10" r="4" fill="#e30a17"/><path fill="#fff" d="M13.9 10l4.52-1.47-2.79 3.85V7.62l2.79 3.85z"/></svg></button>
@@ -369,7 +361,7 @@
       <h3 class="side-group" data-i18n="sideDesktop">Desktop</h3>
       <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="interactTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6.2 1.8L11 19z" fill="currentColor"/></svg></span><span data-i18n="interact">Mouse interaction</span><input type="checkbox" id="interact" role="switch"><i class="switch" aria-hidden="true"></i></label>
-      <h3 class="side-group" data-i18n-title="pauseNote" title="">
+      <h3 class="side-group" data-i18n-title="pauseNote">
         <span data-i18n="sidePerf">Performance</span><span class="info" id="pauseInfo" tabindex="0" role="img" aria-label="Info">i</span></h3>
       <div class="menu-row perf-row">
         <div class="pref" id="fpsRow" data-i18n-title="fpsTitle"><span id="fpsLabel" data-i18n="fps">FPS limit</span><div class="dd" id="fpsDD" data-pref="fps"></div></div>
@@ -413,13 +405,6 @@
 <footer class="bottom">
   <span class="saved" id="saved" data-i18n="autosave">Changes are saved automatically and applied to your desktop right away</span>
 </footer>
-
-<dialog class="update-pop whatsnew-pop" id="whatsNewPop" aria-labelledby="whatsNewTitle">
-  <span class="update-symbol" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg></span>
-  <b id="whatsNewTitle" data-i18n="whatsNewTitle">Flowers updated</b><p id="whatsNewVersion"></p>
-  <ul id="whatsNewList"></ul>
-  <form method="dialog"><button class="ghost-btn update-action" id="whatsNewOk" data-i18n="gotIt" autofocus>Got it</button></form>
-</dialog>
 
 <script src="liquid.js"></script>
 <script>
@@ -514,7 +499,6 @@ function rerenderTexts() {
   if (!state.screen) return;
   renderHead(); renderThemes(); renderControls(); showAutostartWarn();
   if (!$('gallery').hidden) renderGallery();
-  if ($('whatsNewPop').open) renderWhatsNew();
 }
 $('flags').addEventListener('click', e => {
   const code = e.target.closest('[data-lang]')?.dataset.lang;
@@ -756,13 +740,6 @@ const optChip = (p, i) => { const a = OPT_CHIPS[p.key] || (isToggle(p) ? OPT_CHI
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
 
-// İpucu pencere kenarına yakınsa içeri kaydırılır (kenarda en az 8 px boşluk)
-const fitTip = e => {
-  const i = e.target.closest && e.target.closest('.info'); if (!i) return;
-  const r = i.getBoundingClientRect(), c = r.left + r.width / 2;
-  i.style.setProperty('--tip-shift', (Math.max(0, 140 - c) - Math.max(0, c + 140 - innerWidth)) + 'px');   // kutu iç boşlukla 262 px
-};
-document.addEventListener('mouseover', fitTip); document.addEventListener('focusin', fitTip);
 const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
 function paramHTML(p, vals) {
   const changed = vals[p.key] !== p.default;
@@ -931,22 +908,6 @@ function showAutostartWarn() {
   $('autostartWarn').hidden = !state.autostartWarn;
 }
 
-/* ---------- Güncelleme sonrası yenilikler ve sürüm geçmişi ---------- */
-let whatsNewData = null;
-function renderWhatsNew() {
-  const items = Array.isArray(whatsNewData) ? whatsNewData : whatsNewData && (whatsNewData[lang] || whatsNewData.en);
-  if (!Array.isArray(items) || !items.length) return;
-  $('whatsNewTitle').textContent = t('whatsNewTitle');
-  $('whatsNewVersion').textContent = t('whatsNewVersion', { version: state.version });
-  $('whatsNewList').replaceChildren(...items.map(text => { const s = String(text), big = s.startsWith('★ '); return Object.assign(document.createElement('li'), { textContent: big ? s.slice(2) : s, className: big ? 'major' : '' }); }));
-}
-function showWhatsNew(data) {
-  if (!data || typeof data !== 'object' || $('whatsNewPop').open) return;
-  whatsNewData = data; renderWhatsNew();
-  if ($('whatsNewList').children.length) $('whatsNewPop').showModal();
-}
-$('whatsNewPop').addEventListener('close', () => send({ t: 'whatsNewSeen' }));
-
 /* ---------- Canlı önizleme: iframe tüm masaüstü boyutunda çizilir, sonra küçültülür ---------- */
 const toPreview = m => { if (frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify(m), '*'); };
 function screenCss() {
@@ -995,6 +956,7 @@ addEventListener('blur', () => toPreview({ t: 'settings', v: { fps: 15 } }));
 addEventListener('focus', () => toPreview({ t: 'settings', v: { fps: 30, cap30: true } }));   // pencere boyutu ya da uyarılar değişince de yeniden hesaplanır
 addEventListener('message', e => {
   if (e.source === parent && e.data && e.data.refit) { state.fitA = null; layoutPreview(); return; }   // kabuk: Alive sekmesinden döndük, pencere oranı yeniden istensin
+  if (e.source === parent && e.data && e.data.setLang) { setLang(e.data.setLang).then(rerenderTexts); return; }
   if (e.source !== frame.contentWindow) return;
   const m = JSON.parse(e.data);
   if (m.t === 'ready') {                 // önizleme sayfası hazır: önce ayarlar, sonra simgeler
@@ -1069,7 +1031,6 @@ function onHost(m) {
       state.autostartSw = m.autostartSw || '';
       showAutostartWarn();
       showTheme();
-      showWhatsNew(m.whatsNew);
       document.documentElement.classList.add('ready');
     });
   } else if (m.t === 'screen') {                 // duvar kâğıdının ekranı değişti: önizleme yeni oranda çizilir

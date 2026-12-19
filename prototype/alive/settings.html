@@ -13,17 +13,16 @@
   - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /alive/settings.html)
   - Ana programla iletiler (JSON metni):
       gönderilen: hello / pref {key,v} (pet, name, coat, kitten, size, activity, windows, interact, quiet, monitor, show, lang, autostart)
-                  / reminders {list} (bütün liste, her değişiklikte) / whatsNewSeen / log {v} (sayfa hatası, günlüğe yazılır)
-      alınan: init {pet,pets,name,coat,coats,kitten,size,activity,windows,interact,quiet,monitors,monitor,show,lang,langEff,autostart,isolated,version,whatsNew,welcome,reminders,intervals}
+                  / reminders {list} (bütün liste, her değişiklikte) / log {v} (sayfa hatası, günlüğe yazılır)
+      alınan: init {pet,pets,name,coat,coats,kitten,size,activity,windows,interact,quiet,monitors,monitor,show,lang,langEff,autostart,isolated,version,reminders,intervals}
               / reminders {list} (balondaki cevaptan sonra; bir kezlik olan kapanmış olabilir)
               / remLeft {map} (aralıklı hatırlatmalarda id: kalan dk, -1 = kapalı)
               / monitors {monitors,monitor} (ekran takıldı / çıkarıldı)
               / show {v} (tepsiden gizlendi / gösterildi) / lang {eff} / autostart {v}
               / coat {v} (tür değişince o türde son seçilen cins)
               / petState {v} (ayar penceresi açıkken, değişince: walking, resting, sleeping, grooming, purring, playing, held, hidden)
-              (updateState ve stats iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
+              (updateState, stats ve whatsNew iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
       hatırlatma: {id, kind (water, stand, custom), on, every (dk; 0 ise belli saatte)}; aralıklı olanda isteğe bağlı left (kalan dk); custom ayrıca {text, at (gece yarısından beri dk), repeat (once, daily, weekdays)}
-      whatsNew: güncellemeden sonra {dil: [madde]} (yoksa null); welcome: ilk kurulum. Pencere kapanınca whatsNewSeen gönderilir
 -->
 <style>
   :root {
@@ -31,8 +30,8 @@
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body { display: flex; flex-direction: column;
+  html { height: 100%; }
+  body { margin: 0; min-height: 100%; display: flex; flex-direction: column;
     background: radial-gradient(55% 45% at 12% 8%, rgba(255, 140, 50, .38), transparent 62%), radial-gradient(50% 55% at 92% 25%, rgba(70, 130, 230, .42), transparent 62%),
       radial-gradient(60% 45% at 45% 100%, rgba(130, 80, 210, .34), transparent 62%), #0b1424; background-attachment: fixed;   /* camın arkasında kırılacak renkli ışık lekeleri */
     color: var(--text); min-width: 760px; font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none;
@@ -45,7 +44,7 @@
   button:focus-visible, select:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
 
   .top { flex: none; height: 72px; position: sticky; top: 0; z-index: 4; transition: background .2s; }   /* sayfa kayarsa kabuğun çubuğu içeriğin üstünde okunur kalır */
-  .top.stuck { background: linear-gradient(180deg, rgba(11, 20, 36, .88), rgba(11, 20, 36, .72)); backdrop-filter: blur(14px); }   /* kabuğun (app.html) ortak çubuğu bu boşluğun üstünde durur */
+  .top.stuck { background: linear-gradient(180deg, rgba(11, 20, 36, .88), rgba(11, 20, 36, .72)); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }   /* kabuğun (app.html) ortak çubuğu bu boşluğun üstünde durur */
   #version { user-select: text; }
 
   /* Üstte önizleme ve ayarlar (ayar kartı içeriği kadar), altta tam genişlikte cins şeridi; önizleme kalan boyu doldurur */
@@ -198,13 +197,14 @@
   .add:hover:not(:disabled) { background: rgba(255, 154, 60, .2); }
   .add:disabled { opacity: .45; cursor: not-allowed; }
   .remnote { margin-top: 5px; color: var(--faint); font-size: 11.5px; line-height: 1.4; cursor: help; }
-  .rem-pop { width: 380px; text-align: left; }
+  .update-pop.rem-pop { width: min(444px, calc(100% - 32px)); text-align: left; }
   .rem-pop label.f { display: block; margin: 14px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
   .rem-pop input[type=text] { width: 100%; height: 36px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1.5px solid var(--accent); border-radius: 10px; outline: 0; user-select: text; }
-  .rem-pop .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .rem-pop .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
   .rem-pop .row[hidden] { display: none; }
-  .rem-pop input[type=time], .rem-pop select { font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; color-scheme: dark; }
-  .rem-pop .seg { flex: 1; }
+  .rem-pop input[type=time], .rem-pop select { flex: none; font: inherit; font-size: 13.5px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; color-scheme: dark; }
+  .rem-pop .seg { flex: 1; min-width: 0; }
+  .rem-pop .seg button { white-space: nowrap; font-size: 12.5px; padding: 5px 8px; }
   .rem-pop form { justify-content: flex-end; }
   .rem-pop .btn { flex: none; padding: 8px 20px; }
 
@@ -283,11 +283,6 @@
   <div class="fur-grid" id="furGrid"></div>
 </div>
 
-<dialog class="update-pop whatsnew-pop" id="whatsNewPop" aria-labelledby="whatsNewTitle">
-  <b id="whatsNewTitle"></b><p id="whatsNewVersion"></p>
-  <ul id="whatsNewList"></ul>
-  <form method="dialog"><button class="btn primary" data-t="gotIt" autofocus></button></form>
-</dialog>
 <dialog class="update-pop rem-pop" id="remPop" aria-labelledby="remNewTitle">
   <b id="remNewTitle" data-t="remNew"></b>
   <label class="f" for="remText" data-t="remWhat"></label>
@@ -600,7 +595,7 @@ function render() {
     const k = b.dataset.k === '1';
     b.setAttribute('aria-pressed', k === state.kitten);
     b.title = t(k ? 'ageNote_kitten' : 'ageNote_adult');
-    b.querySelector('span').textContent = t(k ? 'age_kitten' : 'age_adult');
+    b.querySelector('span').textContent = k ? (texts['age_kitten_' + state.pet] ?? t('age_kitten')) : t('age_adult');
   });
   const groups = def && def.groups || {}, members = new Set(Object.values(groups).flat());
   const coats = def ? def.coats.filter(c => groups[c] || !members.has(c)) : [];   // gruptaki kürkler (Tekir) yalnız baloncukta, kartta grubun başı görünür
@@ -742,18 +737,26 @@ function showReminders() {
 const draft = { editId: null, mode: 'at', repeat: 'daily', every: 60 };
 const draftOk = () => { $('remSave').disabled = !$('remText').value.trim() || (draft.mode === 'at' && !$('remAt').value); };
 function showDraft() {
-  $('remMode').replaceChildren(...['at', 'every'].map(m => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t(m === 'at' ? 'remAt' : 'remEvery') });
+  if (!$('remMode').dataset.ready) {
+    $('remMode').dataset.ready = '1';
+    $('remMode').replaceChildren(...['at', 'every'].map(m => Object.assign(document.createElement('button'), {
+      type: 'button', onclick: () => { draft.mode = m; showDraft(); } })));
+  }
+  $('remMode').querySelectorAll(':scope > button').forEach((b, i) => {
+    const m = i === 0 ? 'at' : 'every';
+    b.textContent = t(m === 'at' ? 'remAt' : 'remEvery');
     b.setAttribute('aria-pressed', draft.mode === m);
-    b.onclick = () => { draft.mode = m; showDraft(); };
-    return b;
-  }));
-  $('remRepeat').replaceChildren(...['once', 'daily', 'weekdays'].map(v => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t('rep_' + v) });
-    b.setAttribute('aria-pressed', draft.repeat === v);
-    b.onclick = () => { draft.repeat = v; showDraft(); };
-    return b;
-  }));
+  });
+  if (!$('remRepeat').dataset.ready) {
+    $('remRepeat').dataset.ready = '1';
+    $('remRepeat').replaceChildren(...['once', 'daily', 'weekdays'].map(v => Object.assign(document.createElement('button'), {
+      type: 'button', onclick: () => { draft.repeat = v; showDraft(); } })));
+  }
+  const reps = ['once', 'daily', 'weekdays'];
+  $('remRepeat').querySelectorAll(':scope > button').forEach((b, i) => {
+    b.textContent = t('rep_' + reps[i]);
+    b.setAttribute('aria-pressed', draft.repeat === reps[i]);
+  });
   $('remAtRow').hidden = draft.mode !== 'at'; $('remEveryRow').hidden = draft.mode === 'at';
   intervalSelect($('remEvery'), draft.every);
   draftOk();
@@ -802,31 +805,15 @@ $('remPop').addEventListener('close', () => {
   if (!existing) $('ownList').scrollTop = $('ownList').scrollHeight;   // yeni eklenen görünsün
 });
 
-/* ---------- Yenilikler (güncellemeden sonra) ya da ilk kurulumda hoş geldin: ekranın ortasında ---------- */
-let news = null, welcome = false;
-function renderWhatsNew() {
-  const items = news && (news[lang] || news.en) || [];
-  $('whatsNewTitle').textContent = welcome && !items.length ? t('welcomeTitle', { name: petName() }) : t('whatsNewTitle');
-  $('whatsNewVersion').textContent = items.length ? t('whatsNewVersion', { version: state.version }) : '';
-  $('whatsNewList').replaceChildren(...(items.length ? items : [t('welcomeBody')]).map(text => Object.assign(document.createElement('li'), { textContent: text })));
-  $('whatsNewList').style.listStyle = items.length ? '' : 'none';
-  $('whatsNewList').style.paddingLeft = items.length ? '' : '0';
-}
-function showWhatsNew() {
-  if (!news && !welcome) return;
-  renderWhatsNew();
-  if (!$('whatsNewPop').open) $('whatsNewPop').showModal();
-}
-$('whatsNewPop').addEventListener('close', () => { news = null; welcome = false; send({ t: 'whatsNewSeen' }); });
+addEventListener('message', e => { if (e.source === parent && e.data && e.data.setLang) setLang(e.data.setLang); });
 function onHost(m) {
   if (m.t === 'init') {
     Object.assign(state, m);
     state.show = m.show !== false;
-    news = m.whatsNew || null; welcome = !!m.welcome;
-    Promise.all(state.pets.map(p => loadPet(p.id))).then(() => setLang(m.langEff)).then(() => { document.documentElement.classList.add('ready'); showWhatsNew();
+    Promise.all(state.pets.map(p => loadPet(p.id))).then(() => setLang(m.langEff)).then(() => { document.documentElement.classList.add('ready');
       const on = $('coats').querySelector('[aria-pressed="true"]'); if (on) $('coats').scrollLeft = on.offsetLeft - $('coats').clientWidth / 2; });   // seçili cins görünsün
   }
-  else if (m.t === 'lang') setLang(m.eff).then(() => { if ($('whatsNewPop').open) renderWhatsNew(); });
+  else if (m.t === 'lang') setLang(m.eff);
   else if (m.t === 'autostart') { state.autostart = !!m.v; render(); }
   else if (m.t === 'show') { state.show = !!m.v; render(); }
   else if (m.t === 'coat') { state.coat = m.v; render(); }
@@ -843,8 +830,7 @@ function onHost(m) {
 if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
 else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }, { id: 'blox', name: 'Claude' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
   windows: true, interact: true, quiet: true, show: true, lang: 'auto', langEff: navigator.language.startsWith('tr') ? 'tr' : 'en', autostart: true, version: '0.0.0',
-  reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }],
-  whatsNew: new URLSearchParams(location.search).has('news') ? { tr: ['Örnek yenilik'], en: ['Sample news'] } : null });   // tarayıcıda sahte veri
+  reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }] });   // tarayıcıda sahte veri
 if (!host) { const sts = ['walking', 'resting', 'grooming', 'sleeping', 'playing']; let si = 0; onHost({ t: 'petState', v: sts[0] }); setInterval(() => onHost({ t: 'petState', v: sts[++si % sts.length] }), 4000); }   // ana program yok: sahte durum
 requestAnimationFrame(tick);
 </script>

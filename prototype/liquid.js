@@ -49,17 +49,33 @@
     const li = e.target.closest('.dd-list li');
     if (li) { tick(document.querySelector('.dd-btn[aria-expanded="true"]')); return; }
   }, true);
-  // 3) Cam ipucu: yerel title balonu yerine (title okunur kalır, hover/odakta data-tip'e alınır; dokunmatikte yoktur)
+  // 3) Cam ipucu: yerel title balonu yerine (title değişince hemen data-tip'e alınır, yerel balonla çakışmaz; dokunmatikte yoktur)
   let tip = null, tipFor = null, tipTimer = 0;
   const tipHide = () => { clearTimeout(tipTimer); tipFor = null; if (tip) tip.classList.remove('on'); };
+  const stripTitle = el => {
+    if (!el || el.nodeType !== 1 || el.tagName === 'IFRAME' || !el.hasAttribute('title')) return;
+    if (el.title) el.dataset.tip = el.title; else delete el.dataset.tip;
+    el.removeAttribute('title');
+    if (el === tipFor && tip && tip.classList.contains('on')) {
+      if (el.dataset.tip) tip.textContent = el.dataset.tip; else tipHide();
+    }
+  };
+  document.querySelectorAll('[title]').forEach(stripTitle);
+  new MutationObserver(muts => {
+    for (const m of muts) {
+      if (m.type === 'attributes') stripTitle(m.target);
+      else for (const n of m.addedNodes) if (n.nodeType === 1) { stripTitle(n); n.querySelectorAll && n.querySelectorAll('[title]').forEach(stripTitle); }
+    }
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
   const tipOf = node => {
-    for (let el = node.closest && node.closest('[title], [data-tip]'); el; el = el.parentElement && el.parentElement.closest('[title], [data-tip]')) {
-      if (el.hasAttribute('title') && el.tagName !== 'IFRAME') { if (el.title) el.dataset.tip = el.title; else delete el.dataset.tip; el.removeAttribute('title'); }
+    for (let el = node && node.closest && node.closest('[title], [data-tip]'); el; el = el.parentElement && el.parentElement.closest('[title], [data-tip]')) {
+      stripTitle(el);
       if (el.dataset.tip) return el;
     }
     return null;
   };
   const tipShow = el => {
+    if (!el.dataset.tip) return;
     if (!tip) { tip = document.createElement('div'); tip.className = 'lg-tip'; tip.setAttribute('role', 'tooltip'); document.body.append(tip); }
     tip.textContent = el.dataset.tip;
     const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
@@ -70,7 +86,8 @@
   const tipArm = (el, wait) => { if (el === tipFor) return; tipHide(); tipFor = el; if (el) tipTimer = setTimeout(() => tipShow(el), wait); };
   document.addEventListener('pointerover', e => { if (e.pointerType !== 'touch') tipArm(tipOf(e.target), 420); }, true);
   document.addEventListener('focusin', e => { const el = e.target.matches && e.target.matches(':focus-visible') ? tipOf(e.target) : null; if (el) tipArm(el, 0); }, true);
-  document.addEventListener('pointerout', e => { if (tipFor && !tipFor.contains(e.relatedTarget)) tipHide(); }, true);
+  document.addEventListener('pointerout', e => { if (tipFor && (!e.relatedTarget || !tipFor.contains(e.relatedTarget))) tipHide(); }, true);
+  document.documentElement.addEventListener('pointerleave', tipHide);
   for (const ev of ['pointerdown', 'keydown', 'focusout', 'wheel']) document.addEventListener(ev, tipHide, true);
   addEventListener('scroll', tipHide, true); addEventListener('blur', tipHide);
 })();

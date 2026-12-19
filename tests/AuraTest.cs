@@ -176,21 +176,32 @@ static class AuraTest
             Check(tot[0] > 0 && tot[1] < tot[0] * 0.8, id + " zemin şeridi: kedisiz " + tot[0] + ", kedili " + tot[1]);
         }
 
-        // büyütme (düşük çözünürlüklü efektler): her piksel s x s blok olur
+        // büyütme (düşük çözünürlüklü efektler): çift doğrusal yumuşatma — merkez tam parlak, kenarlar ara tonda
         {
             var q = new AuraCanvas(8, 6);
             q.Buf[3 * 8 + 4] = unchecked((int)0xFFFFFFFF);
             var dst = new int[24 * 18];
             new AuraUpscaler().Run(q, 3, dst);
-            int white = 0;
-            foreach (int p in dst) if (p != 0) white++;
-            Check(white == 9 && dst[(3 * 3 + 1) * 24 + 4 * 3 + 1] == unchecked((int)0xFFFFFFFF), "büyütme 3x3 blok vermedi (" + white + ")");
+            int lit = 0;
+            foreach (int p in dst) if (p != 0) lit++;
+            int center = dst[(3 * 3 + 1) * 24 + 4 * 3 + 1];
+            int edge = dst[(3 * 3 + 1) * 24 + 4 * 3];
+            int ea = (edge >> 24) & 255;
+            Check(center == unchecked((int)0xFFFFFFFF) && ea > 0 && ea < 255 && lit > 9 && lit <= 25,
+                "çift doğrusal büyütme bekleneni vermedi (lit=" + lit + ", edgeA=" + ea + ")");
         }
         // tam çözünürlüklü çizim: K = 3 tamponda her efekt bir şey çizer, boyut K katıdır
         foreach (string id in AuraEffect.Ids)
         {
             var q = Frame(id, 3.7, 2, 160, 90, 0, AuraEffect.Create(id).Hi ? 3 : 1);
             Check(q.PW == 160 * q.K && q.Buf.Length == q.PW * q.PH && Painted(q) > 0, id + " K=" + q.K + " tamponu boş ya da yanlış boyutta");
+        }
+        // kuzey ışıkları üst gökyüzünde kalır (görev çubuğu üstünde yapay alt şerit yok)
+        {
+            var q = Frame("aurora", 4.3, 3, 640, 360, 0);
+            int low = 0;
+            for (int y = 260; y < 360; y++) for (int x = 0; x < 640; x++) if (((q.Buf[y * 640 + x] >> 24) & 255) > 0) low++;
+            Check(low == 0, "aurora alt şeride taşmış (" + low + " piksel)");
         }
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)

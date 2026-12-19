@@ -733,5 +733,17 @@
       "Colours for the deer and rabbit: pick a winter coat, white, black, chocolate, blue and more from each kind's card",
       "The deer is a bit bigger; Claude is a bit smaller, last in the list, with its colours on one card"
     ]
+  },
+  "0.6.1": {
+    "tr": [
+      "Tek uygulama bütünlüğü: güncelleme yenilikleri artık hangi sekmede olursan ol açılır; dil ve Windows ile başlat ayarları üst çubuktaki dişli menüsünden üç sekmede de erişilebilir",
+      "Aura efektleri daha gerçekçi: kuzey ışıkları pürüzsüz büyütmeyle yalnız üst gökyüzünde dalgalanıyor, ateş böcekleri doğal altın ışıltılı bokeh'e döndü; kar, yağmur, yaprak, kiraz çiçeği, karahindiba ve yıldız kayması yumuşatılıp derinleştirildi",
+      "Arayüz düzeltmeleri: çift ve boş ipucu balonları, kırmızı Hepsini durdur düğmesinin fare üstü rengi, hatırlatma penceresindeki taşma, kaydırma başlıkları ve Aura kartlarının cam görünümü düzeltildi; canlı her zaman Aura'nın üstünde kalır"
+    ],
+    "en": [
+      "Unified app experience: update release notes now appear whichever tab you are on, and language and Start with Windows are accessible on all three tabs from the gear button in the top bar",
+      "More realistic Aura effects: aurora now ripples smoothly in the upper sky only, fireflies glow as natural warm bokeh, and snow, rain, leaves, blossoms, dandelion seeds and shooting stars look softer and deeper",
+      "UI polish: fixed duplicate and empty tooltips, the red Stop all hover colour, reminder dialog clipping, sticky headers and Aura glass cards; the pet now always stays above Aura"
+    ]
   }
 }

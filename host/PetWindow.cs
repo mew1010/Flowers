@@ -382,9 +382,15 @@ class PetWindow : Form
         if (++topmostTick >= 60)
         {
             topmostTick = 0;
-            Native.RaiseTopmost(Handle);
-            if (bubble != null) bubble.RaiseTopmost();
+            RaiseTopmost();
         }
+    }
+
+    public void RaiseTopmost()
+    {
+        if (!Visible || IsDisposed) return;
+        Native.RaiseTopmost(Handle);
+        if (bubble != null) bubble.RaiseTopmost();
     }
 
     void Render()

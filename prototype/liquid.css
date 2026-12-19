@@ -78,10 +78,10 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 3px 8px rg
 /* kartlar ve kutucuklar */
 .card:not(.controls), .stats { background: var(--lg-fill); border: 1px solid var(--lg-rim); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
   box-shadow: var(--lg-shine), 0 12px 32px rgba(0, 0, 0, .28); }
-.theme, .coat, .pet-card { background: var(--lg-fill); border: 1px solid var(--lg-rim);
+.theme, .coat, .pet-card, .fx { background: var(--lg-fill); border: 1px solid var(--lg-rim);
   box-shadow: var(--lg-shine), var(--lg-drop); transition: transform .4s var(--lg-spring), box-shadow .2s, border-color .2s; }
-.theme:hover:not(:disabled), .coat:hover, .pet-card:hover { transform: translateY(-3px) scale(1.015); }
-.theme.on, .coat[aria-pressed="true"], .pet-card[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 65%, #fff 30%);
+.theme:hover:not(:disabled), .coat:hover, .pet-card:hover, .fx:hover { transform: translateY(-3px) scale(1.015); border-color: rgba(255, 255, 255, .42); }
+.theme.on, .coat[aria-pressed="true"], .pet-card[aria-pressed="true"], .fx[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 65%, #fff 30%);
   box-shadow: var(--lg-shine), 0 0 0 1px var(--accent), 0 8px 26px color-mix(in srgb, var(--accent) 38%, transparent); }
 .coat .thumb { background: rgba(0, 0, 0, .2); }
 .name:has(input) { border-radius: 99px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .35), 0 1px 0 rgba(255, 255, 255, .1); }
@@ -110,13 +110,13 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 3px 8px rg
 .ghost-btn.busy { background: linear-gradient(to right, color-mix(in srgb, var(--accent) 70%, #fff 10%) var(--p, 0%), rgba(255, 255, 255, .08) var(--p, 0%)); opacity: 1; }
 @keyframes lgPulse { 50% { box-shadow: var(--lg-shine), 0 0 0 5px color-mix(in srgb, var(--accent) 28%, transparent), 0 6px 22px color-mix(in srgb, var(--accent) 55%, transparent); } }
 
-/* güncelleme penceresi (kabukta) ve yenilikler penceresi (sayfalarda) */
+/* güncelleme ve yenilikler pencereleri (kabukta) */
 .update-pop { width: 340px; max-width: calc(100% - 32px); padding: 22px; text-align: center; color: var(--text); border-radius: 16px; }
 .update-pop .update-symbol { margin: 0 auto 12px; }
 .update-pop b { display: block; font-size: 15px; }
 .update-pop p { margin-top: 6px; color: var(--muted); font-size: 12px; user-select: text; }
 .update-pop form { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
-.update-symbol { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: #278b78; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+.update-symbol { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 70%, #0d2236); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
 .update-symbol svg { width: 17px; height: 17px; }
 .ghost-btn.update-action { flex: none; }
 .update-action:disabled { opacity: .65; cursor: default; }
@@ -130,7 +130,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 3px 8px rg
   border-radius: 14px; -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%); box-shadow: var(--lg-shine), 0 20px 50px rgba(0, 0, 0, .4); }
 .toast:empty { opacity: 0; }
 .whatsnew-pop { width: 400px; text-align: left; }
-.whatsnew-pop .update-symbol, .whatsnew-pop b, .whatsnew-pop #whatsNewVersion { text-align: center; }
+.whatsnew-pop .update-symbol, .whatsnew-pop b, .whatsnew-pop #whatsNewVersion, .whatsnew-pop #histVersion { text-align: center; }
 .whatsnew-pop ul { list-style: disc; margin: 14px 0 0; padding: 0 0 0 18px; max-height: 46vh; overflow: auto; font-size: 13px; line-height: 1.5; user-select: text; }   /* imler iç boşlukta: overflow kırpmasın */
 .whatsnew-pop li { margin-top: 5px; }
 .whatsnew-pop li::marker { color: var(--accent); }

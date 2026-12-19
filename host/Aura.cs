@@ -59,11 +59,13 @@ class AuraHost : IDisposable
     int logLines;
 
     readonly AuraWindow.CatProbe cat;                   // kedinin ayakları (canlı kapalıysa ya da yoksa null)
+    readonly Action onRaised;                           // Aura öne çıkınca canlıyı üstünde tutar (z-sırası titremez)
 
-    public AuraHost(Func<bool> hostHidden, Action<string> send, AuraWindow.CatProbe cat)
+    public AuraHost(Func<bool> hostHidden, Action<string> send, AuraWindow.CatProbe cat, Action onRaised)
     {
         this.hostHidden = hostHidden;
         this.cat = cat;
+        this.onRaised = onRaised;
         this.send = send;
         AuraSettings.Load();
         Apply();
@@ -84,7 +86,7 @@ class AuraHost : IDisposable
             if (win != null) { win.Close(); win.Dispose(); win = null; Log.Write("Aura kapatıldı"); }
             return;
         }
-        if (win == null) win = new AuraWindow { Cat = cat };
+        if (win == null) win = new AuraWindow { Cat = cat, Raised = onRaised };
         win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());   // açılırken tam ekran uygulama öndeyse hiç gösterilmez
         win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level);
         nextCheck = DateTime.MinValue;
@@ -179,6 +181,7 @@ sealed class AuraWindow : Form
     bool paused;
     public delegate bool CatProbe(out double x, out double y, out bool moving);
     public CatProbe Cat;
+    public Action Raised;
 
     public AuraWindow()
     {
@@ -208,7 +211,7 @@ sealed class AuraWindow : Form
         base.WndProc(ref m);
     }
 
-    // Tam ekran bir uygulama öndeyken (oyun, video): gizlenir, zamanlayıcı durur
+    // Tam ekran bir uygulama öndeyken (oyun, video): gizlenir, zamanlayıcı ve saat durur
     public bool Paused
     {
         get { return paused; }
@@ -216,8 +219,8 @@ sealed class AuraWindow : Form
         {
             if (paused == value) return;
             paused = value;
-            if (value) { timer.Stop(); if (Visible) Hide(); }
-            else if (canvas != null) { timer.Start(); Step(); }
+            if (value) { clock.Stop(); timer.Stop(); if (Visible) Hide(); }
+            else if (canvas != null) { clock.Start(); timer.Start(); Step(); }
         }
     }
 
@@ -249,7 +252,7 @@ sealed class AuraWindow : Form
         }
         SetFloor(screen);
         if (!Visible && !paused) Show();
-        if (!paused) { timer.Start(); Step(); }
+        if (!paused) { clock.Start(); timer.Start(); Step(); }
     }
 
     // Zemin görev çubuğunun üst kenarıdır (çalışma alanının altı); çubuk gizliyse ya da altta değilse ekranın dibi
@@ -293,6 +296,7 @@ sealed class AuraWindow : Form
         {
             raiseTick = 0;
             Native.RaiseTopmost(Handle);
+            if (Raised != null) Raised();
         }
     }
 
