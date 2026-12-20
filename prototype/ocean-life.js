@@ -11,7 +11,7 @@
   cv.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2';
   const ctx = cv.getContext('2d');
   let cfg = null, W = 1920, H = 1080, S = 1, lively = 2, night = 0, T = 0;
-  let sharks = [], whales = [], octopi = [], mantas = [], schools = [], jellies = [], boats = [], clouds = [], plane = null, planeWait = 40;
+  let sharks = [], whales = [], octopi = [], mantas = [], schools = [], jellies = [], boats = [], kayaks = [], clouds = [], plane = null, planeWait = 40;
   let ripples = [], ptr = { x: 0, y: 0, until: 0, lastRip: 0 };
   const depth = (x, y) => cfg.depth(x, y);
   const maxY = () => H - (cfg.taskbar || 48);
@@ -24,13 +24,13 @@
     new MutationObserver(sync).observe(art, { attributes: true, attributeFilter: ['style'] });
     sync();
   }
-  // Gece: renkleri koyulaştırır ve maviye çeker
+  // Gece: renkleri abisal gece lacivertine çeker; biyolüminesan efektler ayrıca parlak çizilir
   // absorb: suyun içindeki cisim ne kadar su rengine karışır (derinde çok); shadowK: deniz tabanına düşen gölgenin gücü (derinde yok)
   let absorb = 0, shadowK = 1;
   const col = (r, g, b, a = 1) => {
-    const k = 1 - 0.58 * night, w = cfg.water || [20, 90, 140];
+    const k = 1 - 0.76 * night, w = cfg.water || [20, 90, 140];
     if (absorb) { r = r * (1 - absorb) + w[0] * absorb; g = g * (1 - absorb) + w[1] * absorb; b = b * (1 - absorb) + w[2] * absorb; }
-    return `rgba(${Math.round(r * k * (1 - 0.1 * night))},${Math.round(g * k)},${Math.round(b * k * (1 + 0.08 * night))},${a})`;
+    return `rgba(${Math.round(r * k * (1 - 0.35 * night) + 3 * night)},${Math.round(g * k * (1 - 0.1 * night) + 10 * night)},${Math.round(b * k * (1 + 0.32 * night) + 26 * night)},${a})`;
   };
   const submerge = o => { const d = depth(o.x, o.y); absorb = clamp(0.2 + d / 1000, 0.2, 0.44); shadowK = clamp(1.15 - d / 280, 0.08, 1); };
   // Suyun kırdığı ışık: yalnız çizili canlıların üstüne (source-atop) yavaşça kayan açık ve koyu bantlar
@@ -371,31 +371,56 @@
     submerge(o);
     const sp = o.sp, flash = o.flashT > 0 ? Math.sin(o.flashT / 0.5 * Math.PI) : 0;
     ctx.globalAlpha = o.a * 0.88;
+    if (night > 0.05) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const f of o.fish) {
+        const L = f.len;
+        const g = ctx.createRadialGradient(f.x, f.y, 0.5, f.x, f.y, L * 1.45);
+        g.addColorStop(0, `rgba(90,196,255,${(0.24 * night * o.a).toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(30,96,220,${(0.11 * night * o.a).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(15,45,120,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, L * 1.45, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
     for (const f of o.fish) {        // gölge
-      ctx.fillStyle = `rgba(4,28,44,${(0.14 * shadowK).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(f.x + 4, f.y + 6, f.len * 0.55, f.len * 0.2, f.h, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(4,28,44,${(0.14 * shadowK * (1 - night * 0.7)).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(f.x + 4, f.y + 6, f.len * 0.55, f.len * 0.2, f.h, 0, TAU); ctx.fill();
     }
     for (const f of o.fish) {
       const L = f.len, c = Math.cos(f.h), s = Math.sin(f.h), wag = Math.sin(f.ph) * L * 0.18, nx = -s, ny = c;
       const tx = f.x - c * L * 0.5, ty = f.y - s * L * 0.5;
       const bright = 1 + (sp.flash ? flash * 0.5 : 0);
-      ctx.fillStyle = col(sp.tail[0] * f.tone, sp.tail[1] * f.tone, sp.tail[2] * f.tone, 0.92);       // kuyruk
+      ctx.fillStyle = night > 0.4 ? `rgba(58,145,235,${(0.68 * o.a).toFixed(3)})` : col(sp.tail[0] * f.tone, sp.tail[1] * f.tone, sp.tail[2] * f.tone, 0.92);       // kuyruk
       ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx - c * L * 0.34 + nx * (L * 0.2 + wag), ty - s * L * 0.34 + ny * (L * 0.2 + wag)); ctx.lineTo(tx - c * L * 0.34 - nx * (L * 0.2 - wag), ty - s * L * 0.34 - ny * (L * 0.2 - wag)); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = col(Math.min(255, sp.body[0] * f.tone * bright), Math.min(255, sp.body[1] * f.tone * bright), Math.min(255, sp.body[2] * f.tone * bright));   // gövde
+      ctx.fillStyle = night > 0.4 ? `rgba(98,192,255,${(0.62 * o.a).toFixed(3)})` : col(Math.min(255, sp.body[0] * f.tone * bright), Math.min(255, sp.body[1] * f.tone * bright), Math.min(255, sp.body[2] * f.tone * bright));   // gövde
       ctx.beginPath(); ctx.moveTo(f.x + c * L * 0.5, f.y + s * L * 0.5);
       ctx.quadraticCurveTo(f.x + nx * L * 0.3 + c * L * 0.1, f.y + ny * L * 0.3 + s * L * 0.1, tx + nx * wag * 0.4, ty + ny * wag * 0.4);
       ctx.quadraticCurveTo(f.x - nx * L * 0.3 + c * L * 0.1, f.y - ny * L * 0.3 + s * L * 0.1, f.x + c * L * 0.5, f.y + s * L * 0.5); ctx.fill();
-      ctx.strokeStyle = col(sp.back[0] * f.tone, sp.back[1] * f.tone, sp.back[2] * f.tone, 0.9); ctx.lineWidth = Math.max(1, L * 0.2);   // koyu sırt çizgisi
+      ctx.strokeStyle = night > 0.4 ? `rgba(175,230,255,${(0.55 * o.a).toFixed(3)})` : col(sp.back[0] * f.tone, sp.back[1] * f.tone, sp.back[2] * f.tone, 0.9); ctx.lineWidth = Math.max(1, L * 0.2);   // koyu sırt çizgisi
       ctx.beginPath(); ctx.moveTo(f.x + c * L * 0.38, f.y + s * L * 0.38); ctx.lineTo(tx + nx * wag * 0.3, ty + ny * wag * 0.3); ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
   const predators = () => sharks;                              // yalnız köpek balıkları sürüleri ürkütür (balina köpekbalığı ve vatoz zararsız)
 
-  /* ---------------- denizanası ---------------- */
+  /* ---------------- denizanası (gece biyolüminesan mavi parıltı) ---------------- */
   const JELLY = [[216, 236, 255, 0.3], [255, 198, 230, 0.3], [255, 214, 150, 0.32], [190, 255, 232, 0.28]];
   function spawnJelly() {
-    const at = spot((x, y) => { const d = depth(x, y); return d > 45 && d < 380; }); if (!at) return null;
-    return { ...at, r: rand(7, 15), ph: rand(0, 6), vx: rand(-4, 4), vy: rand(-4, 4), c: pick(JELLY), a: 0 };
+    // Bazıları mevcut bir denizanasına yakın küçük kümeler halinde doğar (gerçek denizdeki gibi)
+    let at = null;
+    if (jellies.length && Math.random() < 0.55) {
+      const ref = pick(jellies);
+      for (let i = 0; i < 16; i++) {
+        const a = rand(0, TAU), dist = rand(28, 84);
+        const x = clamp(ref.x + Math.cos(a) * dist, 30, W - 30), y = clamp(ref.y + Math.sin(a) * dist, 30, maxY() - 30);
+        const d = depth(x, y);
+        if (d > 40 && d < 420) { at = { x, y }; break; }
+      }
+    }
+    if (!at) at = spot((x, y) => { const d = depth(x, y); return d > 45 && d < 420; });
+    if (!at) return null;
+    return { ...at, r: rand(6.5, 13.5), ph: rand(0, 6), vx: rand(-3.6, 3.6), vy: rand(-3.6, 3.6), c: pick(JELLY), a: 0 };
   }
   function stepJelly(o, dt) {
     o.a = Math.min(1, o.a + dt * 0.4); o.ph += dt * 1.8;
@@ -406,25 +431,191 @@
   }
   function drawJelly(o) {
     submerge(o);
+    const pulse = 0.5 + 0.5 * Math.sin(o.ph);
     const r = o.r * (1 + 0.1 * Math.sin(o.ph)), [cr, cg, cb, ca] = o.c, mv = Math.atan2(o.vy + 0.001, o.vx + 0.001);
     ctx.globalAlpha = o.a;
     ctx.lineCap = 'round';
+    if (night > 0.05) {
+      const nk = night, gl = 0.72 + 0.28 * pulse;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      // Geniş kobalt-periwinkle dış hale
+      const hg = ctx.createRadialGradient(o.x, o.y, r * 0.15, o.x, o.y, r * 2.7);
+      hg.addColorStop(0, `rgba(147,197,253,${(0.46 * nk * gl).toFixed(3)})`);
+      hg.addColorStop(0.38, `rgba(59,130,246,${(0.28 * nk * gl).toFixed(3)})`);
+      hg.addColorStop(0.75, `rgba(29,78,216,${(0.10 * nk * gl).toFixed(3)})`);
+      hg.addColorStop(1, 'rgba(13,40,120,0)');
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(o.x, o.y, r * 2.7, 0, TAU); ctx.fill();
+      // Parlayan ince dokunaçlar
+      for (let i = 0; i < 7; i++) {
+        const off = (i - 3) * r * 0.2, bx = o.x - Math.cos(mv) * r * 0.45 - Math.sin(mv) * off, by = o.y - Math.sin(mv) * r * 0.45 + Math.cos(mv) * off;
+        ctx.strokeStyle = `rgba(110,180,255,${((0.36 - Math.abs(i - 3) * 0.04) * nk * gl).toFixed(3)})`;
+        ctx.lineWidth = i % 2 ? 0.75 : 1.15;
+        ctx.beginPath(); ctx.moveTo(bx, by);
+        for (let k = 1; k <= 6; k++) { const d = k * r * 0.44, sw = Math.sin(o.ph * 0.9 - k * 0.9 + i) * (1.5 + k * 0.55); ctx.lineTo(bx - Math.cos(mv) * d - Math.sin(mv) * sw, by - Math.sin(mv) * d + Math.cos(mv) * sw); }
+        ctx.stroke();
+      }
+      // Yarı saydam elektrik mavi kubbe + parlak radyal çekirdek
+      const bg = ctx.createRadialGradient(o.x, o.y, r * 0.05, o.x, o.y, r);
+      bg.addColorStop(0, `rgba(210,242,255,${(0.78 * nk * gl).toFixed(3)})`);
+      bg.addColorStop(0.45, `rgba(96,165,250,${(0.54 * nk * gl).toFixed(3)})`);
+      bg.addColorStop(0.85, `rgba(59,130,246,${(0.42 * nk * gl).toFixed(3)})`);
+      bg.addColorStop(1, `rgba(147,197,253,${(0.68 * nk * gl).toFixed(3)})`);
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = `rgba(186,230,253,${(0.65 * nk * gl).toFixed(3)})`; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.arc(o.x, o.y, r - 0.5, 0, TAU); ctx.stroke();
+      ctx.restore();
+      if (night > 0.85) { ctx.globalAlpha = 1; return; }
+    }
     for (let i = 0; i < 7; i++) {                         // dokunaçlar: hareketin tersine akan, dalgalı ince çizgiler
       const off = (i - 3) * r * 0.2, bx = o.x - Math.cos(mv) * r * 0.5 - Math.sin(mv) * off, by = o.y - Math.sin(mv) * r * 0.5 + Math.cos(mv) * off;
-      ctx.strokeStyle = col(cr, cg, cb, 0.26 - Math.abs(i - 3) * 0.03); ctx.lineWidth = i % 2 ? 0.8 : 1.3;
+      ctx.strokeStyle = col(cr, cg, cb, (0.26 - Math.abs(i - 3) * 0.03) * (1 - night)); ctx.lineWidth = i % 2 ? 0.8 : 1.3;
       ctx.beginPath(); ctx.moveTo(bx, by);
       for (let k = 1; k <= 6; k++) { const d = k * r * 0.42, sw = Math.sin(o.ph * 0.9 - k * 0.9 + i) * (1.5 + k * 0.5); ctx.lineTo(bx - Math.cos(mv) * d - Math.sin(mv) * sw, by - Math.sin(mv) * d + Math.cos(mv) * sw); }
       ctx.stroke();
     }
     const g = ctx.createRadialGradient(o.x, o.y, r * 0.1, o.x, o.y, r);
-    g.addColorStop(0, col(cr, cg, cb, ca * 0.45)); g.addColorStop(0.72, col(cr, cg, cb, ca)); g.addColorStop(1, col(cr, cg, cb, ca * 1.8));
-    ctx.fillStyle = `rgba(4,28,44,${(0.1 * shadowK).toFixed(3)})`; ctx.beginPath(); ctx.arc(o.x + 4, o.y + 6, r, 0, TAU); ctx.fill();
+    g.addColorStop(0, col(cr, cg, cb, ca * 0.45 * (1 - night))); g.addColorStop(0.72, col(cr, cg, cb, ca * (1 - night))); g.addColorStop(1, col(cr, cg, cb, ca * 1.8 * (1 - night)));
+    ctx.fillStyle = `rgba(4,28,44,${(0.1 * shadowK * (1 - night)).toFixed(3)})`; ctx.beginPath(); ctx.arc(o.x + 4, o.y + 6, r, 0, TAU); ctx.fill();
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, TAU); ctx.fill();
-    ctx.strokeStyle = col(cr, cg, cb, 0.25); ctx.lineWidth = 0.7;                            // kubbenin radyal kanalları
+    ctx.strokeStyle = col(cr, cg, cb, 0.25 * (1 - night)); ctx.lineWidth = 0.7;                            // kubbenin radyal kanalları
     for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * r * 0.25, o.y + Math.sin(a) * r * 0.25); ctx.lineTo(o.x + Math.cos(a) * r * 0.92, o.y + Math.sin(a) * r * 0.92); ctx.stroke(); }
-    ctx.strokeStyle = col(255, 255, 255, 0.5); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(o.x, o.y, r - 0.5, 0, TAU); ctx.stroke();
-    ctx.fillStyle = col(255, 190, 220, 0.5);
+    ctx.strokeStyle = col(255, 255, 255, 0.5 * (1 - night)); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(o.x, o.y, r - 0.5, 0, TAU); ctx.stroke();
+    ctx.fillStyle = col(255, 190, 220, 0.5 * (1 - night));
     for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.5; ctx.beginPath(); ctx.ellipse(o.x + Math.cos(a) * r * 0.3, o.y + Math.sin(a) * r * 0.3, r * 0.2, r * 0.13, a, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------------- kanolar: gündüz sarı kano, gece karanlık siluet + uzun V-biyolüminesan dümen suyu ve kıvılcımlar ---------------- */
+  function spawnKayak() {
+    const at = spot((x, y) => depth(x, y) > 75 && kayaks.every(k => Math.hypot(k.x - x, k.y - y) > 170));
+    if (!at) return null;
+    return { ...at, h: rand(0, TAU), v: rand(16, 21), ph: rand(0, TAU), look: 110, a: 0, wake: [], sparks: [], wt: 0, st: 0 };
+  }
+  function stepKayak(o, dt) {
+    o.a = Math.min(1, o.a + dt * 0.5);
+    steer(o, dt, 68, Infinity, 0.26);
+    for (const q of kayaks) {
+      if (q === o) continue;
+      const dx = o.x - q.x, dy = o.y - q.y, d = Math.hypot(dx, dy);
+      if (d > 1 && d < 120) o.h += dAng(Math.atan2(dy, dx), o.h) * (1 - d / 120) * dt * 0.8;
+    }
+    const prevPh = o.ph;
+    o.ph += dt * 2.5;
+    const surge = 1 + 0.14 * Math.abs(Math.sin(o.ph));
+    o.x += Math.cos(o.h) * o.v * surge * dt;
+    o.y += Math.sin(o.h) * o.v * surge * dt;
+    const c = Math.cos(o.h), s = Math.sin(o.h), nx = -s, ny = c;
+    // Dümen suyu düğümleri
+    if ((o.wt -= dt) <= 0) {
+      o.wt = 0.09;
+      o.wake.push({ x: o.x - c * 15, y: o.y - s * 15, nx, ny, age: 0, life: 4.8 });
+      if (o.wake.length > 64) o.wake.shift();
+    }
+    // Kürek vuruşunda ve kıçta plankton kıvılcımları
+    if ((o.st -= dt) <= 0) {
+      o.st = 0.055;
+      const side = Math.random() < 0.5 ? 1 : -1, spread = rand(0.5, 5.5) * side;
+      o.sparks.push({ x: o.x - c * rand(10, 20) + nx * spread, y: o.y - s * rand(10, 20) + ny * spread,
+        vx: -c * rand(1, 4) + nx * side * rand(2.5, 9), vy: -s * rand(1, 4) + ny * side * rand(2.5, 9),
+        r: rand(0.9, 2.2), age: 0, life: rand(1.4, 3.6), ph: rand(0, TAU) });
+      if (o.sparks.length > 96) o.sparks.shift();
+    }
+    // Kürek suya dalınca (sin geçişi) ekstra küçük kıvılcım öbeği
+    if (Math.floor(prevPh / Math.PI) !== Math.floor(o.ph / Math.PI)) {
+      const side = Math.sin(o.ph) >= 0 ? 1 : -1;
+      for (let i = 0; i < 4; i++) {
+        o.sparks.push({ x: o.x + c * rand(-2, 4) + nx * side * rand(8, 13), y: o.y + s * rand(-2, 4) + ny * side * rand(8, 13),
+          vx: -c * rand(2, 5) + nx * side * rand(3, 8), vy: -s * rand(2, 5) + ny * side * rand(3, 8),
+          r: rand(1.0, 2.1), age: 0, life: rand(1.1, 2.4), ph: rand(0, TAU) });
+      }
+    }
+    for (const w of o.wake) w.age += dt;
+    while (o.wake.length && o.wake[0].age >= o.wake[0].life) o.wake.shift();
+    for (const sp of o.sparks) { sp.age += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.vx *= 1 - Math.min(1, dt * 1.1); sp.vy *= 1 - Math.min(1, dt * 1.1); }
+    o.sparks = o.sparks.filter(sp => sp.age < sp.life);
+  }
+  function drawKayak(o) {
+    ctx.globalAlpha = o.a;
+    const c = Math.cos(o.h), s = Math.sin(o.h);
+    // Dümen suyu (gündüz ince beyaz V-izi, gece parlak elektrik-mavi biyolüminesan koni + kıvılcımlar)
+    if (night > 0.05) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const nk = night;
+      for (let i = 0; i < o.wake.length; i++) {
+        const w = o.wake[i], u = w.age / w.life, fade = (1 - u) * (1 - u);
+        const rad = 5 + u * 22;
+        const g = ctx.createRadialGradient(w.x, w.y, 0.5, w.x, w.y, rad);
+        g.addColorStop(0, `rgba(92,225,255,${(0.32 * fade * nk).toFixed(3)})`);
+        g.addColorStop(0.42, `rgba(29,111,232,${(0.20 * fade * nk).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(13,71,161,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(w.x, w.y, rad, 0, TAU); ctx.fill();
+        // V-kanat kenarları (konik dümen izi)
+        const spread = 3 + u * 15;
+        for (const sd of [-1, 1]) {
+          const ex = w.x + w.nx * sd * spread, ey = w.y + w.ny * sd * spread;
+          ctx.fillStyle = `rgba(56,189,248,${(0.18 * fade * nk).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(ex, ey, 2.2 + u * 3.8, 0, TAU); ctx.fill();
+        }
+      }
+      // Kano gövdesinin çevresindeki yakın su çalkantısı halesi
+      const bg = ctx.createRadialGradient(o.x - c * 4, o.y - s * 4, 2, o.x - c * 4, o.y - s * 4, 24);
+      bg.addColorStop(0, `rgba(92,225,255,${(0.42 * nk).toFixed(3)})`);
+      bg.addColorStop(0.5, `rgba(29,111,232,${(0.22 * nk).toFixed(3)})`);
+      bg.addColorStop(1, 'rgba(13,71,161,0)');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(o.x - c * 4, o.y - s * 4, 24, 0, TAU); ctx.fill();
+      // Plankton kıvılcımları
+      for (const sp of o.sparks) {
+        const u = sp.age / sp.life, tw = 0.6 + 0.4 * Math.sin(T * 5 + sp.ph);
+        const a = (1 - u) * (1 - u * 0.4) * tw * nk;
+        ctx.fillStyle = `rgba(186,238,255,${(0.9 * a).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, sp.r * (1 - u * 0.35), 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      for (const w of o.wake) {
+        const u = w.age / w.life, fade = (1 - u) * (1 - u);
+        const spread = 2 + u * 11;
+        ctx.fillStyle = `rgba(245,252,255,${(0.22 * fade).toFixed(3)})`;
+        for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(w.x + w.nx * sd * spread, w.y + w.ny * sd * spread, 1.4 + u * 2.2, 0, TAU); ctx.fill(); }
+      }
+    }
+    // Kano gövdesi ve kürek
+    ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.h);
+    const k = 0.92;
+    if (night < 0.8) {
+      ctx.fillStyle = `rgba(4,28,44,${(0.22 * (1 - night)).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(4, 6, 19 * k, 4.8 * k, 0, 0, TAU); ctx.fill();
+    }
+    // Gövde (mekik)
+    ctx.beginPath();
+    ctx.moveTo(19 * k, 0); ctx.quadraticCurveTo(6 * k, -5.2 * k, -19 * k, 0);
+    ctx.quadraticCurveTo(6 * k, 5.2 * k, 19 * k, 0); ctx.closePath();
+    if (night > 0.5) {
+      ctx.fillStyle = '#071326'; ctx.fill();
+      ctx.strokeStyle = `rgba(92,225,255,${(0.55 * night).toFixed(3)})`; ctx.lineWidth = 0.9; ctx.stroke();
+    } else {
+      const hg = ctx.createLinearGradient(0, -5 * k, 0, 5 * k);
+      hg.addColorStop(0, col(246, 196, 36)); hg.addColorStop(0.5, col(255, 224, 96)); hg.addColorStop(1, col(218, 152, 22));
+      ctx.fillStyle = hg; ctx.fill();
+      ctx.strokeStyle = col(180, 118, 16, 0.7); ctx.lineWidth = 0.7; ctx.stroke();
+    }
+    // Kokpit ve kürekçi
+    ctx.fillStyle = night > 0.5 ? '#030812' : col(58, 46, 40);
+    ctx.beginPath(); ctx.ellipse(-1 * k, 0, 5.4 * k, 2.5 * k, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = night > 0.5 ? '#102442' : col(238, 128, 38);
+    ctx.beginPath(); ctx.arc(-1.2 * k, 0, 2.6 * k, 0, TAU); ctx.fill();
+    ctx.fillStyle = night > 0.5 ? '#040a16' : col(44, 34, 32);
+    ctx.beginPath(); ctx.arc(0.3 * k, 0, 1.6 * k, 0, TAU); ctx.fill();
+    // Çift palalı kürek
+    const sw = Math.sin(o.ph) * 0.42;
+    ctx.rotate(sw);
+    ctx.strokeStyle = night > 0.5 ? 'rgba(120,185,240,0.45)' : col(66, 56, 60); ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(0, -13 * k); ctx.lineTo(0, 13 * k); ctx.stroke();
+    ctx.fillStyle = night > 0.5 ? 'rgba(92,225,255,0.65)' : col(224, 68, 54);
+    ctx.beginPath(); ctx.ellipse(0, -13.5 * k, 1.5 * k, 3.3 * k, 0, 0, TAU); ctx.ellipse(0, 13.5 * k, 1.5 * k, 3.3 * k, 0, 0, TAU); ctx.fill();
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
@@ -459,8 +650,11 @@
   function drawBoat(o) {
     ctx.globalAlpha = o.a;
     const c = Math.cos(o.h), s = Math.sin(o.h), L = (u, v) => ({ x: o.x + c * u - s * v, y: o.y + s * u + c * v }), sd = o.side;
-    // yürürken köpük izi
-    for (const p of o.trail) { ctx.fillStyle = `rgba(255,255,255,${(p.a * 0.26).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(p.x, p.y, 3 + (1 - p.a) * 6, 2 + (1 - p.a) * 2, o.h, 0, TAU); ctx.fill(); }
+    // yürürken köpük / gece yakamoz izi
+    for (const p of o.trail) {
+      ctx.fillStyle = night > 0.3 ? `rgba(56,189,248,${(p.a * 0.35 * night).toFixed(3)})` : `rgba(255,255,255,${(p.a * 0.26).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 3 + (1 - p.a) * 6, 2 + (1 - p.a) * 2, o.h, 0, TAU); ctx.fill();
+    }
     // olta ucu ve şamandıra konumu (tekne çerçevesinde)
     const tip = L(-4, sd * 24), idle = o.mode !== 'fish', reach = 52 + (o.bite % 1) * 14;
     const bobFar = L(-12, sd * (24 + reach)), bobNear = tip;
@@ -472,19 +666,19 @@
     else if (o.stage === 'show') { bob = { x: bobNear.x, y: bobNear.y + 7 }; fishUp = true; }
     // dalgacıklar ve şamandıranın suya vuruşu
     ctx.lineWidth = 0.8;
-    for (const r of o.ripples) { const a = 1 - r.t / r.life; ctx.strokeStyle = `rgba(240,252,255,${(0.5 * a).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(bobFar.x, bobFar.y, r.r * (0.3 + r.t / r.life), r.r * 0.8 * (0.3 + r.t / r.life), o.h, 0, TAU); ctx.stroke(); }
+    for (const r of o.ripples) { const a = 1 - r.t / r.life; ctx.strokeStyle = night > 0.3 ? `rgba(92,225,255,${(0.65 * a).toFixed(3)})` : `rgba(240,252,255,${(0.5 * a).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(bobFar.x, bobFar.y, r.r * (0.3 + r.t / r.life), r.r * 0.8 * (0.3 + r.t / r.life), o.h, 0, TAU); ctx.stroke(); }
     // gölge ve gövde
     ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.h + Math.sin(o.ph * 1.3) * 0.015);
     const k = 0.78;
     ctx.fillStyle = 'rgba(4,28,44,0.2)'; ctx.beginPath(); ctx.ellipse(4, 6, 33 * k + 6, 9 * k + 3, 0, 0, TAU); ctx.fill();
     ctx.beginPath(); ctx.moveTo(38 * k, 0); ctx.bezierCurveTo(26 * k, -10 * k, 4 * k, -11 * k, -26 * k, -10 * k); ctx.lineTo(-31 * k, -7 * k); ctx.lineTo(-31 * k, 7 * k); ctx.lineTo(-26 * k, 10 * k); ctx.bezierCurveTo(4 * k, 11 * k, 26 * k, 10 * k, 38 * k, 0); ctx.closePath();
     const g = ctx.createLinearGradient(0, -11, 0, 11); g.addColorStop(0, col(150, 104, 60)); g.addColorStop(0.5, col(194, 140, 84)); g.addColorStop(1, col(128, 86, 50)); ctx.fillStyle = g; ctx.fill();
-    ctx.strokeStyle = o.hull[0]; ctx.lineWidth = 1.8; ctx.stroke();                                           // boyalı küpeşte
-    ctx.strokeStyle = o.hull[1]; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(33 * k, 0); ctx.bezierCurveTo(22 * k, -7.5 * k, 2 * k, -8.5 * k, -24 * k, -7.5 * k); ctx.stroke();
+    ctx.strokeStyle = night > 0.5 ? col(120, 150, 190, 0.7) : o.hull[0]; ctx.lineWidth = 1.8; ctx.stroke();                                           // boyalı küpeşte
+    ctx.strokeStyle = night > 0.5 ? col(60, 110, 175, 0.7) : o.hull[1]; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(33 * k, 0); ctx.bezierCurveTo(22 * k, -7.5 * k, 2 * k, -8.5 * k, -24 * k, -7.5 * k); ctx.stroke();
     ctx.strokeStyle = 'rgba(70,40,20,0.35)'; ctx.lineWidth = 0.7; for (let x = -22; x < 26; x += 5) { ctx.beginPath(); ctx.moveTo(x * k, -8 * k); ctx.lineTo(x * k, 8 * k); ctx.stroke(); }
     ctx.fillStyle = col(240, 236, 224); ctx.fillRect(-26 * k, -6 * k * -sd - (sd > 0 ? 0 : 0) - 6 * k, 0, 0);
     ctx.fillStyle = col(218, 214, 204); ctx.fillRect(-27 * k, -6 * k, 14 * k, 12 * k);                          // kıçta küçük kamara
-    ctx.fillStyle = o.hull[1]; ctx.fillRect(-27 * k, -6 * k, 14 * k, 2.2); ctx.fillRect(-27 * k, 6 * k - 2.2, 14 * k, 2.2);
+    ctx.fillStyle = night > 0.5 ? col(60, 110, 175, 0.7) : o.hull[1]; ctx.fillRect(-27 * k, -6 * k, 14 * k, 2.2); ctx.fillRect(-27 * k, 6 * k - 2.2, 14 * k, 2.2);
     ctx.fillStyle = col(46, 118, 188); ctx.beginPath(); ctx.arc(8 * k, -sd * 3, 3.6, 0, TAU); ctx.fill();         // kova
     ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(7 * k, -sd * 4, 1.4, 0, TAU); ctx.fill();
     // balıkçı: omuzlar, baş (hasır şapka), olta tutan kol
@@ -556,9 +750,9 @@
 
   /* ---------------- sayılar ve yaşam döngüsü ---------------- */
   const PLAN = {
-    beach: { octopus: [0, 0, 1, 1], shark: [0, 0, 1, 1], whale: [0, 0, 0, 0], manta: [0, 0, 1, 1], jelly: [0, 2, 5, 8], boat: [0, 0, 1, 2], plane: [0, 0, 0, 0], cloud: [0, 1, 2, 3],
+    beach: { octopus: [0, 0, 1, 1], shark: [0, 0, 1, 1], whale: [0, 0, 0, 0], manta: [0, 0, 1, 1], jelly: [0, 3, 7, 11], boat: [0, 0, 1, 2], kayak: [0, 1, 1, 2], plane: [0, 0, 0, 0], cloud: [0, 1, 2, 3],
              schools: [[], ['sardine', 'tuna'], ['sardine', 'sardine', 'tuna', 'silver', 'sardine'], ['sardine', 'sardine', 'tuna', 'silver', 'sardine', 'tuna', 'silver', 'sardine', 'sardine']] },
-    maldives: { octopus: [0, 0, 0, 0], shark: [0, 0, 0, 0], whale: [0, 0, 0, 0], manta: [0, 1, 1, 2], jelly: [0, 1, 3, 6], boat: [0, 1, 2, 3], plane: [0, 0, 1, 1], cloud: [0, 1, 3, 4],
+    maldives: { octopus: [0, 0, 0, 0], shark: [0, 0, 0, 0], whale: [0, 0, 0, 0], manta: [0, 1, 1, 2], jelly: [0, 3, 7, 11], boat: [0, 1, 1, 2], kayak: [0, 1, 2, 3], plane: [0, 0, 1, 1], cloud: [0, 1, 3, 4],
              schools: [[], ['tang', 'anthias', 'yellow'], ['tang', 'anthias', 'yellow', 'tang', 'snapper', 'silver'], ['tang', 'anthias', 'yellow', 'tang', 'snapper', 'silver', 'anthias', 'yellow', 'tang', 'silver']] }
   };
   function syncList(list, want, spawn, step) {
@@ -569,7 +763,7 @@
     if (!cfg) return;
     const p = PLAN[cfg.theme] || PLAN.beach, L = clamp(lively, 0, 3);
     syncList(octopi, p.octopus[L], spawnOctopus); syncList(sharks, p.shark[L], spawnShark); syncList(whales, p.whale[L], spawnWhale); syncList(mantas, p.manta[L], spawnManta);
-    syncList(jellies, p.jelly[L], spawnJelly); syncList(boats, p.boat[L], spawnBoat);
+    syncList(jellies, p.jelly[L], spawnJelly); syncList(boats, p.boat[L], spawnBoat); syncList(kayaks, p.kayak[L], spawnKayak);
     const want = p.schools[L];
     while (schools.length > want.length) schools.pop();
     for (let i = schools.length; i < want.length; i++) { const s = spawnSchool(want[i]); if (s) schools.push(s); else break; }
@@ -581,14 +775,23 @@
   function health() {
     const bad = (o, lo) => depth(o.x, o.y) < lo;
     octopi = octopi.filter(o => !bad(o, 150)); sharks = sharks.filter(o => !bad(o, 130)); whales = whales.filter(o => !bad(o, 60)); mantas = mantas.filter(o => !bad(o, 120));
-    boats = boats.filter(o => !bad(o, 30)); jellies = jellies.filter(o => !bad(o, 8)); schools = schools.filter(o => !bad(o, 20));
+    boats = boats.filter(o => !bad(o, 30)); kayaks = kayaks.filter(o => !bad(o, 25)); jellies = jellies.filter(o => !bad(o, 8)); schools = schools.filter(o => !bad(o, 20));
   }
 
   function drawRipples() {
     for (const rp of ripples) {
-      ctx.strokeStyle = `rgba(235,250,255,${(rp.a * (1 - night * 0.4)).toFixed(3)})`;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, TAU); ctx.stroke();
+      if (night > 0.05) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(92,225,255,${(rp.a * 1.15 * night).toFixed(3)})`;
+        ctx.lineWidth = 2.0; ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = `rgba(29,111,232,${(rp.a * 0.65 * night).toFixed(3)})`;
+        ctx.lineWidth = 5.0; ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, TAU); ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.strokeStyle = `rgba(235,250,255,${rp.a.toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(rp.x, rp.y, rp.r, 0, TAU); ctx.stroke();
+      }
     }
   }
 
@@ -600,7 +803,7 @@
     },
     resize() { if (!cfg) return; const [w, h, scale] = cfg.size(); W = w; H = h; S = scale || 1; cv.width = Math.round(W * S); cv.height = Math.round(H * S); },
     setLively(n) { lively = n; sync(); },
-    reset() { sharks = []; octopi = []; whales = []; mantas = []; schools = []; jellies = []; boats = []; ripples = []; plane = null; sync(); },
+    reset() { sharks = []; octopi = []; whales = []; mantas = []; schools = []; jellies = []; boats = []; kayaks = []; ripples = []; plane = null; sync(); },
     pointer(x, y, clicked) {
       if (!cfg) return;
       ptr.x = x; ptr.y = y; ptr.until = T + 1.8;
@@ -616,7 +819,7 @@
         T += dt; syncT = (syncT || 0) + dt;
         if (syncT > 4) { syncT = 0; health(); sync(); }
         octopi.forEach(o => stepOctopus(o, dt)); sharks.forEach(o => stepShark(o, dt)); whales.forEach(o => stepWhale(o, dt)); mantas.forEach(o => stepManta(o, dt));
-        schools.forEach(o => stepSchool(o, dt)); jellies.forEach(o => stepJelly(o, dt)); boats.forEach(o => stepBoat(o, dt));
+        schools.forEach(o => stepSchool(o, dt)); jellies.forEach(o => stepJelly(o, dt)); boats.forEach(o => stepBoat(o, dt)); kayaks.forEach(o => stepKayak(o, dt));
         for (let i = ripples.length - 1; i >= 0; i--) {
           const rp = ripples[i]; rp.r += dt * 34; rp.a -= dt * 0.42;
           if (rp.a <= 0 || rp.r > rp.maxR) ripples.splice(i, 1);
@@ -630,12 +833,13 @@
       absorb = 0; shadowK = 1;
       drawRipples();
       drawClouds(drawOnly ? 0 : dt);
+      kayaks.forEach(drawKayak);
       boats.forEach(drawBoat);
       drawPlane();
     }
   };
   let syncT = 0;
-  window.__ol = () => ({ shark: sharks.map(o => [o.x | 0, o.y | 0]), oct: octopi.map(o => [o.x | 0, o.y | 0]), boat: boats.map(o => [o.x | 0, o.y | 0, o.stage]), land: schools.reduce((n, o) => n + o.fish.filter(f => depth(f.x, f.y) < 0).length, 0) });   // deneme için
+  window.__ol = () => ({ shark: sharks.map(o => [o.x | 0, o.y | 0]), oct: octopi.map(o => [o.x | 0, o.y | 0]), boat: boats.map(o => [o.x | 0, o.y | 0, o.stage]), kayak: kayaks.map(o => [o.x | 0, o.y | 0]), land: schools.reduce((n, o) => n + o.fish.filter(f => depth(f.x, f.y) < 0).length, 0) });   // deneme için
   // Tehdit listesi: köpek balığı ve yunus değil, yalnız köpek balıkları sürüleri ürkütür (balina köpekbalığı zararsız)
   window.OceanLife = api;
 })();

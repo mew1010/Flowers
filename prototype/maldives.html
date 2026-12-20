@@ -208,9 +208,25 @@ float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.
 vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
 float fieldS(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
 vec3 nightShade(vec3 c) {
-  vec3 n = c * 0.46;
-  n = mix(vec3(dot(n, vec3(0.213, 0.715, 0.072))), n, 0.82) * vec3(0.95, 1.0, 1.07);
+  float lum = dot(c, vec3(0.213, 0.715, 0.072));
+  vec3 n = vec3(0.014, 0.028, 0.062) + c * vec3(0.055, 0.095, 0.185) + vec3(0.008, 0.018, 0.045) * lum;
   return mix(c, n, uNight);
+}
+vec3 nightColor(vec3 c, float s) {
+  float lum = dot(c, vec3(0.213, 0.715, 0.072));
+  vec3 land = mix(vec3(0.022, 0.048, 0.105), vec3(0.048, 0.088, 0.178), clamp(lum * 0.95, 0.0, 1.0));
+  float shallowK = 1.0 - ss(8.0, 270.0, s);
+  vec3 sea = mix(vec3(0.008, 0.028, 0.088), vec3(0.036, 0.128, 0.305), shallowK);
+  sea *= 0.80 + 0.34 * lum;
+  vec3 n = mix(land, sea, ss(-4.0, 10.0, s));
+  return mix(c, n, uNight);
+}
+vec3 applyBio(vec3 base, float halo, float core) {
+  float h = clamp(halo, 0.0, 1.0), g = clamp(core, 0.0, 1.0);
+  vec3 bio = vec3(0.03, 0.18, 0.60) * h * 0.85
+           + vec3(0.09, 0.44, 0.94) * ss(0.10, 0.78, max(h * 0.72, g * 0.88)) * 0.78
+           + vec3(0.42, 0.89, 1.00) * pow(g, 1.7) * 0.84;
+  return 1.0 - (1.0 - base) * (1.0 - clamp(bio * uNight, 0.0, 0.96));
 }
 
 vec3 seaRamp(float v) {
@@ -329,7 +345,7 @@ void main() {
   }
 
   vec3 col;
-  float glow = 0.0, nk = step(0.001, uNight);
+  float glow = 0.0, haloG = 0.0, nk = step(0.001, uNight);
   if (s > 2.0) {
     // ---------- Deniz ----------
     float depth = pow(clamp(max(s - uShoal * 0.45, 0.0) / (uShallow * 1.3), 0.0, 1.0), 0.62);
@@ -397,7 +413,9 @@ void main() {
       float body = (length((d - vec2(1.0, 0.0)) / vec2(3.2, 1.3)) - 1.0) * 1.3;
       float tail = max(abs(d.y) - (-d.x - 1.6) * 0.55, max(-d.x - 4.4, d.x + 1.6));
       float fm = ss(0.6, -0.6, min(body, tail));
-      col = mix(col, col * vec3(0.20, 0.34, 0.42), fm * 0.8 * ss(35.0, 65.0, s));
+      float fuS = fm * ss(35.0, 65.0, s);
+      col = mix(col, col * vec3(0.20, 0.34, 0.42), fuS * 0.8);
+      if (nk > 0.0) { haloG = max(haloG, fuS * 0.48); glow = max(glow, fuS * 0.24); }
     }
 
     // Kaplumbağalar: su altında yüzer, gölgeleri dibe düşer
@@ -450,12 +468,15 @@ void main() {
     crest *= mix(0.3, 1.0, ss(0.28, 0.66, N(p + vec2(t * 3.0, t), 110.0).r));     // dalga çizgisi kesik kesik, düzgün bir beyaz şerit değil
     float foam = max(crest, step(g2, max(spray, crestSpray)) * 0.7);   // serpinti kısılır, koyu zeminde göz almaz
     col = mix(col, FOAM, foam);
-    if (nk > 0.0) {                                                              // yakamoz: dalga çizgisi, çevresindeki hale ve göz kırpan noktalar
-      float tw = hash2(floor(p / 3.2) + 91.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
-      float halo = (1.0 - ss(cw, 11.0 * cw, dpx)) * vis;
-      float near = max(max(halo, exp(-fr * lam / (24.0 * wv)) * vis), exp(-dd / (22.0 * wv)) * energy * (0.35 + burst));
-      float patchy = 0.35 + 0.65 * ss(0.3, 0.62, N(p + vec2(t * 4.0, 0.0), 240.0).g);
-      glow = max(glow, max(max(crest * 1.4, spray * 2.0), max(halo * 0.7, step(0.8, tw) * blink * near * 1.8)) * patchy);
+    if (nk > 0.0) {                                                              // Blue Tears: jilet gibi cyan-beyaz kırılma çizgisi + geniş kobalt hale + ikincil dalga şeridi
+      float tw = hash2(floor(p / 2.2) + 91.0), blink = 0.5 + 0.5 * sin(t * (2.2 + 3.4 * tw) + tw * 90.0);
+      float patchy = 0.45 + 0.55 * ss(0.25, 0.65, N(p + vec2(t * 3.5, 0.0), 260.0).g);
+      float wideHalo = (1.0 - ss(cw * 0.8, 15.0 * cw, dpx)) * vis;
+      float shoreBand = exp(-dd / (24.0 * wv)) * energy * (0.45 + 0.45 * burst);
+      float outerBand = exp(-abs(dd - lam * 0.46) / (9.0 * wv)) * energy * (0.28 + 0.28 * sin(u * 6.2832));
+      float near = max(max(wideHalo, exp(-fr * lam / (24.0 * wv)) * vis), shoreBand);
+      haloG = max(haloG, max(wideHalo * 0.78, max(shoreBand * 0.72, outerBand * 0.42)) * patchy);
+      glow = max(glow, max(max(crest * 1.15, spray * 1.3), max(exp(-dd / (2.8 * wv)) * energy * (0.45 + 0.4 * burst), step(0.89, tw) * blink * near * 0.95)) * patchy);
     }
   } else {
     // ---------- Kumsal (kuru kum + su kenarında hep ıslak dar şerit) ----------
@@ -533,10 +554,11 @@ void main() {
       float bubbles = (1.0 - ss(0.04, 0.16, wl.y - wl.x)) * exp(-max(d, 0.0) / (13.0 * wv)) * cov * edgeK * onSand;   // cephenin ardındaki ağ biçimli köpük
       col = mix(col, FOAM, max(max(lineE * 0.95, step(g1, sprayE) * 0.7), bubbles * 0.6));
       if (nk > 0.0) {
-        float tw = hash2(floor(p / 3.2) + 17.0 + float(j) * 31.0), blink = 0.5 + 0.5 * sin(t * (2.0 + 3.0 * tw) + tw * 90.0);
-        float wash = exp(-max(d, 0.0) / (16.0 * wv)) * cov * edgeK * onSand;
-        float dots = step(0.82, tw) * blink * wash;
-        glow = max(glow, max(max(lineE * 1.3, bubbles), max(wash * 0.45, dots * 1.8)));
+        float tw = hash2(floor(p / 2.2) + 17.0 + float(j) * 31.0), blink = 0.5 + 0.5 * sin(t * (2.2 + 3.4 * tw) + tw * 90.0);
+        float wash = exp(-max(d, 0.0) / (18.0 * wv)) * cov * edgeK * onSand;
+        float dots = step(0.89, tw) * blink * wash;
+        haloG = max(haloG, max(wash * 0.78, (1.0 - ss(1.0 * wv, 9.0 * wv, abs(d - 0.9 * wv))) * edgeK * onSand * 0.72));
+        glow = max(glow, max(max(lineE * 1.15, bubbles * 0.65), dots * 0.95));
       }
     }
   }
@@ -576,7 +598,7 @@ void main() {
     kc = mix(kc, vec3(0.90, 0.28, 0.22), bl);
     col = kc;
   }
-  col = mix(nightShade(col), vec3(0.30, 0.92, 0.98), clamp(glow, 0.0, 1.0) * 0.85 * uNight);
+  col = applyBio(nightColor(col, s), haloG, glow);
 
   // ---------- Deniz kuşları: beyaz gövdeli, açık gri kanatlı, kanat ucu siyah martılar; yüksekten uçar, gölgeleri uzağa düşer ----------
   for (int i = 0; i < 8; i++) {

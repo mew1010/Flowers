@@ -787,5 +787,16 @@
       "Google Sign-In & cloud sync: Flowers, Alive and Aura preferences sync automatically across your devices",
       "Cleaner interface: Removed extra descriptions and helper notes, and made Aura effect tiles more compact"
     ]
+  },
+  "0.6.6": {
+    "major": true,
+    "tr": [
+      "Yeni tema — Sıvı Cam: Masaüstü simgelerini gerçek optik kırılma, bulanıklık ve parlak kenar yansımalı cam panellerde toplar",
+      "Maldivler ve Sahil gece modu: Abisal gece denizi, biyolüminesan \"Blue Tears\" kıyı ışığı, parlayan kano izleri ve denizanaları geldi"
+    ],
+    "en": [
+      "New theme — Liquid Glass: Groups desktop icons in refractive glass panels with live blur, lensing, opacity, radius and padding",
+      "Maldives & Beach night mode: Deep abyssal sea, bioluminescent \"Blue Tears\" surf, glowing kayak wakes and luminous jellyfish"
+    ]
   }
 }

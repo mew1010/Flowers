@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Liquid Glass</title>
+<!--
+  Sıvı Cam (Liquid Glass) teması: WebGL2 çok geçişli optik kırılma ve gerçek Gaussian bulanıklık gölgelendiricisi
+  - Masaüstü simgelerini yakınlıklarına göre otomatik yuvarlatılmış cam panellerde (squircle / rounded-rect) gruplar
+  - Pass 1 & 2: Seçili yüksek çözünürlüklü manzarayı gerçek 2-geçişli ayrılabilir (separable) Gaussian bulanıklıkla FBO'ya işler (Blur %0'da tamamen keskin)
+  - Pass 3: 3B bombeli cam kenar menisküsü, Snell kırılması + ince kromatik dispersiyon, Açık/Koyu/Şeffaf cam stili,
+            yönlü gümüş-beyaz specular kenar parlaması ve yumuşak Z-derinlik gölgesi
+-->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2633; }
+  body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 10px;
+    background: rgba(255,255,255,.90); box-shadow: 0 4px 10px rgba(8,14,24,.35); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 9px; border-radius: 5px; background: rgba(255,255,255,.78); }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
+<div id="nogl">This browser does not support WebGL2.</div>
+
+<script>
+'use strict';
+
+const TASKBAR = 48;
+const MAX_BOXES = 16;
+const QS = new URLSearchParams(location.search);
+const PREVIEW = QS.has('preview');
+const PREVIEW_SCALE = Math.min(0.6, Math.max(0.1, +QS.get('ps') || 0.45));
+
+// Varsayılanlar themes.json'daki liquidglass kaydıyla birebir uyuşmalı
+const P = {
+  style: 0,      // 0: Açık (Light), 1: Koyu (Dark), 2: Şeffaf (Clear)
+  backdrop: 0,   // 0: Sonbahar Alpleri, 1: Alacakaranlık Kıyısı, 2: Kış Zirveleri
+  time: 1,       // 0: Otomatik, 1: Gündüz, 2: Akşam, 3: Gece
+  blur: 0.18,    // 0..1 (18%)
+  refract: 0.50, // 0..1 (50%)
+  opacity: 0.20, // 0..0.8 (20%)
+  radius: 36,    // 8..48 px
+  padding: 18,   // 6..30 px
+  fps: 30,
+  cap30: true,
+  res: 100,
+  interact: true
+};
+const DEFAULTS = Object.assign({}, P);
+const BACKDROPS = ['assets/lg-alps.webp', 'assets/lg-coast.webp', 'assets/lg-peaks.webp'];
+
+/* ======================================================================
+   WebGL2 kurulumu: 2-geçişli Separable Gaussian Blur + Liquid Glass optiği
+   ====================================================================== */
+const cv = document.getElementById('art');
+const gl = cv.getContext('webgl2', { antialias: false, powerPreference: 'low-power' });
+if (!gl) document.getElementById('nogl').style.display = 'grid';
+
+const VS = `#version 300 es
+out vec2 vUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+// Arka plan fotoğrafını aspect-ratio koruyarak (object-fit: cover) ekran dokusuna çizer
+const COVER_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uImg;
+uniform vec2 uImgSize, uOutSize;
+in vec2 vUv;
+out vec4 o;
+void main() {
+  float outAsp = uOutSize.x / max(uOutSize.y, 1.0);
+  float imgAsp = uImgSize.x / max(uImgSize.y, 1.0);
+  vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+  if (outAsp > imgAsp) {
+    float sc = imgAsp / outAsp;
+    uv.y = (uv.y - 0.5) * sc + 0.5;
+  } else {
+    float sc = outAsp / imgAsp;
+    uv.x = (uv.x - 0.5) * sc + 0.5;
+  }
+  o = texture(uImg, clamp(uv, 0.001, 0.999));
+}`;
+
+// Ayrılabilir (separable) 13-tap Gaussian bulanıklık geçişi
+const BLUR_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uDir;      // (stepX / W, 0) veya (0, stepY / H)
+in vec2 vUv;
+out vec4 o;
+void main() {
+  const float w[7] = float[7](0.19648255, 0.17466632, 0.12170275, 0.06646033, 0.02849588, 0.00958384, 0.00253000);
+  vec3 acc = texture(uSrc, vUv).rgb * w[0];
+  float wsum = w[0];
+  for (int i = 1; i < 7; i++) {
+    vec2 off = uDir * float(i);
+    acc += (texture(uSrc, clamp(vUv + off, 0.001, 0.999)).rgb + texture(uSrc, clamp(vUv - off, 0.001, 0.999)).rgb) * w[i];
+    wsum += 2.0 * w[i];
+  }
+  o = vec4(acc / wsum, 1.0);
+}`;
+
+// Ana Sıvı Cam (Liquid Glass) gölgelendiricisi:
+// - Süperelips / yumuşak yuvarlatılmış kutu SDF'i
+// - Gerçek dışbükey cam kenar menisküsü + Snell kırılması + ince kromatik dispersiyon
+// - Açık (Light) / Koyu (Dark) / Şeffaf (Clear) cam malzemesi + yönlü specular kenar parlaması + Z gölgesi
+const GLASS_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uSharp, uBlur;
+uniform vec2 uRes, uPtr;
+uniform float uScale, uTime, uBlurAmt, uRefract, uOpacity, uRadius, uStyle, uPtrOn;
+uniform int uBoxN;
+uniform vec4 uBoxes[${MAX_BOXES}];   // xy = merkez (CSS px), zw = yarı-en, yarı-boy (CSS px)
+out vec4 o;
+
+// Apple Liquid Glass tarzı yumuşak köşeli (squircle-blended) kutu SDF'i
+float sdGlassBox(vec2 p, vec2 b, float r) {
+  float rad = min(r, min(b.x, b.y) * 0.96);
+  vec2 q = abs(p) - b + vec2(rad);
+  vec2 m = max(q, 0.0);
+  // k = 2.45: standart daire köşeden daha akıcı, optik cam panellerine özgü sürekli eğrilik
+  float k = 2.45;
+  float corner = pow(pow(m.x, k) + pow(m.y, k), 1.0 / k);
+  return min(max(q.x, q.y), 0.0) + corner - rad;
+}
+
+vec2 boxGrad(vec2 p, vec2 b, float r) {
+  const float e = 0.75;
+  vec2 g = vec2(
+    sdGlassBox(p + vec2(e, 0.0), b, r) - sdGlassBox(p - vec2(e, 0.0), b, r),
+    sdGlassBox(p + vec2(0.0, e), b, r) - sdGlassBox(p - vec2(0.0, e), b, r)
+  );
+  float len = length(g);
+  return len > 1e-4 ? g / len : vec2(0.0, -1.0);
+}
+
+vec3 sampleBg(vec2 px, float blurMix) {
+  vec2 uv = clamp(vec2(px.x / uRes.x, 1.0 - px.y / uRes.y), 0.001, 0.999);
+  vec3 s = texture(uSharp, uv).rgb;
+  if (blurMix <= 0.002) return s;
+  vec3 b = texture(uBlur, uv).rgb;
+  return mix(s, b, blurMix);
+}
+
+vec3 adjustSat(vec3 c, float sat) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  return mix(vec3(l), c, sat);
+}
+
+void main() {
+  // CSS piksel koordinatı (üst-sol 0,0)
+  vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
+  vec3 col = sampleBg(p, 0.0);
+
+  // Önce tüm cam kutuların yumuşak Z-derinlik gölgeleri
+  float shAcc = 0.0;
+  for (int i = 0; i < ${MAX_BOXES}; i++) {
+    if (i >= uBoxN) break;
+    vec4 bx = uBoxes[i];
+    float dSelf = sdGlassBox(p - bx.xy, bx.zw, uRadius);
+    if (dSelf > 0.0) {
+      float dSh = sdGlassBox(p - (bx.xy + vec2(0.0, 9.0)), bx.zw + vec2(2.0), uRadius + 2.0);
+      float dropSh = exp(-max(dSh, 0.0) / 18.0) * 0.34;
+      float contactSh = exp(-dSelf / 4.5) * 0.16;
+      shAcc = max(shAcc, dropSh + contactSh);
+    }
+  }
+  col *= (1.0 - shAcc * (uStyle > 1.5 ? 0.65 : 1.0));
+
+  // Cam panellerini çiz
+  for (int i = 0; i < ${MAX_BOXES}; i++) {
+    if (i >= uBoxN) break;
+    vec4 bx = uBoxes[i];
+    vec2 lp = p - bx.xy;
+    float d = sdGlassBox(lp, bx.zw, uRadius);
+    if (d > 2.0) continue;
+
+    float aa = smoothstep(1.1, -0.9, d);
+    float distIn = max(-d, 0.0);
+    vec2 n2 = boxGrad(lp, bx.zw, uRadius);      // dışa bakan 2B normal
+
+    // ---- 3B bombeli cam kenar menisküsü ve Snell kırılması ----
+    float minHalf = min(bx.z, bx.w);
+    float bevelW = min(minHalf * 0.84, mix(10.0, 38.0, uRefract));
+    float u = clamp(distIn / max(bevelW, 1.0), 0.0, 1.0);
+    // Dış kenarda pürüzsüz dışbükey kubbe eğimi (aşırı yatay çekme yapmadan kalın cam merceği bükümü)
+    float edgeCurve = pow(1.0 - u, 2.55);
+    vec2 normPos = lp / max(bx.zw, vec2(1.0));
+    float lensShift = uRefract * 3.0;
+    float refractPx = uRefract * (7.0 + 25.0 * uRefract) * edgeCurve;
+
+    // Optik kırılma: kenarda arkadaki kayalar ve ağaçlar mercek gibi yumuşakça bükülür
+    vec2 disp = -n2 * refractPx - normPos * lensShift * (1.0 - edgeCurve);
+    // İnce kromatik dispersiyon (yalnız kenar kavisinde doğal optik cam hissi)
+    float dispScale = 0.045 * uRefract * edgeCurve;
+    float blurK = clamp(uBlurAmt * 1.15, 0.0, 1.0);
+    float localBlur = blurK * mix(0.62, 1.0, smoothstep(0.0, 0.55, u));
+
+    float rCh = sampleBg(p + disp * (1.0 - dispScale), localBlur).r;
+    float gCh = sampleBg(p + disp, localBlur).g;
+    float bCh = sampleBg(p + disp * (1.0 + dispScale), localBlur).b;
+    vec3 refr = vec3(rCh, gCh, bCh);
+
+    // ---- Cam malzemesi: Açık (0), Koyu (1), Şeffaf (2) ----
+    float topGrad = clamp(0.5 - lp.y / max(bx.w * 2.0, 1.0), 0.0, 1.0);
+    vec3 glass = refr;
+    if (uStyle < 0.5) {
+      // Light (Açık — referans varsayılanı): canlı kırılmış arka plan + sütlü gümüş cam perdesi
+      glass = adjustSat(glass, 1.14);
+      glass = mix(glass, vec3(0.95, 0.97, 1.00), uOpacity);
+      glass += vec3(0.94, 0.97, 1.00) * (0.045 * topGrad + 0.055 * edgeCurve * (0.4 + 0.6 * uOpacity));
+    } else if (uStyle < 1.5) {
+      // Dark (Koyu): derin füme cam, parlak duvar kâğıtlarında yüksek okunurluk
+      glass = adjustSat(glass, 1.08);
+      glass = mix(glass, vec3(0.05, 0.08, 0.13), clamp(uOpacity * 1.25 + 0.16, 0.0, 0.86));
+      glass += vec3(0.75, 0.86, 1.00) * (0.03 * topGrad + 0.05 * edgeCurve);
+    } else {
+      // Clear (Şeffaf): berrak optik kristal cam, neredeyse renksiz
+      glass = adjustSat(glass, 1.12);
+      glass = mix(glass, vec3(0.96, 0.98, 1.00), uOpacity * 0.22);
+      glass += vec3(0.92, 0.96, 1.00) * (0.03 * topGrad + 0.04 * edgeCurve);
+    }
+
+    // ---- İç cam parlaklığı (inner bevel Fresnel) ----
+    float innerSheen = exp(-distIn / 6.0) * (0.10 + 0.12 * uRefract);
+    float lightDir1 = clamp(dot(-n2, normalize(vec2(0.45, 0.89))), 0.0, 1.0);    // üst-sol dış ışık
+    float lightDir2 = clamp(dot(-n2, normalize(vec2(-0.45, -0.89))), 0.0, 1.0);  // alt-sağ iç yansıma
+    float fresnelDir = 0.26 + 0.74 * pow(lightDir1, 1.4) + 0.52 * pow(lightDir2, 1.8);
+    glass += vec3(0.92, 0.96, 1.00) * innerSheen * fresnelDir * (uStyle > 0.5 && uStyle < 1.5 ? 0.65 : 1.0);
+
+    // ---- İmleç üzerinde yumuşak cam ışık yansıması ----
+    if (uPtrOn > 0.01) {
+      float pd = length(p - uPtr);
+      float glint = exp(-(pd * pd) / (130.0 * 130.0)) * 0.11 * uPtrOn;
+      glass += vec3(0.95, 0.98, 1.00) * glint;
+    }
+
+    // ---- Jilet gibi ~1 px parlak gümüş-beyaz specular kenar çizgisi ----
+    float rimLine = exp(-pow((d + 0.65) / 0.95, 2.0));
+    float rimStrength = (0.34 + 0.62 * clamp(pow(lightDir1, 1.25) + 0.68 * pow(lightDir2, 1.6), 0.0, 1.15));
+    rimStrength *= (uStyle > 0.5 && uStyle < 1.5 ? 0.72 : 0.95);
+    vec3 rimCol = mix(vec3(0.84, 0.90, 0.97), vec3(1.00, 1.00, 1.00), clamp(lightDir1 + lightDir2 * 0.6, 0.0, 1.0));
+    glass = mix(glass, rimCol, clamp(rimLine * rimStrength, 0.0, 0.92));
+
+    // Çok ince koyu dış mikro-kontur (açık zeminde cam kenarını ayırır)
+    float outerEdge = exp(-pow((d - 0.8) / 0.85, 2.0)) * 0.18;
+    col = mix(col, col * (1.0 - outerEdge), step(0.0, d));
+    col = mix(col, glass, aa);
+  }
+
+  o = vec4(col, 1.0);
+}`;
+
+function makeProgram(fs) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+
+const PR_COVER = gl ? makeProgram(COVER_FS) : null;
+const PR_BLUR = gl ? makeProgram(BLUR_FS) : null;
+const PR_GLASS = gl ? makeProgram(GLASS_FS) : null;
+if (gl) gl.bindVertexArray(gl.createVertexArray());
+
+function makeTex(w, h) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function makeFbo(tex) {
+  const f = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return f;
+}
+
+// Arka plan görselleri (tembel yükleme, önbellekli)
+const imgCache = {};
+let activeImg = null, imgTex = null;
+let sharpTex = null, sharpFbo = null, blurTexA = null, blurFboA = null, blurTexB = null, blurFboB = null;
+let fboW = 0, fboH = 0, blurW = 0, blurH = 0;
+let bgDirty = true, blurDirty = true, needDraw = true;
+
+function loadBackdrop(idx) {
+  const i = Math.max(0, Math.min(BACKDROPS.length - 1, idx | 0));
+  const url = BACKDROPS[i];
+  const cached = imgCache[url];
+  if (cached && cached.ready) {
+    activeImg = cached.img;
+    uploadBackdrop();
+    return;
+  }
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    imgCache[url] = { img, ready: true };
+    if ((P.backdrop | 0) === i) { activeImg = img; uploadBackdrop(); }
+  };
+  img.src = url;
+}
+function uploadBackdrop() {
+  if (!gl || !activeImg) return;
+  if (!imgTex) {
+    imgTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, imgTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  gl.bindTexture(gl.TEXTURE_2D, imgTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, activeImg);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  bgDirty = true; blurDirty = true; needDraw = true;
+  loop.poke();
+}
+
+function allocFbos(w, h) {
+  if (!gl || (w === fboW && h === fboH)) return;
+  fboW = w; fboH = h;
+  blurW = Math.max(64, Math.round(w * 0.5));
+  blurH = Math.max(64, Math.round(h * 0.5));
+  for (const t of [sharpTex, blurTexA, blurTexB]) if (t) gl.deleteTexture(t);
+  for (const f of [sharpFbo, blurFboA, blurFboB]) if (f) gl.deleteFramebuffer(f);
+  sharpTex = makeTex(fboW, fboH); sharpFbo = makeFbo(sharpTex);
+  blurTexA = makeTex(blurW, blurH); blurFboA = makeFbo(blurTexA);
+  blurTexB = makeTex(blurW, blurH); blurFboB = makeFbo(blurTexB);
+  bgDirty = true; blurDirty = true; needDraw = true;
+}
+
+function rebuildBackdropAndBlur() {
+  if (!gl || !imgTex || !activeImg || !sharpFbo) return;
+  if (bgDirty) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sharpFbo);
+    gl.viewport(0, 0, fboW, fboH);
+    gl.useProgram(PR_COVER.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, imgTex);
+    gl.uniform1i(PR_COVER.U.uImg, 0);
+    gl.uniform2f(PR_COVER.U.uImgSize, activeImg.naturalWidth || 16, activeImg.naturalHeight || 9);
+    gl.uniform2f(PR_COVER.U.uOutSize, fboW, fboH);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    bgDirty = false;
+    blurDirty = true;
+  }
+  if (blurDirty) {
+    // 2 tur ping-pong separable Gaussian blur: hem küçük hem büyük Blur % değerlerinde pürüzsüz, izsiz bulanıklık
+    const b = Math.max(0, Math.min(1, P.blur));
+    const stepBase = (0.35 + b * 4.4) * (blurW / 960);
+    gl.useProgram(PR_BLUR.p);
+    gl.viewport(0, 0, blurW, blurH);
+    const passes = b > 0.28 ? 2 : 1;
+    for (let pass = 0; pass < passes; pass++) {
+      const mul = pass === 0 ? 1.0 : 1.75;
+      // Yatay -> blurFboA
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blurFboA);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pass === 0 ? sharpTex : blurTexB);
+      gl.uniform1i(PR_BLUR.U.uSrc, 0);
+      gl.uniform2f(PR_BLUR.U.uDir, (stepBase * mul) / blurW, 0.0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Dikey -> blurFboB
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blurFboB);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, blurTexA);
+      gl.uniform1i(PR_BLUR.U.uSrc, 0);
+      gl.uniform2f(PR_BLUR.U.uDir, 0.0, (stepBase * mul) / blurH);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    blurDirty = false;
+  }
+}
+
+/* ======================================================================
+   Masaüstü simgelerini akıllı cam panellere (clusters) gruplama
+   ====================================================================== */
+let W = innerWidth, H = innerHeight;
+let icons = [], iconsVisible = true;
+let targetBoxes = [], curBoxes = [];   // [{cx, cy, hx, hy}]
+const boxBuf = new Float32Array(MAX_BOXES * 4);
+
+function defaultShowcaseIcons() {
+  // Önizlemede veya hiç simge gelmemişken referanstaki gibi 3 şık cam grup oluşturur
+  const cw = 78, ch = 96;
+  const rx = Math.max(360, W - 4 * cw - 64);
+  const list = [];
+  const put = (x, y) => list.push({ x, y, w: cw - 4, h: ch - 6 });
+  // Sol sütunlar
+  for (let c = 0; c < 2; c++) for (let r = 0; r < 4; r++) put(24 + c * cw, 22 + r * ch);
+  // Sağ üst küçük grup (2 simge)
+  put(rx + cw, 28); put(rx + 2 * cw, 28);
+  // Sağ orta yatay dock (4 simge)
+  for (let c = 0; c < 4; c++) put(rx + c * cw, 240);
+  // Sağ alt büyük dosya grubu (3x3)
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) put(rx + c * cw, 430 + r * ch);
+  return list;
+}
+
+function clusterIcons(list) {
+  if (!iconsVisible || !list.length) return [];
+  const n = list.length;
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = i => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const unite = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+
+  // Ortalama simge boyutuna göre komşuluk eşiği: yan yana veya alt alta duran simgeler tek cam kutuda toplanır
+  let avgW = 0, avgH = 0;
+  for (const ic of list) { avgW += ic.w; avgH += ic.h; }
+  avgW = Math.max(48, avgW / n); avgH = Math.max(56, avgH / n);
+  const gapX = avgW * 0.72, gapY = avgH * 0.58;
+
+  for (let i = 0; i < n; i++) {
+    const a = list[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = list[j];
+      const dx = Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w), 0);
+      const dy = Math.max(a.y - (b.y + b.h), b.y - (a.y + a.h), 0);
+      if (dx <= gapX && dy <= gapY) unite(i, j);
+    }
+  }
+  const groups = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = find(i), ic = list[i];
+    let g = groups.get(r);
+    if (!g) { g = { x0: ic.x, y0: ic.y, x1: ic.x + ic.w, y1: ic.y + ic.h, count: 0 }; groups.set(r, g); }
+    else { g.x0 = Math.min(g.x0, ic.x); g.y0 = Math.min(g.y0, ic.y); g.x1 = Math.max(g.x1, ic.x + ic.w); g.y1 = Math.max(g.y1, ic.y + ic.h); }
+    g.count++;
+  }
+  const pad = P.padding;
+  const out = [];
+  for (const g of groups.values()) {
+    const x0 = Math.max(4, g.x0 - pad), y0 = Math.max(4, g.y0 - pad);
+    const x1 = Math.min(W - 4, g.x1 + pad), y1 = Math.min(H - TASKBAR - 4, g.y1 + pad);
+    out.push({ cx: (x0 + x1) * 0.5, cy: (y0 + y1) * 0.5, hx: Math.max(24, (x1 - x0) * 0.5), hy: Math.max(24, (y1 - y0) * 0.5), count: g.count });
+  }
+  // En fazla MAX_BOXES panel (en çok simge içeren gruplar öncelikli)
+  out.sort((a, b) => b.count - a.count);
+  return out.slice(0, MAX_BOXES);
+}
+
+function rebuildBoxes(instant) {
+  targetBoxes = clusterIcons(icons);
+  if (instant || !curBoxes.length || curBoxes.length !== targetBoxes.length) {
+    // Mevcut kutuları en yakın hedeflere eşle ki simge sürüklerken yumuşakça kaysın
+    if (!instant && curBoxes.length && targetBoxes.length) {
+      const next = targetBoxes.map(tb => {
+        let best = null, bd = 1e9;
+        for (const cb of curBoxes) {
+          const d = Math.hypot(cb.cx - tb.cx, cb.cy - tb.cy);
+          if (d < bd) { bd = d; best = cb; }
+        }
+        return best && bd < 260 ? { ...best } : { cx: tb.cx, cy: tb.cy, hx: tb.hx * 0.85, hy: tb.hy * 0.85 };
+      });
+      curBoxes = next;
+    } else {
+      curBoxes = targetBoxes.map(b => ({ cx: b.cx, cy: b.cy, hx: b.hx, hy: b.hy }));
+    }
+  }
+  needDraw = true;
+  loop.poke();
+}
+
+/* ======================================================================
+   Boyutlandırma, fare etkileşimi ve çizim döngüsü
+   ====================================================================== */
+let ptrX = -9999, ptrY = -9999, ptrOn = 0, ptrTarget = 0;
+
+function resize() {
+  W = innerWidth; H = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const qScale = PREVIEW ? PREVIEW_SCALE : (P.res / 100);
+  const sc = Math.max(0.25, dpr * qScale);
+  cv._scale = sc;
+  cv.width = Math.max(2, Math.round(W * sc));
+  cv.height = Math.max(2, Math.round(H * sc));
+  allocFbos(cv.width, cv.height);
+  if (!icons.length && !PREVIEW && !(window.chrome && window.chrome.webview)) {
+    icons = defaultShowcaseIcons();
+    if (PREVIEW) FlowersHost.drawGhosts(icons);
+  }
+  rebuildBoxes(true);
+}
+
+function drawFrame(now, lastT) {
+  if (!gl || !sharpTex) return;
+  const dt = lastT ? Math.min(0.08, (now - lastT) / 1000) : 0.016;
+
+  // Kutuları hedeflerine yumuşakça yaklaştır
+  let moving = false;
+  const k = 1 - Math.exp(-dt * 11);
+  for (let i = 0; i < curBoxes.length && i < targetBoxes.length; i++) {
+    const c = curBoxes[i], t = targetBoxes[i];
+    const diff = Math.abs(c.cx - t.cx) + Math.abs(c.cy - t.cy) + Math.abs(c.hx - t.hx) + Math.abs(c.hy - t.hy);
+    if (diff > 0.2) {
+      c.cx += (t.cx - c.cx) * k; c.cy += (t.cy - c.cy) * k;
+      c.hx += (t.hx - c.hx) * k; c.hy += (t.hy - c.hy) * k;
+      moving = true;
+    } else {
+      c.cx = t.cx; c.cy = t.cy; c.hx = t.hx; c.hy = t.hy;
+    }
+  }
+  const ptWant = P.interact ? ptrTarget : 0;
+  if (Math.abs(ptrOn - ptWant) > 0.004) { ptrOn += (ptWant - ptrOn) * (1 - Math.exp(-dt * 10)); moving = true; }
+  else ptrOn = ptWant;
+
+  if (!needDraw && !moving && !bgDirty && !blurDirty) return;
+  needDraw = false;
+
+  rebuildBackdropAndBlur();
+
+  const count = Math.min(MAX_BOXES, curBoxes.length);
+  for (let i = 0; i < count; i++) {
+    const b = curBoxes[i];
+    boxBuf[i * 4] = b.cx; boxBuf[i * 4 + 1] = b.cy; boxBuf[i * 4 + 2] = b.hx; boxBuf[i * 4 + 3] = b.hy;
+  }
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.useProgram(PR_GLASS.p);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sharpTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, blurTexB);
+  gl.uniform1i(PR_GLASS.U.uSharp, 0);
+  gl.uniform1i(PR_GLASS.U.uBlur, 1);
+  gl.uniform2f(PR_GLASS.U.uRes, cv.width / cv._scale, cv.height / cv._scale);
+  gl.uniform1f(PR_GLASS.U.uScale, cv._scale);
+  gl.uniform1f(PR_GLASS.U.uTime, now * 0.001);
+  gl.uniform1f(PR_GLASS.U.uBlurAmt, P.blur);
+  gl.uniform1f(PR_GLASS.U.uRefract, P.refract);
+  gl.uniform1f(PR_GLASS.U.uOpacity, P.opacity);
+  gl.uniform1f(PR_GLASS.U.uRadius, P.radius);
+  gl.uniform1f(PR_GLASS.U.uStyle, P.style);
+  gl.uniform2f(PR_GLASS.U.uPtr, ptrX, ptrY);
+  gl.uniform1f(PR_GLASS.U.uPtrOn, ptrOn);
+  gl.uniform1i(PR_GLASS.U.uBoxN, count);
+  if (count > 0) gl.uniform4fv(PR_GLASS.U.uBoxes, boxBuf);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+const isAnimating = () => needDraw || bgDirty || blurDirty || ptrOn > 0.005 || ptrTarget > 0.005 || curBoxes.some((c, i) => {
+  const t = targetBoxes[i];
+  return t && (Math.abs(c.cx - t.cx) + Math.abs(c.cy - t.cy) + Math.abs(c.hx - t.hx) + Math.abs(c.hy - t.hy)) > 0.2;
+});
+const loop = FlowersHost.createLoop(drawFrame, isAnimating, () => FlowersHost.stepLimit(P.fps, P.cap30));
+FlowersHost.bindContextLoss(cv);
+
+function applySettings(v) {
+  if (!v) return;
+  const prevBackdrop = P.backdrop, prevBlur = P.blur, prevPad = P.padding, prevRes = P.res;
+  for (const k in v) if (k in P) P[k] = v[k];
+  if ('sun' in v) flowersSun(v.sun);
+  if ('shade' in v && window.flowersShade) flowersShade(v.shade);
+  if ('vol' in v && window.flowersSound) flowersSound(v.vol);
+  if ('time' in v) flowersDaylight(P.time);
+  if (P.res !== prevRes) resize();
+  if (P.backdrop !== prevBackdrop) loadBackdrop(P.backdrop);
+  if (P.blur !== prevBlur) blurDirty = true;
+  if (P.padding !== prevPad) rebuildBoxes(false);
+  needDraw = true;
+  loop.poke();
+}
+
+function onHostMessage(m) {
+  if (!m) return;
+  if (m.t === 'icons') {
+    iconsVisible = m.vis !== false;
+    const dpr = devicePixelRatio || 1;
+    icons = Array.isArray(m.r) ? m.r.map(a => ({ x: a[0] / dpr, y: a[1] / dpr, w: (a[2] - a[0]) / dpr, h: (a[3] - a[1]) / dpr })) : [];
+    if (window.flowersIconRects) flowersIconRects(iconsVisible ? icons : []);
+    if (PREVIEW) FlowersHost.drawGhosts(iconsVisible ? icons : []);
+    rebuildBoxes(false);
+  } else if (m.t === 'settings') {
+    applySettings(m.v);
+  } else if (m.t === 'reset') {
+    applySettings(DEFAULTS);
+  } else if (m.t === 'pause') {
+    loop.setPaused(!!m.v);
+  } else if (m.t === 'ptr') {
+    const dpr = devicePixelRatio || 1;
+    ptrX = m.x / dpr; ptrY = m.y / dpr;
+    ptrTarget = m.on ? 1 : 0;
+    needDraw = true;
+    loop.poke();
+  }
+}
+
+addEventListener('resize', resize);
+if (!PREVIEW && !(window.chrome && window.chrome.webview)) {
+  addEventListener('pointermove', e => { ptrX = e.clientX; ptrY = e.clientY; ptrTarget = 1; needDraw = true; loop.poke(); });
+  addEventListener('pointerleave', () => { ptrTarget = 0; needDraw = true; loop.poke(); });
+}
+
+// URL parametreleriyle (tarayıcıda hızlı test için: ?style=0&blur=0.18&refract=0.5...)
+for (const k of ['style', 'backdrop', 'time', 'blur', 'refract', 'opacity', 'radius', 'padding']) {
+  if (QS.has(k)) P[k] = +QS.get(k);
+}
+
+resize();
+loadBackdrop(P.backdrop);
+flowersDaylight(P.time);
+FlowersHost.connect({ preview: PREVIEW, onMessage: onHostMessage, wantPointer: true });
+loop.start();
+</script>
+</body>
+</html>
