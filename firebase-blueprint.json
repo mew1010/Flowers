@@ -1,0 +1,52 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "User Settings",
+      "description": "Portable Flowers, Alive, and Aura preferences synced across a user's devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the settings owner (matches document ID).",
+          "maxLength": 128
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Schema version (1)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "UTC timestamp of the last settings sync."
+        },
+        "flowersJson": {
+          "type": "string",
+          "description": "JSON string of portable Flowers wallpaper and app preferences.",
+          "maxLength": 32768
+        },
+        "aliveJson": {
+          "type": "string",
+          "description": "JSON string of portable Alive pet preferences and reminders.",
+          "maxLength": 32768
+        },
+        "auraJson": {
+          "type": "string",
+          "description": "JSON string of portable Aura effect preferences.",
+          "maxLength": 4096
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "Optional short label of the device that last synced.",
+          "maxLength": 120
+        }
+      },
+      "required": ["ownerId", "schemaVersion", "updatedAt", "flowersJson", "aliveJson", "auraJson"]
+    }
+  },
+  "firestore": {
+    "/userSettings/{userId}": {
+      "schema": "UserSettings",
+      "description": "Private per-user synced settings document owned strictly by {userId}."
+    }
+  }
+}

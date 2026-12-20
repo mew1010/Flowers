@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flowers Cloud Sync</title>
+<style>
+  :root {
+    --bg0: #0a1424; --bg1: #13253e; --card: rgba(24, 42, 66, .68); --rim: rgba(255, 255, 255, .16);
+    --text: #f3f7ff; --muted: #9eb4cf; --accent: #6ec6ff; --danger: #ff7e7e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); }
+  body {
+    display: grid; place-items: center; padding: 24px;
+    background:
+      radial-gradient(640px 420px at 18% 12%, rgba(92, 168, 255, .24), transparent 70%),
+      radial-gradient(540px 420px at 84% 86%, rgba(255, 118, 174, .18), transparent 72%),
+      linear-gradient(155deg, var(--bg0), var(--bg1));
+  }
+  .card {
+    width: 100%; max-width: 440px; padding: 28px 26px 24px; border-radius: 22px;
+    background: var(--card); border: 1px solid var(--rim);
+    backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 24px 64px rgba(0, 0, 0, .48);
+    text-align: center;
+  }
+  .brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .brand svg { width: 32px; height: 32px; }
+  .brand span { font-size: 20px; font-weight: 700; letter-spacing: -.2px; }
+  h1 { margin: 6px 0 8px; font-size: 18px; font-weight: 650; }
+  p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .btn {
+    margin-top: 20px; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 11px 16px; border-radius: 13px; border: 1px solid rgba(255, 255, 255, .22);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .07));
+    color: var(--text); font: 600 14px/1.2 inherit; cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .26), 0 8px 24px rgba(0, 0, 0, .28);
+    transition: transform .15s, background .15s, border-color .15s;
+  }
+  .btn:hover:not(:disabled) { background: linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .11)); border-color: rgba(110, 198, 255, .55); }
+  .btn:active:not(:disabled) { transform: scale(.985); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.google { background: #fff; color: #1f2937; border-color: rgba(255, 255, 255, .85); }
+  .btn.google:hover:not(:disabled) { background: #f3f7ff; }
+  .btn.danger { margin-top: 10px; color: var(--danger); border-color: rgba(255, 126, 126, .35); background: rgba(255, 92, 92, .1); }
+  .btn.danger:hover:not(:disabled) { background: rgba(255, 92, 92, .18); border-color: rgba(255, 126, 126, .6); }
+  .btn.ghost { margin-top: 10px; background: rgba(255, 255, 255, .05); }
+  .status { margin-top: 14px; font-size: 13px; min-height: 20px; color: var(--accent); }
+  .status.err { color: var(--danger); }
+  .profile {
+    margin-top: 18px; padding: 12px 14px; border-radius: 14px;
+    background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1);
+    display: flex; align-items: center; gap: 12px; text-align: left;
+  }
+  .profile img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; background: rgba(255, 255, 255, .1); }
+  .profile b { display: block; font-size: 14px; }
+  .profile span { display: block; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .summary {
+    margin-top: 14px; text-align: left; display: flex; flex-direction: column; gap: 8px;
+  }
+  .row {
+    padding: 9px 12px; border-radius: 11px; background: rgba(255, 255, 255, .05);
+    border: 1px solid rgba(255, 255, 255, .08); border-left: 3px solid var(--accent);
+    font-size: 12.5px; color: var(--muted);
+  }
+  .row b { display: block; color: var(--text); font-size: 13px; margin-bottom: 2px; }
+  .open-link { display: inline-block; margin-top: 12px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .open-link:hover { text-decoration: underline; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <radialGradient id="gFl" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#ffc2dc"/><stop offset="1" stop-color="#ff5d9e"/></radialGradient>
+        <radialGradient id="gFc" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#ffb81f"/></radialGradient>
+      </defs>
+      <g fill="url(#gFl)" stroke="#d93a7d" stroke-width=".6">
+        <circle cx="12" cy="6.2" r="3.9"/><circle cx="17.9" cy="10.5" r="3.9"/>
+        <circle cx="15.7" cy="17.4" r="3.9"/><circle cx="8.3" cy="17.4" r="3.9"/><circle cx="6.1" cy="10.5" r="3.9"/>
+      </g>
+      <circle cx="12" cy="12.2" r="3.2" fill="url(#gFc)" stroke="#e08a00" stroke-width=".6"/>
+    </svg>
+    <span>Flowers</span>
+  </div>
+  <h1 id="title"></h1>
+  <p id="sub"></p>
+
+  <div id="signedOut">
+    <button type="button" class="btn google" id="btnGoogle">
+      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      <span id="btnGoogleText"></span>
+    </button>
+  </div>
+
+  <div id="signedIn" hidden>
+    <div class="profile">
+      <img id="avatar" alt="" referrerpolicy="no-referrer">
+      <div><b id="uName"></b><span id="uEmail"></span></div>
+    </div>
+    <button type="button" class="btn" id="btnSendDesktop" hidden></button>
+    <div class="summary" id="summary"></div>
+    <button type="button" class="btn danger" id="btnDeleteCloud" hidden></button>
+    <button type="button" class="btn ghost" id="btnSignOut"></button>
+  </div>
+
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <a class="open-link" id="openBrowser" target="_blank" rel="noopener noreferrer" hidden></a>
+</main>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getFirestore, doc, getDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+
+const params = new URLSearchParams(location.search);
+const lang = (params.get('lang') || navigator.language || 'tr').toLowerCase().startsWith('tr') ? 'tr' : 'en';
+document.documentElement.lang = lang;
+
+const portRaw = params.get('port');
+const stateNonce = (params.get('state') || '').trim();
+const port = portRaw && /^\d{4,5}$/.test(portRaw) && Number(portRaw) >= 1024 && Number(portRaw) <= 65535 ? Number(portRaw) : 0;
+const desktopMode = port > 0 && /^[a-zA-Z0-9_-]{8,128}$/.test(stateNonce);
+
+const L = lang === 'tr' ? {
+  titleDesktop: 'Flowers hesabını bağla',
+  subDesktop: 'Tema, canlı ve Aura ayarlarını cihazların arasında eşitlemek için Google hesabınla giriş yap.',
+  titleWeb: 'Flowers Bulut Eşitleme',
+  subWeb: 'Cihazların arasında eşitlenen Flowers, Alive ve Aura ayarlarını buradan görebilirsin.',
+  google: 'Google ile devam et',
+  sending: 'Flowers uygulamasına bağlanıyor…',
+  sendDesktop: 'Bu hesapla Flowers\'a bağlan',
+  noBackup: 'Bu hesapta henüz eşitlenmiş ayar yok. Flowers masaüstü uygulamasından giriş yapınca ayarların otomatik kaydedilir.',
+  flowers: 'Flowers', alive: 'Alive', aura: 'Aura', lastSync: 'Son eşitleme',
+  deleteCloud: 'Buluttaki yedeği sil',
+  deleted: 'Bulut yedeği silindi.',
+  signOut: 'Çıkış yap',
+  openBrowser: 'Giriş yapmak için tarayıcıda aç',
+  popupBlocked: 'Açılır pencere engellendi. Aşağıdaki bağlantıyla yeni sekmede açıp tekrar dene.'
+} : {
+  titleDesktop: 'Connect your Flowers account',
+  subDesktop: 'Sign in with Google to sync your wallpaper, pet, and Aura settings across devices.',
+  titleWeb: 'Flowers Cloud Sync',
+  subWeb: 'View and manage your synced Flowers, Alive, and Aura settings across devices.',
+  google: 'Continue with Google',
+  sending: 'Connecting to Flowers app…',
+  sendDesktop: 'Connect Flowers with this account',
+  noBackup: 'No synced settings yet. Sign in from the Flowers desktop app to automatically back up and sync your settings.',
+  flowers: 'Flowers', alive: 'Alive', aura: 'Aura', lastSync: 'Last synced',
+  deleteCloud: 'Delete cloud backup',
+  deleted: 'Cloud backup deleted.',
+  signOut: 'Sign out',
+  openBrowser: 'Open in Browser to Sign In',
+  popupBlocked: 'Popup was blocked. Open in a browser tab using the link below and try again.'
+};
+
+const $ = id => document.getElementById(id);
+$('title').textContent = desktopMode ? L.titleDesktop : L.titleWeb;
+$('sub').textContent = desktopMode ? L.subDesktop : L.subWeb;
+$('btnGoogleText').textContent = L.google;
+$('btnSendDesktop').textContent = L.sendDesktop;
+$('btnDeleteCloud').textContent = L.deleteCloud;
+$('btnSignOut').textContent = L.signOut;
+$('openBrowser').textContent = L.openBrowser;
+
+const standaloneUrl = new URL(window.location.href);
+if (standaloneUrl.hostname === '127.0.0.1') {
+  standaloneUrl.hostname = 'localhost';
+  window.location.replace(standaloneUrl.toString());
+}
+if (window.self !== window.top) {
+  $('openBrowser').href = standaloneUrl.toString();
+  $('openBrowser').hidden = false;
+}
+
+const OperationType = { CREATE: 'create', UPDATE: 'update', DELETE: 'delete', LIST: 'list', GET: 'get', WRITE: 'write' };
+let auth, db;
+
+function handleFirestoreError(error, operationType, path) {
+  const u = auth?.currentUser;
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType, path,
+    authInfo: {
+      userId: u?.uid, email: u?.email, emailVerified: u?.emailVerified,
+      isAnonymous: u?.isAnonymous, tenantId: u?.tenantId,
+      providerInfo: u?.providerData?.map(p => ({ providerId: p.providerId, email: p.email })) || []
+    }
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+function setStatus(msg, isErr) {
+  $('status').textContent = msg || '';
+  $('status').className = 'status' + (isErr ? ' err' : '');
+}
+
+async function handoffToDesktop(user) {
+  setStatus(L.sending, false);
+  const idToken = await user.getIdToken(true);
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `http://127.0.0.1:${port}/callback`;
+  const fields = {
+    state: stateNonce,
+    uid: user.uid || '',
+    email: user.email || '',
+    name: user.displayName || '',
+    photo: user.photoURL || '',
+    idToken: idToken || '',
+    refreshToken: user.refreshToken || ''
+  };
+  for (const [k, v] of Object.entries(fields)) {
+    const inp = document.createElement('input');
+    inp.type = 'hidden'; inp.name = k; inp.value = v;
+    form.appendChild(inp);
+  }
+  document.body.appendChild(form);
+  form.submit();
+}
+
+function addRow(title, desc) {
+  const d = document.createElement('div'); d.className = 'row';
+  const b = document.createElement('b'); b.textContent = title;
+  d.append(b, document.createTextNode(desc));
+  $('summary').appendChild(d);
+}
+
+async function loadCloudSummary(user) {
+  $('summary').replaceChildren();
+  $('btnDeleteCloud').hidden = true;
+  const path = `userSettings/${user.uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'userSettings', user.uid));
+    if (!snap.exists()) {
+      addRow(L.lastSync, L.noBackup);
+      return;
+    }
+    const data = snap.data();
+    const fl = JSON.parse(data.flowersJson || '{}');
+    const al = JSON.parse(data.aliveJson || '{}');
+    const au = JSON.parse(data.auraJson || '{}');
+    addRow(L.flowers, `${fl.theme || 'beach'} · ${fl.fps || 30} fps · ${fl.lang || 'auto'}`);
+    addRow(L.alive, `${al.pet || 'cat'} (${al.coat || '-'}) · ${(al.reminders || []).length} rem`);
+    addRow(L.aura, `${au.on ? (au.effect || 'snow') : 'off'} · lv ${au.level || 2}`);
+    const dt = data.updatedAt?.toDate ? data.updatedAt.toDate().toLocaleString(lang) : '-';
+    addRow(L.lastSync, data.deviceName ? `${dt} (${data.deviceName})` : dt);
+    $('btnDeleteCloud').hidden = false;
+  } catch (err) {
+    if (String(err?.message || '').includes('permission')) handleFirestoreError(err, OperationType.GET, path);
+    setStatus(String(err?.message || err), true);
+  }
+}
+
+const cfg = await (await fetch('/firebase-applet-config.json', { cache: 'no-store' })).json();
+const app = initializeApp(cfg);
+auth = getAuth(app);
+db = getFirestore(app, cfg.firestoreDatabaseId);
+
+let autoHandoffDone = false;
+
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    $('signedOut').hidden = false;
+    $('signedIn').hidden = true;
+    setStatus('', false);
+    return;
+  }
+  $('signedOut').hidden = true;
+  $('signedIn').hidden = false;
+  $('uName').textContent = user.displayName || user.email || 'Google';
+  $('uEmail').textContent = user.email || '';
+  $('avatar').src = user.photoURL || '';
+  $('avatar').hidden = !user.photoURL;
+  if (desktopMode) {
+    $('btnSendDesktop').hidden = false;
+    if (!autoHandoffDone) {
+      autoHandoffDone = true;
+      await handoffToDesktop(user);
+    }
+  } else {
+    $('btnSendDesktop').hidden = true;
+    await loadCloudSummary(user);
+  }
+});
+
+$('btnGoogle').onclick = async () => {
+  setStatus('', false);
+  $('btnGoogle').disabled = true;
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const res = await signInWithPopup(auth, provider);
+    if (desktopMode && res.user && !autoHandoffDone) {
+      autoHandoffDone = true;
+      await handoffToDesktop(res.user);
+    }
+  } catch (err) {
+    const code = err?.code || '';
+    if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/unauthorized-domain'].includes(code)) {
+      $('openBrowser').href = standaloneUrl.toString();
+      $('openBrowser').hidden = false;
+      setStatus(L.popupBlocked, true);
+    } else {
+      setStatus(String(err?.message || err), true);
+    }
+  } finally {
+    $('btnGoogle').disabled = false;
+  }
+};
+
+$('btnSendDesktop').onclick = async () => {
+  if (auth.currentUser) await handoffToDesktop(auth.currentUser);
+};
+
+$('btnDeleteCloud').onclick = async () => {
+  if (!auth.currentUser) return;
+  const path = `userSettings/${auth.currentUser.uid}`;
+  try {
+    await deleteDoc(doc(db, 'userSettings', auth.currentUser.uid));
+    setStatus(L.deleted, false);
+    await loadCloudSummary(auth.currentUser);
+  } catch (err) {
+    if (String(err?.message || '').includes('permission')) handleFirestoreError(err, OperationType.DELETE, path);
+    setStatus(String(err?.message || err), true);
+  }
+};
+
+$('btnSignOut').onclick = async () => {
+  autoHandoffDone = false;
+  await signOut(auth);
+};
+</script>
+</body>
+</html>

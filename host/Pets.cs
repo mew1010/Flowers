@@ -86,8 +86,38 @@ static class PetSettings
             Json.WriteAtomic(FilePath, Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "coatOf", CoatOf, "kitten", Kitten,
                 "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden, "monitor", Monitor,
                 "welcomed", Welcomed, "lastGreet", LastGreet, "reminders", Reminders.Data(true)));
+            CloudSync.MarkDirty();
         }
         catch (Exception ex) { Log.Write("Canlı ayarları kaydedilemedi: " + ex.Message); }
+    }
+
+    public static Dictionary<string, object> ExportPortable()
+    {
+        return Json.Obj("pet", Pet, "name", Name, "coat", Coat, "coatOf", CoatOf, "kitten", Kitten,
+            "size", Size, "activity", Activity, "windows", Windows, "interact", Interact,
+            "quiet", Quiet, "hidden", Hidden, "reminders", Reminders.Data(true));
+    }
+
+    public static void ImportPortable(Dictionary<string, object> root)
+    {
+        if (root == null) return;
+        object v;
+        if (root.TryGetValue("pet", out v) && v is string && !string.IsNullOrEmpty((string)v)) Pet = (string)v;
+        if (root.TryGetValue("name", out v) && v is string) Name = CleanName((string)v);
+        if (root.TryGetValue("coat", out v) && v is string) Coat = (string)v;
+        if (root.TryGetValue("coatOf", out v) && v is Dictionary<string, object>)
+        {
+            CoatOf.Clear();
+            foreach (var kv in (Dictionary<string, object>)v) if (kv.Value is string) CoatOf[kv.Key] = (string)kv.Value;
+        }
+        if (root.TryGetValue("kitten", out v) && v is bool) Kitten = (bool)v;
+        if (root.TryGetValue("size", out v) && v is int && Array.IndexOf(Sizes, (int)v) >= 0) Size = (int)v;
+        if (root.TryGetValue("activity", out v) && Array.IndexOf(Activities, v as string) >= 0) Activity = (string)v;
+        if (root.TryGetValue("windows", out v) && v is bool) Windows = (bool)v;
+        if (root.TryGetValue("interact", out v) && v is bool) Interact = (bool)v;
+        if (root.TryGetValue("quiet", out v) && v is bool) Quiet = (bool)v;
+        if (root.TryGetValue("hidden", out v) && v is bool) Hidden = (bool)v;
+        if (root.TryGetValue("reminders", out v)) Reminders.Apply(v, DateTime.Now);
     }
 
     // ad: denetim karakterleri atılır, kırpılır, en çok 24 karakter
@@ -260,6 +290,21 @@ class PetHost : IDisposable
     // Aura için: kedi görünüyorsa ayaklarının ekran konumu ve yürüyüp yürümediği (yürürken zemindeki yaprakları dağıtır)
     // Öteki uygulamalarla bağ: duvar kâğıdı gece mi, Aura kar ya da yaprak yağdırıyor mu
     public void Link(Func<bool> night, Func<bool> flakes) { win.Night = night; win.Flakes = flakes; }
+
+    public void ReloadFromSettings(Dictionary<string, object> common)
+    {
+        PetDef next = def;
+        foreach (PetDef p in pets) if (p.Id == PetSettings.Pet) { next = p; break; }
+        def = next;
+        PetSettings.Pet = def.Id;
+        if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
+        win.Pet.Activity = PetSettings.ActivityFactor;
+        win.Pet.CanUseWindows = PetSettings.Windows;
+        win.Pet.CanInteract = PetSettings.Interact;
+        win.Pet.Polite = PetSettings.Quiet;
+        win.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
+        Handle(Json.Obj("t", "hello"), common);
+    }
 
     public void RaiseTopmost() { if (win != null && win.Visible) win.RaiseTopmost(); }
 

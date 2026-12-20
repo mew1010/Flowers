@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "durable-net-b3x0l",
+    "production": "durable-net-b3x0l"
+  }
+}

@@ -1,0 +1,70 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection userSettings (ID: {userId} == Firebase Auth UID) ->
+//   ownerId: string (required, immutable, == userId, size <= 128)
+//   schemaVersion: int (required, == 1)
+//   updatedAt: timestamp (required)
+//   flowersJson: string (required, size <= 32768)
+//   aliveJson: string (required, size <= 32768)
+//   auraJson: string (required, size <= 4096)
+//   deviceName: string (optional, size <= 120)
+//
+// Access Matrix:
+// Collection userSettings ->
+//   get: owner only (request.auth.uid == userId)
+//   list: denied (private per-user document fetched by UID only)
+//   create: owner only (ownerId == userId && valid schema/bounds)
+//   update: owner only (ownerId immutable && valid schema/bounds)
+//   delete: owner only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidUserSettings(data) {
+      return hasRequiredFields(['ownerId', 'schemaVersion', 'updatedAt', 'flowersJson', 'aliveJson', 'auraJson'])
+        && hasOnlyAllowedFields(['ownerId', 'schemaVersion', 'updatedAt', 'flowersJson', 'aliveJson', 'auraJson', 'deviceName'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.updatedAt is timestamp
+        && data.flowersJson is string && data.flowersJson.size() <= 32768
+        && data.aliveJson is string && data.aliveJson.size() <= 32768
+        && data.auraJson is string && data.auraJson.size() <= 4096
+        && (!('deviceName' in data) || (data.deviceName is string && data.deviceName.size() <= 120));
+    }
+
+    match /userSettings/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidUserSettings(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidUserSettings(request.resource.data);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

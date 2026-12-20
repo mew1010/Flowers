@@ -45,14 +45,11 @@
   h2 { font-size: 15px; font-weight: 650; margin-bottom: 8px; }
   .side h2 { margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
   .side .sec + .sec { margin-top: 14px; }
-  .note { color: var(--muted); font-size: 12px; line-height: 1.4; }
-
   /* Efekt kartları: Flowers ve Alive kartlarıyla aynı cam görünümü (liquid.css .fx) */
-  .fx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
-  .fx { display: flex; flex-direction: column; min-width: 0; padding: 0; border-radius: 14px; overflow: hidden; text-align: left; cursor: pointer; }
+  .fx-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .fx { display: flex; flex-direction: column; min-width: 0; padding: 0; border-radius: 12px; overflow: hidden; text-align: left; cursor: pointer; }
   .fx img { display: block; width: 100%; aspect-ratio: 16 / 9; background: #16243a; }
-  .fx b { padding: 6px 10px 0; font-size: 13.5px; font-weight: 650; }
-  .fx span { padding: 0 10px 8px; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+  .fx b { padding: 6px 8px 7px; font-size: 12px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fx[aria-pressed="true"] b { color: var(--accent); }
   .list-off .fx { opacity: .55; }
 
@@ -66,14 +63,12 @@
   .seg { display: flex; padding: 3px; }
   .seg button { flex: 1; padding: 5px 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
   .seg button:hover { color: var(--text); }
-  .status { display: flex; align-items: center; gap: 8px; margin: 8px 0 12px; color: var(--muted); font-size: 12.5px; }
-  .status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: background .3s, box-shadow .3s; }
-  .status .dot.off { background: var(--faint); box-shadow: none; }
-  .status .dot.paused { background: #ffc15a; box-shadow: 0 0 8px #ffc15a; }
+  .status { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+  .status[hidden] { display: none; }
+  .status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ffc15a; box-shadow: 0 0 8px #ffc15a; }
   #monitor { width: 100%; margin-top: 4px; font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 4px; cursor: pointer; }
   .sec[hidden], .sub-sec[hidden] { display: none; }
   .sub-sec { margin-top: 10px; }
-  .credit { margin-top: 16px; color: var(--faint); font-size: 11px; }
 </style>
 <link rel="stylesheet" href="../liquid.css">
 </head>
@@ -89,8 +84,7 @@
   <aside class="card side">
     <div class="sec">
       <label class="switch-row power-row"><span data-t="show"></span><input type="checkbox" id="on"><span class="switch"></span></label>
-      <div class="status"><i class="dot off" id="dot" aria-hidden="true"></i><span id="status" role="status"></span></div>
-      <p class="note" data-t="showNote"></p>
+      <div class="status" id="statusRow" hidden><i class="dot" id="dot" aria-hidden="true"></i><span id="status" role="status"></span></div>
     </div>
     <div class="sec">
       <h2 data-t="level"></h2>
@@ -107,7 +101,6 @@
       <h2 data-t="monitor"></h2>
       <select id="monitor"></select>
     </div>
-    <p class="credit" data-t="credit"></p>
   </aside>
 </main>
 
@@ -147,7 +140,7 @@ function render() {
     $('fxList').replaceChildren(...state.effects.map(id => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'fx'; b.dataset.id = id;
-      b.innerHTML = '<img alt="" loading="lazy"><b></b><span></span>';
+      b.innerHTML = '<img alt="" loading="lazy"><b></b>';
       b.querySelector('img').src = 'thumbs/' + id + '.png';
       b.onclick = () => { state.effect = id; if (!state.on) { state.on = true; send({ t: 'pref', key: 'on', v: 1 }); } send({ t: 'pref', key: 'effect', v: id }); render(); };   // bir efekte basınca açılır
       return b;
@@ -156,7 +149,6 @@ function render() {
   $('fxList').querySelectorAll('button').forEach(b => {
     const id = b.dataset.id;
     b.querySelector('b').textContent = t('effect_' + id);
-    b.querySelector('span').textContent = t('effect_' + id + '_d');
     b.setAttribute('aria-pressed', String(id === state.effect));
   });
   if (!$('level').dataset.ready) {
@@ -185,9 +177,9 @@ function render() {
   showStatus();
 }
 function showStatus() {
-  const s = state.on ? state.run === 'paused' ? 'paused' : 'running' : 'off';
-  $('status').textContent = t('state_' + s);
-  $('dot').className = 'dot' + (s === 'running' ? '' : ' ' + (s === 'paused' ? 'paused' : 'off'));
+  const paused = state.on && state.run === 'paused';
+  $('statusRow').hidden = !paused;
+  $('status').textContent = paused ? t('state_paused') : '';
 }
 function showMonitors() {
   const l = state.monitors || [];

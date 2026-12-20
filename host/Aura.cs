@@ -47,8 +47,25 @@ static class AuraSettings
             Directory.CreateDirectory(Log.DataDir);
             Json.WriteAtomic(FilePath, Json.Obj("version", 1, "on", On, "effect", Effect, "level", Level,
                 "snowDrift", SnowDrift, "snowDepth", SnowDepth, "monitor", Monitor));
+            CloudSync.MarkDirty();
         }
         catch (Exception ex) { Log.Write("Aura ayarları kaydedilemedi: " + ex.Message); }
+    }
+
+    public static Dictionary<string, object> ExportPortable()
+    {
+        return Json.Obj("on", On, "effect", Effect, "level", Level, "snowDrift", SnowDrift, "snowDepth", SnowDepth);
+    }
+
+    public static void ImportPortable(Dictionary<string, object> root)
+    {
+        if (root == null) return;
+        object v;
+        if (root.TryGetValue("on", out v) && v is bool) On = (bool)v;
+        if (root.TryGetValue("effect", out v) && Array.IndexOf(AuraEffect.Ids, v as string) >= 0) Effect = (string)v;
+        if (root.TryGetValue("level", out v) && v is int && (int)v >= 1 && (int)v <= 3) Level = (int)v;
+        if (root.TryGetValue("snowDrift", out v) && v is bool) SnowDrift = (bool)v;
+        if (root.TryGetValue("snowDepth", out v) && v is int && (int)v >= 1 && (int)v <= 3) SnowDepth = (int)v;
     }
 
     public static Screen Pick() { return Settings.Find(Monitor); }
@@ -95,6 +112,12 @@ class AuraHost : IDisposable
         win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());   // açılırken tam ekran uygulama öndeyse hiç gösterilmez
         win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level, AuraSettings.SnowDrift, AuraSettings.SnowDepth);
         nextCheck = DateTime.MinValue;
+    }
+
+    public void ReloadFromSettings(Dictionary<string, object> common)
+    {
+        Apply();
+        Handle(Json.Obj("t", "hello"), common);
     }
 
     public void Refresh() { nextCheck = DateTime.MinValue; }                 // bir sonraki Tick duraklatma durumunu hemen yeniden okur

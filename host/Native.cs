@@ -119,4 +119,55 @@ static class Native
         }
         return false;
     }
+
+    // Windows DPAPI: oturum yenileme belirtecini yalnızca geçerli Windows kullanıcısının okuyabileceği biçimde şifreler (ek DLL gerekmez)
+    [StructLayout(LayoutKind.Sequential)]
+    struct DATA_BLOB { public int cbData; public IntPtr pbData; }
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool CryptProtectData(ref DATA_BLOB pDataIn, string szDataDescr, IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DATA_BLOB pDataOut);
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool CryptUnprotectData(ref DATA_BLOB pDataIn, IntPtr ppszDataDescr, IntPtr pOptionalEntropy, IntPtr pvReserved, IntPtr pPromptStruct, int dwFlags, out DATA_BLOB pDataOut);
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr hMem);
+
+    public static byte[] Protect(byte[] plain)
+    {
+        if (plain == null || plain.Length == 0) return new byte[0];
+        var inp = new DATA_BLOB { cbData = plain.Length, pbData = Marshal.AllocHGlobal(plain.Length) };
+        DATA_BLOB outp = new DATA_BLOB();
+        try
+        {
+            Marshal.Copy(plain, 0, inp.pbData, plain.Length);
+            if (!CryptProtectData(ref inp, "FlowersSync", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1 /* CRYPTPROTECT_UI_FORBIDDEN */, out outp))
+                return null;
+            var res = new byte[outp.cbData];
+            Marshal.Copy(outp.pbData, res, 0, outp.cbData);
+            return res;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(inp.pbData);
+            if (outp.pbData != IntPtr.Zero) LocalFree(outp.pbData);
+        }
+    }
+
+    public static byte[] Unprotect(byte[] cipher)
+    {
+        if (cipher == null || cipher.Length == 0) return null;
+        var inp = new DATA_BLOB { cbData = cipher.Length, pbData = Marshal.AllocHGlobal(cipher.Length) };
+        DATA_BLOB outp = new DATA_BLOB();
+        try
+        {
+            Marshal.Copy(cipher, 0, inp.pbData, cipher.Length);
+            if (!CryptUnprotectData(ref inp, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1 /* CRYPTPROTECT_UI_FORBIDDEN */, out outp))
+                return null;
+            var res = new byte[outp.cbData];
+            Marshal.Copy(outp.pbData, res, 0, outp.cbData);
+            return res;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(inp.pbData);
+            if (outp.pbData != IntPtr.Zero) LocalFree(outp.pbData);
+        }
+    }
 }

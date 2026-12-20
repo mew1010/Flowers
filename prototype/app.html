@@ -84,12 +84,13 @@
     #sw button { font-size: 13.5px; gap: 4px; }
     #sw svg { width: 20px; height: 20px; }
   }
-  .cfg-pop { position: fixed; z-index: 25; top: 64px; right: 16px; width: 252px; padding: 12px 14px; border-radius: 16px;
-    background: linear-gradient(180deg, rgba(48, 70, 98, .76), rgba(18, 32, 50, .86)); border: 1px solid var(--lg-rim);
+  .cfg-pop { position: fixed; z-index: 25; top: 64px; right: 16px; width: 278px; padding: 12px 14px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(48, 70, 98, .78), rgba(18, 32, 50, .88)); border: 1px solid var(--lg-rim);
     -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%); box-shadow: var(--lg-shine), 0 18px 44px rgba(0, 0, 0, .45);
     display: flex; flex-direction: column; gap: 10px; }
   .cfg-pop[hidden] { display: none; }
   .cfg-pop h3 { margin: 0; font-size: 12px; font-weight: 650; color: var(--muted); }
+  .cfg-sep { height: 1px; background: rgba(255, 255, 255, .1); margin: 2px 0; }
   .cfg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text); font-size: 13px; }
   .cfg-pop .flags { display: flex; gap: 6px; }
   .cfg-pop .flags button { padding: 2px; border: 2px solid transparent; border-radius: 8px; background: transparent; line-height: 0; opacity: .55; cursor: pointer; transition: opacity .15s, border-color .15s; }
@@ -102,6 +103,25 @@
   .cfg-pop .switch { position: relative; flex: none; }
   .cfg-pop .switch::after { content: ""; position: absolute; }
   .cfg-pop .switch-row.is-disabled { opacity: .45; cursor: not-allowed; }
+  .google-btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, .85); background: #fff; color: #1f2937; font: 600 12.5px/1.2 inherit; cursor: pointer; transition: background .15s, opacity .15s; }
+  .google-btn:hover:not(:disabled) { background: #eef4ff; }
+  .google-btn:disabled { opacity: .65; cursor: default; }
+  .sync-user { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 11px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .09); }
+  .sync-user img, .sync-init { width: 30px; height: 30px; border-radius: 50%; flex: none; object-fit: cover; }
+  .sync-init { display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 45%, #16304c); color: #fff; font-weight: 700; font-size: 13px; }
+  .sync-meta { min-width: 0; flex: 1; }
+  .sync-meta b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sync-meta span { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sync-state { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+  .sync-state i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: #4ade80; box-shadow: 0 0 6px rgba(74, 222, 128, .6); }
+  .sync-state.busy i { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .sync-state.err i { background: #ff7e7e; box-shadow: 0 0 6px rgba(255, 126, 126, .6); }
+  .sync-state.err { color: #ff9c9c; }
+  .sync-acts { display: flex; gap: 6px; }
+  .sync-acts .ghost-btn { flex: 1; padding: 6px 8px; font-size: 12px; text-align: center; }
+  .sync-acts .ghost-btn.out { flex: none; color: #ff9a9a; }
+  .sync-box[hidden], .sync-user img[hidden], .sync-init[hidden] { display: none; }
   .update-pop::backdrop { background: rgba(5, 12, 22, .45); }
   .update-pop { margin: auto; }
 </style>
@@ -134,6 +154,23 @@
     <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
   </span></div>
   <label class="switch-row" id="cfgAutoRow"><span id="cfgAutoLabel"></span><input type="checkbox" id="cfgAuto" role="switch"><i class="switch" aria-hidden="true"></i></label>
+  <div class="cfg-sep"></div>
+  <h3 id="syncTitle"></h3>
+  <div class="sync-box" id="syncOut">
+    <button type="button" class="google-btn" id="syncSignIn"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="syncSignInText"></span></button>
+  </div>
+  <div class="sync-box" id="syncIn" hidden>
+    <div class="sync-user">
+      <img id="syncAvatar" alt="" referrerpolicy="no-referrer" hidden>
+      <span class="sync-init" id="syncInit" hidden></span>
+      <div class="sync-meta"><b id="syncName"></b><span id="syncEmail"></span></div>
+    </div>
+    <div class="sync-state" id="syncStateRow" style="margin-top:8px"><i aria-hidden="true"></i><span id="syncStateText"></span></div>
+    <div class="sync-acts" style="margin-top:8px">
+      <button type="button" class="ghost-btn" id="syncNowBtn"></button>
+      <button type="button" class="ghost-btn out" id="syncOutBtn"></button>
+    </div>
+  </div>
 </div>
 <dialog class="update-pop" id="updatePop" aria-labelledby="updateTitle" aria-describedby="updateDetail">
   <span class="update-symbol" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5"/><path d="M4 12v3.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V12"/></svg></span>
@@ -240,6 +277,7 @@ const t = (key, vars) => { let s = ui[key] !== undefined ? ui[key] : key; for (c
 const pct = n => lang === 'tr' ? '%' + n : n + '%';   // Türkçede yüzde işareti sayıdan önce
 const send = o => { if (host) host.postMessage(JSON.stringify(o)); };
 const upd = { status: '', version: '', error: '', percent: null };
+const sync = { signedIn: false, email: '', name: '', photo: '', status: 'signed_out', error: '', lastSync: '' };
 const stats = { flowers: null, alive: null, aura: null };
 let autostartOn = false, isolatedApp = false, whatsNewData = null;
 
@@ -255,7 +293,11 @@ function showTexts() {
   $('cfgBtn').title = $('cfgBtn').ariaLabel = $('cfgTitle').textContent = t('sideTitle');
   $('cfgLangLabel').textContent = t('language');
   $('cfgAutoLabel').textContent = t('autostart');
+  $('syncTitle').textContent = t('syncTitle');
+  $('syncNowBtn').textContent = t('syncNow');
+  $('syncOutBtn').textContent = t('syncSignOut');
   showCfg();
+  showSync();
   showPanic();
   $('updateClose').textContent = t('close');
   $('whatsNewOk').textContent = $('histOk').textContent = t('gotIt');
@@ -263,12 +305,43 @@ function showTexts() {
   showUpdate(); showStats();
 }
 
-/* ---------- Ortak genel ayarlar (Dil + Windows ile başlat): üç sekmeden erişilir ---------- */
+/* ---------- Ortak genel ayarlar (Dil + Windows ile başlat + Google eşitleme): üç sekmeden erişilir ---------- */
 function showCfg() {
   $('cfgFlags').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   $('cfgAuto').checked = autostartOn;
   $('cfgAuto').disabled = isolatedApp;
   $('cfgAutoRow').classList.toggle('is-disabled', isolatedApp);
+}
+function showSync() {
+  const on = !!sync.signedIn, busy = sync.status === 'syncing' || sync.status === 'signing_in', err = sync.status === 'error';
+  $('syncOut').hidden = on;
+  $('syncIn').hidden = !on;
+  $('syncSignIn').disabled = sync.status === 'signing_in';
+  $('syncSignInText').textContent = sync.status === 'signing_in' ? t('syncWaiting') : t('syncSignIn');
+  if (on) {
+    const label = sync.name || sync.email || 'Google';
+    $('syncName').textContent = label;
+    $('syncEmail').textContent = sync.email || '';
+    const hasPhoto = !!sync.photo;
+    $('syncAvatar').hidden = !hasPhoto;
+    if (hasPhoto) $('syncAvatar').src = sync.photo;
+    $('syncInit').hidden = hasPhoto;
+    $('syncInit').textContent = (label[0] || 'G').toUpperCase();
+    $('syncStateRow').className = 'sync-state' + (busy ? ' busy' : err ? ' err' : '');
+    $('syncStateText').textContent = busy ? t('syncWorking') : err ? t('syncError') : sync.lastSync ? t('syncSyncedAt', { time: sync.lastSync }) : t('syncSynced');
+    $('syncNowBtn').disabled = busy;
+  }
+}
+function onSyncState(m) {
+  if (!m || typeof m !== 'object') return;
+  sync.signedIn = !!m.signedIn;
+  sync.email = m.email || '';
+  sync.name = m.name || '';
+  sync.photo = m.photo || '';
+  sync.status = m.status || (sync.signedIn ? 'synced' : 'signed_out');
+  sync.error = m.error || '';
+  sync.lastSync = m.lastSync || '';
+  showSync();
 }
 function closeCfg() {
   if ($('cfgPop').hidden) return;
@@ -293,6 +366,18 @@ $('cfgFlags').addEventListener('click', e => {
   }
 });
 $('cfgAuto').addEventListener('change', e => { autostartOn = e.target.checked; send({ t: 'pref', key: 'autostart', v: +autostartOn }); });
+$('syncSignIn').onclick = () => {
+  if (host) send({ t: 'syncSignIn' });
+  else onSyncState({ signedIn: true, name: 'Demo User', email: 'demo@gmail.com', status: 'synced', lastSync: '14:00' });
+};
+$('syncNowBtn').onclick = () => {
+  if (host) send({ t: 'syncNow' });
+  else onSyncState({ ...sync, status: 'synced', lastSync: new Date().toTimeString().slice(0, 5) });
+};
+$('syncOutBtn').onclick = () => {
+  if (host) send({ t: 'syncSignOut' });
+  else onSyncState({ signedIn: false, status: 'signed_out' });
+};
 
 // Renk eşikleri [turuncu buradan başlar, bunun üstü kırmızı]: Flowers duvar kâğıdı için, Alive masaüstü kedisi hafif olmalı için, Aura tam ekran bir katman olduğundan biraz daha yüksek
 const LIMITS = { flowers: { cpu: [5, 15], ram: [1024, 1587], gpu: [15, 35] }, alive: { cpu: [2, 5], ram: [200, 400], gpu: [5, 15] }, aura: { cpu: [4, 10], ram: [250, 450], gpu: [8, 20] } };   // 1587 MB ekranda hâlâ 1.5 GB yazar, kırmızı 1.6 ile başlar
@@ -441,6 +526,7 @@ function onHost(m) {
   if (m.t === 'shellInit') {
     if (m.version) appVersion = String(m.version);
     panicOn = !!m.panic; autostartOn = !!m.autostart; isolatedApp = !!m.isolated;
+    if (m.sync) onSyncState(m.sync);
     setLang(m.langEff).then(() => { if (m.whatsNew) showWhatsNew(m.whatsNew); });
   }
   else if ((m.t === 'init' || m.t === 'lang') && own) {
@@ -449,6 +535,7 @@ function onHost(m) {
     setLang(m.t === 'init' ? m.langEff : m.eff);
   }
   else if (m.t === 'autostart' && own) { autostartOn = !!m.v; showCfg(); }
+  else if (m.t === 'syncState' && own) onSyncState(m);
   else if (m.t === 'panic' && own) setPanic(!!m.v);
   else if (m.t === 'stats') { if (own) stats.flowers = m; else stats.alive = stats.aura = m; showStats(); }   // Alive ve Aura aynı süreçte: ölçüm ortak
   else if (m.t === 'updateState' && own) onUpdateState(m);

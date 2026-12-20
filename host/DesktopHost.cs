@@ -296,6 +296,7 @@ class HostContext : ApplicationContext
         updateTimer.Tick += delegate { updateTimer.Interval = 3600000; CheckForUpdates(true, true); };
         updateTimer.Start();
         StartForms();
+        CloudSync.Load();
         if (showSettings) OpenSettings();
     }
 
@@ -454,6 +455,40 @@ class HostContext : ApplicationContext
     {
         if (settingsWin == null) return;
         settingsWin.Post(Json.Stringify(Json.Obj("t", "cache", "cachedVideos", Videos.CachedFiles())));
+    }
+
+    void PostSyncState()
+    {
+        if (settingsWin == null) return;
+        var o = CloudSync.StateObj();
+        o["t"] = "syncState";
+        settingsWin.Post(Json.Stringify(o));
+    }
+
+    void ApplySyncedSettings()
+    {
+        string page = Themes.PageFor(pageDir, Settings.Theme);
+        if (page == null) { Settings.Theme = "beach"; page = Themes.PageFor(pageDir, Settings.Theme); }
+        I18n.Load(pageDir, Settings.Lang);
+        ApplyTrayTexts();
+        if (page != null)
+        {
+            Videos.Ensure(pageDir, Settings.Theme);
+            Color bg = Themes.BgFor(pageDir, Settings.Theme);
+            foreach (WallpaperForm f in forms.ToArray()) f.LoadPage(page, bg);
+        }
+        BroadcastSettings();
+        var common = Json.Obj("lang", Settings.Lang, "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated, "version", CurrentVersion());
+        if (pet != null) pet.ReloadFromSettings(common);
+        if (aura != null) aura.ReloadFromSettings(common);
+        if (settingsWin != null)
+        {
+            OnSettingsMessage(Json.Stringify(Json.Obj("t", "hello")));
+            settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code)));
+            settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code, "app", "alive")));
+            settingsWin.Post(Json.Stringify(Json.Obj("t", "lang", "eff", I18n.Code, "app", "aura")));
+            PostSyncState();
+        }
     }
 
     static string CurrentVersion()
@@ -680,7 +715,7 @@ class HostContext : ApplicationContext
             case "shellHello":
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "shellInit", "version", CurrentVersion(),
                     "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated,
-                    "panic", panic, "whatsNew", whatsNew)));
+                    "panic", panic, "whatsNew", whatsNew, "sync", CloudSync.StateObj())));
                 if (updateStatus != "") PostUpdateState();
                 break;
             case "hello":
@@ -804,6 +839,18 @@ class HostContext : ApplicationContext
                 break;
             case "updateCheck":
                 CheckForUpdates(true);
+                break;
+            case "syncSignIn":
+                CloudSync.StartSignIn(I18n.Code);
+                PostSyncState();
+                break;
+            case "syncNow":
+                CloudSync.SyncNow();
+                PostSyncState();
+                break;
+            case "syncSignOut":
+                CloudSync.SignOut();
+                PostSyncState();
                 break;
         }
     }
@@ -1128,6 +1175,7 @@ class HostContext : ApplicationContext
         PumpStats();
         if (pet != null) pet.Tick(settingsWin != null);
         if (aura != null) aura.Tick(settingsWin != null);
+        CloudSync.Tick(ApplySyncedSettings, PostSyncState);
         PostSettingsLoad();
         PollAudio();
         if (settingsEvent.WaitOne(0)) OpenSettings();
@@ -1142,6 +1190,7 @@ class HostContext : ApplicationContext
         SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         watch.Stop(); updateTimer.Stop();
         if (saveDue != DateTime.MaxValue) Settings.Save();
+        CloudSync.Dispose();
         if (settingsWin != null) { try { settingsWin.Close(); } catch { } }
         hotkey.Dispose();
         if (pet != null) pet.Dispose();

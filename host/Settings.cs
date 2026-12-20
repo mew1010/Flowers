@@ -344,8 +344,43 @@ static class Settings
             Json.WriteAtomic(FilePath, Json.Obj("version", 1, "theme", Theme, "lang", Lang, "seen", SeenVersion,
                 "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0,
                 "interact", Interact ? 1 : 0, "monitor", Monitor, "favs", Favs, "params", Params));
+            CloudSync.MarkDirty();
         }
         catch (Exception ex) { Log.Write("Ayarlar kaydedilemedi: " + ex.Message); }
+    }
+
+    // Bulut eşitleme için taşınabilir ayarlar (ekran kimliği ve sürüm geçmişi hariç)
+    public static Dictionary<string, object> ExportPortable()
+    {
+        return Json.Obj("theme", Theme, "lang", Lang, "fps", Fps, "res", Res, "vol", Vol,
+            "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0,
+            "interact", Interact ? 1 : 0, "favs", Favs, "params", Params);
+    }
+
+    public static void ImportPortable(Dictionary<string, object> root)
+    {
+        if (root == null) return;
+        object v;
+        if (root.TryGetValue("theme", out v) && v is string && !string.IsNullOrEmpty((string)v)) Theme = (string)v;
+        if (root.TryGetValue("lang", out v) && v is string) Lang = (string)v;
+        if (root.TryGetValue("fps", out v)) SetPref("fps", v);
+        if (root.TryGetValue("res", out v)) SetPref("res", v);
+        if (root.TryGetValue("vol", out v)) SetPref("vol", v);
+        if (root.TryGetValue("mute", out v)) SetPref("mute", v);
+        if (root.TryGetValue("shade", out v)) SetPref("shade", v);
+        if (root.TryGetValue("duck", out v)) SetPref("duck", v);
+        if (root.TryGetValue("interact", out v)) SetPref("interact", v);
+        if (root.TryGetValue("favs", out v) && !(v is string) && v is System.Collections.IEnumerable)
+            SetFavs((System.Collections.IEnumerable)v);
+        if (root.TryGetValue("params", out v) && v is Dictionary<string, object>)
+        {
+            Params.Clear();
+            foreach (var kv in (Dictionary<string, object>)v)
+            {
+                var d = kv.Value as Dictionary<string, object>;
+                if (d != null) Params[kv.Key] = d;
+            }
+        }
     }
 
     public static Dictionary<string, object> For(string theme)

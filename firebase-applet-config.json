@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyANdV9Jaqf9Gdc7sf1hnXQaDncoSsoJf6Q",
+  "appId": "1:502941744040:web:3b12ec18b9b6748d9b7b9d",
+  "authDomain": "durable-net-b3x0l.firebaseapp.com",
+  "messagingSenderId": "502941744040",
+  "projectId": "durable-net-b3x0l",
+  "projectNumber": "502941744040",
+  "storageBucket": "durable-net-b3x0l.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "flowers-db"
+}

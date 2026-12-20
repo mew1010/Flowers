@@ -776,5 +776,16 @@
       "Smooth powdery shedding: Moving or closing windows cascades snow downward with zero lag",
       "Window & taskbar fixes: Clipped taskbar snow behind overlapping windows and removed dark-haloed dots on snowbanks"
     ]
+  },
+  "0.6.5": {
+    "major": true,
+    "tr": [
+      "Google ile giriş ve bulut eşitleme: Flowers, Alive ve Aura ayarların cihazlar arasında otomatik eşitlenir",
+      "Daha sade arayüz: Gereksiz açıklamalar ve alt notlar kaldırıldı, Aura efekt kartları daha kompakt hale geldi"
+    ],
+    "en": [
+      "Google Sign-In & cloud sync: Flowers, Alive and Aura preferences sync automatically across your devices",
+      "Cleaner interface: Removed extra descriptions and helper notes, and made Aura effect tiles more compact"
+    ]
   }
 }
