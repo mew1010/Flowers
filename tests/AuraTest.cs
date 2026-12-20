@@ -270,6 +270,91 @@ static class AuraTest
             int offSeg = 0;
             for (int y = 134; y <= 140; y++) for (int x = 310; x < 430; x++) if (((qs.Buf[y * 640 + x] >> 24) & 255) > 150) offSeg++;
             Check(offSeg < 30, "Kar birikmesi kapatılınca yığın silinmedi (" + offSeg + " piksel)");
+            // görev çubuğu pencere örtmesi: pencerenin örttüğü yatay aralıkta görev çubuğu karı çizilmez, açıkta kalan yerde birikir
+            var fxBlk = AuraEffect.Create("snow");
+            var qb = new AuraCanvas(640, 360) { Floor = 342, SnowDepth = 3 };
+            qb.FloorBlocks.Add(200); qb.FloorBlocks.Add(480);
+            for (int f = 0; f < 450; f++) { qb.Clear(); fxBlk.Draw(qb, f / 30.0, 2, f); }
+            int exposedFloor = 0, blockedFloor = 0;
+            for (int y = 334; y <= 342; y++)
+            {
+                for (int x = 20; x < 180; x++) if (((qb.Buf[y * 640 + x] >> 24) & 255) > 150) exposedFloor++;
+                for (int x = 220; x < 460; x++) if (((qb.Buf[y * 640 + x] >> 24) & 255) > 150) blockedFloor++;
+            }
+            Check(exposedFloor > 300 && blockedFloor < exposedFloor * 0.08, "görev çubuğu pencere örtmesi çalışmadı (açık=" + exposedFloor + ", örtülü=" + blockedFloor + ")");
+            // normal pencere sürüklemesi: kar hızla incelir ve eski konumun altından hem sol hem sağ tarafa toz toz dökülür
+            var fxDrag = AuraEffect.Create("snow");
+            var qd = new AuraCanvas(640, 360) { Floor = 342, SnowDepth = 3 };
+            qd.Ledges.Add(new AuraLedge(77, 100, 380, 120, 100));
+            for (int f = 0; f < 450; f++) { qd.Clear(); fxDrag.Draw(qd, f / 30.0, 1, f); }
+            int dragBefore = 0;
+            for (int y = 112; y <= 120; y++) for (int x = 110; x < 370; x++) if (((qd.Buf[y * 640 + x] >> 24) & 255) > 150) dragBefore++;
+            int shedLeft = 0, shedRight = 0;
+            for (int f = 450; f < 464; f++)
+            {
+                double nx = 100 + (f - 449) * 3.5, ny = 120 + (f - 449) * 1.2;
+                qd.Ledges.Clear();
+                qd.Ledges.Add(new AuraLedge(77, nx, nx + 280, ny, nx));
+                qd.Clear(); fxDrag.Draw(qd, f / 30.0, 1, f);
+                if (f >= 456)
+                {
+                    for (int y = 126; y <= 170; y++)
+                    {
+                        for (int x = 100; x < 240; x++) if (((qd.Buf[y * 640 + x] >> 24) & 255) > 35) shedLeft++;
+                        for (int x = 240; x < 410; x++) if (((qd.Buf[y * 640 + x] >> 24) & 255) > 35) shedRight++;
+                    }
+                }
+            }
+            int dragAfter = 0;
+            double endX = 100 + 14 * 3.5, endY = 120 + 14 * 1.2;
+            for (int y = (int)endY - 8; y <= (int)endY; y++)
+                for (int x = (int)endX + 10; x < (int)endX + 270; x++)
+                    if (((qd.Buf[y * 640 + x] >> 24) & 255) > 150) dragAfter++;
+            Check(dragAfter < dragBefore * 0.45 && shedLeft > 120 && shedRight > 120,
+                "normal sürüklemede kar toz dökülmedi (before=" + dragBefore + ", after=" + dragAfter + ", L=" + shedLeft + ", R=" + shedRight + ")");
+            // pencere kapanınca / küçültülünce kar aniden yok olmak yerine aşağıya toz toz dökülür
+            var fxClose = AuraEffect.Create("snow");
+            var qc = new AuraCanvas(640, 360) { Floor = 342, SnowDepth = 3 };
+            qc.Ledges.Add(new AuraLedge(88, 140, 420, 130, 140));
+            for (int f = 0; f < 450; f++) { qc.Clear(); fxClose.Draw(qc, f / 30.0, 1, f); }
+            qc.Ledges.Clear();
+            int closeFall = 0;
+            for (int f = 450; f < 458; f++)
+            {
+                qc.Clear(); fxClose.Draw(qc, f / 30.0, 1, f);
+                if (f >= 453)
+                    for (int y = 135; y <= 175; y++)
+                        for (int x = 140; x < 420; x++) if (((qc.Buf[y * 640 + x] >> 24) & 255) > 35) closeFall++;
+            }
+            Check(closeFall > 120, "pencere kapanınca kar aşağı toz dökülmedi (" + closeFall + " piksel)");
+            // pencere daraltılıp sonra tekrar genişletilince eski bayat kar anında geri ışınlanmaz
+            var fxRes = AuraEffect.Create("snow");
+            var qr = new AuraCanvas(640, 360) { Floor = 342, SnowDepth = 3 };
+            qr.Ledges.Add(new AuraLedge(55, 100, 380, 140, 100));
+            for (int f = 0; f < 450; f++) { qr.Clear(); fxRes.Draw(qr, f / 30.0, 2, f); }
+            qr.Ledges.Clear(); qr.Ledges.Add(new AuraLedge(55, 100, 220, 140, 100));
+            for (int f = 450; f < 660; f++) { qr.Clear(); fxRes.Draw(qr, f / 30.0, 2, f); }   // 7 sn daraltılmış
+            qr.Ledges.Clear(); qr.Ledges.Add(new AuraLedge(55, 100, 380, 140, 100));
+            qr.Clear(); fxRes.Draw(qr, 660 / 30.0, 2, 660);
+            int staleRight = 0;
+            for (int y = 134; y <= 140; y++) for (int x = 240; x < 360; x++) if (((qr.Buf[y * 640 + x] >> 24) & 255) > 150) staleRight++;
+            Check(staleRight < 25, "daraltılıp genişletilen pencerede bayat kar ışınlandı (" + staleRight + " piksel)");
+            // pencere yukarı itilince de kar dökülür
+            var fxUp = AuraEffect.Create("snow");
+            var qu = new AuraCanvas(640, 360) { Floor = 342, SnowDepth = 3 };
+            qu.Ledges.Add(new AuraLedge(66, 120, 380, 200, 120));
+            for (int f = 0; f < 450; f++) { qu.Clear(); fxUp.Draw(qu, f / 30.0, 1, f); }
+            int upBefore = 0;
+            for (int y = 192; y <= 200; y++) for (int x = 130; x < 370; x++) if (((qu.Buf[y * 640 + x] >> 24) & 255) > 150) upBefore++;
+            for (int f = 450; f < 462; f++)
+            {
+                double ny = 200 - (f - 449) * 3.5;
+                qu.Ledges.Clear(); qu.Ledges.Add(new AuraLedge(66, 120, 380, ny, 120));
+                qu.Clear(); fxUp.Draw(qu, f / 30.0, 1, f);
+            }
+            int upAfter = 0;
+            for (int y = 150; y <= 159; y++) for (int x = 130; x < 370; x++) if (((qu.Buf[y * 640 + x] >> 24) & 255) > 150) upAfter++;
+            Check(upAfter < upBefore * 0.5, "pencere yukarı itilince kar dökülmedi (before=" + upBefore + ", after=" + upAfter + ")");
         }
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)

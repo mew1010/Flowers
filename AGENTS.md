@@ -1,6 +1,7 @@
 # Flowers geliştirme notları
 
 - Proje sahibiyle Türkçe konuşulur.
+- En büyük hedef gerçekçiliktir: her görsel, efekt, animasyon, fizik ayrıntısı ve etkileşim gerçek dünyaya en çok benzeyen doğal biçimde tasarlanır (yapay, bulanık ya da kaba kestirmelerden kaçınılır). Değişiklikler gerçek kullanım senaryolarıyla (örtüşen pencereler, sürükleme/küçültme/kapatma, açık ve koyu arka plan, yakın çekim) sınanır.
 - main doğrudan kullanıcılara gider: tepsideki "Güncelle", kurucu ve `Flowers-Kur.cmd` main'deki `tools/install.ps1` ve `update.ps1`'i indirip çalıştırır. Bu yüzden main'e yalnız `bash scripts/check.sh`'den geçen kod girer.
 - Denetimler: `bash scripts/check.sh` (Ubuntu'da; mono yoksa kurar). Windows derlemesi: `powershell -ExecutionPolicy Bypass -File host\build.ps1`, çıktı `host/bin/Flowers.exe`.
 - Önizleme: `node prototype\serve.mjs`, `http://localhost:5178/settings.html`. Tema HTML/JS değişikliği derleme gerektirmez; programı kapatıp açmak yeter.

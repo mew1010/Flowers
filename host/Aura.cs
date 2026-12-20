@@ -181,7 +181,7 @@ sealed class AuraWindow : Form
     AuraEffect fx;
     string fxId;
     const int TargetRows = 360;
-    int level = 2, snowDepth = 2, scale = 3, bw, bh, frame, raiseTick, ledgeTick, ledgeFast;
+    int level = 2, snowDepth = 2, scale = 3, bw, bh, frame, raiseTick;
     bool snowDrift = true;
     double prevMouseX = double.NaN, prevMouseY = double.NaN, prevMouseT = double.NaN;
     Rectangle bounds, workArea;
@@ -240,7 +240,7 @@ sealed class AuraWindow : Form
         level = lv;
         snowDrift = drift;
         snowDepth = depth;
-        if (id != fxId) { fx = AuraEffect.Create(id); fxId = id; ledgeTick = 99; }
+        if (id != fxId) { fx = AuraEffect.Create(id); fxId = id; }
         Rectangle b = screen.Bounds;
         int k = fx.Hi ? Math.Max(2, (int)Math.Round(b.Height / (double)TargetRows)) : 1;   // tuval katsayısı: Hi ise tampon ekranın kendisi
         if (canvas == null || b != bounds || canvas.K != k)
@@ -308,16 +308,16 @@ sealed class AuraWindow : Form
         prevMouseX = mx; prevMouseY = my; prevMouseT = tNow;
     }
 
-    // Açık pencerelerin görünen üst kenarları (yalnız kar birikmesi açıkken); pencere sürüklenirken her kare izler
+    // Açık pencerelerin görünen üst kenarları + görev çubuğu çizgisini örten pencereler (her kare güncellenir: sürükleme başlangıcında gecikme olmaz)
     void ProbeLedges()
     {
+        canvas.FloorBlocks.Clear();
         if (!fx.UsesLedges || !snowDrift) { canvas.Ledges.Clear(); return; }
-        if (ledgeFast > 0) ledgeFast--;
-        else if (++ledgeTick < 4) return;
-        ledgeTick = 0;
         double dpi = Native.GetDpiForSystem() / 96.0;
-        var raw = Desktop.Ledges(workArea, 80 * dpi, 20 * dpi);
-        var next = new List<AuraLedge>(raw.Count);
+        int floorCheckY = Math.Min(bounds.Bottom - 2, workArea.Bottom + 4);
+        var blocks = new List<double[]>();
+        var raw = Desktop.Ledges(workArea, 80 * dpi, 20 * dpi, floorCheckY, blocks);
+        canvas.Ledges.Clear();
         for (int i = 0; i < raw.Count; i++)
         {
             Ledge l = raw[i];
@@ -325,17 +325,14 @@ sealed class AuraWindow : Form
             double x2 = Math.Min(canvas.W, (l.X2 - bounds.Left) / (double)scale);
             double y = (l.Y - bounds.Top) / (double)scale;
             if (x2 - x1 < 12 || y < 2 || y > canvas.Floor - 4) continue;
-            next.Add(new AuraLedge(l.Id, x1, x2, y, (l.Anchor - bounds.Left) / (double)scale));
+            canvas.Ledges.Add(new AuraLedge(l.Id, x1, x2, y, (l.Anchor - bounds.Left) / (double)scale));
         }
-        bool moved = next.Count != canvas.Ledges.Count;
-        for (int i = 0; !moved && i < next.Count; i++)
+        for (int i = 0; i < blocks.Count; i++)
         {
-            AuraLedge a = next[i], b = canvas.Ledges[i];
-            if (a.Id != b.Id || Math.Abs(a.X1 - b.X1) > 0.2 || Math.Abs(a.X2 - b.X2) > 0.2 || Math.Abs(a.Y - b.Y) > 0.2) moved = true;
+            double x1 = Math.Max(0, (blocks[i][0] - bounds.Left) / (double)scale);
+            double x2 = Math.Min(canvas.W, (blocks[i][1] - bounds.Left) / (double)scale);
+            if (x2 - x1 >= 2) { canvas.FloorBlocks.Add(x1); canvas.FloorBlocks.Add(x2); }
         }
-        if (moved) ledgeFast = 15;                      // pencere taşınıyor: yarım saniye boyunca 30 fps kilitle izle
-        canvas.Ledges.Clear();
-        canvas.Ledges.AddRange(next);
     }
 
     void Step()

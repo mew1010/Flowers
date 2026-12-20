@@ -11,6 +11,11 @@ static class Desktop
 
     public static List<Ledge> Ledges(Rectangle area, double minWidth, double headroom)
     {
+        return Ledges(area, minWidth, headroom, int.MinValue, null);
+    }
+
+    public static List<Ledge> Ledges(Rectangle area, double minWidth, double headroom, int floorCheckY, List<double[]> floorBlocks)
+    {
         var ledges = new List<Ledge>();
         var above = new List<Rectangle>();
         Native.EnumWindows(delegate(IntPtr h, IntPtr l)
@@ -22,11 +27,24 @@ static class Desktop
             if ((Native.GetWindowLong(h, Native.GWL_EXSTYLE) & (Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE)) != 0) return true;
             uint pid;
             Native.GetWindowThreadProcessId(h, out pid);
-            if (pid == OwnPid || Native.IsCloaked(h)) return true;
+            if (Native.IsCloaked(h)) return true;
             Native.RECT r;
             if (Native.DwmGetWindowAttribute(h, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS: gölgesiz çerçeve */, out r, 16) != 0) return true;
             Rectangle rect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
             if (rect.Width < minWidth || rect.Height < 60 || !rect.IntersectsWith(area)) return true;
+            if (pid == OwnPid)
+            {
+                // Kendi ayar penceremiz üstüne kar/kedi almaz ama arkasındaki pencerelerin karını örter (UI'ın içinden kar geçmez)
+                if (floorBlocks != null && (rect.Width < area.Width || rect.Height < area.Height))
+                {
+                    if (rect.Top < floorCheckY && rect.Bottom > floorCheckY) floorBlocks.Add(new[] { (double)rect.Left, (double)rect.Right });
+                    above.Add(rect);
+                }
+                return true;
+            }
+            // görev çubuğu çizgisini aşan/örten pencere: o yatay aralıkta görev çubuğu karı çizilmez
+            if (floorBlocks != null && rect.Top < floorCheckY && rect.Bottom > floorCheckY)
+                floorBlocks.Add(new[] { (double)rect.Left, (double)rect.Right });
             // üstünde kediye yer olan kenar: büyütülmüş pencerenin üstü sayılmaz
             if (rect.Top > area.Top + headroom && rect.Top < area.Bottom - 20)
                 foreach (var seg in Visible(rect.Left, rect.Right, rect.Top, above))

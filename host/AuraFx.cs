@@ -131,6 +131,13 @@ sealed class AuraCanvas
     public bool SnowDrift = true;                       // kar birikmesi açık mı (AuraSettings.SnowDrift)
     public int SnowDepth = 2;                           // kar birikme yoğunluğu 1..3 (Az / Orta / Bol)
     public readonly List<AuraLedge> Ledges = new List<AuraLedge>();
+    public readonly List<double> FloorBlocks = new List<double>();   // görev çubuğu çizgisini örten açık pencereler [x1, x2, ...]
+    public bool FloorBlocked(double x)
+    {
+        for (int i = 0; i + 1 < FloorBlocks.Count; i += 2)
+            if (x >= FloorBlocks[i] && x <= FloorBlocks[i + 1]) return true;
+        return false;
+    }
     public bool Outline;                                // katı parçacıkların sağ-altına koyu, yarı saydam gölge: açık pencerelerde beyaz kar kaybolmasın
     const int ShadowColor = 0x10203a;
     static readonly double[] Bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
@@ -493,7 +500,7 @@ sealed class SnowFx : AuraEffect
 {
     public override bool UsesLedges { get { return true; } }
     const double D = 18;
-    const int ColStep = 2, MaxPuffs = 200, MaxPrints = 36;
+    const int ColStep = 2, MaxPuffs = 480, MaxPrints = 36;
     static readonly int[] C = AuraMath.Pal("#0c1020", "#161d36", "#24304f", "#3a4a72", "#7c94bd", "#aec4e6", "#dce9fc", "#f6faff");
     const int White = 0xffffff;
     // uzaktan yakına: sayı, düşüş/döngü (en az, en çok), salınım (en az, en çok), rüzgâr, esinti
@@ -509,13 +516,19 @@ sealed class SnowFx : AuraEffect
     sealed class LedgeState
     {
         public float[] Cols = new float[0];
-        public double Seen, PrevAnchor, PrevY, Shed, Mvx;
-        public int MoveStreak;
+        public int[] Stamp = new int[0];
+        public double Seen, PrevAnchor, PrevY, OldAnchor, OldY, Shed, Mvx, Mvy, MoveHold;
         public bool Init;
-        public void Ensure(int n) { if (Cols.Length < n) Array.Resize(ref Cols, n); }
+        public void Ensure(int n)
+        {
+            if (Cols.Length < n) { Array.Resize(ref Cols, n); Array.Resize(ref Stamp, n); }
+        }
     }
-    struct Puff { public double X, Y, VX, VY, R, Age, Life; public bool Dust; }
+    struct Puff { public double X, Y, VX, VY, R, Age, Life, Phase; public bool Dust; }
     struct Footprint { public long Surf; public double LocalX, Age; }
+
+    static readonly double[] HexC = { 1.0, 0.5, -0.5, -1.0, -0.5, 0.5 };
+    static readonly double[] HexS = { 0.0, 0.86602540378, 0.86602540378, 0.0, -0.86602540378, -0.86602540378 };
 
     readonly Dictionary<long, LedgeState> ledges = new Dictionary<long, LedgeState>();
     readonly Puff[] puffs = new Puff[MaxPuffs];
@@ -554,7 +567,8 @@ sealed class SnowFx : AuraEffect
 
     void SpawnPuff(double x, double y, double vx, double vy, double r, double life, bool dust)
     {
-        puffs[puffNext] = new Puff { X = x, Y = y, VX = vx, VY = vy, R = r, Age = 0.0001, Life = life, Dust = dust };
+        double phase = ((puffNext * 2654435761L) & 1023) / 1023.0 * AuraMath.Tau;
+        puffs[puffNext] = new Puff { X = x, Y = y, VX = vx, VY = vy, R = r, Age = 0.0001, Life = life, Phase = phase, Dust = dust };
         if (++puffNext >= MaxPuffs) puffNext = 0;
     }
 
@@ -562,6 +576,26 @@ sealed class SnowFx : AuraEffect
     {
         prints[printNext] = new Footprint { Surf = surf, LocalX = localX, Age = 0.0001 };
         if (++printNext >= MaxPrints) printNext = 0;
+    }
+
+    // Görev çubuğunun pencerelerle örtülmeyen görünen yatay parçaları
+    static List<double[]> VisibleFloorSpans(AuraCanvas q)
+    {
+        var parts = new List<double[]> { new[] { 0.0, (double)q.W } };
+        for (int i = 0; i + 1 < q.FloorBlocks.Count; i += 2)
+        {
+            double bx1 = q.FloorBlocks[i], bx2 = q.FloorBlocks[i + 1];
+            var next = new List<double[]>();
+            for (int j = 0; j < parts.Count; j++)
+            {
+                double[] p = parts[j];
+                if (bx2 <= p[0] || bx1 >= p[1]) { next.Add(p); continue; }
+                if (bx1 > p[0] + 1) next.Add(new[] { p[0], bx1 });
+                if (bx2 < p[1] - 1) next.Add(new[] { bx2, p[1] });
+            }
+            parts = next;
+        }
+        return parts;
     }
 
     static double SampleCols(float[] cols, int step, double localX)
@@ -607,17 +641,19 @@ sealed class SnowFx : AuraEffect
         int di = Math.Max(0, Math.Min(2, q.SnowDepth - 1));
         double ls = LevelScale[li];
         double fCap = FloorMax[di] * ls, wCap = WinMax[di] * ls, rate = BankRate[di] * (0.75 + 0.25 * (li + 1) * 0.5);
+        int mark = frame + 1;
 
-        // 1) Görev çubuğu yığını
+        // 1) Görev çubuğu yığını (bir pencere görev çubuğunun üstünü örtüyorsa o aralık temizlenir)
         for (int x = 0; x < q.W; x++)
         {
+            if (q.FloorBlocked(x + 0.5)) { floorH[x] = 0; continue; }
             double target = fCap * Profile(17, x), cur = floorH[x];
             if (cur < target) cur = Math.Min(target, cur + rate * 1.25 * dt * (0.65 + 0.65 * Profile(31, x)));
             else cur = Math.Max(target, cur - 0.35 * dt);
             floorH[x] = (float)cur;
         }
 
-        // 2) Açık pencerelerin kar yığınları + art arda hızlı sürükleme/sallamada kar dökülmesi (bölünmüş parçaların hepsi güncellenir)
+        // 2) Açık pencerelerin kar yığınları + hareket anında yer çekimiyle eski konumdan toz toz dökülme
         for (int i = 0; i < q.Ledges.Count; i++)
         {
             AuraLedge l = q.Ledges[i];
@@ -625,40 +661,69 @@ sealed class SnowFx : AuraEffect
             if (!ledges.TryGetValue(l.Id, out st)) { st = new LedgeState(); ledges[l.Id] = st; }
             int need = Math.Max(8, (int)Math.Ceiling(Math.Max(0, l.X2 - l.Anchor) / ColStep) + 4);
             st.Ensure(need);
-            if (st.Seen != tReal)                               // hareket/sallama pencere başına bir kez ölçülür
+            if (st.Seen != tReal)                               // hareket pencere başına bir kez ölçülür
             {
                 st.Seen = tReal;
-                st.Shed = 0; st.Mvx = 0;
+                st.Shed = 0; st.Mvx = 0; st.Mvy = 0;
+                st.OldAnchor = st.Init ? st.PrevAnchor : l.Anchor;
+                st.OldY = st.Init ? st.PrevY : l.Y;
                 if (st.Init)
                 {
                     double dx = l.Anchor - st.PrevAnchor, dy = l.Y - st.PrevY;
                     double dist = Math.Sqrt(dx * dx + dy * dy), spd = dist / dt;
-                    if (spd > 55 && dist > 1.8) st.MoveStreak = Math.Min(10, st.MoveStreak + 1);
-                    else st.MoveStreak = 0;
-                    if (st.MoveStreak >= 2) { st.Shed = Math.Min(1.0, (spd - 55) / 240.0); st.Mvx = dx / dt; }
+                    if (dist > 0.35 && spd > 6.0)
+                    {
+                        double moveShed = Math.Min(1.0, (spd - 4.0) / 85.0);
+                        double dropShed = dy > 0.25 ? Math.Min(1.0, (dy / dt) / 65.0) * 1.2 : 0;
+                        st.Shed = Math.Min(1.0, Math.Max(moveShed, dropShed));
+                        st.Mvx = Math.Max(-220, Math.Min(220, dx / dt));
+                        st.Mvy = Math.Max(-220, Math.Min(220, dy / dt));
+                        st.MoveHold = 0.14;
+                    }
+                    else if (st.MoveHold > 0)
+                    {
+                        st.MoveHold = Math.Max(0, st.MoveHold - dt);
+                        st.Shed = st.MoveHold * 1.4;            // durduktan hemen sonra son ince tozlar da süzülüp dökülür
+                    }
                 }
                 st.PrevAnchor = l.Anchor; st.PrevY = l.Y; st.Init = true;
             }
-            double shed = st.Shed, mvx = st.Mvx;
+            double shed = st.Shed, mvx = st.Mvx, mvy = st.Mvy;
+            if (shed > 0.25)
+                for (int pi = 0; pi < MaxPrints; pi++)
+                    if (prints[pi].Age > 0 && prints[pi].Surf == l.Id) prints[pi].Age += dt * 14;
 
             int c0 = Math.Max(0, (int)Math.Floor((l.X1 - l.Anchor) / ColStep));
             int c1 = Math.Min(st.Cols.Length - 1, (int)Math.Ceiling((l.X2 - l.Anchor) / ColStep));
-            int spawned = 0;
+            int spanCols = Math.Max(1, c1 - c0 + 1), spawned = 0;
+            // Tüm pencere genişliğine dengeli dağılan dökülme olasılığı (sola yığılmaz)
+            double spawnChance = Math.Min(0.75, (10.0 + 30.0 * shed) / spanCols);
             for (int c = c0; c <= c1; c++)
             {
+                st.Stamp[c] = mark;
                 double target = wCap * Profile(l.Id, c * ColStep), cur = st.Cols[c];
-                if (shed > 0 && cur > 0.3)
+                if (shed > 0 && cur > 0.15)
                 {
                     double hRand = AuraMath.Rand((int)(l.Id & 1023), c, frame & 63);
-                    double drop = cur * Math.Min(0.85, shed * dt * (2.2 + 3.0 * hRand));
+                    double drop = cur * Math.Min(0.78, (0.35 + shed * 1.05) * dt * (3.0 + 3.2 * hRand));
                     cur = Math.Max(0, cur - drop);
-                    if (spawned < 6 && drop > 0.06 && hRand > 0.92)
+                    if (spawned < 36 && drop > 0.02 && hRand < spawnChance)
                     {
-                        double wx = l.Anchor + c * ColStep;
-                        if (wx >= l.X1 && wx <= l.X2)
+                        double r2 = AuraMath.Rand((int)(l.Id & 1023), c + 19, frame & 63);
+                        double r3 = AuraMath.Rand((int)(l.Id & 1023), c + 41, frame & 63);
+                        // Pencerenin önceki konumundan doğar (atalet): yer çekimiyle toz toz ve kademeli aşağı dökülür
+                        double wx = st.OldAnchor + c * ColStep + (r2 - 0.5) * 3.5;
+                        if (wx >= -5 && wx <= q.W + 5)
                         {
-                            double r2 = AuraMath.Rand((int)(l.Id & 1023), c + 19, frame & 63);
-                            SpawnPuff(wx, l.Y - cur * 0.5 + r2 * 2, mvx * 0.14 + (r2 - 0.5) * 34, 4 + r2 * 26, 0.9 + hRand * 1.1, 0.9 + r2 * 0.8, false);
+                            double wy = st.OldY - cur * (0.1 + 0.75 * r3) + r2 * 3.5;
+                            bool isDust = r3 < 0.68;
+                            double pvx = mvx * (isDust ? 0.05 : 0.1) + (r2 - 0.5) * (isDust ? 28 : 20);
+                            double pvy = mvy < -15
+                                ? Math.Max(-24, mvy * 0.16) - r3 * 6    // pencere yukarı itilince kar önce hafifçe sıçrayıp sonra düşer
+                                : (mvy > 0 ? Math.Min(26, mvy * 0.14) : 0) + (isDust ? 10 + r3 * 28 : 24 + r2 * 40);
+                            double pr = isDust ? 0.68 + hRand * 0.68 : 1.05 + r2 * 0.72;
+                            double life = isDust ? 1.05 + r2 * 0.95 : 0.85 + r2 * 0.65;
+                            SpawnPuff(wx, wy, pvx, pvy, pr, life, isDust);
                             spawned++;
                         }
                     }
@@ -668,11 +733,56 @@ sealed class SnowFx : AuraEffect
                 st.Cols[c] = (float)cur;
             }
         }
-        if (ledges.Count > 0 && (frame & 63) == 0)
+        // Daraltılan / örtülen sütunlar yavaşça erir (tekrar genişletilince eski kar ışınlanmaz); kapanan / küçültülen pencerenin karı toz olup dökülür
+        if (ledges.Count > 0)
         {
-            var dead = new List<long>();
-            foreach (KeyValuePair<long, LedgeState> kv in ledges) if (tReal - kv.Value.Seen > 5 || kv.Value.Seen > tReal) dead.Add(kv.Key);
-            foreach (long id in dead) ledges.Remove(id);
+            List<long> dead = null;
+            foreach (KeyValuePair<long, LedgeState> kv in ledges)
+            {
+                LedgeState st = kv.Value;
+                if (st.Seen == tReal)
+                {
+                    for (int c = 0; c < st.Cols.Length; c++)
+                        if (st.Stamp[c] != mark && st.Cols[c] > 0) st.Cols[c] = (float)Math.Max(0, st.Cols[c] - 1.6 * dt);
+                    continue;
+                }
+                // Pencere az önce kapandı, küçültüldü ya da ekranı kapladı: üstündeki kar aniden yok olmak yerine aşağı toz toz dökülür
+                if (st.Init && tReal - st.Seen <= 0.16)
+                {
+                    int active = 0;
+                    for (int c = 0; c < st.Cols.Length; c++) if (st.Cols[c] > 0.35) active++;
+                    if (active > 0)
+                    {
+                        double prob = Math.Min(0.7, 28.0 / active);
+                        int sp = 0;
+                        for (int c = 0; c < st.Cols.Length; c++)
+                        {
+                            double h = st.Cols[c];
+                            if (h <= 0.35) continue;
+                            double r1 = AuraMath.Rand((int)(kv.Key & 1023), c, frame & 63);
+                            if (sp < 32 && r1 < prob)
+                            {
+                                double r2 = AuraMath.Rand((int)(kv.Key & 1023), c + 23, frame & 63);
+                                double wx = st.PrevAnchor + c * ColStep;
+                                if (wx >= 0 && wx < q.W)
+                                {
+                                    bool isDust = r2 < 0.72;
+                                    SpawnPuff(wx, st.PrevY + 1.5 + r2 * 3, (r1 - 0.5) * 24, 18 + r2 * 36, isDust ? 0.65 + r1 * 0.65 : 1.0 + r1 * 0.6, 0.95 + r2 * 0.85, isDust);
+                                    sp++;
+                                }
+                            }
+                        }
+                    }
+                    Array.Clear(st.Cols, 0, st.Cols.Length);
+                    st.Init = false;
+                }
+                if (tReal - st.Seen > 5 || st.Seen > tReal)
+                {
+                    if (dead == null) dead = new List<long>();
+                    dead.Add(kv.Key);
+                }
+            }
+            if (dead != null) foreach (long id in dead) ledges.Remove(id);
         }
 
         // 3) Alive canlısı: hem görev çubuğunda hem açık pencere üstünde yumuşak adım ayak izleri + kar tozu
@@ -680,7 +790,7 @@ sealed class SnowFx : AuraEffect
         {
             long surfId = 0; double localX = 0, baseY = q.Floor, maxCap = fCap;
             float[] cols = null; int step = 1;
-            if (double.IsNaN(q.CatY) || Math.Abs(q.CatY - q.Floor) <= 10)
+            if ((double.IsNaN(q.CatY) || Math.Abs(q.CatY - q.Floor) <= 10) && !q.FloorBlocked(q.CatX))
             { surfId = 17; localX = q.CatX; baseY = q.Floor; cols = floorH; step = 1; maxCap = fCap; }
             else
             {
@@ -736,7 +846,7 @@ sealed class SnowFx : AuraEffect
             double mspd = Math.Sqrt(q.MouseVX * q.MouseVX + q.MouseVY * q.MouseVY);
             if (mspd > 45)
             {
-                double fh = SampleCols(floorH, 1, q.MouseX);
+                double fh = q.FloorBlocked(q.MouseX) ? 0 : SampleCols(floorH, 1, q.MouseX);
                 if (fh > 0.5 && q.MouseY >= q.Floor - fh - 2.5 && q.MouseY <= q.Floor + 2)
                 {
                     CarveDip(floorH, 1, q.MouseX, 5.2, Math.Min(0.32, dt * 4.5), 0.04, fCap);
@@ -770,7 +880,7 @@ sealed class SnowFx : AuraEffect
         double gustV = (Gust((tMod + 0.15) % D) - Gust(tMod)) / 0.15;
         if (Math.Abs(gustV) > 4.0 && (frame & 3) == 0)
         {
-            double rx = AuraMath.Rand(frame, 7, 3) * q.W, fh = SampleCols(floorH, 1, rx);
+            double rx = AuraMath.Rand(frame, 7, 3) * q.W, fh = q.FloorBlocked(rx) ? 0 : SampleCols(floorH, 1, rx);
             if (fh > 1.8) SpawnPuff(rx, q.Floor - fh + 0.3, gustV * 3.2 + 8, -5 - AuraMath.Rand(frame, 8, 3) * 8, 0.55, 0.65, true);
             if (q.Ledges.Count > 0)
             {
@@ -785,17 +895,19 @@ sealed class SnowFx : AuraEffect
             }
         }
 
-        // 6) Savrulan kar parçacıkları ve ayak izi ömrü
+        // 6) Savrulan / dökülen kar parçacıkları (ince toz havada süzülerek, topak daha hızlı yer çekimiyle iner) ve ayak izi ömrü
         for (int i = 0; i < MaxPuffs; i++)
         {
             if (puffs[i].Age <= 0) continue;
             puffs[i].Age += dt;
             if (puffs[i].Age >= puffs[i].Life) { puffs[i].Age = 0; continue; }
-            puffs[i].X += puffs[i].VX * dt;
+            double sway = puffs[i].Dust ? Math.Sin(puffs[i].Age * 4.8 + puffs[i].Phase) * 16.0 : 0;
+            puffs[i].X += (puffs[i].VX + sway) * dt;
             puffs[i].Y += puffs[i].VY * dt;
-            puffs[i].VX *= 1 - Math.Min(0.5, dt * (puffs[i].Dust ? 1.8 : 0.7));
-            puffs[i].VY += (puffs[i].Dust ? 48 : 135) * dt;
-            if (puffs[i].Y > q.Floor - 0.5) puffs[i].Age = 0;
+            puffs[i].VX *= 1 - Math.Min(0.5, dt * (puffs[i].Dust ? 2.2 : 0.9));
+            puffs[i].VY = Math.Min(puffs[i].Dust ? 90 : 165, puffs[i].VY + (puffs[i].Dust ? 78 : 155) * dt);
+            double bottomLim = q.FloorBlocked(puffs[i].X) ? q.H - 1 : q.Floor - 0.5;
+            if (puffs[i].Y > bottomLim) puffs[i].Age = 0;
         }
         for (int i = 0; i < MaxPrints; i++)
         {
@@ -809,10 +921,16 @@ sealed class SnowFx : AuraEffect
     {
         if (floorH != null && floorH.Length == q.W)
         {
-            // Görev çubuğunda arka katman (öndeki ayak izlerinden bağımsız pürüzsüz uzak kar sırtı) + ön parlak kar yastığı
-            DrawFloorBackRidge(q, floorH);
-            DrawBank(q, 17, 0, q.W, q.Floor + 0.45, 0, floorH, 1, true, tReal);
-            DrawFootprints(q, 17, 0, q.W, q.Floor + 0.45, 0, floorH, 1);
+            var spans = VisibleFloorSpans(q);
+            for (int s = 0; s < spans.Count; s++)
+            {
+                double s1 = spans[s][0], s2 = spans[s][1];
+                if (s2 - s1 < 3) continue;
+                // Görev çubuğunda arka katman + ön parlak kar yastığı (yalnız açıkta kalan kısımlarda)
+                DrawFloorBackRidge(q, floorH, s1, s2);
+                DrawBank(q, 17, s1, s2, q.Floor + 0.45, 0, floorH, 1, true, tReal, 1.0);
+                DrawFootprints(q, 17, s1, s2, q.Floor + 0.45, 0, floorH, 1);
+            }
         }
         for (int i = 0; i < q.Ledges.Count; i++)
         {
@@ -821,21 +939,30 @@ sealed class SnowFx : AuraEffect
             if (!ledges.TryGetValue(l.Id, out st) || st.Cols.Length < 2) continue;
             double x1 = l.X1 + 1.4, x2 = l.X2 - 1.4;           // Windows 11 yuvarlatılmış pencere köşelerinin içinde kalır
             if (x2 - x1 < 6) continue;
-            DrawBank(q, l.Id, x1, x2, l.Y, l.Anchor, st.Cols, ColStep, false, tReal);
+            double alphaMul = 1.0 - Math.Min(0.45, st.Shed * 0.45);
+            DrawBank(q, l.Id, x1, x2, l.Y, l.Anchor, st.Cols, ColStep, false, tReal, alphaMul);
             DrawFootprints(q, l.Id, x1, x2, l.Y, l.Anchor, st.Cols, ColStep);
         }
     }
 
-    // Görev çubuğundaki ikinci arka kar sırtı (geniş yumuşak ortalama: öndeki ayak izlerini taklit etmez, doğal tepe gibi durur)
-    static void DrawFloorBackRidge(AuraCanvas q, float[] cols)
+    // Görev çubuğundaki ikinci arka kar sırtı (geniş yumuşak ortalama: öndeki ayak izlerini taklit etmez, pencere sınırında yumuşak incelir)
+    static void DrawFloorBackRidge(AuraCanvas q, float[] cols, double s1, double s2)
     {
         int K = q.K, maxPy = Math.Min(q.PH - 1, (int)Math.Floor((q.Floor + 1) * K) - 1);
+        int px0 = Math.Max(0, (int)Math.Floor(s1 * K)), px1 = Math.Min(q.PW - 1, (int)Math.Ceiling(s2 * K) - 1);
+        bool cutL = s1 > 0.5, cutR = s2 < q.W - 0.5;
         double botP = (q.Floor + 0.8) * K;
-        for (int px = 0; px < q.PW; px++)
+        for (int px = px0; px <= px1; px++)
         {
             double lx = (px + 0.5) / K;
+            double local = SampleCols(cols, 1, lx);
+            if (local < 0.25) continue;                         // henüz birikmemiş yeni açılan sütunlara taşmaz
+            double taper = Math.Min(1.0, local / 0.9);
+            if (cutL) taper = Math.Min(taper, Math.Max(0, (lx - s1) / 5.0));
+            if (cutR) taper = Math.Min(taper, Math.Max(0, (s2 - lx) / 5.0));
+            if (taper <= 0.02) continue;
             // geniş komşu ortalaması: öndeki lokal çukurları yumuşatır, komple silinen yerde (test) yine iner
-            double avg = (SampleCols(cols, 1, lx - 14) + SampleCols(cols, 1, lx) + SampleCols(cols, 1, lx + 14)) / 3.0;
+            double avg = (SampleCols(cols, 1, lx - 14) + local + SampleCols(cols, 1, lx + 14)) / 3.0 * taper;
             if (avg < 0.8) continue;
             double bh = avg * (0.95 + 0.42 * Profile(29, lx + 47));
             double topP = (q.Floor + 0.45 - bh) * K, hp = Math.Max(1.0, botP - topP);
@@ -853,17 +980,24 @@ sealed class SnowFx : AuraEffect
         }
     }
 
-    // Kabarık, üstte parlak beyaz, tabanda soğuk kış gölgeli kar yastığı + üst sırtta ince taze kar parıltısı
-    static void DrawBank(AuraCanvas q, long id, double x1, double x2, double baseY, double anchor, float[] cols, int step, bool clipFloor, double tReal)
+    // Kabarık, üstte parlak beyaz, tabanda soğuk kış gölgeli kar yastığı + üst sırtta narin taze kar parıltısı
+    static void DrawBank(AuraCanvas q, long id, double x1, double x2, double baseY, double anchor, float[] cols, int step, bool clipFloor, double tReal, double alphaMul)
     {
         int K = q.K, px0 = Math.Max(0, (int)Math.Floor(x1 * K)), px1 = Math.Min(q.PW - 1, (int)Math.Ceiling(x2 * K) - 1);
         int maxPy = Math.Min(q.PH - 1, clipFloor ? (int)Math.Floor((q.Floor + 1) * K) - 1 : q.PH - 1);
+        bool cutL = clipFloor && x1 > 0.5, cutR = clipFloor && x2 < q.W - 0.5;
         double endW = Math.Min(11.0, (x2 - x1) * 0.26), botP = (baseY + (clipFloor ? 0.35 : 0.45)) * K;
         if (botP < 0) return;
         for (int px = px0; px <= px1; px++)
         {
             double lx = (px + 0.5) / K, h;
-            if (clipFloor) h = SampleCols(cols, step, lx);
+            if (clipFloor)
+            {
+                double taper = 1.0;
+                if (cutL) taper = Math.Min(taper, Math.Max(0, (lx - x1) / 5.0));
+                if (cutR) taper = Math.Min(taper, Math.Max(0, (x2 - lx) / 5.0));
+                h = SampleCols(cols, step, lx) * taper;
+            }
             else
             {
                 double dEnd = Math.Min(lx - x1, x2 - lx);
@@ -880,13 +1014,13 @@ sealed class SnowFx : AuraEffect
                 double d = (py + 0.5) - topP;
                 if (d < 0)
                 {
-                    int sa = (int)((1 + d / 1.5) * 18);        // açık pencerede/zeminde üst sınırı nazikçe ayırır
+                    int sa = (int)((1 + d / 1.5) * 18 * alphaMul);        // açık pencerede/zeminde üst sınırı nazikçe ayırır
                     if (sa > 0) q.BlendI(px, py, 0x1a2e4d, sa);
                     continue;
                 }
                 if (d > hp)
                 {
-                    int sa = (int)((1 - (d - hp) / 1.4) * 50); // pencere üst kenarına yaslanan ince temas gölgesi
+                    int sa = (int)((1 - (d - hp) / 1.4) * 50 * alphaMul); // pencere üst kenarına yaslanan ince temas gölgesi
                     if (sa > 0) q.BlendI(px, py, 0x162844, sa);
                     continue;
                 }
@@ -896,23 +1030,23 @@ sealed class SnowFx : AuraEffect
                 int col = u < 0.32 ? AuraMath.Mix(White, 0xf2f7ff, u / 0.32)
                     : u < 0.76 ? AuraMath.Mix(0xf2f7ff, 0xcfe1f7, (u - 0.32) / 0.44)
                     : AuraMath.Mix(0xcfe1f7, 0x97b3d8, (u - 0.76) / 0.24);
-                q.BlendI(px, py, col, (int)(cov * 242));
+                q.BlendI(px, py, col, (int)(cov * 242 * alphaMul));
             }
         }
-        // Taze kar kristali parıltıları: yığın sırtında seyrek, narin göz kırpan ışıltılar
-        int s0 = (int)Math.Floor((x1 - anchor) / 26.0), s1 = (int)Math.Ceiling((x2 - anchor) / 26.0);
+        // Taze kar kristali parıltıları: seyrek ve ince ışıltılar (nokta dizisi gibi görünmez)
+        int s0 = (int)Math.Floor((x1 - anchor) / 34.0), s1 = (int)Math.Ceiling((x2 - anchor) / 34.0);
         for (int si = s0; si <= s1; si++)
         {
-            double sx = anchor + (si + AuraMath.Rand((int)(id & 1023), si, 41) * 0.8) * 26.0;
+            double sx = anchor + (si + AuraMath.Rand((int)(id & 1023), si, 41) * 0.8) * 34.0;
             if (sx < x1 + 6 || sx > x2 - 6) continue;
-            double tw = Math.Sin(tReal * 2.4 + AuraMath.Rand((int)(id & 1023), si, 43) * AuraMath.Tau);
-            if (tw < 0.92) continue;
+            double tw = Math.Sin(tReal * 2.2 + AuraMath.Rand((int)(id & 1023), si, 43) * AuraMath.Tau);
+            if (tw < 0.96) continue;
             double sh = SampleCols(cols, step, sx - anchor);
-            if (sh < 1.4) continue;
-            double g = (tw - 0.92) / 0.08, sy = baseY - sh * (0.65 + 0.28 * AuraMath.Rand((int)(id & 1023), si, 47));
+            if (sh < 1.6) continue;
+            double g = (tw - 0.96) / 0.04 * alphaMul, sy = baseY - sh * (0.68 + 0.24 * AuraMath.Rand((int)(id & 1023), si, 47));
             if (clipFloor && sy > q.Floor - 0.5) continue;
-            q.Glow(sx, sy, 2.2, 0xe8f4ff, 0.28 * g);
-            q.SoftDisc(sx, sy, 0.65, 0.65, White, 0.85 * g);
+            q.Glow(sx, sy, 1.3, 0xe8f4ff, 0.16 * g);
+            q.SoftDisc(sx, sy, 0.45, 0.45, White, 0.65 * g);
         }
     }
 
@@ -938,10 +1072,12 @@ sealed class SnowFx : AuraEffect
         for (int i = 0; i < MaxPuffs; i++)
         {
             if (puffs[i].Age <= 0) continue;
-            double u = puffs[i].Age / puffs[i].Life, a = (1 - u) * (puffs[i].Dust ? 0.65 : 0.88);
-            double x = puffs[i].X, y = puffs[i].Y, r = puffs[i].R * (puffs[i].Dust ? 1 + u * 0.5 : 1 - u * 0.2);
-            if (y > q.Floor - 0.5) continue;
-            if (!puffs[i].Dust) q.Shade(x + 0.25, y + 0.35, r * 1.4, 0.14 * a);
+            double u = puffs[i].Age / puffs[i].Life;
+            double env = u < 0.12 ? u / 0.12 : 1.0 - (u - 0.12) / 0.88;
+            double a = env * (puffs[i].Dust ? 0.74 : 0.90);
+            double x = puffs[i].X, y = puffs[i].Y, r = puffs[i].R * (puffs[i].Dust ? 1 + u * 0.35 : 1 - u * 0.25);
+            if (y > (q.FloorBlocked(x) ? q.H - 1 : q.Floor - 0.5)) continue;
+            if (!puffs[i].Dust) q.Shade(x + 0.2, y + 0.3, r * 1.25, 0.07 * a);
             q.SoftDisc(x, y, r, r, puffs[i].Dust ? C[7] : White, a);
         }
     }
@@ -964,7 +1100,8 @@ sealed class SnowFx : AuraEffect
             double turb = 2.6 * ly[6] * Math.Sin(AuraMath.Tau * (born + age) / D * 2 + i * 0.73);
             double x = x0 + ly[5] * age + (Gust(born + age) - Gust(born)) * ly[6] + sw * Math.Sin(AuraMath.Tau * f * age + ph) + turb;
             double drift = 0.7 * (0.5 + 0.5 * Math.Sin(x * 0.055 + 0.8));   // görev çubuğu üstünde hafif engebeli kar kümecikleri
-            double y1 = L == 0 ? q.H * (0.33 + AuraMath.Rand(sd, i, j, 1) * 0.59) : q.Floor + 0.35 - drift - AuraMath.Rand(sd, i, j, 9) * 1.1;
+            bool floorBlk = q.SnowDrift && q.FloorBlocked(x);
+            double y1 = L == 0 ? q.H * (0.33 + AuraMath.Rand(sd, i, j, 1) * 0.59) : (floorBlk ? q.H + 4 : q.Floor + 0.35 - drift - AuraMath.Rand(sd, i, j, 9) * 1.1);
             double y0 = -8, y = y0 + (y1 - y0) * Math.Min(1, u / air);
             double r6 = AuraMath.Rand(sd, i, j, 6), fa = 1;
             // Orta katmanın yarısı sabit düşüş hızıyla pencere üstüne temas ettiği noktada konup yığına karışır (yukarı ışınlanma yok)
@@ -988,16 +1125,22 @@ sealed class SnowFx : AuraEffect
                 if (bestU < double.MaxValue && u >= bestU)
                 {
                     double ageRest = (u - bestU) * dur;
-                    if (ageRest > 2.4) continue;
+                    if (ageRest > 0.45) continue;               // konduktan sonra kar yastığına hızla eriyip karışır
                     x = bestX; y = bestY; rest = true;
-                    fa = ageRest < 1.2 ? 1 : 1 - (ageRest - 1.2) / 1.2;
+                    fa = 1 - ageRest / 0.45;
                     if (!Kick(q, Key(L, i, D, m, k), ref x, ref y, ref fa)) continue;
                 }
             }
             if (rest && fa == 1 && u >= air)
             {
+                if (floorBlk) continue;                         // görev çubuğunu örten pencerenin üstüne yatan kar tanesi çizilmez
                 double rf = (u - air) / (1 - air);
-                fa = rf < 0.6 ? 1 : 1 - (rf - 0.6) / 0.4;
+                if (q.SnowDrift)
+                {
+                    if (rf > 0.22) continue;                    // birikme açıkken yatan taneler yığına karışıp erir (beyaz nokta bırakmaz)
+                    fa = 1 - rf / 0.22;
+                }
+                else fa = rf < 0.6 ? 1 : 1 - (rf - 0.6) / 0.4;
                 if (!Kick(q, Key(L, i, D, m, k), ref x, ref y, ref fa)) continue;
             }
             if (L == 0)
@@ -1008,66 +1151,197 @@ sealed class SnowFx : AuraEffect
             }
             if (L == 1)
             {
-                bool big = r6 < 0.32;
-                double r = big ? 1.15 : 0.78, al = (big ? 0.88 : 0.72) * fa;
-                q.Shade(x + 0.25, y + 0.4, r * 1.8, 0.2 * fa);
-                q.Glow(x, y, r * 2.6, C[6], (big ? 0.34 : 0.24) * fa);
-                q.SoftDisc(x, y, r, r, big ? White : C[7], al);
+                bool big = r6 < 0.36;
+                if (rest && q.SnowDrift)
+                {
+                    double r = big ? 1.0 : 0.72;
+                    q.Glow(x, y, r * 1.4, C[6], 0.12 * fa);
+                    q.SoftDisc(x, y, r, r, White, 0.52 * fa);
+                    continue;
+                }
+                if (big && !rest)
+                {
+                    double spin = (0.5 + AuraMath.Rand(sd, i, j, 7) * 0.8) * (AuraMath.Rand(sd, i, j, 10) < 0.5 ? -1 : 1);
+                    double ang = age * spin + AuraMath.Rand(sd, i, j, 8) * AuraMath.Tau;
+                    double tilt = 0.72 + 0.28 * Math.Abs(Math.Cos(age * 0.9 + ph));
+                    MiniCrystal(q, x, y, 1.25 + AuraMath.Rand(sd, i, j, 7) * 0.55, ang, tilt, 0.86 * fa, true);
+                    continue;
+                }
+                double sr = big ? 1.05 : 0.68 + r6 * 0.24, al = (big ? 0.86 : 0.74) * fa;
+                q.Shade(x + 0.25, y + 0.35, sr * 1.5, 0.16 * fa);
+                q.Glow(x, y, sr * 2.0, C[6], 0.22 * fa);
+                q.SoftDisc(x, y, sr, sr, big ? White : C[7], al);
                 continue;
             }
             if (rest)
             {
-                double rr = 1.25 + 0.35 * r6;
-                q.Shade(x + 0.25, y + 0.3, rr * 1.4, 0.2 * fa);
-                q.Glow(x, y, rr * 1.8, C[6], 0.26 * fa);
-                q.SoftDisc(x, y, rr, rr * 0.65, White, 0.9 * fa);
+                double rr = 1.2 + 0.35 * r6;
+                if (!q.SnowDrift) q.Shade(x + 0.25, y + 0.3, rr * 1.4, 0.2 * fa);
+                q.Glow(x, y, rr * (q.SnowDrift ? 1.2 : 1.8), C[6], (q.SnowDrift ? 0.12 : 0.26) * fa);
+                q.SoftDisc(x, y, rr, rr * 0.65, White, (q.SnowDrift ? 0.55 : 0.9) * fa);
                 continue;
             }
-            // Yakın katman: %18 narin kristal, %32 yumuşak ön plan odak dışı kar bulutu, %50 yumuşak kar topağı
-            if (r6 < 0.18)
+            // Yakın katman: 5 gerçek kar kristali morfolojisi (Libbrecht / Nakaya): yıldız dendrit, eğreltiotu yıldızı, dilimli altıgen plaka, geniş kollu yıldız plaka, mikro kristal kümesi
+            double sp2 = (0.32 + AuraMath.Rand(sd, i, j, 7) * 0.72) * (AuraMath.Rand(sd, i, j, 10) < 0.5 ? -1 : 1);
+            double an2 = age * sp2 + AuraMath.Rand(sd, i, j, 8) * AuraMath.Tau;
+            double tilt2 = 0.74 + 0.26 * Math.Abs(Math.Cos(age * (0.65 + AuraMath.Rand(sd, i, j, 9) * 0.75) + ph));
+            double sz = AuraMath.Rand(sd, i, j, 7);
+            int kind = r6 < 0.26 ? 0 : r6 < 0.46 ? 1 : r6 < 0.66 ? 2 : r6 < 0.84 ? 3 : 4;
+            Crystal(q, x, y, kind, sz, an2, tilt2);
+        }
+    }
+
+    // Orta katman ve küme kristalleri için hızlı, keskin 60° altı kollu minyatür buz kristali
+    static void MiniCrystal(AuraCanvas q, double cx, double cy, double L, double ang, double tilt, double a, bool shade)
+    {
+        double ca = Math.Cos(ang), sa = Math.Sin(ang), ux = ca, uy = sa, vx = -sa * tilt, vy = ca * tilt;
+        if (shade) q.Shade(cx + 0.25, cy + 0.35, L * 1.15, 0.13 * a);
+        for (int k = 0; k < 3; k++)
+        {
+            double dx = (HexC[k] * ux + HexS[k] * vx) * L, dy = (HexC[k] * uy + HexS[k] * vy) * L;
+            q.Seg(cx - dx, cy - dy, cx + dx, cy + dy, 0.22, C[6], 0.52 * a, 0.52 * a);
+            q.Seg(cx - dx * 0.72, cy - dy * 0.72, cx + dx * 0.72, cy + dy * 0.72, 0.18, White, 0.75 * a, 0.75 * a);
+        }
+        q.Disc(cx, cy, Math.Max(0.24, L * 0.2), White, 0.88 * a);
+    }
+
+    // Gerçek altıgen buz plakası (düz kenarlı prizma yüzeyi, 60° köşe sırtları ve iç büyüme halkası)
+    static void FillPlate(AuraCanvas q, double cx, double cy, double r, double ca, double sa, double tilt, double alpha, bool sectored)
+    {
+        int K = q.K;
+        double h = r * 0.86602540378, invT = 1.0 / Math.Max(0.35, tilt), pad = r + 1.0;
+        int x0 = Math.Max(0, (int)Math.Floor((cx - pad) * K)), x1 = Math.Min(q.PW - 1, (int)Math.Ceiling((cx + pad) * K));
+        int y0 = Math.Max(0, (int)Math.Floor((cy - pad) * K)), y1 = Math.Min(q.PH - 1, (int)Math.Ceiling((cy + pad) * K));
+        double cpx = cx * K, cpy = cy * K, invK = 1.0 / K;
+        for (int py = y0; py <= y1; py++)
+        {
+            double dy = (py + 0.5 - cpy) * invK;
+            for (int px = x0; px <= x1; px++)
             {
-                int rr = r6 < 0.08 ? 2 : 3;
-                double spin = (0.4 + AuraMath.Rand(sd, i, j, 7) * 0.9) * (AuraMath.Rand(sd, i, j, 10) < 0.5 ? -1 : 1);
-                Crystal(q, x, y, rr, age * spin + AuraMath.Rand(sd, i, j, 8) * AuraMath.Tau);
-            }
-            else if (r6 < 0.5)
-            {
-                double br = 2.0 + AuraMath.Rand(sd, i, j, 7) * 1.3;
-                q.Shade(x + 0.3, y + 0.45, br * 1.1, 0.08);
-                q.Glow(x, y, br * 1.9, C[6], 0.2);
-                q.SoftDisc(x, y, br, br, C[7], 0.42);
-                q.SoftDisc(x, y, br * 0.52, br * 0.52, White, 0.28);
-            }
-            else
-            {
-                double ang = age * 0.8 + AuraMath.Rand(sd, i, j, 8) * AuraMath.Tau, cr = 1.15 + AuraMath.Rand(sd, i, j, 7) * 0.55;
-                q.Shade(x + 0.3, y + 0.45, cr * 1.7, 0.18);
-                q.Glow(x, y, cr * 2.4, C[6], 0.3);
-                q.SoftDisc(x, y, cr, cr, C[7], 0.82);
-                q.SoftDisc(x + Math.Cos(ang) * cr * 0.35, y + Math.Sin(ang) * cr * 0.35, cr * 0.72, cr * 0.72, White, 0.76);
+                double dx = (px + 0.5 - cpx) * invK;
+                double lx = dx * ca + dy * sa, ly = (-dx * sa + dy * ca) * invT;
+                double ax = Math.Abs(lx), ay = Math.Abs(ly);
+                double hd = Math.Max(ay, ax * 0.86602540378 + ay * 0.5);
+                if (hd > h + invK) continue;
+                double cov = AuraMath.Clamp((h - hd) * K + 0.5);
+                if (cov <= 0.01) continue;
+                double u = hd / Math.Max(0.01, h);
+                double lum = 0.55 + 0.16 * u;
+                if (sectored)
+                {
+                    // 6 köşeye uzanan kristal sırtları + iç altıgen büyüme halkası + parlak prizma kenarı
+                    double rd = Math.Min(ay, Math.Min(Math.Abs(ax * 0.86602540378 - ay * 0.5), Math.Abs(ax * 0.86602540378 + ay * 0.5)));
+                    if (rd < 0.34) lum = Math.Max(lum, 0.72 + (1 - rd / 0.34) * 0.28);
+                    double ring = Math.Abs(hd - h * 0.56);
+                    if (ring < 0.28) lum = Math.Max(lum, 0.68 + (1 - ring / 0.28) * 0.24);
+                    if (h - hd < 0.34) lum = Math.Max(lum, 0.82);
+                }
+                int col = AuraMath.Mix(0xc6def8, White, AuraMath.Clamp((lum - 0.5) * 2.0));
+                q.BlendI(px, py, col, (int)(cov * alpha * (0.62 + 0.38 * lum) * 255));
             }
         }
     }
 
-    // Nadir yakın kristal: ince altı kol, yarı saydam dallar, yumuşak merkez
-    static void Crystal(AuraCanvas q, double x, double y, int r, double ang)
+    // 5 gerçek kar kristali türü: tam 60° altıgen simetri, ince dallanma/fasetler, 3B devrilme ve ışık parıltısı
+    static void Crystal(AuraCanvas q, double cx, double cy, int kind, double sz, double ang, double tilt)
     {
-        double L = 0.85 * r + 0.7;
-        q.Shade(x + 0.35, y + 0.5, L + 0.8, 0.12);
+        double ca = Math.Cos(ang), sa = Math.Sin(ang), ux = ca, uy = sa, vx = -sa * tilt, vy = ca * tilt;
+        double glint = 0.82 + 0.18 * tilt;
+
+        if (kind == 4)
+        {
+            // Doğal kar kümesi: 3 küçük kenetlenmiş buz kristali (bulanık gri nokta yerine gerçekçi kar topağı)
+            double L = 1.9 + sz * 0.85;
+            q.Shade(cx + 0.3, cy + 0.45, L * 1.15, 0.13);
+            q.Glow(cx, cy, L * 1.35, C[6], 0.14 * glint);
+            MiniCrystal(q, cx, cy, L * 0.68, ang, tilt, 0.9 * glint, false);
+            MiniCrystal(q, cx + ux * L * 0.42 + vx * L * 0.18, cy + uy * L * 0.42 + vy * L * 0.18, L * 0.52, ang + 0.52, tilt, 0.82 * glint, false);
+            MiniCrystal(q, cx - ux * L * 0.34 + vx * L * 0.36, cy - uy * L * 0.34 + vy * L * 0.36, L * 0.46, ang - 0.68, tilt, 0.78 * glint, false);
+            return;
+        }
+
+        if (kind == 2)
+        {
+            // Altıgen dilimli buz plakası (sectored hexagonal plate): şeffaf fasetli gövde + 6 keskin köşe sırtı
+            double L = 2.05 + sz * 0.9;
+            q.Shade(cx + 0.35, cy + 0.48, L * 1.15, 0.13);
+            FillPlate(q, cx, cy, L, ca, sa, tilt, 0.86 * glint, true);
+            for (int a = 0; a < 6; a++)
+            {
+                double tx = cx + (HexC[a] * ux + HexS[a] * vx) * L, ty = cy + (HexC[a] * uy + HexS[a] * vy) * L;
+                q.Disc(tx, ty, 0.18, White, 0.78 * glint);
+            }
+            q.Disc(cx, cy, 0.28, White, 0.85 * glint);
+            q.Glow(cx, cy, L * 1.35, C[6], 0.13 * glint);
+            return;
+        }
+
+        if (kind == 3)
+        {
+            // Geniş kollu yıldız plaka (broad-branched stellar plate): altıgen göbek + 6 geniş elmas yaprak kol
+            double L = 2.5 + sz * 1.0;
+            q.Shade(cx + 0.35, cy + 0.48, L * 1.05, 0.13);
+            FillPlate(q, cx, cy, L * 0.44, ca, sa, tilt, 0.82 * glint, true);
+            for (int a = 0; a < 6; a++)
+            {
+                double ax = HexC[a] * ux + HexS[a] * vx, ay = HexC[a] * uy + HexS[a] * vy;
+                double px = -HexS[a] * ux + HexC[a] * vx, py = -HexS[a] * uy + HexC[a] * vy;
+                double mx = cx + ax * L * 0.64, my = cy + ay * L * 0.64;
+                double tx = cx + ax * L, ty = cy + ay * L;
+                double sx = cx + ax * L * 0.34, sy = cy + ay * L * 0.34, hw = L * 0.17;
+                // Geniş elmas faset kollar + parlak orta sırt
+                for (int sg = -1; sg <= 1; sg += 2)
+                {
+                    double fx = mx + px * hw * sg, fy = my + py * hw * sg;
+                    q.Seg(sx, sy, fx, fy, 0.28, C[6], 0.74 * glint, 0.64 * glint);
+                    q.Seg(fx, fy, tx, ty, 0.24, C[7], 0.68 * glint, 0.56 * glint);
+                }
+                q.Seg(cx, cy, tx, ty, 0.26, White, 0.88 * glint, 0.76 * glint);
+                q.Disc(tx, ty, 0.18, White, 0.8 * glint);
+            }
+            q.Disc(cx, cy, 0.34, White, 0.92 * glint);
+            q.Glow(cx, cy, L * 1.25, C[6], 0.12 * glint);
+            return;
+        }
+
+        // kind == 0: Yıldız Dendrit (2 kademe 60° yan dal), kind == 1: Eğreltiotu Yıldızı (3 kademe tüysü 60° yan dal)
+        bool fern = kind == 1;
+        double len = fern ? 3.1 + sz * 1.15 : 2.55 + sz * 0.95;
+        q.Shade(cx + 0.35, cy + 0.5, len * 1.05, 0.13);
+        FillPlate(q, cx, cy, len * (fern ? 0.17 : 0.23), ca, sa, tilt, 0.76 * glint, false);
         for (int a = 0; a < 6; a++)
         {
-            double an = ang + a * Math.PI / 3, ca = Math.Cos(an), sa = Math.Sin(an);
-            q.Seg(x, y, x + ca * L, y + sa * L, 0.26, C[6], 0.78, 0.55);
-            double bx = x + ca * L * 0.56, by = y + sa * L * 0.56, bl = L * 0.32;
-            for (int sg = -1; sg <= 1; sg += 2)
+            double ax = HexC[a] * ux + HexS[a] * vx, ay = HexC[a] * uy + HexS[a] * vy;
+            double p1x = HexC[(a + 1) % 6] * ux + HexS[(a + 1) % 6] * vx, p1y = HexC[(a + 1) % 6] * uy + HexS[(a + 1) % 6] * vy;
+            double p2x = HexC[(a + 5) % 6] * ux + HexS[(a + 5) % 6] * vx, p2y = HexC[(a + 5) % 6] * uy + HexS[(a + 5) % 6] * vy;
+            double tx = cx + ax * len, ty = cy + ay * len;
+            q.Seg(cx, cy, tx, ty, fern ? 0.23 : 0.25, C[7], 0.86 * glint, 0.68 * glint);
+            if (fern)
             {
-                double ab = an + sg * 0.95;
-                q.Seg(bx, by, bx + Math.Cos(ab) * bl, by + Math.Sin(ab) * bl, 0.22, C[6], 0.62, 0.35);
+                // 3 kademeli eğreltiotu dallanması: ortadaki dal en uzun, uca doğru incelir (tam 60°)
+                double[] pos = { 0.31, 0.55, 0.77 };
+                double[] bln = { 0.23, 0.36, 0.19 };
+                for (int t = 0; t < 3; t++)
+                {
+                    double bx = cx + ax * len * pos[t], by = cy + ay * len * pos[t], bl = len * bln[t];
+                    q.Seg(bx, by, bx + p1x * bl, by + p1y * bl, 0.18, C[6], 0.7 * glint, 0.38 * glint);
+                    q.Seg(bx, by, bx + p2x * bl, by + p2y * bl, 0.18, C[6], 0.7 * glint, 0.38 * glint);
+                }
             }
-            q.Disc(x + ca * L, y + sa * L, 0.2, White, 0.72);
+            else
+            {
+                // Klasik yıldız dendrit: 2 kademe tam 60° yan dal
+                double b1x = cx + ax * len * 0.44, b1y = cy + ay * len * 0.44, bl1 = len * 0.34;
+                q.Seg(b1x, b1y, b1x + p1x * bl1, b1y + p1y * bl1, 0.2, C[6], 0.72 * glint, 0.4 * glint);
+                q.Seg(b1x, b1y, b1x + p2x * bl1, b1y + p2y * bl1, 0.2, C[6], 0.72 * glint, 0.4 * glint);
+                double b2x = cx + ax * len * 0.73, b2y = cy + ay * len * 0.73, bl2 = len * 0.21;
+                q.Seg(b2x, b2y, b2x + p1x * bl2, b2y + p1y * bl2, 0.18, C[7], 0.68 * glint, 0.36 * glint);
+                q.Seg(b2x, b2y, b2x + p2x * bl2, b2y + p2y * bl2, 0.18, C[7], 0.68 * glint, 0.36 * glint);
+            }
+            q.Disc(tx, ty, 0.18, White, 0.8 * glint);
         }
-        q.Disc(x, y, 0.42, White, 0.88);
-        q.Glow(x, y, r * 2.2 + 2.5, C[5], 0.15);
+        q.Disc(cx, cy, 0.36, White, 0.92 * glint);
+        q.Glow(cx, cy, len * 1.25, C[5], 0.12 * glint);
     }
 }
 

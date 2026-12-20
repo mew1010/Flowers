@@ -764,5 +764,17 @@
       "Live interactions: Pets leave paw prints, shaking windows sheds snow, and fast cursor sweeps kick powder",
       "Build-up controls: Toggle snow accumulation on/off and pick Light / Medium / Deep in Aura"
     ]
+  },
+  "0.6.4": {
+    "tr": [
+      "5 gerçek kar kristali türü: Bulanık noktalar kalktı; 60° simetrili dendrit, eğreltiotu, altıgen plaka ve kristal kümeleri geldi",
+      "Akıcı toz kar dökülmesi: Pencere taşınınca veya kapanınca kar gecikmesiz biçimde yer çekimiyle aşağı dökülür",
+      "Pencere ve görev çubuğu düzeltmeleri: Açık pencerelerin üstünden kar geçmesi ve yığındaki nokta izleri giderildi"
+    ],
+    "en": [
+      "5 real snow crystal types: Replaced blurry dots with 60° dendrites, fern stars, hexagonal plates and crystal clusters",
+      "Smooth powdery shedding: Moving or closing windows cascades snow downward with zero lag",
+      "Window & taskbar fixes: Clipped taskbar snow behind overlapping windows and removed dark-haloed dots on snowbanks"
+    ]
   }
 }
