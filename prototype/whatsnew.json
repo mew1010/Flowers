@@ -707,53 +707,62 @@
   "0.5.0": {
     "major": true,
     "tr": [
-      "Aura: iki yeni efekt, Karahindiba (rüzgârda süzülüp yere konan paraşütlü tohumlar) ve Yıldız kayması (göğün üstünde soluk yıldızlar, ara sıra kayan meteorlar)",
-      "Her sekmede sağ panelin en üstünde aynı aç/kapa anahtarı: Duvar kâğıdını oynat, Canlıyı göster, Aura'yı göster; üstteki sekme adlarının yanındaki nokta açık olanları gösterir",
-      "Durdur düğmesinin adı artık Hepsini durdur; tepside de öyle. Birkaç metin kısaltıldı ve düzeltildi",
-      "Tavşan koşarken sağrısı artık daha yuvarlak"
+      "Yeni Aura efektleri: Rüzgârda süzülen Karahindiba tohumları ve Yıldız kayması eklendi",
+      "Ortak aç/kapa anahtarı: Her sekmenin üstünde aynı anahtar ve sekme adında durum noktası",
+      "Hepsini durdur: Durdur düğmesi yenilendi; tavşan koşu animasyonu yumuşatıldı"
     ],
     "en": [
-      "Aura: two new effects, Dandelion seeds (parachute seeds drifting on the breeze and settling down) and Shooting stars (faint stars up high with the odd meteor streaking by)",
-      "Every tab now has the same on/off switch at the top of its side panel: Play wallpaper, Show the pet, Show Aura; a dot next to each tab name shows what is on",
-      "The stop button is now called Stop all, in the tray too. A few labels were shortened and fixed",
-      "The rabbit's rump looks rounder while running"
+      "New Aura effects: Added drifting Dandelion seeds and Shooting stars",
+      "Unified power switch: Same on/off switch per tab with status dots in the top bar",
+      "Stop all & polish: Renamed the stop button and smoothed the rabbit's running pose"
     ]
   },
   "0.6.0": {
     "major": true,
     "tr": [
-      "Kedi artık daha canlı: pencere ucundaki yumağı sana bakarak aşağı itiyor, pencerenin üstünde uzanıp patisini ve kuyruğunu sarkıtıyor, durgun imlece kafa sürtüyor, sırtüstü yatıp göbeğine dokununca imleci yakalayıp tekmeliyor, beliren küçük bir kutuya sığmaya çalışıyor, kazarken bulduğu çiçeği ağzında getirip imlecin yanına bırakıyor",
-      "Uygulamalar arası: Aura kar, yaprak, çiçek ya da karahindiba yağdırırken kedi patisiyle yakalamaya çalışıyor; duvar kâğıdı gece ışığındayken kedi daha uykulu",
-      "Geyik ve tavşana renk seçenekleri: her türün kartından kış postu, beyaz, siyah, çikolata, mavi gibi renkler seçilebiliyor",
-      "Geyik biraz daha büyük; Claude biraz daha küçük, sırada en sonda ve renkleri tek kartta"
+      "Daha canlı kedi: Pencereden yumak iter, uzanır, imlece sürtünür, kutuya girer ve çiçek getirir",
+      "Uygulamalar arası: Kedi Aura tanelerini yakalamaya çalışır; gece ışığında daha uykulu olur",
+      "Yeni renkler: Geyik ve tavşana kış postu, beyaz, siyah gibi renk seçenekleri eklendi"
     ],
     "en": [
-      "The cat is livelier: it pushes a ball off the end of a window while looking at you, lies on top of a window with a paw and its tail dangling, rubs its head on a still cursor, lies belly-up and grabs and kicks the cursor if you touch its tummy, tries to squeeze into a small box, and brings you a flower it dug up, dropping it next to your cursor",
-      "Between the apps: while Aura is snowing, dropping leaves, blossoms or dandelion seeds, the cat tries to catch them; when the wallpaper is in night light the cat gets sleepier",
-      "Colours for the deer and rabbit: pick a winter coat, white, black, chocolate, blue and more from each kind's card",
-      "The deer is a bit bigger; Claude is a bit smaller, last in the list, with its colours on one card"
+      "Livelier cat: Pushes balls off windows, lounges, nuzzles the cursor, squeezes into boxes and brings flowers",
+      "Cross-app play: Cat chases Aura particles and gets sleepier during wallpaper night light",
+      "New colours: Added coat options like winter, white and black for deer and rabbits"
     ]
   },
   "0.6.1": {
     "tr": [
-      "Tek uygulama bütünlüğü: güncelleme yenilikleri artık hangi sekmede olursan ol açılır; dil ve Windows ile başlat ayarları üst çubuktaki dişli menüsünden üç sekmede de erişilebilir",
-      "Aura efektleri daha gerçekçi: kuzey ışıkları pürüzsüz büyütmeyle yalnız üst gökyüzünde dalgalanıyor, ateş böcekleri doğal altın ışıltılı bokeh'e döndü; kar, yağmur, yaprak, kiraz çiçeği, karahindiba ve yıldız kayması yumuşatılıp derinleştirildi",
-      "Arayüz düzeltmeleri: çift ve boş ipucu balonları, kırmızı Hepsini durdur düğmesinin fare üstü rengi, hatırlatma penceresindeki taşma, kaydırma başlıkları ve Aura kartlarının cam görünümü düzeltildi; canlı her zaman Aura'nın üstünde kalır"
+      "Tek uygulama bütünlüğü: Yenilikler her sekmede açılır; dil ve başlangıç ayarları dişli menüde toplandı",
+      "Daha gerçekçi Aura: Kuzey ışıkları üst gökte dalgalanır; ateş böceği ve diğer efektler yumuşatıldı",
+      "Arayüz düzeltmeleri: İpucu balonları, Hepsini durdur rengi ve hatırlatma penceresi düzeltildi"
     ],
     "en": [
-      "Unified app experience: update release notes now appear whichever tab you are on, and language and Start with Windows are accessible on all three tabs from the gear button in the top bar",
-      "More realistic Aura effects: aurora now ripples smoothly in the upper sky only, fireflies glow as natural warm bokeh, and snow, rain, leaves, blossoms, dandelion seeds and shooting stars look softer and deeper",
-      "UI polish: fixed duplicate and empty tooltips, the red Stop all hover colour, reminder dialog clipping, sticky headers and Aura glass cards; the pet now always stays above Aura"
+      "Unified app shell: Release notes open on every tab; language and startup live in the gear menu",
+      "More realistic Aura: Smoother upper-sky aurora, warm bokeh fireflies and softer effects",
+      "UI fixes: Cleaned up tooltips, Stop all hover colour and reminder dialog layout"
     ]
   },
   "0.6.2": {
     "tr": [
-      "Aura yakın görünüm cilası: kar tanelerindeki sert bokeh halkaları ve zemin birikintileri yumuşatıldı; kiraz çiçeği taçlarındaki dikdörtgen kesik doğal V çentiğine döndü; akçaağaç yaprağının kopuk sapı bağlandı; kuzey ışıklarındaki ince lazer çizgileri, ateş böceklerindeki boncuk izi ve karahindiba tüy uçlarındaki noktalar giderildi",
-      "Üst çubuk düzeltmesi: dar pencerede Güncelleme ara düğmesinin kırpılması giderildi"
+      "Aura yakın görünüm cilası: Kar, kiraz çiçeği, yaprak, kuzey ışığı, ateş böceği ve karahindiba pürüzsüzleştirildi",
+      "Üst çubuk düzeltmesi: Dar pencerede Güncelleme ara düğmesinin kırpılması giderildi"
     ],
     "en": [
-      "Aura close-up polish: softened hard snow bokeh rings and resting drifts, replaced rectangular cherry blossom petal cutouts with smooth V-notches, reconnected maple leaf stems, and removed harsh aurora laser lines, beaded firefly trails and dandelion hair pinhead dots",
-      "Top bar fix: prevented the Check for updates button from clipping in narrower windows"
+      "Aura close-up polish: Refined snow, blossoms, leaves, aurora, fireflies and dandelion details",
+      "Top bar fix: Stopped the Check for updates button from clipping in narrower windows"
+    ]
+  },
+  "0.6.3": {
+    "major": true,
+    "tr": [
+      "Pencere ve görev çubuğunda kar birikmesi: Açık pencerelerde ve alt kenarda katmanlı kar yığınları birikir",
+      "Canlı etkileşimler: Canlılar ayak izi bırakır, pencereyi sallayınca kar dökülür, imleç kar savurur",
+      "Birikme ayarları: Aura'da kar birikmesini açıp kapatabilir, Az / Orta / Bol seçebilirsin"
+    ],
+    "en": [
+      "Window & taskbar snow accumulation: Layered snowdrifts build up on open windows and the taskbar",
+      "Live interactions: Pets leave paw prints, shaking windows sheds snow, and fast cursor sweeps kick powder",
+      "Build-up controls: Toggle snow accumulation on/off and pick Light / Medium / Deep in Aura"
     ]
   }
 }

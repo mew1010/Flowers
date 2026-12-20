@@ -203,6 +203,74 @@ static class AuraTest
             for (int y = 260; y < 360; y++) for (int x = 0; x < 640; x++) if (((q.Buf[y * 640 + x] >> 24) & 255) > 0) low++;
             Check(low == 0, "aurora alt şeride taşmış (" + low + " piksel)");
         }
+        // kar birikmesi: pencere üstünde zamanla birikir, taşınınca takip eder, hızlı sallanınca dökülür, imleç/kedi oyuk açar, kapanınca kalkar
+        {
+            var fx = AuraEffect.Create("snow");
+            var q = new AuraCanvas(640, 360) { Floor = 342 };
+            q.Ledges.Add(new AuraLedge(42, 120, 360, 140, 120));
+            for (int f = 0; f < 450; f++) { q.Clear(); fx.Draw(q, f / 30.0, 2, f); }   // 15 sn birikim
+            Func<int, int, int, int, int> countOpaque = delegate(int x0, int x1, int y0, int y1)
+            {
+                int n = 0;
+                for (int y = y0; y <= y1; y++) for (int x = x0; x < x1; x++) if (((q.Buf[y * 640 + x] >> 24) & 255) > 150) n++;
+                return n;
+            };
+            int onTop = countOpaque(130, 350, 135, 140);
+            Check(onTop > 250, "pencere üstünde kar birikmedi (" + onTop + " piksel)");
+            // pencere yavaşça taşınınca birikim yeni yere geçer
+            q.Ledges.Clear();
+            q.Ledges.Add(new AuraLedge(42, 121, 361, 140, 121));
+            q.Clear(); fx.Draw(q, 450 / 30.0, 2, 450);
+            int movedTop = countOpaque(131, 351, 135, 140);
+            Check(movedTop > 250, "pencere taşınınca kar takip etmedi (" + movedTop + " piksel)");
+            // pencere hızla sallanınca üstündeki kar dökülüp azalır
+            for (int f = 451; f < 471; f++)
+            {
+                double ox = 121 + ((f & 1) == 0 ? 18 : -18);
+                q.Ledges.Clear();
+                q.Ledges.Add(new AuraLedge(42, ox, ox + 240, 140, ox));
+                q.Clear(); fx.Draw(q, f / 30.0, 2, f);
+            }
+            int afterShake = countOpaque(120, 340, 135, 140);
+            Check(afterShake < onTop * 0.7, "pencere sallanınca kar dökülmedi (" + onTop + " -> " + afterShake + ")");
+            // görev çubuğu birikimi + kedi ayak izi + imleç geçişi: görev çubuğunun altına taşmaz
+            int floorBefore = countOpaque(200, 260, 332, 342);
+            q.CatMoving = true; q.CatR = 12; q.CatY = 342;
+            for (int f = 471; f < 495; f++) { q.CatX = 205 + (f - 471) * 2.2; q.Clear(); fx.Draw(q, f / 30.0, 2, f); }
+            q.CatMoving = false;
+            q.MouseX = 320; q.MouseY = 340; q.MouseVX = 300; q.MouseVY = 0;
+            for (int f = 495; f < 501; f++) { q.Clear(); fx.Draw(q, f / 30.0, 2, f); }
+            q.MouseX = double.NaN;
+            int belowFloor = 0;
+            for (int y = 347; y < 360; y++) for (int x = 0; x < 640; x++) if ((q.Buf[y * 640 + x] >> 24) != 0) belowFloor++;
+            Check(floorBefore > 150 && belowFloor == 0, "görev çubuğu birikimi/alt sınırı hatalı (floor=" + floorBefore + ", below=" + belowFloor + ")");
+            // pencere küçültülünce / kapanınca (Ledges boş) üstünde kar kalmaz
+            q.Ledges.Clear();
+            q.Clear(); fx.Draw(q, 501 / 30.0, 2, 501);
+            int afterClose = countOpaque(120, 340, 135, 140);
+            Check(afterClose < 40, "pencere kapanınca kar silinmedi (" + afterClose + " piksel)");
+            // bölünmüş pencere (iki görünür parça, aynı Id): ikinci parçada da kar birikir
+            var fxSplit = AuraEffect.Create("snow");
+            var qs = new AuraCanvas(640, 360) { Floor = 342, SnowDepth = 3 };
+            qs.Ledges.Add(new AuraLedge(99, 60, 180, 140, 60));
+            qs.Ledges.Add(new AuraLedge(99, 300, 440, 140, 60));
+            for (int f = 0; f < 450; f++) { qs.Clear(); fxSplit.Draw(qs, f / 30.0, 2, f); }
+            int seg2 = 0;
+            for (int y = 134; y <= 140; y++) for (int x = 310; x < 430; x++) if (((qs.Buf[y * 640 + x] >> 24) & 255) > 150) seg2++;
+            Check(seg2 > 180, "bölünmüş pencerenin ikinci parçasında kar birikmedi (" + seg2 + " piksel)");
+            // SnowDepth=3 (Bol), SnowDepth=1'den (Az) belirgin biçimde daha kalın birikir; SnowDrift=false birikimi kapatır
+            var fxLow = AuraEffect.Create("snow");
+            var ql = new AuraCanvas(640, 360) { Floor = 342, SnowDepth = 1 };
+            ql.Ledges.Add(new AuraLedge(99, 300, 440, 140, 60));
+            for (int f = 0; f < 450; f++) { ql.Clear(); fxLow.Draw(ql, f / 30.0, 2, f); }
+            int lowSeg = 0;
+            for (int y = 134; y <= 140; y++) for (int x = 310; x < 430; x++) if (((ql.Buf[y * 640 + x] >> 24) & 255) > 150) lowSeg++;
+            Check(seg2 > lowSeg * 1.4, "Bol birikme Az birikmeden kalın değil (" + lowSeg + " vs " + seg2 + ")");
+            qs.SnowDrift = false; qs.Clear(); fxSplit.Draw(qs, 451 / 30.0, 2, 451);
+            int offSeg = 0;
+            for (int y = 134; y <= 140; y++) for (int x = 310; x < 430; x++) if (((qs.Buf[y * 640 + x] >> 24) & 255) > 150) offSeg++;
+            Check(offSeg < 30, "Kar birikmesi kapatılınca yığın silinmedi (" + offSeg + " piksel)");
+        }
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)
         foreach (string id in AuraEffect.Ids)

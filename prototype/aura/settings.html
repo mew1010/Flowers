@@ -12,8 +12,8 @@
     ?embedded=1: kabuğun ortak üst çubuğu (anahtar, sürüm, kaynak kullanımı, güncelleme) boş .top'un üstünde durur
   - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /aura/settings.html)
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / pref {key,v} (on 0|1, effect, level 1|2|3, monitor) / log {v} (sayfa hatası, günlüğe yazılır)
-      alınan: init {on,effect,level,effects,monitors,monitor,lang,langEff,autostart,isolated,version}
+      gönderilen: hello / pref {key,v} (on 0|1, effect, level 1|2|3, snowDrift 0|1, snowDepth 1|2|3, monitor) / log {v} (sayfa hatası, günlüğe yazılır)
+      alınan: init {on,effect,level,snowDrift,snowDepth,effects,monitors,monitor,lang,langEff,autostart,isolated,version}
               / state {v} (ayar penceresi açıkken, değişince: off, running, paused)
               / monitors {monitors,monitor} / lang {eff}
               (updateState ve stats iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
@@ -71,7 +71,8 @@
   .status .dot.off { background: var(--faint); box-shadow: none; }
   .status .dot.paused { background: #ffc15a; box-shadow: 0 0 8px #ffc15a; }
   #monitor { width: 100%; margin-top: 4px; font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 4px; cursor: pointer; }
-  .sec[hidden] { display: none; }
+  .sec[hidden], .sub-sec[hidden] { display: none; }
+  .sub-sec { margin-top: 10px; }
   .credit { margin-top: 16px; color: var(--faint); font-size: 11px; }
 </style>
 <link rel="stylesheet" href="../liquid.css">
@@ -95,6 +96,13 @@
       <h2 data-t="level"></h2>
       <div class="seg" id="level" role="group"></div>
     </div>
+    <div class="sec" id="snowSec" hidden>
+      <label class="switch-row"><span data-t="snowDrift"></span><input type="checkbox" id="snowDrift"><span class="switch"></span></label>
+      <div class="sub-sec" id="snowDepthWrap">
+        <h2 data-t="snowDepth"></h2>
+        <div class="seg" id="snowDepth" role="group"></div>
+      </div>
+    </div>
     <div class="sec" id="monitorSec" hidden>
       <h2 data-t="monitor"></h2>
       <select id="monitor"></select>
@@ -116,7 +124,7 @@ const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 // Sayfadaki betik hataları ana programın günlüğüne düşer (yalnız ilk birkaçı)
 let logged = 0;
 addEventListener('error', e => { if (logged++ < 8) send({ t: 'log', v: e.message + ' ' + e.filename + ':' + e.lineno }); });
-const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies', 'dandelion', 'meteors'], level: 2, monitors: [], monitor: '', run: 'off' };
+const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies', 'dandelion', 'meteors'], level: 2, snowDrift: true, snowDepth: 2, monitors: [], monitor: '', run: 'off' };
 
 /* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
 let texts = {};
@@ -160,6 +168,19 @@ function render() {
     b.textContent = t('level_' + (i + 1));
     b.setAttribute('aria-pressed', String(state.level === i + 1));
   });
+  const isSnow = state.effect === 'snow';
+  $('snowSec').hidden = !isSnow;
+  $('snowDrift').checked = state.snowDrift;
+  $('snowDepthWrap').hidden = !state.snowDrift;
+  if (!$('snowDepth').dataset.ready) {
+    $('snowDepth').dataset.ready = '1';
+    $('snowDepth').replaceChildren(...[1, 2, 3].map(n => Object.assign(document.createElement('button'), {
+      type: 'button', onclick: () => { state.snowDepth = n; send({ t: 'pref', key: 'snowDepth', v: n }); render(); } })));
+  }
+  $('snowDepth').querySelectorAll(':scope > button').forEach((b, i) => {
+    b.textContent = t('snowDepth_' + (i + 1));
+    b.setAttribute('aria-pressed', String(state.snowDepth === i + 1));
+  });
   showMonitors();
   showStatus();
 }
@@ -177,12 +198,14 @@ function showMonitors() {
 }
 $('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
 $('on').onchange = e => { state.on = e.target.checked; send({ t: 'pref', key: 'on', v: state.on ? 1 : 0 }); render(); };
+$('snowDrift').onchange = e => { state.snowDrift = e.target.checked; send({ t: 'pref', key: 'snowDrift', v: state.snowDrift ? 1 : 0 }); render(); };
 addEventListener('scroll', () => document.querySelector('.top').classList.toggle('stuck', scrollY > 2), { passive: true });
 addEventListener('message', e => { if (e.source === parent && e.data && e.data.setLang) setLang(e.data.setLang); });
 
 function onHost(m) {
   if (m.t === 'init') {
-    Object.assign(state, { on: !!m.on, effect: m.effect, level: m.level, effects: m.effects || state.effects, monitors: m.monitors || [], monitor: m.monitor || '' });
+    Object.assign(state, { on: !!m.on, effect: m.effect, level: m.level, snowDrift: m.snowDrift !== false, snowDepth: m.snowDepth || 2,
+      effects: m.effects || state.effects, monitors: m.monitors || [], monitor: m.monitor || '' });
     setLang(m.langEff).then(() => document.documentElement.classList.add('ready'));
   }
   else if (m.t === 'lang') setLang(m.eff);
@@ -192,7 +215,7 @@ function onHost(m) {
 
 if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
 else {   // tarayıcıda sahte veri
-  onHost({ t: 'init', on: query.has('on'), effect: 'snow', level: 2, monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [],
+  onHost({ t: 'init', on: query.has('on'), effect: 'snow', level: 2, snowDrift: true, snowDepth: 2, monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [],
     langEff: navigator.language.startsWith('tr') ? 'tr' : 'en' });
 }
 </script>

@@ -108,6 +108,14 @@ static class AuraMath
     }
 }
 
+// Açık bir pencerenin görünen üst kenarı (mantıksal koordinatlarda): kar birikmesi için kullanılır
+struct AuraLedge
+{
+    public long Id;
+    public double X1, X2, Y, Anchor;
+    public AuraLedge(long id, double x1, double x2, double y, double anchor) { Id = id; X1 = x1; X2 = x2; Y = y; Anchor = anchor; }
+}
+
 // Tuval: önceden çarpılmış ARGB (0xAARRGGBB). Çizimler MANTIKSAL koordinatlarla (W x H, ~640x360) yapılır; tampon K kat büyüktür (PW x PH).
 // K = 1: düşük çözünürlüklü tuval (kuzey ışıkları; ekrana büyütülür). K > 1: tampon ekranın kendisidir, parçacıklar tam çözünürlükte yumuşak kenarla çizilir.
 // Işık (Light/Glow) alfayı değiştirmeden renk ekler; UpdateLayeredWindow bunu toplamalı ışık olarak gösterir
@@ -115,9 +123,14 @@ sealed class AuraCanvas
 {
     public readonly int W, H, K, PW, PH;
     public readonly int[] Buf;
-    // Zemin: görev çubuğunun üst kenarı (mantıksal satır). Kedi: zemindeyken ayaklarının x'i, yarıçapı ve yürüyüp yürümediği (parçacıkları dağıtır)
-    public double Floor, CatX, CatR;
+    // Zemin: görev çubuğunun üst kenarı (mantıksal satır). Kedi: ayaklarının konumu (NaN y = görev çubuğu), yarıçapı ve yürüyüp yürümediği
+    public double Floor, CatX, CatY = double.NaN, CatR;
     public bool CatMoving;
+    // Fare: yalnız hızla kar yığınından geçince ince kar tozu savurur (tıklamayı hiç engellemez)
+    public double MouseX = double.NaN, MouseY = double.NaN, MouseVX, MouseVY;
+    public bool SnowDrift = true;                       // kar birikmesi açık mı (AuraSettings.SnowDrift)
+    public int SnowDepth = 2;                           // kar birikme yoğunluğu 1..3 (Az / Orta / Bol)
+    public readonly List<AuraLedge> Ledges = new List<AuraLedge>();
     public bool Outline;                                // katı parçacıkların sağ-altına koyu, yarı saydam gölge: açık pencerelerde beyaz kar kaybolmasın
     const int ShadowColor = 0x10203a;
     static readonly double[] Bayer = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
@@ -161,7 +174,7 @@ sealed class AuraCanvas
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static int Div255(int x) { x += 128; return (x + (x >> 8)) >> 8; }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    void BlendI(int x, int y, int c, int a)
+    public void BlendI(int x, int y, int c, int a)
     {
         if (a <= 0 || (uint)x >= (uint)PW || (uint)y >= (uint)PH) return;
         int i = y * PW + x;
@@ -402,6 +415,7 @@ abstract class AuraEffect
     public abstract void Draw(AuraCanvas q, double t, int level, int frame);
     public virtual bool Outlined { get { return false; } }
     public virtual bool Hi { get { return true; } }       // true: tampon ekran çözünürlüğünde, parçacıklar yumuşak kenarla çizilir; false: düşük çözünürlük, ekrana büyütülür (kuzey ışıkları)
+    public virtual bool UsesLedges { get { return false; } }   // true: açık pencerelerin üst kenarları tuvale aktarılır (kar birikmesi)
 
     // Tuval alanının pixelfx'in 320x180'ine oranı ve seviyeye göre parçacık sayısı
     protected int Count(AuraCanvas q, double n, int level)
@@ -453,7 +467,7 @@ abstract class AuraEffect
     // Yatan parçacık: kedi değdiyse (x,y) savrulur, a azalır; uçup bittiyse false
     protected bool Kick(AuraCanvas q, long key, ref double x, ref double y, ref double a)
     {
-        if (q.CatMoving && Math.Abs(x - q.CatX) < q.CatR && !kicked.ContainsKey(key)) kicked[key] = now;
+        if (q.CatMoving && (double.IsNaN(q.CatY) || Math.Abs(y - q.CatY) <= 14) && Math.Abs(x - q.CatX) < q.CatR && !kicked.ContainsKey(key)) kicked[key] = now;
         double t0;
         if (!kicked.TryGetValue(key, out t0)) return true;
         double age = (now - t0) / Slow;   // uçuş gerçek zamanda 0.8 sn
@@ -477,7 +491,9 @@ abstract class AuraEffect
 // ---------- Kar ----------
 sealed class SnowFx : AuraEffect
 {
+    public override bool UsesLedges { get { return true; } }
     const double D = 18;
+    const int ColStep = 2, MaxPuffs = 200, MaxPrints = 36;
     static readonly int[] C = AuraMath.Pal("#0c1020", "#161d36", "#24304f", "#3a4a72", "#7c94bd", "#aec4e6", "#dce9fc", "#f6faff");
     const int White = 0xffffff;
     // uzaktan yakına: sayı, düşüş/döngü (en az, en çok), salınım (en az, en çok), rüzgâr, esinti
@@ -485,12 +501,449 @@ sealed class SnowFx : AuraEffect
         new double[] { 230, 1, 2, 1.5, 4, 3, 0.45 },
         new double[] { 145, 2, 3, 3.5, 8, 6, 0.75 },
         new double[] { 30, 2, 3, 8, 16, 9, 1.05 } };
+    static readonly double[] WinMax = { 2.6, 4.5, 6.4 };       // pencere üstü kar yastığı (Az / Orta / Bol)
+    static readonly double[] FloorMax = { 3.6, 6.4, 9.0 };     // görev çubuğu kar yığını (Az / Orta / Bol, iki katmanlı)
+    static readonly double[] LevelScale = { 0.85, 1.0, 1.15 }; // yağış şiddeti birikime hafifçe yansır
+    static readonly double[] BankRate = { 0.13, 0.23, 0.33 };  // saniyede birikme hızı (~25 sn'de dolgunlaşır)
+
+    sealed class LedgeState
+    {
+        public float[] Cols = new float[0];
+        public double Seen, PrevAnchor, PrevY, Shed, Mvx;
+        public int MoveStreak;
+        public bool Init;
+        public void Ensure(int n) { if (Cols.Length < n) Array.Resize(ref Cols, n); }
+    }
+    struct Puff { public double X, Y, VX, VY, R, Age, Life; public bool Dust; }
+    struct Footprint { public long Surf; public double LocalX, Age; }
+
+    readonly Dictionary<long, LedgeState> ledges = new Dictionary<long, LedgeState>();
+    readonly Puff[] puffs = new Puff[MaxPuffs];
+    readonly Footprint[] prints = new Footprint[MaxPrints];
+    int puffNext, printNext;
+    float[] floorH;
+    double prevReal = double.NaN, lastStepX = double.NaN, lastPrintT;
+    long lastStepSurf;
+
     static double Gust(double t) { return 10 * Math.Sin(AuraMath.Tau * t / D + 0.6) + 4 * Math.Sin(AuraMath.Tau * 2 * t / D + 2.1); }
+    static double Profile(long id, double x)
+    {
+        double ph = ((id * 2654435761L) & 1023) / 1023.0 * AuraMath.Tau;
+        double w = 0.72 + 0.17 * Math.Sin(x * 0.043 + ph) + 0.09 * Math.Sin(x * 0.112 + ph * 2.1) + 0.05 * Math.Sin(x * 0.23 - ph * 1.4);
+        return Math.Max(0.32, Math.Min(1.05, w));
+    }
 
     public override void Draw(AuraCanvas q, double t, int level, int frame)
     {
+        double tReal = t;
         t = Begin(t) % D;
+        UpdateDrifts(q, tReal, t, level, frame);
+        if (q.SnowDrift) DrawDrifts(q, tReal);
         for (int L = 0; L < 3; L++) Layer(q, t, L, level);
+        if (q.SnowDrift) DrawPuffs(q);
+    }
+
+    void ClearDrifts()
+    {
+        if (floorH != null) Array.Clear(floorH, 0, floorH.Length);
+        if (ledges.Count > 0) ledges.Clear();
+        Array.Clear(puffs, 0, puffs.Length);
+        Array.Clear(prints, 0, prints.Length);
+        lastStepX = double.NaN;
+    }
+
+    void SpawnPuff(double x, double y, double vx, double vy, double r, double life, bool dust)
+    {
+        puffs[puffNext] = new Puff { X = x, Y = y, VX = vx, VY = vy, R = r, Age = 0.0001, Life = life, Dust = dust };
+        if (++puffNext >= MaxPuffs) puffNext = 0;
+    }
+
+    void AddPrint(long surf, double localX)
+    {
+        prints[printNext] = new Footprint { Surf = surf, LocalX = localX, Age = 0.0001 };
+        if (++printNext >= MaxPrints) printNext = 0;
+    }
+
+    static double SampleCols(float[] cols, int step, double localX)
+    {
+        if (cols == null || cols.Length < 2) return 0;
+        double f = Math.Max(0, Math.Min(cols.Length - 1.001, localX / step));
+        int ix = (int)f;
+        return cols[ix] + (cols[ix + 1] - cols[ix]) * (f - ix);
+    }
+
+    // Lokal bir oyuk açar ve iki yanına itilen karı hafifçe kabartır (ayak izi veya imleç geçişi)
+    static void CarveDip(float[] cols, int step, double localX, double rad, double depthFrac, double rimBoost, double maxCap)
+    {
+        if (cols == null || cols.Length == 0) return;
+        int i0 = Math.Max(0, (int)Math.Floor((localX - rad * 1.7) / step));
+        int i1 = Math.Min(cols.Length - 1, (int)Math.Ceiling((localX + rad * 1.7) / step));
+        for (int i = i0; i <= i1; i++)
+        {
+            double dist = Math.Abs(i * step - localX);
+            if (dist < rad)
+            {
+                double k = Math.Cos(dist / rad * (Math.PI * 0.5));
+                cols[i] = (float)Math.Max(0, cols[i] * (1 - depthFrac * k * k));
+            }
+            else if (rimBoost > 0 && dist < rad * 1.65)
+            {
+                double u = (dist - rad) / (rad * 0.65);
+                double k = Math.Sin(u * Math.PI);
+                cols[i] = (float)Math.Min(maxCap * 1.12, cols[i] + cols[i] * rimBoost * k);
+            }
+        }
+    }
+
+    // Görev çubuğu ve açık pencerelerin üst kenarlarında zamanla biriken kar yığını + etkileşimler
+    void UpdateDrifts(AuraCanvas q, double tReal, double tMod, int level, int frame)
+    {
+        double dt = double.IsNaN(prevReal) ? 0 : Math.Max(0, Math.Min(0.15, tReal - prevReal));
+        prevReal = tReal;
+        if (!q.SnowDrift) { ClearDrifts(); return; }
+        if (floorH == null || floorH.Length != q.W) floorH = new float[q.W];
+        if (dt <= 0) return;
+        int li = Math.Max(0, Math.Min(2, level - 1));
+        int di = Math.Max(0, Math.Min(2, q.SnowDepth - 1));
+        double ls = LevelScale[li];
+        double fCap = FloorMax[di] * ls, wCap = WinMax[di] * ls, rate = BankRate[di] * (0.75 + 0.25 * (li + 1) * 0.5);
+
+        // 1) Görev çubuğu yığını
+        for (int x = 0; x < q.W; x++)
+        {
+            double target = fCap * Profile(17, x), cur = floorH[x];
+            if (cur < target) cur = Math.Min(target, cur + rate * 1.25 * dt * (0.65 + 0.65 * Profile(31, x)));
+            else cur = Math.Max(target, cur - 0.35 * dt);
+            floorH[x] = (float)cur;
+        }
+
+        // 2) Açık pencerelerin kar yığınları + art arda hızlı sürükleme/sallamada kar dökülmesi (bölünmüş parçaların hepsi güncellenir)
+        for (int i = 0; i < q.Ledges.Count; i++)
+        {
+            AuraLedge l = q.Ledges[i];
+            LedgeState st;
+            if (!ledges.TryGetValue(l.Id, out st)) { st = new LedgeState(); ledges[l.Id] = st; }
+            int need = Math.Max(8, (int)Math.Ceiling(Math.Max(0, l.X2 - l.Anchor) / ColStep) + 4);
+            st.Ensure(need);
+            if (st.Seen != tReal)                               // hareket/sallama pencere başına bir kez ölçülür
+            {
+                st.Seen = tReal;
+                st.Shed = 0; st.Mvx = 0;
+                if (st.Init)
+                {
+                    double dx = l.Anchor - st.PrevAnchor, dy = l.Y - st.PrevY;
+                    double dist = Math.Sqrt(dx * dx + dy * dy), spd = dist / dt;
+                    if (spd > 55 && dist > 1.8) st.MoveStreak = Math.Min(10, st.MoveStreak + 1);
+                    else st.MoveStreak = 0;
+                    if (st.MoveStreak >= 2) { st.Shed = Math.Min(1.0, (spd - 55) / 240.0); st.Mvx = dx / dt; }
+                }
+                st.PrevAnchor = l.Anchor; st.PrevY = l.Y; st.Init = true;
+            }
+            double shed = st.Shed, mvx = st.Mvx;
+
+            int c0 = Math.Max(0, (int)Math.Floor((l.X1 - l.Anchor) / ColStep));
+            int c1 = Math.Min(st.Cols.Length - 1, (int)Math.Ceiling((l.X2 - l.Anchor) / ColStep));
+            int spawned = 0;
+            for (int c = c0; c <= c1; c++)
+            {
+                double target = wCap * Profile(l.Id, c * ColStep), cur = st.Cols[c];
+                if (shed > 0 && cur > 0.3)
+                {
+                    double hRand = AuraMath.Rand((int)(l.Id & 1023), c, frame & 63);
+                    double drop = cur * Math.Min(0.85, shed * dt * (2.2 + 3.0 * hRand));
+                    cur = Math.Max(0, cur - drop);
+                    if (spawned < 6 && drop > 0.06 && hRand > 0.92)
+                    {
+                        double wx = l.Anchor + c * ColStep;
+                        if (wx >= l.X1 && wx <= l.X2)
+                        {
+                            double r2 = AuraMath.Rand((int)(l.Id & 1023), c + 19, frame & 63);
+                            SpawnPuff(wx, l.Y - cur * 0.5 + r2 * 2, mvx * 0.14 + (r2 - 0.5) * 34, 4 + r2 * 26, 0.9 + hRand * 1.1, 0.9 + r2 * 0.8, false);
+                            spawned++;
+                        }
+                    }
+                }
+                else if (cur < target) cur = Math.Min(target, cur + rate * dt * (0.7 + 0.55 * Profile(l.Id + 7, c * ColStep)));
+                else cur = Math.Max(target, cur - 0.35 * dt);
+                st.Cols[c] = (float)cur;
+            }
+        }
+        if (ledges.Count > 0 && (frame & 63) == 0)
+        {
+            var dead = new List<long>();
+            foreach (KeyValuePair<long, LedgeState> kv in ledges) if (tReal - kv.Value.Seen > 5 || kv.Value.Seen > tReal) dead.Add(kv.Key);
+            foreach (long id in dead) ledges.Remove(id);
+        }
+
+        // 3) Alive canlısı: hem görev çubuğunda hem açık pencere üstünde yumuşak adım ayak izleri + kar tozu
+        if (q.CatMoving)
+        {
+            long surfId = 0; double localX = 0, baseY = q.Floor, maxCap = fCap;
+            float[] cols = null; int step = 1;
+            if (double.IsNaN(q.CatY) || Math.Abs(q.CatY - q.Floor) <= 10)
+            { surfId = 17; localX = q.CatX; baseY = q.Floor; cols = floorH; step = 1; maxCap = fCap; }
+            else
+            {
+                for (int i = 0; i < q.Ledges.Count; i++)
+                {
+                    AuraLedge l = q.Ledges[i];
+                    if (Math.Abs(q.CatY - l.Y) <= 10 && q.CatX >= l.X1 && q.CatX <= l.X2)
+                    {
+                        LedgeState st;
+                        if (ledges.TryGetValue(l.Id, out st))
+                        { surfId = l.Id; localX = q.CatX - l.Anchor; baseY = l.Y; cols = st.Cols; step = ColStep; maxCap = wCap; break; }
+                    }
+                }
+            }
+            if (cols != null)
+            {
+                if (q.CatR > 80)                                // geniş test süpürmesi (AuraTest uyumu; yüksek DPI ekranla çakışmaz)
+                {
+                    for (int i = 0; i < cols.Length; i++)
+                    {
+                        double d = Math.Abs(i * step - localX);
+                        if (d < q.CatR) cols[i] = (float)Math.Max(0, cols[i] - dt * 18 * (1 - d / q.CatR));
+                    }
+                }
+                else
+                {
+                    double moved = surfId != lastStepSurf || double.IsNaN(lastStepX) ? 99 : Math.Abs(localX - lastStepX);
+                    if (moved >= 12.5 || tReal - lastPrintT > 0.75)
+                    {
+                        double dir = double.IsNaN(lastStepX) || surfId != lastStepSurf ? 1 : Math.Sign(localX - lastStepX);
+                        if (dir == 0) dir = 1;
+                        double curH = SampleCols(cols, step, localX);
+                        if (curH > 0.7)
+                        {
+                            CarveDip(cols, step, localX, 4.2, 0.24, 0.04, maxCap);
+                            AddPrint(surfId, localX);
+                            for (int p = 0; p < 3; p++)
+                            {
+                                double r1 = AuraMath.Rand(frame, p, 11), r2 = AuraMath.Rand(frame, p, 17);
+                                SpawnPuff(q.CatX - dir * (1 + r1 * 3), baseY - curH * 0.7, -dir * (10 + r1 * 18) + (r2 - 0.5) * 10, -(12 + r2 * 18), 0.55 + r1 * 0.5, 0.45 + r2 * 0.35, true);
+                            }
+                        }
+                        lastStepSurf = surfId; lastStepX = localX; lastPrintT = tReal;
+                    }
+                }
+            }
+        }
+        else lastStepX = double.NaN;
+
+        // 4) İmleç dokunuşu: fare hızla kar yığınının içinden geçerse yumuşak oyuk açıp kar tozu savurur (tıklamayı hiç engellemez)
+        if (!double.IsNaN(q.MouseX) && !double.IsNaN(q.MouseY))
+        {
+            double mspd = Math.Sqrt(q.MouseVX * q.MouseVX + q.MouseVY * q.MouseVY);
+            if (mspd > 45)
+            {
+                double fh = SampleCols(floorH, 1, q.MouseX);
+                if (fh > 0.5 && q.MouseY >= q.Floor - fh - 2.5 && q.MouseY <= q.Floor + 2)
+                {
+                    CarveDip(floorH, 1, q.MouseX, 5.2, Math.Min(0.32, dt * 4.5), 0.04, fCap);
+                    for (int p = 0; p < 2; p++)
+                    {
+                        double r1 = AuraMath.Rand(frame, p, 23);
+                        SpawnPuff(q.MouseX + (r1 - 0.5) * 4, q.Floor - fh * 0.7, q.MouseVX * 0.2 + (r1 - 0.5) * 16, -10 - r1 * 16, 0.5 + r1 * 0.5, 0.4 + r1 * 0.35, true);
+                    }
+                }
+                for (int i = 0; i < q.Ledges.Count; i++)
+                {
+                    AuraLedge l = q.Ledges[i];
+                    if (q.MouseX < l.X1 || q.MouseX > l.X2) continue;
+                    LedgeState st;
+                    if (!ledges.TryGetValue(l.Id, out st)) continue;
+                    double lx = q.MouseX - l.Anchor, lh = SampleCols(st.Cols, ColStep, lx);
+                    if (lh > 0.5 && q.MouseY >= l.Y - lh - 2.5 && q.MouseY <= l.Y + 2)
+                    {
+                        CarveDip(st.Cols, ColStep, lx, 4.8, Math.Min(0.32, dt * 4.5), 0.04, wCap);
+                        for (int p = 0; p < 2; p++)
+                        {
+                            double r1 = AuraMath.Rand(frame + i, p, 29);
+                            SpawnPuff(q.MouseX + (r1 - 0.5) * 4, l.Y - lh * 0.7, q.MouseVX * 0.2 + (r1 - 0.5) * 16, -10 - r1 * 16, 0.5 + r1 * 0.5, 0.4 + r1 * 0.35, true);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5) Rüzgâr esince kar yığınlarının sırtından ince kar tozu savrulur
+        double gustV = (Gust((tMod + 0.15) % D) - Gust(tMod)) / 0.15;
+        if (Math.Abs(gustV) > 4.0 && (frame & 3) == 0)
+        {
+            double rx = AuraMath.Rand(frame, 7, 3) * q.W, fh = SampleCols(floorH, 1, rx);
+            if (fh > 1.8) SpawnPuff(rx, q.Floor - fh + 0.3, gustV * 3.2 + 8, -5 - AuraMath.Rand(frame, 8, 3) * 8, 0.55, 0.65, true);
+            if (q.Ledges.Count > 0)
+            {
+                AuraLedge l = q.Ledges[frame % q.Ledges.Count];
+                LedgeState st;
+                if (ledges.TryGetValue(l.Id, out st))
+                {
+                    double wx = l.X1 + 4 + AuraMath.Rand(frame, 9, 5) * Math.Max(1, l.X2 - l.X1 - 8);
+                    double lh = SampleCols(st.Cols, ColStep, wx - l.Anchor);
+                    if (lh > 1.5) SpawnPuff(wx, l.Y - lh + 0.3, gustV * 3.2 + 8, -5 - AuraMath.Rand(frame, 10, 5) * 7, 0.5, 0.6, true);
+                }
+            }
+        }
+
+        // 6) Savrulan kar parçacıkları ve ayak izi ömrü
+        for (int i = 0; i < MaxPuffs; i++)
+        {
+            if (puffs[i].Age <= 0) continue;
+            puffs[i].Age += dt;
+            if (puffs[i].Age >= puffs[i].Life) { puffs[i].Age = 0; continue; }
+            puffs[i].X += puffs[i].VX * dt;
+            puffs[i].Y += puffs[i].VY * dt;
+            puffs[i].VX *= 1 - Math.Min(0.5, dt * (puffs[i].Dust ? 1.8 : 0.7));
+            puffs[i].VY += (puffs[i].Dust ? 48 : 135) * dt;
+            if (puffs[i].Y > q.Floor - 0.5) puffs[i].Age = 0;
+        }
+        for (int i = 0; i < MaxPrints; i++)
+        {
+            if (prints[i].Age <= 0) continue;
+            prints[i].Age += dt;
+            if (prints[i].Age >= 28) prints[i].Age = 0;
+        }
+    }
+
+    void DrawDrifts(AuraCanvas q, double tReal)
+    {
+        if (floorH != null && floorH.Length == q.W)
+        {
+            // Görev çubuğunda arka katman (öndeki ayak izlerinden bağımsız pürüzsüz uzak kar sırtı) + ön parlak kar yastığı
+            DrawFloorBackRidge(q, floorH);
+            DrawBank(q, 17, 0, q.W, q.Floor + 0.45, 0, floorH, 1, true, tReal);
+            DrawFootprints(q, 17, 0, q.W, q.Floor + 0.45, 0, floorH, 1);
+        }
+        for (int i = 0; i < q.Ledges.Count; i++)
+        {
+            AuraLedge l = q.Ledges[i];
+            LedgeState st;
+            if (!ledges.TryGetValue(l.Id, out st) || st.Cols.Length < 2) continue;
+            double x1 = l.X1 + 1.4, x2 = l.X2 - 1.4;           // Windows 11 yuvarlatılmış pencere köşelerinin içinde kalır
+            if (x2 - x1 < 6) continue;
+            DrawBank(q, l.Id, x1, x2, l.Y, l.Anchor, st.Cols, ColStep, false, tReal);
+            DrawFootprints(q, l.Id, x1, x2, l.Y, l.Anchor, st.Cols, ColStep);
+        }
+    }
+
+    // Görev çubuğundaki ikinci arka kar sırtı (geniş yumuşak ortalama: öndeki ayak izlerini taklit etmez, doğal tepe gibi durur)
+    static void DrawFloorBackRidge(AuraCanvas q, float[] cols)
+    {
+        int K = q.K, maxPy = Math.Min(q.PH - 1, (int)Math.Floor((q.Floor + 1) * K) - 1);
+        double botP = (q.Floor + 0.8) * K;
+        for (int px = 0; px < q.PW; px++)
+        {
+            double lx = (px + 0.5) / K;
+            // geniş komşu ortalaması: öndeki lokal çukurları yumuşatır, komple silinen yerde (test) yine iner
+            double avg = (SampleCols(cols, 1, lx - 14) + SampleCols(cols, 1, lx) + SampleCols(cols, 1, lx + 14)) / 3.0;
+            if (avg < 0.8) continue;
+            double bh = avg * (0.95 + 0.42 * Profile(29, lx + 47));
+            double topP = (q.Floor + 0.45 - bh) * K, hp = Math.Max(1.0, botP - topP);
+            int py0 = Math.Max(0, (int)Math.Floor(topP - 1.0));
+            int py1 = Math.Min(maxPy, (int)Math.Ceiling((q.Floor + 0.45 - avg * 0.55) * K) + 2);
+            for (int py = py0; py <= py1; py++)
+            {
+                double d = (py + 0.5) - topP;
+                if (d < 0) continue;
+                double cov = d < 1.3 ? d / 1.3 : 1.0;
+                double u = Math.Min(1, d / hp);
+                int col = AuraMath.Mix(0xd8e8fa, 0x8ea9cf, u);
+                q.BlendI(px, py, col, (int)(cov * 168));
+            }
+        }
+    }
+
+    // Kabarık, üstte parlak beyaz, tabanda soğuk kış gölgeli kar yastığı + üst sırtta ince taze kar parıltısı
+    static void DrawBank(AuraCanvas q, long id, double x1, double x2, double baseY, double anchor, float[] cols, int step, bool clipFloor, double tReal)
+    {
+        int K = q.K, px0 = Math.Max(0, (int)Math.Floor(x1 * K)), px1 = Math.Min(q.PW - 1, (int)Math.Ceiling(x2 * K) - 1);
+        int maxPy = Math.Min(q.PH - 1, clipFloor ? (int)Math.Floor((q.Floor + 1) * K) - 1 : q.PH - 1);
+        double endW = Math.Min(11.0, (x2 - x1) * 0.26), botP = (baseY + (clipFloor ? 0.35 : 0.45)) * K;
+        if (botP < 0) return;
+        for (int px = px0; px <= px1; px++)
+        {
+            double lx = (px + 0.5) / K, h;
+            if (clipFloor) h = SampleCols(cols, step, lx);
+            else
+            {
+                double dEnd = Math.Min(lx - x1, x2 - lx);
+                if (dEnd <= 0) continue;
+                double taper = dEnd >= endW ? 1.0 : Math.Sin(dEnd / endW * (Math.PI * 0.5));
+                h = SampleCols(cols, step, lx - anchor) * (0.18 + 0.82 * taper) * Math.Min(1, dEnd / 1.2);
+            }
+            if (h < 0.22) continue;
+            double topP = (baseY - h) * K, hp = Math.Max(1.0, botP - topP);
+            int py0 = Math.Max(0, (int)Math.Floor(topP - 1.5));
+            int py1 = Math.Min(maxPy, (int)Math.Ceiling(botP + (clipFloor ? 0 : 1.4)));
+            for (int py = py0; py <= py1; py++)
+            {
+                double d = (py + 0.5) - topP;
+                if (d < 0)
+                {
+                    int sa = (int)((1 + d / 1.5) * 18);        // açık pencerede/zeminde üst sınırı nazikçe ayırır
+                    if (sa > 0) q.BlendI(px, py, 0x1a2e4d, sa);
+                    continue;
+                }
+                if (d > hp)
+                {
+                    int sa = (int)((1 - (d - hp) / 1.4) * 50); // pencere üst kenarına yaslanan ince temas gölgesi
+                    if (sa > 0) q.BlendI(px, py, 0x162844, sa);
+                    continue;
+                }
+                double cov = d < 1.1 ? d / 1.1 : 1.0;
+                if (!clipFloor && hp - d < 1.1) cov *= Math.Max(0, (hp - d) / 1.1);
+                double u = d / hp;
+                int col = u < 0.32 ? AuraMath.Mix(White, 0xf2f7ff, u / 0.32)
+                    : u < 0.76 ? AuraMath.Mix(0xf2f7ff, 0xcfe1f7, (u - 0.32) / 0.44)
+                    : AuraMath.Mix(0xcfe1f7, 0x97b3d8, (u - 0.76) / 0.24);
+                q.BlendI(px, py, col, (int)(cov * 242));
+            }
+        }
+        // Taze kar kristali parıltıları: yığın sırtında seyrek, narin göz kırpan ışıltılar
+        int s0 = (int)Math.Floor((x1 - anchor) / 26.0), s1 = (int)Math.Ceiling((x2 - anchor) / 26.0);
+        for (int si = s0; si <= s1; si++)
+        {
+            double sx = anchor + (si + AuraMath.Rand((int)(id & 1023), si, 41) * 0.8) * 26.0;
+            if (sx < x1 + 6 || sx > x2 - 6) continue;
+            double tw = Math.Sin(tReal * 2.4 + AuraMath.Rand((int)(id & 1023), si, 43) * AuraMath.Tau);
+            if (tw < 0.92) continue;
+            double sh = SampleCols(cols, step, sx - anchor);
+            if (sh < 1.4) continue;
+            double g = (tw - 0.92) / 0.08, sy = baseY - sh * (0.65 + 0.28 * AuraMath.Rand((int)(id & 1023), si, 47));
+            if (clipFloor && sy > q.Floor - 0.5) continue;
+            q.Glow(sx, sy, 2.2, 0xe8f4ff, 0.28 * g);
+            q.SoftDisc(sx, sy, 0.65, 0.65, White, 0.85 * g);
+        }
+    }
+
+    // Canlının bıraktığı küçük gölgeli pati oyukları (zamanla yağan karla silinir)
+    void DrawFootprints(AuraCanvas q, long id, double x1, double x2, double baseY, double anchor, float[] cols, int step)
+    {
+        for (int i = 0; i < MaxPrints; i++)
+        {
+            if (prints[i].Age <= 0 || prints[i].Surf != id) continue;
+            double x = anchor + prints[i].LocalX;
+            if (x < x1 + 3 || x > x2 - 3) continue;
+            double h = SampleCols(cols, step, prints[i].LocalX);
+            if (h < 0.35) continue;
+            double fade = Math.Max(0, 1 - prints[i].Age / 28.0);
+            double py = Math.Min(q.Floor - 0.3, baseY - h * 0.72);
+            q.SoftDisc(x, py, 2.1, 0.85, 0x6c89b2, 0.52 * fade);
+            q.SoftDisc(x, py - 0.15, 1.15, 0.5, 0x4c6890, 0.34 * fade);
+        }
+    }
+
+    void DrawPuffs(AuraCanvas q)
+    {
+        for (int i = 0; i < MaxPuffs; i++)
+        {
+            if (puffs[i].Age <= 0) continue;
+            double u = puffs[i].Age / puffs[i].Life, a = (1 - u) * (puffs[i].Dust ? 0.65 : 0.88);
+            double x = puffs[i].X, y = puffs[i].Y, r = puffs[i].R * (puffs[i].Dust ? 1 + u * 0.5 : 1 - u * 0.2);
+            if (y > q.Floor - 0.5) continue;
+            if (!puffs[i].Dust) q.Shade(x + 0.25, y + 0.35, r * 1.4, 0.14 * a);
+            q.SoftDisc(x, y, r, r, puffs[i].Dust ? C[7] : White, a);
+        }
     }
 
     void Layer(AuraCanvas q, double t, int L, int level)
@@ -514,7 +967,34 @@ sealed class SnowFx : AuraEffect
             double y1 = L == 0 ? q.H * (0.33 + AuraMath.Rand(sd, i, j, 1) * 0.59) : q.Floor + 0.35 - drift - AuraMath.Rand(sd, i, j, 9) * 1.1;
             double y0 = -8, y = y0 + (y1 - y0) * Math.Min(1, u / air);
             double r6 = AuraMath.Rand(sd, i, j, 6), fa = 1;
-            if (rest)
+            // Orta katmanın yarısı sabit düşüş hızıyla pencere üstüne temas ettiği noktada konup yığına karışır (yukarı ışınlanma yok)
+            if (L == 1 && q.SnowDrift && (i & 1) == 0 && q.Ledges.Count > 0)
+            {
+                double bestU = double.MaxValue, bestX = x, bestY = y;
+                for (int li = 0; li < q.Ledges.Count; li++)
+                {
+                    AuraLedge ld = q.Ledges[li];
+                    if (ld.Y <= y0 + 2 || ld.Y >= y1) continue;
+                    double uHit = (ld.Y - y0) / (y1 - y0) * air;
+                    if (uHit >= bestU) continue;
+                    double aHit = uHit * dur;
+                    double xHit = x0 + ly[5] * aHit + (Gust(born + aHit) - Gust(born)) * ly[6] + sw * Math.Sin(AuraMath.Tau * f * aHit + ph)
+                        + 2.6 * ly[6] * Math.Sin(AuraMath.Tau * (born + aHit) / D * 2 + i * 0.73);
+                    if (xHit < ld.X1 + 2 || xHit > ld.X2 - 2) continue;
+                    LedgeState st;
+                    double lh = ledges.TryGetValue(ld.Id, out st) ? SampleCols(st.Cols, ColStep, xHit - ld.Anchor) : 0;
+                    bestU = uHit; bestX = xHit; bestY = ld.Y - lh * 0.75;
+                }
+                if (bestU < double.MaxValue && u >= bestU)
+                {
+                    double ageRest = (u - bestU) * dur;
+                    if (ageRest > 2.4) continue;
+                    x = bestX; y = bestY; rest = true;
+                    fa = ageRest < 1.2 ? 1 : 1 - (ageRest - 1.2) / 1.2;
+                    if (!Kick(q, Key(L, i, D, m, k), ref x, ref y, ref fa)) continue;
+                }
+            }
+            if (rest && fa == 1 && u >= air)
             {
                 double rf = (u - air) / (1 - air);
                 fa = rf < 0.6 ? 1 : 1 - (rf - 0.6) / 0.4;

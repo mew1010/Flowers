@@ -357,6 +357,22 @@ let toastTimer;
 function toast(text) { $('toast').textContent = text; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 4000); }
 
 /* ---------- Güncelleme sonrası yenilikler: hangi sekme açık olursa olsun kabukta görünür ---------- */
+function noteItem(text, major) {
+  const li = document.createElement('li');
+  if (major) li.className = 'major';
+  const s = String(text), cut = s.indexOf(': ');
+  if (cut > 0 && cut <= 44) {
+    const lead = document.createElement('strong'); lead.className = 'wn-lead';
+    if (major) { const star = document.createElement('span'); star.className = 'wn-star'; star.textContent = '★'; lead.append(star); }
+    lead.append(document.createTextNode(s.slice(0, cut)));
+    li.append(lead, document.createTextNode(s.slice(cut + 2)));
+  } else {
+    if (major) { const star = document.createElement('span'); star.className = 'wn-star'; star.textContent = '★'; li.append(star); }
+    li.append(document.createTextNode(s));
+    li.style.color = 'var(--text)';
+  }
+  return li;
+}
 function renderWhatsNew() {
   const items = Array.isArray(whatsNewData) ? whatsNewData : whatsNewData && (whatsNewData[lang] || whatsNewData.en);
   if (!Array.isArray(items) || !items.length) return;
@@ -364,7 +380,7 @@ function renderWhatsNew() {
   $('whatsNewVersion').textContent = t('whatsNewVersion', { version: appVersion });
   $('whatsNewList').replaceChildren(...items.map(text => {
     const s = String(text), big = s.startsWith('★ ');
-    return Object.assign(document.createElement('li'), { textContent: big ? s.slice(2) : s, className: big ? 'major' : '' });
+    return noteItem(big ? s.slice(2) : s, big);
   }));
 }
 function showWhatsNew(data) {
@@ -374,22 +390,21 @@ function showWhatsNew(data) {
 }
 $('whatsNewPop').addEventListener('close', () => { whatsNewData = null; send({ t: 'whatsNewSeen' }); });
 
-// Sürüm geçmişi: whatsnew.json'daki son sürümler, en yenisi üstte
+// Sürüm geçmişi: whatsnew.json'daki son 5 sürüm, sürüm başlığı altında gruplu
 $('ver').onclick = async () => {
   try {
     const reg = await (await fetch('whatsnew.json', { cache: 'no-store' })).json();
-    const list = Object.entries(reg).slice(-8).reverse();
+    const list = Object.entries(reg).slice(-5).reverse();
     if (!list.length) return;
     $('histTitle').textContent = t('whatsNewHistoryTitle');
     $('histVersion').textContent = appVersion ? t('versionLabel', { version: appVersion }) : '';
     const nodes = [];
-    for (const [ver, e] of list) (e[lang] || e.en || []).forEach((text, idx) => {
-      const li = document.createElement('li');
-      if (e.major && idx === 0) li.className = 'major';
-      if (idx === 0) { const tag = document.createElement('span'); tag.className = 'ver-tag'; tag.textContent = 'v' + ver; li.append(tag, document.createTextNode(String(text))); }
-      else li.textContent = String(text);
-      nodes.push(li);
-    });
+    for (const [ver, e] of list) {
+      const head = document.createElement('li'); head.className = 'ver-head';
+      const tag = document.createElement('span'); tag.className = 'ver-tag'; tag.textContent = 'v' + ver;
+      head.append(tag); nodes.push(head);
+      (e[lang] || e.en || []).forEach((text, idx) => nodes.push(noteItem(text, !!(e.major && idx === 0))));
+    }
     $('histList').replaceChildren(...nodes);
     if (!$('histPop').open) $('histPop').showModal();
   } catch (e) { }
@@ -443,7 +458,18 @@ else {   // ana program yok (tarayıcıda deneme): sahte sürüm ve kaynak kulla
   if (!appVersion) appVersion = '0.0.0';
   autostartOn = true;
   setInterval(() => { stats.flowers = { cpu: 2 + Math.random() * 4, ram: 180 + Math.random() * 20, gpu: 4 + Math.random() * 6 }; stats.alive = stats.aura = { cpu: 0.5 + Math.random(), ram: 90 + Math.random() * 10, gpu: 1 }; showStats(); }, 2000);
-  setLang(lang).then(() => { if (query.has('news')) showWhatsNew({ tr: ['★ Örnek büyük yenilik', 'Güncelleme notları artık tüm sekmelerde görünür'], en: ['★ Sample major update', 'Release notes now appear on every tab'] }); });
+  setLang(lang).then(async () => {
+    if (!query.has('news')) return;
+    try {
+      const last = Object.values(await (await fetch('whatsnew.json', { cache: 'no-store' })).json()).pop();
+      if (last) {
+        const pick = k => (last[k] || []).map((s, i) => (last.major && i === 0 ? '★ ' : '') + s);
+        showWhatsNew({ tr: pick('tr'), en: pick('en') });
+        return;
+      }
+    } catch (e) { }
+    showWhatsNew({ tr: ['★ Örnek büyük yenilik: Kısa ve vurgulu özet', 'İyileştirme: Yenilikler artık her sekmede görünür'], en: ['★ Sample major update: Short highlighted summary', 'Improvement: Release notes now appear on every tab'] });
+  });
 }
 
 let saved = null;

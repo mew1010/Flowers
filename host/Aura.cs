@@ -17,6 +17,8 @@ static class AuraSettings
     public static bool On;                              // varsayılan kapalı: güncelleme ekranı kendiliğinden kar yağdırmasın
     public static string Effect = "snow";
     public static int Level = 2;                        // 1 hafif, 2 orta, 3 yoğun
+    public static bool SnowDrift = true;                // kar birikmesi açık mı (yalnız Kar efektinde kullanılır)
+    public static int SnowDepth = 2;                    // kar birikme yoğunluğu: 1 az, 2 orta, 3 bol
     public static string Monitor = "";                  // efektin ekranı (Screen.DeviceName); boş = birincil ekran
 
     public static void Load()
@@ -30,6 +32,8 @@ static class AuraSettings
             if (root.TryGetValue("on", out v) && v is bool) On = (bool)v;
             if (root.TryGetValue("effect", out v) && Array.IndexOf(AuraEffect.Ids, v as string) >= 0) Effect = (string)v;
             if (root.TryGetValue("level", out v) && v is int && (int)v >= 1 && (int)v <= 3) Level = (int)v;
+            if (root.TryGetValue("snowDrift", out v) && v is bool) SnowDrift = (bool)v;
+            if (root.TryGetValue("snowDepth", out v) && v is int && (int)v >= 1 && (int)v <= 3) SnowDepth = (int)v;
             if (root.TryGetValue("monitor", out v) && v is string) Monitor = (string)v;
             Log.Write("Aura ayarları okundu: " + (On ? Effect + ", " + Level : "kapalı"));
         }
@@ -41,7 +45,8 @@ static class AuraSettings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            Json.WriteAtomic(FilePath, Json.Obj("version", 1, "on", On, "effect", Effect, "level", Level, "monitor", Monitor));
+            Json.WriteAtomic(FilePath, Json.Obj("version", 1, "on", On, "effect", Effect, "level", Level,
+                "snowDrift", SnowDrift, "snowDepth", SnowDepth, "monitor", Monitor));
         }
         catch (Exception ex) { Log.Write("Aura ayarları kaydedilemedi: " + ex.Message); }
     }
@@ -88,7 +93,7 @@ class AuraHost : IDisposable
         }
         if (win == null) win = new AuraWindow { Cat = cat, Raised = onRaised };
         win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());   // açılırken tam ekran uygulama öndeyse hiç gösterilmez
-        win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level);
+        win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level, AuraSettings.SnowDrift, AuraSettings.SnowDepth);
         nextCheck = DateTime.MinValue;
     }
 
@@ -97,7 +102,7 @@ class AuraHost : IDisposable
     public void ScreensChanged()
     {
         Post("t", "monitors", "monitors", Settings.MonitorList(), "monitor", AuraSettings.Monitor);
-        if (win != null) win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level);
+        if (win != null) win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level, AuraSettings.SnowDrift, AuraSettings.SnowDepth);
     }
 
     public void Handle(Dictionary<string, object> m, Dictionary<string, object> common)
@@ -111,6 +116,7 @@ class AuraHost : IDisposable
             {
                 lastState = "";
                 var init = Json.Obj("t", "init", "on", AuraSettings.On, "effect", AuraSettings.Effect, "level", AuraSettings.Level,
+                    "snowDrift", AuraSettings.SnowDrift, "snowDepth", AuraSettings.SnowDepth,
                     "effects", new List<object>(AuraEffect.Ids), "monitors", Settings.MonitorList(), "monitor", AuraSettings.Monitor);
                 foreach (var kv in common) init[kv.Key] = kv.Value;
                 init["app"] = "aura";
@@ -133,6 +139,8 @@ class AuraHost : IDisposable
         if (key == "on" && v is int) AuraSettings.On = (int)v == 1;
         else if (key == "effect" && Array.IndexOf(AuraEffect.Ids, v as string) >= 0) AuraSettings.Effect = (string)v;
         else if (key == "level" && v is int && (int)v >= 1 && (int)v <= 3) AuraSettings.Level = (int)v;
+        else if (key == "snowDrift" && v is int) AuraSettings.SnowDrift = (int)v == 1;
+        else if (key == "snowDepth" && v is int && (int)v >= 1 && (int)v <= 3) AuraSettings.SnowDepth = (int)v;
         else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v, false)) AuraSettings.Monitor = (string)v;
         else return;
         Log.Write("Tercih: aura " + key + " = " + v);
@@ -173,8 +181,10 @@ sealed class AuraWindow : Form
     AuraEffect fx;
     string fxId;
     const int TargetRows = 360;
-    int level = 2, scale = 3, bw, bh, frame, raiseTick;
-    Rectangle bounds;
+    int level = 2, snowDepth = 2, scale = 3, bw, bh, frame, raiseTick, ledgeTick, ledgeFast;
+    bool snowDrift = true;
+    double prevMouseX = double.NaN, prevMouseY = double.NaN, prevMouseT = double.NaN;
+    Rectangle bounds, workArea;
     IntPtr dc, bmp, bits, oldBmp;
     int[] pix;                                          // düşük çözünürlüklü efektlerde büyütülmüş kare (bw x bh)
     readonly AuraUpscaler up = new AuraUpscaler();
@@ -219,21 +229,24 @@ sealed class AuraWindow : Form
         {
             if (paused == value) return;
             paused = value;
-            if (value) { clock.Stop(); timer.Stop(); if (Visible) Hide(); }
+            if (value) { clock.Stop(); timer.Stop(); prevMouseX = double.NaN; prevMouseT = double.NaN; if (Visible) Hide(); }
             else if (canvas != null) { clock.Start(); timer.Start(); Step(); }
         }
     }
 
     // Ekran, efekt ya da seviye değişti
-    public void Configure(Screen screen, string id, int lv)
+    public void Configure(Screen screen, string id, int lv, bool drift, int depth)
     {
         level = lv;
-        if (id != fxId) { fx = AuraEffect.Create(id); fxId = id; }
+        snowDrift = drift;
+        snowDepth = depth;
+        if (id != fxId) { fx = AuraEffect.Create(id); fxId = id; ledgeTick = 99; }
         Rectangle b = screen.Bounds;
         int k = fx.Hi ? Math.Max(2, (int)Math.Round(b.Height / (double)TargetRows)) : 1;   // tuval katsayısı: Hi ise tampon ekranın kendisi
         if (canvas == null || b != bounds || canvas.K != k)
         {
             bounds = b;
+            prevMouseX = double.NaN; prevMouseT = double.NaN;
             // tuval yüksekliği ~TargetRows piksel kalacak biçimde ekran büyütülür (1080p'de 3x); parçacıklar küçülsün diye düşürün, büyüsün diye artırın
             scale = Math.Max(2, (int)Math.Round(b.Height / (double)TargetRows));
             int lw = Math.Max(1, b.Width / scale), lh = Math.Max(1, b.Height / scale);
@@ -258,30 +271,86 @@ sealed class AuraWindow : Form
     // Zemin görev çubuğunun üst kenarıdır (çalışma alanının altı); çubuk gizliyse ya da altta değilse ekranın dibi
     public void SetFloor(Screen screen)
     {
-        if (canvas != null) canvas.Floor = Math.Max(0, Math.Min(canvas.H - 1, Math.Floor((screen.WorkingArea.Bottom - bounds.Top) / (double)scale) - 1));
+        workArea = screen.WorkingArea;
+        if (canvas != null) canvas.Floor = Math.Max(0, Math.Min(canvas.H - 1, Math.Floor((workArea.Bottom - bounds.Top) / (double)scale) - 1));
     }
 
-    // Kedi zemindeyse (ayakları çubuğun üstünde) tuvale x'ini ve yürüyüp yürümediğini bildirir
+    // Kedi ekrandaysa (görev çubuğunda ya da açık bir pencerenin üstünde) ayaklarının konumunu tuvale bildirir
     void ProbeCat()
     {
         canvas.CatMoving = false;
+        canvas.CatY = double.NaN;
         double x, y; bool mv;
         if (Cat == null || !Cat(out x, out y, out mv)) return;
+        if (x < bounds.Left || x >= bounds.Right || y < bounds.Top || y > bounds.Bottom) return;
         double dpi = Native.GetDpiForSystem() / 96.0;
-        if (Math.Abs(y - (bounds.Top + (canvas.Floor + 1) * scale)) > 30 * dpi || x < bounds.Left || x >= bounds.Right) return;
         canvas.CatX = (x - bounds.Left) / scale;
+        canvas.CatY = (y - bounds.Top) / scale;
         canvas.CatR = 36 * dpi / scale;
         canvas.CatMoving = mv;
+    }
+
+    // Fare konumu ve hızı: yalnız kar birikmesi açıkken kar yığınından hızlı geçerken kar tozu savurur (tıklamayı hiç engellemez)
+    void ProbeMouse(double tNow)
+    {
+        if (!fx.UsesLedges || !snowDrift) { canvas.MouseX = double.NaN; canvas.MouseY = double.NaN; prevMouseX = double.NaN; return; }
+        Point mp = Cursor.Position;
+        if (!bounds.Contains(mp)) { canvas.MouseX = double.NaN; canvas.MouseY = double.NaN; prevMouseX = double.NaN; return; }
+        double mx = (mp.X - bounds.Left) / (double)scale, my = (mp.Y - bounds.Top) / (double)scale;
+        double dt = double.IsNaN(prevMouseT) ? 0 : tNow - prevMouseT;
+        if (!double.IsNaN(prevMouseX) && dt > 0.005 && dt < 0.25)
+        {
+            canvas.MouseVX = Math.Max(-900, Math.Min(900, (mx - prevMouseX) / dt));
+            canvas.MouseVY = Math.Max(-900, Math.Min(900, (my - prevMouseY) / dt));
+        }
+        else { canvas.MouseVX = 0; canvas.MouseVY = 0; }
+        canvas.MouseX = mx; canvas.MouseY = my;
+        prevMouseX = mx; prevMouseY = my; prevMouseT = tNow;
+    }
+
+    // Açık pencerelerin görünen üst kenarları (yalnız kar birikmesi açıkken); pencere sürüklenirken her kare izler
+    void ProbeLedges()
+    {
+        if (!fx.UsesLedges || !snowDrift) { canvas.Ledges.Clear(); return; }
+        if (ledgeFast > 0) ledgeFast--;
+        else if (++ledgeTick < 4) return;
+        ledgeTick = 0;
+        double dpi = Native.GetDpiForSystem() / 96.0;
+        var raw = Desktop.Ledges(workArea, 80 * dpi, 20 * dpi);
+        var next = new List<AuraLedge>(raw.Count);
+        for (int i = 0; i < raw.Count; i++)
+        {
+            Ledge l = raw[i];
+            double x1 = Math.Max(0, (l.X1 - bounds.Left) / (double)scale);
+            double x2 = Math.Min(canvas.W, (l.X2 - bounds.Left) / (double)scale);
+            double y = (l.Y - bounds.Top) / (double)scale;
+            if (x2 - x1 < 12 || y < 2 || y > canvas.Floor - 4) continue;
+            next.Add(new AuraLedge(l.Id, x1, x2, y, (l.Anchor - bounds.Left) / (double)scale));
+        }
+        bool moved = next.Count != canvas.Ledges.Count;
+        for (int i = 0; !moved && i < next.Count; i++)
+        {
+            AuraLedge a = next[i], b = canvas.Ledges[i];
+            if (a.Id != b.Id || Math.Abs(a.X1 - b.X1) > 0.2 || Math.Abs(a.X2 - b.X2) > 0.2 || Math.Abs(a.Y - b.Y) > 0.2) moved = true;
+        }
+        if (moved) ledgeFast = 15;                      // pencere taşınıyor: yarım saniye boyunca 30 fps kilitle izle
+        canvas.Ledges.Clear();
+        canvas.Ledges.AddRange(next);
     }
 
     void Step()
     {
         if (canvas == null || fx == null || paused) return;
         if (!Visible) Show();
+        double tNow = clock.Elapsed.TotalSeconds;
         canvas.Clear();
         canvas.Outline = fx.Outlined;
+        canvas.SnowDrift = snowDrift;
+        canvas.SnowDepth = snowDepth;
         ProbeCat();
-        fx.Draw(canvas, clock.Elapsed.TotalSeconds, level, frame++);
+        ProbeLedges();
+        ProbeMouse(tNow);
+        fx.Draw(canvas, tNow, level, frame++);
         int[] frameBuf = canvas.Buf;
         if (canvas.K == 1) { up.Run(canvas, scale, pix); frameBuf = pix; }
         Marshal.Copy(frameBuf, 0, bits, frameBuf.Length);
