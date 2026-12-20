@@ -705,21 +705,12 @@ const G = {
   snow: '<path d="M12 2.500v19M3.800 7.200l16.400 9.600M3.800 16.800l16.400-9.600"/>',
   flame: '<path d="M12 21c-4 0-6.500-2.500-6.500-6 0-3 2-4.500 3-7 1 2 2 2.500 2.500 2.500C11 8 11.500 5.500 13 3c1 3.500 5.500 6 5.500 12 0 3.500-2.500 6-6.500 6z" fill="currentColor"/>',
   pulse: '<path d="M2 12h4l2.500-6 4 12 2.500-6H22"/>',
-  glass: '<rect x="3.5" y="5" width="17" height="14" rx="4.5"/><path d="M7.5 9l3-1.5M14.5 16.5l2-1"/>',
-  mountain: '<path d="M3 18l6-10 4.5 6.5 2.5-3.5 5 7z"/>',
-  waveCoast: '<path d="M3 14c2.5-2.2 4.5-2.2 7 0s4.5 2.2 7 0 2.5-1.5 4-1"/><path d="M3 18c2.5-2 4.5-2 7 0s4.5 2 7 0 2.5-1.3 4-.8"/>',
-  droplet: '<path d="M12 3.5c3.2 4.2 6 7.3 6 10.5a6 6 0 0 1-12 0c0-3.2 2.8-6.3 6-10.5z"/>',
-  prism: '<path d="M12 3.5L20.5 18.5H3.5z"/><path d="M12 3.5v15"/>',
-  layers: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16"/>',
-  corner: '<path d="M5 19V11a6 6 0 0 1 6-6h8"/>',
-  pad: '<rect x="4" y="4" width="16" height="16" rx="3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/>',
   spring: '<path d="M12 21v-9"/><path d="M12 12c-4 0-6-2.500-6-6 4 0 6 2 6 6zM12 12c4 0 6-2.500 6-6-4 0-6 2-6 6z" fill="currentColor"/>',
   ant: '<ellipse cx="12" cy="7" rx="2.200" ry="2.500" fill="currentColor"/><ellipse cx="12" cy="12" rx="1.800" ry="2.200" fill="currentColor"/><ellipse cx="12" cy="17.500" rx="2.600" ry="3.200" fill="currentColor"/><path d="M10 10.500L5.500 8M14 10.500L18.500 8M10 12.500L4.500 13M14 12.500L19.500 13M10 14.500L5.500 18M14 14.500L18.500 18M10.500 5L8.500 2.500M13.500 5L15.500 2.500"/>'
 };
 // ayar anahtarı → etiket rozeti
 const KEY_CHIP = {
-  time: G.auto, season: G.leaf, lively: G.paw, activity: G.flame, shake: G.pulse, count: G.ant,
-  style: G.glass, backdrop: G.mountain, blur: G.droplet, refract: G.prism, opacity: G.layers, radius: G.corner, padding: G.pad
+  time: G.auto, season: G.leaf, lively: G.paw, activity: G.flame, shake: G.pulse, count: G.ant
 };
 // seçenek rozetleri (sırayla)
 const OPT_CHIPS = {
@@ -729,9 +720,7 @@ const OPT_CHIPS = {
   shake: [G.ban, G.bars1, G.bars3],
   count: [G.bars1, G.bars2, G.bars3],
   toggle: [G.eyeoff, G.eye],
-  season: [G.spring, G.sun, G.leaf, G.snow, G.auto],
-  style: [G.sun, G.moon, G.eye],
-  backdrop: [G.mountain, G.waveCoast, G.snow]
+  season: [G.spring, G.sun, G.leaf, G.snow, G.auto]
 };
 const chipHTML = (icon, small) => `<span class="chip${small ? ' sm' : ''}" aria-hidden="true">${SVG(icon)}</span>`;
 const keyChip = key => chipHTML(KEY_CHIP[key] || G.leaf);

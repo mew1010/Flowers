@@ -255,18 +255,7 @@
     },
     "liquidglass": {
       "name": "Sıvı Cam",
-      "desc": "Masaüstü simgelerini gerçek optik kırılma, bulanıklık ve parlak kenar yansımalı sıvı cam panellerde toplar",
-      "groups": ["Görünüm", "Cam"],
-      "params": {
-        "style": {"label": "Stil", "hint": "Açık buzlu cam, koyu füme cam ya da berrak şeffaf kristal cam", "options": ["Açık", "Koyu", "Şeffaf"]},
-        "backdrop": {"label": "Arka plan", "hint": "Cam panellerin arkasındaki yüksek ayrıntılı manzara", "options": ["Sonbahar Alpleri", "Alacakaranlık Kıyısı", "Kış Zirveleri"]},
-        "time": {"label": "Işık", "hint": "Otomatik, Windows bölgenizdeki güneşi izler: gün doğumu ve batımı çevresinde akşam ışığı, hava kararınca gece", "options": ["Otomatik", "Gündüz", "Akşam", "Gece"]},
-        "blur": {"label": "Bulanıklık", "hint": "Cam içindeki arka plan yumuşaklığı; %0 tamamen keskin kalır"},
-        "refract": {"label": "Kırılma", "hint": "Cam kenarlarındaki optik mercek bükümü ve menisküs kalınlığı"},
-        "opacity": {"label": "Opaklık", "hint": "Cam gövdesinin yarı saydam renk yoğunluğu"},
-        "radius": {"label": "Köşe", "hint": "Sıvı cam panellerin köşe yuvarlaklığı", "unit": "px"},
-        "padding": {"label": "Boşluk", "hint": "Gruplanan masaüstü simgelerinin çevresindeki cam payı", "unit": "px"}
-      }
+      "desc": "Masaüstü simgelerini gerçek optik kırılma ve parlak kenar yansımalı sıvı cam yüzeylerle sarar"
     }
   }
 }

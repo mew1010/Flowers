@@ -99,108 +99,13 @@
       "id": "liquidglass",
       "cat": "nature",
       "name": "Liquid Glass",
-      "desc": "Refractive liquid glass containers automatically group your desktop icons over crisp alpine landscapes, with live blur, refraction, opacity, radius and padding",
+      "desc": "Refractive liquid glass surfaces wrap seamlessly around your desktop icons",
       "page": "liquidglass.html",
       "bg": "#1e2936",
       "accent": "#7cc6ff",
       "status": "ready",
-      "thumb": "url(thumbs/liquidglass.webp?v=1) center / cover no-repeat, linear-gradient(160deg, #3a4a5e 0%, #9b5a24 55%, #7eaeb0 100%)",
-      "groups": [
-        {
-          "name": "Appearance",
-          "params": [
-            {
-              "key": "style",
-              "label": "Style",
-              "hint": "Choose between frosted Light glass, smoked Dark glass, or optically Clear crystal glass",
-              "options": [
-                "Light",
-                "Dark",
-                "Clear"
-              ],
-              "default": 0
-            },
-            {
-              "key": "backdrop",
-              "label": "Backdrop",
-              "hint": "High-detail landscape behind the glass panels",
-              "options": [
-                "Autumn Alps",
-                "Twilight Coast",
-                "Winter Peaks"
-              ],
-              "default": 0
-            },
-            {
-              "key": "time",
-              "label": "Light",
-              "hint": "Auto follows the sun for your Windows region: evening light around sunrise and sunset, night after dark",
-              "options": [
-                "Auto",
-                "Day",
-                "Evening",
-                "Night"
-              ],
-              "default": 1
-            }
-          ]
-        },
-        {
-          "name": "Glass",
-          "params": [
-            {
-              "key": "blur",
-              "label": "Blur",
-              "hint": "Backdrop frost softness inside the glass cards; 0% stays razor-sharp",
-              "min": 0,
-              "max": 1,
-              "step": 0.02,
-              "default": 0.18,
-              "format": "percent"
-            },
-            {
-              "key": "refract",
-              "label": "Refraction",
-              "hint": "Optical edge lensing and meniscus curvature around each glass panel",
-              "min": 0,
-              "max": 1,
-              "step": 0.02,
-              "default": 0.5,
-              "format": "percent"
-            },
-            {
-              "key": "opacity",
-              "label": "Opacity",
-              "hint": "Density of the translucent tint inside the glass body",
-              "min": 0,
-              "max": 0.8,
-              "step": 0.02,
-              "default": 0.2,
-              "format": "percent"
-            },
-            {
-              "key": "radius",
-              "label": "Radius",
-              "hint": "Corner curvature of the liquid glass panels",
-              "min": 8,
-              "max": 48,
-              "step": 1,
-              "default": 36,
-              "unit": "px"
-            },
-            {
-              "key": "padding",
-              "label": "Padding",
-              "hint": "Glass margin around grouped desktop icons",
-              "min": 6,
-              "max": 30,
-              "step": 1,
-              "default": 18,
-              "unit": "px"
-            }
-          ]
-        }
-      ]
+      "thumb": "url(thumbs/liquidglass.webp?v=2) center / cover no-repeat, linear-gradient(160deg, #3a4a5e 0%, #9b5a24 55%, #7eaeb0 100%)",
+      "groups": []
     },
     {
       "id": "meadow",

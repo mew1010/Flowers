@@ -798,5 +798,15 @@
       "New theme — Liquid Glass: Groups desktop icons in refractive glass panels with live blur, lensing, opacity, radius and padding",
       "Maldives & Beach night mode: Deep abyssal sea, bioluminescent \"Blue Tears\" surf, glowing kayak wakes and luminous jellyfish"
     ]
+  },
+  "0.6.7": {
+    "tr": [
+      "Sıvı Cam yenilendi: Yalnız simgelerin olduğu yerleri birebir sarar; boş masaüstü alanlarında cam oluşmaz",
+      "Kristal cam kalitesi ve tek varsayılan: Üst geçiş anahtarındaki parlak cam görünümü eklendi, gereksiz ayarlar kaldırıldı"
+    ],
+    "en": [
+      "Liquid Glass rebuilt: Wraps only actual icon positions with smooth inner fillets and zero glass over empty space",
+      "Crystal glass finish & single default: Upgraded to vibrant Apple-style glass optics and removed extra controls"
+    ]
   }
 }
