@@ -842,11 +842,16 @@
       "Fixed the settings window opening cut off after a monitor or scale change and shaking when Liquid Glass is selected; your chosen pet now survives a restart"
     ]
   },
-  "0.7.1": {
+  "0.8.0": {
+    "major": true,
     "tr": [
+      "Aura'da üç yeni efekt: nabız gibi atarak yüzen denizanaları, camda birleşip süzülen yağmur damlaları ve ağır ağır geçen sıcak hava balonları",
+      "Denizanaları fareden kaçıyor, camdaki damlalar fareyle siliniyor",
       "Sabun köpükleri fareyle değince patlıyor; arada bir yer değiştirip sıçramaları da düzeltildi"
     ],
     "en": [
+      "Three new Aura effects: jellyfish that pulse and swim, raindrops that merge and run down the glass, and hot air balloons that slowly drift by",
+      "Jellyfish flee from the mouse, and you can wipe the drops off the glass with it",
       "Soap bubbles now pop when you touch them with the mouse, and no longer jump to a new spot now and then"
     ]
   }

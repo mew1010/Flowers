@@ -117,7 +117,7 @@ const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 // Sayfadaki betik hataları ana programın günlüğüne düşer (yalnız ilk birkaçı)
 let logged = 0;
 addEventListener('error', e => { if (logged++ < 8) send({ t: 'log', v: e.message + ' ' + e.filename + ':' + e.lineno }); });
-const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies', 'dandelion', 'meteors', 'birds', 'butterflies', 'bubbles'], level: 2, snowDrift: true, snowDepth: 2, monitors: [], monitor: '', run: 'off' };
+const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies', 'dandelion', 'meteors', 'birds', 'butterflies', 'bubbles', 'jellyfish', 'raindrops', 'balloons'], level: 2, snowDrift: true, snowDepth: 2, monitors: [], monitor: '', run: 'off' };
 
 /* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
 let texts = {};

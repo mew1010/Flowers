@@ -113,7 +113,7 @@ static class AuraTest
         }
 
         // zemin: görev çubuğunun üstü. Efektler zeminin altına (çubuğun üstüne) çizmez; yağmur, yaprak ve kar zeminde birikir
-        foreach (string id in new[] { "rain", "leaves", "blossom", "aurora", "dandelion", "meteors", "birds", "butterflies", "bubbles" })
+        foreach (string id in new[] { "rain", "leaves", "blossom", "aurora", "dandelion", "meteors", "birds", "butterflies", "bubbles", "jellyfish", "raindrops", "balloons" })
         {
             var q = new AuraCanvas(640, 360) { Floor = 300 };
             var fx = AuraEffect.Create(id);
@@ -447,6 +447,64 @@ static class AuraTest
             int on = 0, diff = 0;
             for (int i = 0; i < a.Buf.Length; i++) { if (a.Buf[i] != 0) on++; if (Math.Abs(((a.Buf[i] >> 24) & 255) - ((b.Buf[i] >> 24) & 255)) > 40) diff++; }
             Check(on > 500 && diff < on * 0.02, "köpükler döngü başında sıçrıyor (" + diff + "/" + on + ")");
+        }
+
+        // denizanaları imleçten kaçar: imlecin çevresi boşalır, imleçsiz sahnede ise dolu kalır
+        {
+            Func<bool, int> close = delegate(bool mouse)
+            {
+                var fx = AuraEffect.Create("jellyfish");
+                var q = new AuraCanvas(640, 360) { Floor = 342 };
+                double sx = 0, sy = 0; int on = 0;
+                for (int f = 0; f < 90; f++)
+                {
+                    q.Clear(); fx.Draw(q, 5 + f / 30.0, 1, f);
+                    if (f > 0) continue;
+                    // ilk karede en solda duran şemsiyenin yakınına git
+                    int n = 0;
+                    for (int i = 0; i < q.Buf.Length; i++) if (((q.Buf[i] >> 24) & 255) > 25 && i % 640 < 320) { sx += i % 640; sy += i / 640; n++; }
+                    sx /= n; sy /= n;
+                    if (mouse) { q.MouseX = sx; q.MouseY = sy; }
+                }
+                for (int i = 0; i < q.Buf.Length; i++) { double dx = i % 640 - sx, dy = i / 640 - sy; if (dx * dx + dy * dy < 35 * 35 && ((q.Buf[i] >> 24) & 255) > 25) on++; }
+                return on;
+            };
+            int calm = close(false), scared = close(true);
+            Check(calm > 100 && scared < calm * 0.6, "denizanaları imleçten kaçmıyor (" + calm + " -> " + scared + ")");
+            Console.WriteLine("denizanası: " + calm + " -> " + scared);
+        }
+
+        // denizanaları uzun sürede ekrandan kaçıp gitmez: 12 dakika boyunca her dakika sahnede yeterince şemsiye vardır
+        {
+            var fx = AuraEffect.Create("jellyfish");
+            var q = new AuraCanvas(640, 360) { Floor = 342 };
+            int least = int.MaxValue;
+            for (int f = 0; f <= 20 * 60 * 12; f++)
+            {
+                q.Clear(); fx.Draw(q, 5 + f * 0.05, 1, f);
+                if (f % 1200 == 0) least = Math.Min(least, Painted(q));
+            }
+            Console.WriteLine("denizanası 12 dk, en az: " + least);
+            Check(least > 1500, "denizanaları ekrandan çıkıp dönmüyor (en az " + least + " piksel)");
+        }
+
+        // camdaki damlalar: imlecin geçtiği şerit silinir, başka yer etkilenmez; uzun sürede ne kurur ne taşar
+        {
+            var fx = AuraEffect.Create("raindrops");
+            var q = new AuraCanvas(640, 360) { Floor = 342 };
+            double t = 3;
+            Func<int, int, int> rows = delegate(int y0, int y1) { int n = 0; for (int y = y0; y < y1; y++) for (int x = 40; x < 600; x++) if (q.Buf[y * 640 + x] != 0) n++; return n; };
+            fx.Draw(q, t, 3, 0);
+            int strip = rows(176, 185), rest = rows(20, 120);
+            for (int f = 0; f <= 20; f++) { q.MouseX = 20 + f * 30; q.MouseY = 180; q.MouseVX = f == 0 ? 0 : 900; q.Clear(); fx.Draw(q, t += 1 / 30.0, 3, f); }
+            Check(strip > 100 && rows(176, 185) < strip * 0.35 && rows(20, 120) > rest * 0.7, "damlalar imleçle silinmiyor (şerit " + strip + " -> " + rows(176, 185) + ")");
+            // küçük tuvalde 4 dakika: miktar dengede kalır, seviye azalınca fazlası kurur
+            fx = AuraEffect.Create("raindrops"); q = new AuraCanvas(320, 180) { Floor = 170 };
+            Func<int, int, double> mean = delegate(int lv, int frames) { double sum = 0; for (int f = 0; f < frames; f++) { q.Clear(); fx.Draw(q, t += 0.05, lv, f); if (f >= frames - 100) sum += Painted(q) / 100.0; } return sum; };
+            double first = mean(3, 100), later = mean(3, 4800), less = mean(1, 1200);
+            Check(later > first * 0.5 && later < first * 2, "camdaki damla miktarı dengede kalmıyor (" + first + " -> " + later + ")");
+            Check(less < later * 0.6, "seviye azalınca damlalar azalmıyor (" + later + " -> " + less + ")");
+            Console.WriteLine("damlalar: " + (int)first + " -> " + (int)later + " -> " + (int)less);
         }
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)

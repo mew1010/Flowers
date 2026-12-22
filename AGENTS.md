@@ -17,4 +17,4 @@
 - Hayvan çizimleri `studio/*.js`'te kodla üretilen piksel sanatıdır (128 px hücre); değişince `node studio/export.mjs` çalıştırılır ve `prototype/alive/pets/*` birlikte gönderilir. Her cins yetişkin ve yavru sayfasıyla, aynı animasyon listesiyle gelir.
   Kuş ve balık ortak `studio/pixel.js`'i kullanır; `pet.json`'daki `"move": "fly" | "swim"` bütün ekranda gezmeyi açar (`Brain.cs` sonundaki bölüm).
 - Aura küçük resimleri (`prototype/aura/thumbs/*.png`) `mono aura-test.exe dump <klasör>` çıktısındaki `*-3-dark` dosyasından (1920x1080) `ffmpeg -vf scale=320:180:flags=area` ile alınır.
-  Küçük nesneli efektlerde (göçmen kuşlar, kelebekler, köpükler, yıldız kayması) önce `crop=960:540:x:y` ile ekranın bir çeyreği alınır, yoksa nesneler görünmez.
+  Küçük nesneli efektlerde (göçmen kuşlar, kelebekler, köpükler, yıldız kayması, cam damlaları, balonlar, denizanaları) önce `crop=960:540:x:y` ile ekranın bir çeyreği alınır, yoksa nesneler görünmez.
