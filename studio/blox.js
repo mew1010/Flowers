@@ -102,7 +102,9 @@ function drawProps(ctx, p, c, b, G, t) {
   for (let k = 0; k < (p.scratches || 0); k++) line(ctx, 104 + k * 5, 74, 110 + k * 5, 92, c.white);
   for (const pt of p.dots || []) rect(ctx, pt[0], pt[1], pt[2] || 4, pt[2] || 4, c[pt[3] || 'puff']);
   if (has('heart')) { const y = b.top - 10 - R(t * 12); heart(ctx, b.cx + 18, y, c.heart); }
-  if (has('zzz')) for (let k = 0; k < 2; k++) { const s = (t + k * .5) % 1; zed(ctx, b.cx + 20 + R(s * 10), b.top - 6 - R(s * 22), c.z, k ? 2 : 1); }
+  if (has('zzz')) for (let k = 0; k < 2; k++) { const s = (t + k * .5) % 1;
+    const zx = b.cx + (p.rot === 2 ? 28 : 22) + R(s * 8), zy = b.top - (p.rot === 2 ? 10 : 6) - R(s * 22);
+    zed(ctx, zx, zy, c.z, k ? 2 : 1); }
 }
 function heart(ctx, x, y, col) { for (const [dx, dy] of [[0, 0], [4, 0], [12, 0], [16, 0], [-2, 2], [18, 2]]) rect(ctx, x + dx - 2, y + dy, 4, 2, col);
   rect(ctx, x - 4, y + 2, 24, 4, col); rect(ctx, x - 2, y + 6, 20, 2, col); rect(ctx, x + 2, y + 8, 12, 2, col); rect(ctx, x + 6, y + 10, 4, 2, col); }
@@ -114,23 +116,24 @@ const POSES = {
   stand: t => pose({ sh: t > .5 ? 2 : 0, dy: 0, eyes: t >= 10 / 12 && t < 11 / 12 ? 'closed' : 'open' }),
   walk: t => { const s = wave(t); return pose({ lift: PAIR(s > 0 ? R(s * 6) : 0, s < 0 ? R(-s * 6) : 0), legX: PAIR(R(s * 2), R(-s * 2)), dy: -R(Math.abs(s) * 2) }); },
   run: t => { const s = wave(t * 2);
-    return pose({ dy: -10 + R(s * 2), sw: 4, sh: -2, legX: [-4, -4, -4, -4], lift: [2, 2, 2, 2], props: ['jets'], flameBig: 1.2,
-      dots: [[24 - R(t * 16) % 16, 104, 4], [16 - (R(t * 16) + 8) % 16, 108, 2]] }); },
+    return pose({ dy: -14 + R(s * 2), sw: 4, sh: -2, legX: [-4, -4, -4, -4], lift: [2, 2, 2, 2], props: ['jets'], flameBig: .85,
+      dots: [[26 - R(t * 16) % 16, 102, 4], [18 - (R(t * 16) + 8) % 14, 106, 2]] }); },
   sit: t => pose({ sink: 8, arms: [2, 2], eyes: t >= 9 / 12 && t < 10 / 12 ? 'closed' : 'open' }),
   groom: t => { const s = tri(t * 2); return pose({ sink: 6, arms: [2, -R(s * 12)], ext: [0, -2], eyes: 'squint', dots: s > .7 ? [[GX + 30, GY - 52, 2, 'white']] : [] }); },
   stretch: t => { const k = Math.sin(Math.min(1, t * 1.2) * Math.PI); return pose({ sw: R(k * 12 / 2) * 2, sh: -R(k * 6 / 2) * 2, ext: [R(k * 6), R(k * 6)], legX: [-R(k * 4), -R(k * 2), R(k * 2), R(k * 4)], eyes: k > .5 ? 'squint' : 'open' }); },
   sleep: t => pose({ sink: 12, sh: t > .5 ? -4 : -2, noArms: false, arms: [4, 4], eyes: 'closed', props: ['zzz'] }),
   purr: t => { const s = (t * 10) % 2 < 1; return pose({ sw: s ? 4 : 0, sh: s ? -2 : 0, eyes: 'happy', props: ['heart'] }); },
-  held: t => { const s = wave(t); return pose({ dy: -8, lift: [-4 - R(s * 2), -2, -4 + R(s * 2), -2], legX: [R(s * 2), R(s * 2), -R(s * 2), -R(s * 2)], arms: [-6, -6], ext: [2, 2], eyes: 'open', lookY: 2, held: true }); },
-  fall: t => { const s = wave(t); return pose({ dx: R(s * 2), dy: -6, legX: [-1, 1, -1, 1], arms: [-12, -12], eyes: 'happy', props: ['chute'], chuteX: -R(s * 2) }); },
+  held: t => { const d = (Math.round(t * 9) - 4) / 4;
+    return pose({ dx: -R(d * 3), dy: -8, lift: [-4 - R(d * 2), -2, -4 + R(d * 2), -2], legX: [-R(d * 4), -R(d * 3), -R(d * 4), -R(d * 3)], arms: [-6 + R(d * 2), -6 - R(d * 2)], ext: [2, 2], eyes: 'open', look: -R(d * 2), lookY: 2, held: true }); },
+  fall: t => { const s = wave(t); return pose({ dx: R(s * 2), dy: -4, legX: [-1, 1, -1, 1], arms: [-12, -12], eyes: 'happy', props: ['chute'], chuteX: -R(s * 2) }); },
   land: t => { const k = [1, .6, .2, 0][R(t * 4)]; return pose({ sw: R(k * 8), sh: -R(k * 4), sink: R(k * 4), props: t < .7 ? ['chuteDown'] : [], chute: .35 + t }); },
-  jump: t => pose({ dy: -10, lift: [4, 4, 4, 4], sh: 2, arms: [-4, -4], props: ['jets'], flameBig: 1.6,
-    dots: [[GX - 14, GY - 2 + R(t * 8), 4], [GX + 10, GY + 2 - R(t * 6), 2]] }),
+  jump: t => pose({ dy: -14, lift: [4, 4, 4, 4], sh: 2, arms: [-4, -4], props: ['jets'], flameBig: 1.3,
+    dots: [[GX - 14, GY - 6 + R(t * 8), 4], [GX + 10, GY - 2 - R(t * 6), 2]] }),
   watch: t => { const i = R(t * 8) % 8; return pose({ look: [0, 2, 4, 4, 0, -2, -2, 0][i], lookY: [0, 0, -2, -2, -2, 0, 0, 0][i] }); },
   peek: t => pose({ sink: 16 - R(tri(t) * 3) * 4, look: 2, lookY: -2 }),
   pounce: t => { const i = R(t * 18);
     if (i < 6) return pose({ sink: 6, dx: (i % 2) * 2 - 1, sw: 4, sh: -4, eyes: 'squint' });
-    if (i < 12) return pose({ dy: -16 + Math.abs(i - 9) * 2, sw: 10, sh: -4, lift: [4, 4, 4, 4], legX: [-4, -4, -4, -4], ext: [0, 6], props: ['jets'], flameBig: 1.3 });
+    if (i < 12) return pose({ dy: -16 + Math.abs(i - 9) * 2, sw: 10, sh: -4, lift: [4, 4, 4, 4], legX: [-4, -4, -4, -4], ext: [0, 6], props: ['jets'], flameBig: 1.1 });
     return pose({ sw: i < 14 ? 8 : 2, sh: i < 14 ? -4 : 0, sink: i < 14 ? 4 : 0 }); },
   knead: t => { const s = t < .5; return pose({ sink: 4, lift: s ? [0, 0, 4, 0] : [0, 0, 0, 4], dy: s ? 0 : 1, eyes: 'half' }); },
   yawn: t => { const k = Math.sin(Math.min(1, t * 1.15) * Math.PI); return pose({ sh: R(k * 8 / 2) * 2, sw: -R(k * 4 / 2) * 2, arms: [-R(k * 8), -R(k * 8)], eyes: k > .3 ? 'squint' : 'open' }); },
@@ -151,8 +154,8 @@ const POSES = {
     dots: k ? [[GX + (i % 2 ? -40 : 40), GY - 30 - (i % 3) * 6, 2, 'puff'], [GX + (i % 2 ? 42 : -42), GY - 44 + (i % 4) * 4, 2, 'white']] : [] }); },
   roll: t => { const i = R(t * 24);
     if (i < 4) return pose({ sink: 4, sw: 4, sh: -4, eyes: 'squint' });
-    if (i < 20) return pose({ rot: Math.floor((i - 4) / 4) + 1, eyes: 'squint' });
-    return pose({ sw: i < 22 ? 4 : 0, sh: i < 22 ? -2 : 0, eyes: 'happy' }); },
+    if (i < 19) return pose({ rot: Math.floor((i - 4) / 5) + 1, eyes: 'squint' });
+    return pose({ sw: i < 21 ? 6 : i < 23 ? 2 : 0, sh: i < 21 ? -4 : i < 23 ? -2 : 0, sink: i < 21 ? 2 : 0, eyes: 'happy' }); },
   sleepside: t => pose({ rot: 2, eyes: 'closed', sh: t > .5 ? -2 : 0, props: ['zzz'] }),
   slowblink: t => pose({ eyes: ['open', 'open', 'half', 'half', 'closed', 'closed', 'closed', 'half', 'half', 'open', 'open', 'open'][R(t * 12) % 12] }),
   welcome: t => { const i = R(t * 16), hop = [0, 4, 8, 4, 0, 0, 4, 8, 4, 0, 0, 0, 0, 0, 0, 0][i];
@@ -161,7 +164,7 @@ const POSES = {
   drink: t => { const i = R(t * 12), dip = i % 4 < 2; return pose({ dx: 4, sink: dip ? 6 : 4, look: 2, lookY: 2,
     dots: [[100, GY - 2, 4, 'water'], [104, GY - 2, 4, 'water'], [108, GY - 2, 4, 'water'], ...(dip ? [[104, GY - 8, 2, 'water']] : [])] }); },
   trail: t => { const s = wave(t); return pose({ sink: 4, lift: PAIR(s > 0 ? R(s * 4) : 0, s < 0 ? R(-s * 4) : 0), legX: PAIR(R(s * 2), R(-s * 2)), look: 2, lookY: 4,
-    dots: [[40 - (R(t * 12) * 2) % 24, GY - 2, 2, 'puff'], [20 - (R(t * 12) * 2) % 24, GY - 2, 2, 'puff']] }); },
+    dots: [[44 - (R(t * 12) * 2) % 24, GY - 2, 2, 'puff'], [28 - (R(t * 12) * 2) % 24, GY - 2, 2, 'puff']] }); },
   dig: t => { const i = R(t * 16), on = i >= 2 && i <= 13; return pose({ dx: 2, sink: 2, lift: on ? [0, 0, i % 2 ? 6 : 0, i % 2 ? 0 : 6] : [0, 0, 0, 0], legX: on ? [0, 0, i % 2 ? -4 : 2, i % 2 ? 2 : -4] : [0, 0, 0, 0], eyes: on ? 'squint' : 'open',
     dots: on ? [[30 - (i % 3) * 4, GY - 12 - (i % 4) * 4, 4, 'dirt'], [22 - (i % 2) * 6, GY - 6 - (i % 3) * 6, 2, 'dirt'], [84, GY - 2, 4, 'dirt'], [88, GY - 2, 4, 'dirt'], [86, GY - 6, 4, 'dirt']] : [] }); },
 };
@@ -208,8 +211,9 @@ function renderFrame(anim, frame, coat = 'terra') {
   const out = document.createElement('canvas'); out.width = out.height = CELL;
   const ctx = out.getContext('2d');
   if (!AIR.has(anim)) {
-    ctx.fillStyle = 'rgba(0,0,0,.22)';
-    for (const [w, y] of [[44, GY], [36, GY + 2]]) ctx.fillRect(GX - w / 2, y, w, 2);
+    const air = Math.min(1, Math.max(0, -p.dy) / 18), sc = 1 - air * .35;
+    ctx.fillStyle = `rgba(0,0,0,${(.22 * (1 - air * .5)).toFixed(2)})`;
+    for (const [w, y] of [[R(44 * sc / 2) * 2, GY], [R(36 * sc / 2) * 2, GY + 2]]) ctx.fillRect(GX + p.dx - w / 2, y, w, 2);
   }
   if (p.held) p.dy += 62 - box(p, G).top;                       // tutma noktası (anchor) her boyda gövde üstünde kalsın
   if (p.rot) {

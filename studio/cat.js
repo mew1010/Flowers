@@ -159,6 +159,7 @@ function kittenPose(f, cx, cy, held) {
   if (g.haunch) { g.haunch.rx *= KIT.sx; g.haunch.ry *= KIT.sy; }
   if (g.arch) g.arch *= KIT.sy;
   if (g.flipY) g.flipY.cy = cy + (g.flipY.cy - cy) * KIT.sy;
+  if (f.bowl) g.bowl = Object.assign({}, f.bowl, { x: Math.min(84, f.bowl.x - 1), y: GROUND });
   if (held && g.paws) { g.paws.fn.x += 2; g.paws.ff.x += 2.5; }
   return g;
 }
@@ -931,11 +932,11 @@ function drawCat(ctx, f, c = CAT_COLORS) {
 // Su kabı: krem seramik kase, içinde su ve halka dalgalar; b = {x, y (taban), ripple 0..1}
 function bowl(ctx, b) {
   ctx.save(); ctx.translate(b.x, b.y);
-  ctx.beginPath(); ctx.moveTo(-9.5, -5.5); ctx.quadraticCurveTo(-8.6, 1.2, -5, 1.6); ctx.lineTo(5, 1.6); ctx.quadraticCurveTo(8.6, 1.2, 9.5, -5.5); ctx.closePath();
+  ctx.beginPath(); ctx.moveTo(-9.5, -7.1); ctx.quadraticCurveTo(-8.6, -.4, -5, 0); ctx.lineTo(5, 0); ctx.quadraticCurveTo(8.6, -.4, 9.5, -7.1); ctx.closePath();
   ctx.fillStyle = '#ece4d6'; ctx.fill();
-  ctx.beginPath(); ctx.ellipse(0, -5.5, 9.5, 2.4, 0, 0, 2 * Math.PI); ctx.fillStyle = '#d9cfbd'; ctx.fill();
-  ctx.beginPath(); ctx.ellipse(0, -5.2, 7.6, 1.7, 0, 0, 2 * Math.PI); ctx.fillStyle = '#8fa3bb'; ctx.fill();
-  if (b.ripple) { ctx.beginPath(); ctx.ellipse(b.rx || 0, -5.2, 1.2 + b.ripple * 3.2, .5 + b.ripple * .8, 0, 0, 2 * Math.PI); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = .7; ctx.stroke(); }
+  ctx.beginPath(); ctx.ellipse(0, -7.1, 9.5, 2.4, 0, 0, 2 * Math.PI); ctx.fillStyle = '#d9cfbd'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -6.8, 7.6, 1.7, 0, 0, 2 * Math.PI); ctx.fillStyle = '#8fa3bb'; ctx.fill();
+  if (b.ripple) { ctx.beginPath(); ctx.ellipse(b.rx || 0, -6.8, 1.2 + b.ripple * 3.2, .5 + b.ripple * .8, 0, 0, 2 * Math.PI); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = .7; ctx.stroke(); }
   ctx.restore();
 }
 
@@ -1307,7 +1308,7 @@ const POSES = {
     const s = Math.cos(over * Math.PI), sg = s < 0 ? -1 : 1, mid = Math.sin(over * Math.PI), dx = 8 * over, wig = over > .98 ? Math.sin(t * 2 * Math.PI * 4.5) : 0, wg2 = over > .98 ? Math.sin(t * 2 * Math.PI * 4.5 + 1.6) : 0;
     const paw = (x, y, b, up) => fp(lerp(x, x + dx, over), lerp(GROUND, y, over), over * b, over * up);
     return standBase({
-      flipY: { cy: 70, s: sg * Math.max(.12, Math.abs(s)) },
+      flipY: { cy: 70, s: sg * Math.max(.34, Math.abs(s)) },
       hip: P(33 + dx, 63 + down * 2.5 - mid * 2), sho: P(58 + dx, 62 + down * 3 - mid * 2), arch: over * 1.5,
       head: { x: lerp(70, 67 + 8, over), y: lerp(49 + down * 5, 82, over), rot: lerp(0, -.1, over), eye: over > .5 ? 'happy' : 'open' },
       paws: { hn: paw(37 + wig * 2.5, 84 + wig * 2.5, .5, .15), hf: paw(31 + wg2 * 2.5, 83 + wg2 * 2.5, .5, .15), fn: paw(61 + wg2 * 2.5, 84 + wig * 2.4, .6, .3), ff: paw(56 + wig * 2.6, 83 + wg2 * 2.4, .6, .3) },
@@ -1317,12 +1318,12 @@ const POSES = {
   // Yan yatarak uyuma: gövde yerde uzanmış, bacaklar yana uzamış, baş yerde; nefes alır, ara sıra bir pati seğirir (rüya)
   sleepside(t) {
     const br = Math.sin(t * 2 * Math.PI), tw = t > .55 && t < .72 ? Math.sin((t - .55) / .17 * Math.PI * 3) : 0;
-    const zees = [0, 1, 2].map(i => { const u = (t + i / 3) % 1; return { x: 76 + u * 10, y: 66 - u * 28, s: .55 + u * .6, a: Math.min(1, (1 - u) * 2.2) }; });
+    const zees = [0, 1, 2].map(i => { const u = (t + i / 3) % 1; return { x: 76 + u * 10, y: 63 - u * 28, s: .55 + u * .6, a: Math.min(1, (1 - u) * 2.2) }; });
     return {
-      hip: P(30, 79 - br * .15), sho: P(58, 78.5 - br * .2), arch: 1.2 + br * .5,
-      head: { x: 72, y: 78.5, rot: .1, eye: 'closed' },
-      paws: { hn: fp(19.5, 83, 0, -1.3), hf: fp(23, 86, 0, -1.4), fn: fp(79 + tw * 1.5, 83 + tw * 1.2, 0, -1.4), ff: fp(76, 86, 0, -1.3) },
-      tail: { base: P(24, 82), seg: 5, angles: [.2, .1, .05, 0, -.05, -.1, -.15].map((a, i) => a + Math.sin(t * 2 * Math.PI - i * .5) * .04), ground: true }, tailFront: true,   // kuyruk karnın önünden yere uzanır
+      hip: P(30, 75.5 - br * .15), sho: P(58, 75 - br * .2), arch: 1.2 + br * .5,
+      head: { x: 72, y: 76, rot: .08, eye: 'closed' },
+      paws: { hn: fp(19.5, 80.5, 0, -1.3), hf: fp(23, 83.5, 0, -1.4), fn: fp(79 + tw * 1.5, 80.5 + tw * 1.2, 0, -1.4), ff: fp(76, 83.5, 0, -1.3) },
+      tail: { base: P(24, 79), seg: 5, angles: [.2, .1, .05, 0, -.05, -.1, -.15].map((a, i) => a + Math.sin(t * 2 * Math.PI - i * .5) * .04), ground: true }, tailFront: true,   // kuyruk karnın önünden yere uzanır
       zees,
     };
   },
@@ -1381,16 +1382,16 @@ const POSES = {
   },
   // ---- Etkileşimler (yalnız kedi) ----
   // Eşyayı itme: pencerenin ucunda oturur, sana bakar, patiyi yavaşça uzatıp kenardaki yumağı iter; yumak düşer,
-  // aşağı bakar, sonra yine sana bakar. Zemin hücrede 70'te (anchor): düşen yumak aşağıda görünsün diye
+  // aşağı bakar, sonra yine sana bakar. Zemin hücrede 79'da (anchor): düşen yumak aşağıda görünsün diye
   knock(t) {
     const f = POSES.sit(0), g = fp(57.5, GROUND), reach = fp(70, 80, .55, -.6), push = fp(79, 84.5, .3, -.25);
     const paw = t < .2 ? g : t < .4 ? mixP(g, reach, ease((t - .2) / .2)) : t < .52 ? mixP(reach, push, ease((t - .4) / .12)) : t < .62 ? push : mixP(push, g, ease(Math.min(1, (t - .62) / .2)));
-    const slide = t < .44 ? 0 : Math.min(1, (t - .44) / .1), fall = t < .54 ? 0 : (t - .54) / .3;
-    const bx = 76 + slide * 7 + fall * 4, by = GROUND + 30 * fall * fall;
+    const slide = t < .44 ? 0 : Math.min(1, (t - .44) / .1), fall = t < .54 ? 0 : (t - .54) / .26;
+    const bx = 76 + slide * 7 + fall * 3.5, by = GROUND + 15 * fall * fall;
     const look = t > .55 && t < .82 ? 1 : 0;
     f.head = { x: 60 + look * 2, y: 40.5 + look * 3, rot: look ? .55 : -.08, eye: t > .86 ? 'half' : 'wide', earTwitch: t > .1 && t < .2 ? .2 : 0 };
     f.paws = { ff: fp(61, GROUND), fn: paw };
-    if (fall < 1) f.toy = { kind: 'ball', x: bx, y: by, rot: slide * 1.2 + fall * 3 };
+    if (fall < .76) f.toy = { kind: 'ball', x: bx, y: by, rot: slide * 1.2 + fall * 3 };
     return shift(f, 0, -9);
   },
   // Kenardan sarkma: pencerenin üstünde yüzüstü uzanır, yakın ön pati ve kuyruk kenardan aşağı sarkıp tembelce sallanır
@@ -1434,25 +1435,38 @@ const POSES = {
   },
   // Kutuya girme: önünde küçük bir kutu belirir, kedi oturup bakar, sonra içine zıplar (kutu belli ki çok küçük)
   boxin(t) {
-    const pop = t < .25 ? Math.min(1, ease(t / .2) * 1.12 - Math.max(0, t - .2) * 2.4) : 1, B = { x: 58, y: GROUND, w: 32, h: 13, s: pop };
-    if (t < .5) {
-      const f = shift(POSES.sit(0), -14, 0);
-      f.head = { x: 46, y: 42 + (t > .25 ? 3 : 0), rot: t > .25 ? .3 : 0, eye: t > .1 ? 'wide' : 'open', earTwitch: t > .28 && t < .36 ? .25 : 0 };
+    const pop = t < .25 ? Math.min(1, ease(t / .2) * 1.12 - Math.max(0, t - .2) * 2.4) : 1, B = { x: 60, y: GROUND, w: 32, h: 13, s: pop };
+    if (t < .48) {
+      const f = shift(POSES.sit(0), -17, 0);
+      f.head = { x: 43, y: 42 + (t > .25 ? 3 : 0), rot: t > .25 ? .28 : 0, eye: t > .1 ? 'wide' : 'open', earTwitch: t > .28 && t < .36 ? .25 : 0 };
       f.box = B; return f;
     }
-    if (t < .75) {
-      const u = (t - .5) / .25, f = POSES.jump(.25);
-      return Object.assign(shift(f, 3 + u * 3, -Math.sin(u * Math.PI) * 14 + u * 4), { box: B });
+    if (t < .76) {
+      const u = (t - .48) / .28, arc = Math.sin(u * Math.PI);
+      const hx = lerp(29, 43, ease(u)), sx = lerp(45, 65, ease(u)), hy = 65 - arc * 14 + u * 6, sy = 57 - arc * 12 + u * 11;
+      const f = {
+        hip: P(hx, hy), sho: P(sx, sy), arch: 1.5 - u * 1.0,
+        head: { x: sx + 10, y: sy - 10 + u * 3, rot: lerp(-.12, .22, u), eye: 'wide' },
+        paws: {
+          hn: fp(lerp(28, 42, u), lerp(82, 85, u) - arc * 10, .35, .5 * (1 - u)),
+          hf: fp(lerp(24, 38, u), lerp(84, 86, u) - arc * 9, .35, .45 * (1 - u)),
+          fn: fp(lerp(56, 70, u), lerp(68, 84, u) - arc * 11, .45, -.45 * (1 - u)),
+          ff: fp(lerp(59, 67, u), lerp(65, 85, u) - arc * 11, .45, -.5 * (1 - u)),
+        },
+        tail: { base: P(hx - 6, hy - 2), seg: 4.2, angles: [-2.5, -2.2, -1.9, -1.65, -1.45] },
+        box: B,
+      };
+      return f;
     }
-    const f = POSES.box(0), u = (t - .75) / .25;
-    f.curl.y += (1 - ease(u)) * -3;
+    const f = POSES.box(0), u = (t - .76) / .24;
+    f.curl.y += (1 - ease(u)) * -3.5;
     return f;
   },
   // Kutuda: somun gibi kıvrılmış, gövde kutudan taşar; gözler yarı kapalı, kulak seğirir
   box(t) {
     const f = POSES.loaf(t);
-    f.curl.x = 54; f.head.x = 76; f.head.y -= 1;
-    f.box = { x: 58, y: GROUND, w: 32, h: 13, s: 1 };
+    f.curl.x = 56; f.head.x = 77; f.head.y -= 1;
+    f.box = { x: 60, y: GROUND, w: 32, h: 13, s: 1 };
     return f;
   },
   // Çiçek getirme: ağzında çiçekle başı dik, kuyruğu havada gururla yürür
@@ -1475,10 +1489,10 @@ const POSES = {
   },
   // Kar yakalama: oturup yukarı bakar, düşen tanelere iki patisiyle sırayla vurur, arada biraz yükselir
   swat(t) {
-    const f = POSES.sit(0), k = Math.sin(t * 2 * Math.PI * 2), up = Math.max(0, k), up2 = Math.max(0, -k), r = .6 + (up + up2) * .25;
-    f.sho = P(50, 56 - 14 * r); f.shoJoint = P(50, 62 - 13 * r); f.hip = P(39, 73);
-    f.head = { x: 57, y: 40 - 14 * r, rot: -.6, eye: 'dilated', earTwitch: up * .2 };
-    f.paws = { ff: fp(58 + up2 * 4, 52 - up2 * 22 - 4 * r, .4, -1.9), fn: fp(62 + up * 4, 50 - up * 24 - 4 * r, .4, -2.1) };
+    const f = POSES.sit(0), k = Math.sin(t * 2 * Math.PI * 2), up = Math.max(0, k), up2 = Math.max(0, -k), r = .42 + (up + up2) * .22;
+    f.sho = P(50, 56 - 10 * r); f.shoJoint = P(50, 62 - 9 * r); f.hip = P(39, 73.5);
+    f.head = { x: 57, y: 41 - 10 * r, rot: -.52, eye: 'dilated', earTwitch: up * .2 };
+    f.paws = { ff: fp(58 + up2 * 4, 53 - up2 * 20 - 3 * r, .4, -1.9), fn: fp(62 + up * 4, 51 - up * 22 - 3 * r, .4, -2.1) };
     f.frontOverHead = true;
     return f;
   },
@@ -1613,14 +1627,18 @@ function pixelate(f, c, shadow = false) {
   }
   const L = [-.45, -.8, .55], warm = c.hi || [255, 238, 196];
   lit.fill(0);
-  for (let y = st; y < B - st; y++) for (let x = st; x < B - st; x++) {
-    const i = y * B + x; if (!D[i]) continue;
-    const gx = (Hm[i + st] - Hm[i - st]) * 2.8 / st, gy = (Hm[i + st * B] - Hm[i - st * B]) * 2.8 / st, n = 1 / Math.hypot(gx, gy, 1);
-    const lam = Math.max(0, (-gx * L[0] - gy * L[1] + L[2]) * n);
-    const k = .78 + .42 * lam;                       // 0.78 gölge … 1.2 ışık
-    for (let ch = 0; ch < 3; ch++) {
-      const v = src[i * 4 + ch];
-      lit[i * 3 + ch] = k <= 1 ? v * k : v + (warm[ch] - v) * (k - 1) * .9;
+  for (let y = 0; y < B; y++) {
+    const ym = Math.max(0, y - st) * B, yp = Math.min(B - 1, y + st) * B, yB = y * B;
+    for (let x = 0; x < B; x++) {
+      const i = yB + x; if (!D[i]) continue;
+      const xm = Math.max(0, x - st), xp = Math.min(B - 1, x + st);
+      const gx = (Hm[yB + xp] - Hm[yB + xm]) * 2.8 / st, gy = (Hm[yp + x] - Hm[ym + x]) * 2.8 / st, n = 1 / Math.hypot(gx, gy, 1);
+      const lam = Math.max(0, (-gx * L[0] - gy * L[1] + L[2]) * n);
+      const k = .78 + .42 * lam;                       // 0.78 gölge … 1.2 ışık
+      for (let ch = 0; ch < 3; ch++) {
+        const v = src[i * 4 + ch];
+        lit[i * 3 + ch] = k <= 1 ? v * k : v + (warm[ch] - v) * (k - 1) * .9;
+      }
     }
   }
   const PAL = pixelPalette(c, f), plen = PAL.length, bayer = [0, 2, 3, 1];
@@ -1650,8 +1668,8 @@ function pixelate(f, c, shadow = false) {
     }
     if (n < 8) continue;
     const raw = near(r0 / n, g0 / n, b0 / n, false);
-    if ((raw === KEEP || raw === KEEP + 1 || raw === KEEP + 2 || raw === KEEP + 6 || raw === KEEP + 7 || raw === KEEP + 8) && nearD < 2500) {
-      idx[y * W + x] = raw; continue;   // göz ve efektler gölgelenmez (yalnız gerçekten o renkse)
+    if ((raw === KEEP || raw === KEEP + 1 || raw === KEEP + 2 || raw === KEEP + 6 || raw === KEEP + 7 || raw === KEEP + 8 || raw === 20 || raw === 21) && nearD < 2500) {
+      idx[y * W + x] = raw; continue;   // göz, ağız içi, dil ve efektler gölgelenmez (yalnız gerçekten o renkse)
     }
     const dz = (bayer[(y & 1) * 2 + (x & 1)] - 1.5) * DITHER;
     idx[y * W + x] = near(r / n + dz, g / n + dz, b / n + dz, !(raw === pink0 || raw === pink1 || raw === 20 || raw === 21));   // pembe yalnız burun ve kulak içinde
@@ -1659,7 +1677,7 @@ function pixelate(f, c, shadow = false) {
   // yalnız kalan pikseller: dört komşusundan çoğunun rengine döner
   cl.set(idx);
   for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) {
-    const p = y * W + x, v = idx[p]; if (v < 0 || v >= KEEP) continue;
+    const p = y * W + x, v = idx[p]; if (v < 0 || v >= KEEP || v === 20 || v === 21) continue;
     const a = idx[p - 1], b = idx[p + 1], c0 = idx[p - W], d0 = idx[p + W];
     if (a === v || b === v || c0 === v || d0 === v) continue;
     let cand = -1;

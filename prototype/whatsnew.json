@@ -808,5 +808,15 @@
       "Liquid Glass rebuilt: Wraps only actual icon positions with smooth inner fillets and zero glass over empty space",
       "Crystal glass finish & single default: Upgraded to vibrant Apple-style glass optics and removed extra controls"
     ]
+  },
+  "0.6.8": {
+    "tr": [
+      "Alive görsel ve animasyon cilası: 5 türün tüm yetişkin ve yavru karelerinde zemin gömülmeleri, kenar taşmaları, Corgi/geyik/tavşan pozları, koyu kürk dış çizgileri ve tür geçişleri düzeltildi",
+      "Aura efekt gerçekçiliği: 5 loblu damarlı akçaağaç yaprakları, pürüzsüz yağmur halkaları, yumuşak bokeh parıltıları, kesintisiz göktaşı ve kuzey ışıkları ile açık arka plan okunurluğu iyileştirildi"
+    ],
+    "en": [
+      "Alive visual & animation polish: Fixed ground sinking, edge clipping, Corgi/deer/rabbit poses, dark-coat outlines and species-switch transitions across all 5 species and young variants",
+      "Aura effect realism: Added 5-lobed veined maple leaves, smooth rain ripples, silky bokeh glows, seamless meteor and aurora fades, and improved light-background legibility"
+    ]
   }
 }

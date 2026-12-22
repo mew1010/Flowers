@@ -649,6 +649,24 @@ static class BrainTest
         for (int i = 0; i < 30 * 60; i++) { pn.Hush(); pn.Update(1 / 30.0, pw); pnIn |= pn.X + pHw > 601 && pn.X - pHw < 1399; }
         Check(pnIn, "kapalıyken çekilmez");
 
+        // tür değişince yeni türün animasyonları yüklenir; kediye özel durumdan (kutu) çıkılır
+        {
+            var sp = new Pet(CatAnims(), 15);
+            sp.Call(900, w); Run(sp, w, 2);
+            bool inCatOnly = false;
+            for (int i = 0; i < 30 * 600 && !inCatOnly; i++)
+            {
+                sp.Update(1 / 30.0, w);
+                inCatOnly = sp.State == PetState.BoxIn || sp.State == PetState.Box || sp.State == PetState.Belly || sp.State == PetState.HeadBump || sp.State == PetState.Carry || sp.State == PetState.Gift;
+            }
+            Check(inCatOnly, "kedi özel bir duruma geçer");
+            var dogAnims = Anims();
+            sp.SetAnims(dogAnims, 50, 88);
+            Check(dogAnims.ContainsKey(sp.Anim), "tür değişince geçerli animasyona geçer: " + sp.Anim);
+            Run(sp, w, 3);
+            Check(dogAnims.ContainsKey(sp.Anim), "tür değişimi sonrası yeni türde kalır: " + sp.Anim);
+        }
+
         Reminders();
         CatPlay();
         Console.WriteLine(fails == 0 ? "Tüm testler geçti" : fails + " test başarısız");

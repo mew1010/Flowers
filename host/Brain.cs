@@ -40,8 +40,8 @@ enum PetState { Stand, Walk, Run, Sit, Groom, Stretch, Sleep, Purr, Watch, Peek,
 class Pet
 {
     public const double Gravity = 2600;                 // mantıksal px/sn²
-    const double FeetX = 48, FeetY = 88;
-    public readonly Dictionary<string, AnimInfo> Anims;
+    double FeetX = 48, FeetY = 88;
+    public Dictionary<string, AnimInfo> Anims;
     readonly Random rnd;
 
     public double X, Y, Vx, Vy;
@@ -93,6 +93,15 @@ class Pet
     {
         Anims = anims;
         rnd = new Random(seed);
+    }
+
+    // Canlı türü değişince yeni türün animasyonları yüklenir; bu türde olmayan özel durumlar (ör. kutu) temizce sonlandırılır
+    public void SetAnims(Dictionary<string, AnimInfo> anims, double feetX = 48, double feetY = 88)
+    {
+        Anims = anims;
+        FeetX = feetX; FeetY = feetY;
+        if (!Anims.ContainsKey(Anim)) { bellyUp = false; sideSleep = false; Enter(PetState.Stand, 2); }
+        if (!double.IsNaN(goal) && !Has(then)) then = PetState.Stand;
     }
 
     public string Anim { get { return State == PetState.Fall && Vy < 0 ? "jump" : State == PetState.Sleep && sideSleep ? "sleepside" : State.ToString().ToLowerInvariant(); } }

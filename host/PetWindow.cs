@@ -231,6 +231,7 @@ class PetWindow : Form
     {
         this.def = def;
         pet = new Pet(def.Anims, Environment.TickCount);
+        pet.SetAnims(def.Anims, def.FeetX, def.FeetY);
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -251,10 +252,11 @@ class PetWindow : Form
     }
     protected override bool ShowWithoutActivation { get { return true; } }
 
-    // Maskot değişince tanım güncellenir ve kareler yeniden üretilir
+    // Maskot değişince tanım ve animasyon listesi güncellenir, kareler yeniden üretilir
     public void SetPet(PetDef nextDef, string coat, bool kitten, int size)
     {
         def = nextDef;
+        pet.SetAnims(def.Anims, def.FeetX, def.FeetY);
         Configure(coat, kitten, size);
     }
 

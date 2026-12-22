@@ -357,6 +357,50 @@ static class AuraTest
             Check(upAfter < upBefore * 0.5, "pencere yukarı itilince kar dökülmedi (before=" + upBefore + ", after=" + upAfter + ")");
         }
 
+        // eliptik su halkası (Ring): merkez boş, halka çevresi boyalı ve simetrik
+        {
+            var qr = new AuraCanvas(64, 48, 3);
+            qr.Ring(32, 24, 8, 2.4, 0.3, 0xffffff, 0.8);
+            int centerA = (qr.Buf[(24 * 3) * qr.PW + (32 * 3)] >> 24) & 255;
+            int leftA = (qr.Buf[(24 * 3) * qr.PW + (24 * 3)] >> 24) & 255;
+            int rightA = (qr.Buf[(24 * 3) * qr.PW + (40 * 3 - 1)] >> 24) & 255;
+            Check(centerA == 0 && leftA > 40 && Math.Abs(leftA - rightA) <= 2, "Ring halka simetrisi/merkezi hatalı (c=" + centerA + ", L=" + leftA + ", R=" + rightA + ")");
+        }
+        // yıldız kayması sönüş sürekliliği: meteor sönme anında (age == dur) iyonizasyon izi aniden parlayıp sıçramaz
+        {
+            var fxM = AuraEffect.Create("meteors");
+            var q0 = new AuraCanvas(320, 180) { Floor = 171 };
+            var q1 = new AuraCanvas(320, 180) { Floor = 171 };
+            const double Dm = 30;
+            bool okPop = true;
+            for (int i = 0; i < 12; i++)
+            {
+                double ts = (i + 0.15 + AuraMath.Rand(91, i, 10) * 0.7) / 12 * Dm;
+                double dur = 0.45 + AuraMath.Rand(91, i, 11) * 0.55;
+                double tBurn = AuraMath.Wrap(ts + dur - 4.76, Dm);
+                q0.Clear(); q1.Clear();
+                fxM.Draw(q0, tBurn - 0.004, 3, 0);
+                fxM.Draw(q1, tBurn + 0.004, 3, 0);
+                long sum0 = 0, sum1 = 0;
+                for (int p = 0; p < q0.Buf.Length; p++) { sum0 += (q0.Buf[p] >> 24) & 255; sum1 += (q1.Buf[p] >> 24) & 255; }
+                if (sum1 > sum0 + 400) { okPop = false; break; }
+            }
+            Check(okPop, "meteors sönüş anında iyonizasyon izi sıçrama yaptı");
+        }
+        // kuzey ışıkları dikey süreklilik: alt etekten yukarıya ani basamak (çizgi kopması) olmaz
+        {
+            var qa = Frame("aurora", 4.3, 3, 640, 360, 0);
+            int maxStep = 0;
+            for (int x = 40; x < 600; x += 8)
+                for (int y = 10; y < 220; y++)
+                {
+                    int a0 = (qa.Buf[y * 640 + x] >> 24) & 255, a1 = (qa.Buf[(y + 1) * 640 + x] >> 24) & 255;
+                    int d = Math.Abs(a1 - a0);
+                    if (d > maxStep) maxStep = d;
+                }
+            Check(maxStep < 70, "aurora dikey profilde sert basamak var (maxStep=" + maxStep + ")");
+        }
+
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)
         foreach (string id in AuraEffect.Ids)
         {
