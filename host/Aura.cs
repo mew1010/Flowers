@@ -313,10 +313,10 @@ sealed class AuraWindow : Form
         canvas.CatMoving = mv;
     }
 
-    // Fare konumu ve hızı: yalnız kar birikmesi açıkken kar yığınından hızlı geçerken kar tozu savurur (tıklamayı hiç engellemez)
+    // Fare konumu ve hızı: kar yığınından hızlı geçerken kar tozu savurur, sabun köpüğüne değince patlatır (tıklamayı hiç engellemez)
     void ProbeMouse(double tNow)
     {
-        if (!fx.UsesLedges || !snowDrift) { canvas.MouseX = double.NaN; canvas.MouseY = double.NaN; prevMouseX = double.NaN; return; }
+        if (!fx.UsesMouse || fx.UsesLedges && !snowDrift) { canvas.MouseX = double.NaN; canvas.MouseY = double.NaN; prevMouseX = double.NaN; return; }
         Point mp = Cursor.Position;
         if (!bounds.Contains(mp)) { canvas.MouseX = double.NaN; canvas.MouseY = double.NaN; prevMouseX = double.NaN; return; }
         double mx = (mp.X - bounds.Left) / (double)scale, my = (mp.Y - bounds.Top) / (double)scale;

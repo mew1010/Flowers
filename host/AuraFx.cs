@@ -487,6 +487,7 @@ abstract class AuraEffect
     public abstract void Draw(AuraCanvas q, double t, int level, int frame);
     public virtual bool Outlined { get { return false; } }
     public virtual bool Hi { get { return true; } }       // true: tampon ekran çözünürlüğünde, parçacıklar yumuşak kenarla çizilir; false: düşük çözünürlük, ekrana büyütülür (kuzey ışıkları)
+    public virtual bool UsesMouse { get { return false; } }    // true: imlecin konumu tuvale aktarılır (karda yalnız birikme açıkken)
     public virtual bool UsesLedges { get { return false; } }   // true: açık pencerelerin üst kenarları tuvale aktarılır (kar birikmesi)
 
     // Tuval alanının pixelfx'in 320x180'ine oranı ve seviyeye göre parçacık sayısı
@@ -563,6 +564,7 @@ abstract class AuraEffect
 // ---------- Kar ----------
 sealed class SnowFx : AuraEffect
 {
+    public override bool UsesMouse { get { return true; } }
     public override bool UsesLedges { get { return true; } }
     const double D = 18;
     const int ColStep = 2, MaxPuffs = 480, MaxPrints = 36;
@@ -2426,11 +2428,14 @@ sealed class BirdsFx : AuraEffect
 
 // ---------- Sabun köpükleri ----------
 // Zar gerçek bir sabun filmi gibi renklenir: kalınlık yukarıdan aşağı artar (sıvı süzülür), girişim renkleri kenarda belirginleşir; ortası neredeyse saydamdır.
-// Aşağıda belirip esintiyle yükselir, şeklini hafifçe bozarak salınır, sonunda patlayıp birkaç damlaya dağılır
+// Aşağıda belirip esintiyle yükselir, şeklini hafifçe bozarak salınır, sonunda patlayıp birkaç damlaya dağılır; imleç değerse hemen patlar
 sealed class BubblesFx : AuraEffect
 {
     const double D = 30;
     const int S = 143;
+    public override bool UsesMouse { get { return true; } }
+    readonly Dictionary<long, double[]> popped = new Dictionary<long, double[]>();   // imleçle patlayanlar: köpük anahtarı -> x, y, an, damlaların savrulma yönü x, y
+    double lastX = double.NaN, lastY;                          // imlecin önceki karedeki yeri: hızlı geçişte arada kalan köpükler de patlar
     static readonly int[] Film = MakeFilm();
     // İnce film girişimi: üç dalga boyu için sin²(2πnd/λ); d 0..900 nm, açık zeminde de görünsün diye renk doygun tutulur
     static int[] MakeFilm()
@@ -2449,12 +2454,21 @@ sealed class BubblesFx : AuraEffect
         double real = t;
         t = Begin(t) % D;
         int n = Math.Max(3, Count(q, 13, level)), nb = Bound(0, n);
+        bool mouse = !double.IsNaN(q.MouseX), moving = mouse && !double.IsNaN(lastX) && (q.MouseVX != 0 || q.MouseVY != 0);   // hız 0: imleç durdu ya da ekrana yeni girdi, önceki yeri geçersiz
+        double ax = moving ? lastX : q.MouseX, ay = moving ? lastY : q.MouseY;
+        lastX = q.MouseX; lastY = q.MouseY;
+        if (popped.Count > 300)
+        {
+            var old = new List<long>();
+            foreach (KeyValuePair<long, double[]> kv in popped) if (real - kv.Value[2] > D) old.Add(kv.Key);
+            foreach (long key in old) popped.Remove(key);
+        }
         for (int i = 0; i < nb; i++)
         {
             int m, k; double u;
             Trip(t, D, i, S, 2, 3, out m, out k, out u);
             if (!Alive(0, i, n, Fall(D, m, k))) continue;
-            int id = i * 8 + k;
+            int id = i * 8 + k % m;                        // döngü başa dönerken k = m ile 0 aynı köpüktür
             double r = 3.2 + 10.5 * Math.Pow(AuraMath.Rand(S, id, 1), 2.2), life = 0.72 + 0.26 * AuraMath.Rand(S, id, 2), secs = u * D / m / Slow;
             // büyük köpük ağırdır, yavaş yükselir; esinti hepsini aynı yöne taşır
             double rise = (q.Floor * (0.55 + 0.5 * AuraMath.Rand(S, id, 3))) * Math.Pow(Math.Min(u, life), 0.92) * (1.12 - r / 60);
@@ -2463,20 +2477,39 @@ sealed class BubblesFx : AuraEffect
             double y = q.Floor - r - 4 - q.Floor * 0.42 * AuraMath.Rand(S, id, 7) - rise;
             if (y < -r) continue;
             double born = AuraMath.Smooth(0, 0.05, u), popAge = (u - life) * D / m / Slow;
-            if (popAge <= 0) Bubble(q, x, y, r * (0.35 + 0.65 * born), born, secs, i);
-            else if (popAge < 0.5) Pop(q, x, y, r, popAge, id);
+            long fall = Key(0, i, D, m, k);
+            double[] hit;
+            if (!popped.TryGetValue(fall, out hit) && mouse && popAge <= 0)
+            {
+                double px, py;                          // köpüğe en yakın imleç noktası
+                Nearest(ax, ay, q.MouseX, q.MouseY, x, y, out px, out py);
+                double dx = x - px, dy = y - py, dist = Math.Sqrt(dx * dx + dy * dy);
+                if (dist <= r * (0.35 + 0.65 * born) + 0.7) popped[fall] = hit = new[] { x, y, real, dx / Math.Max(dist, r), dy / Math.Max(dist, r) };
+            }
+            if (hit != null) { if (real - hit[2] < 0.5) Pop(q, hit[0], hit[1], r, real - hit[2], id, hit[3], hit[4]); }
+            else if (popAge <= 0) Bubble(q, x, y, r * (0.35 + 0.65 * born), born, secs, i);
+            else if (popAge < 0.5) Pop(q, x, y, r, popAge, id, 0, 0);
         }
     }
 
-    static void Pop(AuraCanvas q, double x, double y, double r, double age, int id)
+    // (ax,ay)-(bx,by) parçasının (x,y)'ye en yakın noktası
+    static void Nearest(double ax, double ay, double bx, double by, double x, double y, out double px, out double py)
+    {
+        double vx = bx - ax, vy = by - ay, len = vx * vx + vy * vy;
+        double s = len < 1e-9 ? 0 : AuraMath.Clamp(((x - ax) * vx + (y - ay) * vy) / len);
+        px = ax + vx * s; py = ay + vy * s;
+    }
+
+    // Zar dokunulan yerden yırtılıp karşı yana doğru toplanır: damlaların çoğu (ox, oy) yönüne savrulur
+    static void Pop(AuraCanvas q, double x, double y, double r, double age, int id, double ox, double oy)
     {
         if (age < 0.07) q.Ring(x, y, r * (1 + age * 2.5), r * (1 + age * 2.5), 0.4, 0xffffff, 0.55 * (1 - age / 0.07));
         int n = 6 + (int)(r * 0.7);
         for (int j = 0; j < n; j++)
         {
             double a = AuraMath.Tau * (j + AuraMath.Rand(S, id, 20 + j)) / n, v = 16 + 30 * AuraMath.Rand(S, id, 50 + j), go = v * (1 - Math.Exp(-6 * age)) / 6;
-            double py = y + Math.Sin(a) * (r + go) + 60 * age * age;
-            if (py < q.Floor) q.SoftDisc(x + Math.Cos(a) * (r + go), py, 0.55, 0.55, 0xeaf6ff, 0.8 * (1 - age / 0.5));
+            double push = 0.9 * go, px = x + Math.Cos(a) * (r + go) + ox * push, py = y + Math.Sin(a) * (r + go) + oy * push + 60 * age * age;
+            if (py < q.Floor) q.SoftDisc(px, py, 0.55, 0.55, 0xeaf6ff, 0.8 * (1 - age / 0.5));
         }
     }
 

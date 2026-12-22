@@ -841,5 +841,13 @@
       "Switching themes is now a smooth fade without stutter",
       "Fixed the settings window opening cut off after a monitor or scale change and shaking when Liquid Glass is selected; your chosen pet now survives a restart"
     ]
+  },
+  "0.7.1": {
+    "tr": [
+      "Sabun köpükleri fareyle değince patlıyor; arada bir yer değiştirip sıçramaları da düzeltildi"
+    ],
+    "en": [
+      "Soap bubbles now pop when you touch them with the mouse, and no longer jump to a new spot now and then"
+    ]
   }
 }

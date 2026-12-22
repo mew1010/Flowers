@@ -414,6 +414,41 @@ static class AuraTest
             Check(maxStep < 70, "aurora dikey profilde sert basamak var (maxStep=" + maxStep + ")");
         }
 
+        // sabun köpüğü imleç değince patlar: yavaş ve hızlı geçişte, yalnız imlecin yolundakiler; bir daha geri gelmez
+        foreach (double step in new[] { 4.0, 160.0 })
+        {
+            AuraEffect fa = AuraEffect.Create("bubbles"), fb = AuraEffect.Create("bubbles");
+            AuraCanvas a = new AuraCanvas(640, 360) { Floor = 342 }, b = new AuraCanvas(640, 360) { Floor = 342 };
+            double t = 40;
+            for (double y = 20; y < 340; y += 6)        // ekranın sol yarısını satır satır tarar
+                for (double x = 0; x <= 320; x += step)
+                {
+                    t += 0.0005; b.MouseX = x; b.MouseY = y; b.MouseVX = x == 0 ? 0 : 900;
+                    a.Clear(); b.Clear(); fa.Draw(a, t, 3, 0); fb.Draw(b, t, 3, 0);
+                }
+            b.MouseX = b.MouseY = double.NaN;
+            t += 0.6; a.Clear(); b.Clear(); fa.Draw(a, t, 3, 0); fb.Draw(b, t, 3, 0);
+            int leftA = 0, leftB = 0, right = 0;
+            for (int i = 0; i < a.Buf.Length; i++)
+            {
+                int cx = i % 640;
+                if (cx < 300) { if (a.Buf[i] != 0) leftA++; if (b.Buf[i] != 0) leftB++; }
+                else if (cx > 350 && a.Buf[i] != b.Buf[i]) right++;
+            }
+            int popped = leftA - leftB;
+            Check(leftA > 500 && popped > leftA * 0.9 && right == 0, "köpükler imleçle patlamıyor (adım " + step + ": sol " + leftA + " -> " + leftB + ", sağda fark " + right + ")");
+        }
+
+        // köpükler döngü başa dönerken (30 / 0.63 sn) yer değiştirmez: bitişik iki kare neredeyse aynıdır
+        {
+            var fx = AuraEffect.Create("bubbles");
+            AuraCanvas a = new AuraCanvas(640, 360) { Floor = 342 }, b = new AuraCanvas(640, 360) { Floor = 342 };
+            fx.Draw(a, 30 / 0.63 - 0.001, 3, 0); fx.Draw(b, 30 / 0.63 + 0.001, 3, 0);
+            int on = 0, diff = 0;
+            for (int i = 0; i < a.Buf.Length; i++) { if (a.Buf[i] != 0) on++; if (Math.Abs(((a.Buf[i] >> 24) & 255) - ((b.Buf[i] >> 24) & 255)) > 40) diff++; }
+            Check(on > 500 && diff < on * 0.02, "köpükler döngü başında sıçrıyor (" + diff + "/" + on + ")");
+        }
+
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)
         foreach (string id in AuraEffect.Ids)
         {
