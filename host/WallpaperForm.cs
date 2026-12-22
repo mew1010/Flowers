@@ -137,7 +137,12 @@ class WallpaperForm : Form
         web.DefaultBackgroundColor = bgColor;
         pointerOn = false; pointerTimer.Stop();         // yeni sayfa isterse yeniden ister
         if (web.CoreWebView2 == null) return;
-        try { web.CoreWebView2.Navigate(PageUrl); }
+        try
+        {
+            // Sayfanın kendisi yönlenince eski sahne yenisinin içinde erir (transition.js); dışarıdan verilen Navigate'te tarayıcı bu geçişi yapmaz
+            if (revealed && web.CoreWebView2.Source.StartsWith("https://app.local/")) web.CoreWebView2.ExecuteScriptAsync("location.replace('" + PageUrl + "')");
+            else web.CoreWebView2.Navigate(PageUrl);
+        }
         catch (InvalidOperationException ex) { WebDead(ex); }
         catch (COMException ex) { WebDead(ex); }
     }

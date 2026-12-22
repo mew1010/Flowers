@@ -1,7 +1,7 @@
 // Sprite sayfalarını, pet.json'u, ayar küçük resim şeridini ve tepsi simgelerini üretir:
 //   node studio/export.mjs → prototype/alive/pets/cat/{<cins>[-kitten].png,thumbs.png,icons.png,pet.json}, studio/out/icon-*.png
 import { createRequire } from 'node:module';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { availableParallelism } from 'node:os';
@@ -110,7 +110,7 @@ const serializeCanvasFn = async canvas => {
   return { indexed: true, w, h, pal, trns, scan: btoa(bin), colorCount: ordered.length };
 };
 
-const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['cat', 'dog', 'blox', 'deer', 'rabbit'];
+const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['cat', 'dog', 'blox', 'deer', 'rabbit', 'bird', 'fish'];
 const browser = await chromium.launch();
 const workerCount = Math.min(4, Math.max(1, availableParallelism()));
 
@@ -121,6 +121,7 @@ for (const petId of targets) {
   async function makePage() {
     const p = await browser.newPage();
     await p.setContent('<!doctype html><meta charset="utf-8">');
+    if (readFileSync(scriptPath, 'utf8').includes('buildPet(')) await p.addScriptTag({ path: join(here, 'pixel.js') });   // kuş ve balığın ortak araçları
     await p.addScriptTag({ path: scriptPath });
     return p;
   }

@@ -36,7 +36,7 @@ class BubbleWindow : Form
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        k = Native.GetDpiForSystem() / 96f;
+        k = Native.DpiAt(PetSettings.Pick().Bounds.Location) / 96f;
         font = new Font("Segoe UI Semibold", 14.5f * k, GraphicsUnit.Pixel);
         buttonFont = new Font("Segoe UI", 13f * k, GraphicsUnit.Pixel);
         okFont = new Font("Segoe UI Semibold", 13f * k, GraphicsUnit.Pixel);

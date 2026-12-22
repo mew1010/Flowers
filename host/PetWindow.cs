@@ -22,6 +22,7 @@ class PetDef
     public List<string> Coats = new List<string>();
     public double Logical = 96, FeetX = 48, FeetY = 88;
     public double Kitten;                               // yavru sayfalarının (<cins>-kitten.png) gösterim ölçeği; 0: yavru yok
+    public string Move = "";                            // "fly" uçup konar, "swim" bütün ekranda yüzer; boş: yerde yürür
     public double Scale = 1;                            // canlının seçilen boya göre gösterim ölçeği (Claude daha küçüktür)
 
     public static PetDef Load(string dir)
@@ -36,6 +37,7 @@ class PetDef
         object k;
         if (root.TryGetValue("kitten", out k)) d.Kitten = Convert.ToDouble(k);
         if (root.TryGetValue("scale", out k)) d.Scale = Convert.ToDouble(k);
+        if (root.TryGetValue("move", out k)) d.Move = (string)k;
         foreach (var kv in (Dictionary<string, object>)root["anims"])
         {
             var a = (Dictionary<string, object>)kv.Value;
@@ -231,7 +233,7 @@ class PetWindow : Form
     {
         this.def = def;
         pet = new Pet(def.Anims, Environment.TickCount);
-        pet.SetAnims(def.Anims, def.FeetX, def.FeetY);
+        pet.SetAnims(def.Anims, def.FeetX, def.FeetY, def.Move);
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -256,7 +258,7 @@ class PetWindow : Form
     public void SetPet(PetDef nextDef, string coat, bool kitten, int size)
     {
         def = nextDef;
-        pet.SetAnims(def.Anims, def.FeetX, def.FeetY);
+        pet.SetAnims(def.Anims, def.FeetX, def.FeetY, def.Move);
         Configure(coat, kitten, size);
     }
 
@@ -264,7 +266,7 @@ class PetWindow : Form
     public void Configure(string coat, bool kitten, int size)
     {
         lastBmp = IntPtr.Zero;
-        double dpi = Native.GetDpiForSystem() / 96.0;
+        double dpi = Native.DpiAt(PetSettings.Pick().Bounds.Location) / 96.0;
         var next = new Sprites(def, coat, kitten, size / def.Logical * dpi);
         if (sprites != null) sprites.Dispose();
         sprites = next;
@@ -277,7 +279,7 @@ class PetWindow : Form
         Rectangle r = scr.WorkingArea, b = scr.Bounds;   // görev çubuğu dışında kalan alan: alt kenarı görev çubuğunun üstü
         var w = new World(r.Left, r.Top, r.Right, r.Bottom);
         // görev çubuğu alttaysa saat sağ uçta: masaüstünü göster şeridi ve bildirim simgesinin solunda, ortası ≈72 px içeride
-        if (r.Bottom < b.Bottom && r.Right == b.Right) w.Clock = b.Right - 72 * Native.GetDpiForSystem() / 96.0;
+        if (r.Bottom < b.Bottom && r.Right == b.Right) w.Clock = b.Right - 72 * Native.DpiAt(b.Location) / 96.0;
         return w;
     }
 
@@ -354,7 +356,7 @@ class PetWindow : Form
         {
             // yazıyor (hangi tuş olduğuna bakılmaz) ya da kedinin yakınına tıkladı: çalıştığı pencereden uzak durur
             if (++keyTick >= 3) { keyTick = 0; if (Native.AnyKeyDown()) pet.Hush(); }
-            bool lb = (Native.GetAsyncKeyState(0x01) & 0x8000) != 0, onPet = Math.Abs(c.X - pet.X) < 32 * pet.Scale && c.Y >= pet.Y - 68 * pet.Scale;
+            bool lb = (Native.GetAsyncKeyState(0x01) & 0x8000) != 0, onPet = pet.OverPet(c.X, c.Y);
             if (lb && !leftDown && !pressed && !onPet && Math.Abs(c.X - pet.X) < 150 * pet.Scale && c.Y >= pet.Y - 150 * pet.Scale && c.Y <= pet.Y + 4 * pet.Scale) pet.Hush();
             leftDown = lb;
         }
@@ -365,21 +367,21 @@ class PetWindow : Form
         }
         if (dragging) pet.Drag(c.X, c.Y, dt);
         else pet.See(c.X, c.Y, dt);
-        int interval = dragging ? 10 : 33;              // tutarken imleci ve sallanmayı akıcı izler (~60+ fps), sonra ~30 fps
+        int interval = dragging ? 10 : pet.Flying ? 16 : 33;   // tutarken imleci ve sallanmayı, uçarken hızlı yolu akıcı izler (~60 fps), sonra ~30 fps
         if (timer.Interval != interval) timer.Interval = interval;
         World w = CurrentWorld();
         // pencere kenarları tutulmuyorken 150 ms'de bir okunur
         if (!dragging && ++ledgeTick >= 5)
         {
             ledgeTick = 0;
-            if (!pet.Hushed || !Desktop.FrontSpan(PetSettings.Pick().WorkingArea, 90 * pet.Scale, out avoidX1, out avoidX2)) avoidX1 = double.NaN;
-            ledges = pet.CanUseWindows ? Desktop.Ledges(PetSettings.Pick().WorkingArea, 120 * pet.Scale, 110 * pet.Scale) : new List<Ledge>();
+            if (!pet.Hushed || !Desktop.FrontSpan(PetSettings.Pick().WorkingArea, pet.Roams ? w.Floor - w.Top : 90 * pet.Scale, out avoidX1, out avoidX2)) avoidX1 = double.NaN;
+            ledges = pet.CanUseWindows ? Desktop.Ledges(PetSettings.Pick().WorkingArea, 120 * pet.Scale, (pet.Roams ? 50 : 110) * pet.Scale) : new List<Ledge>();
         }
         w.Ledges = ledges;
         w.AvoidX1 = avoidX1; w.AvoidX2 = avoidX2;
         pet.Update(dt, w);
         Render();
-        if (bubble != null) bubble.Place(pet.X + pet.Dir * 12 * pet.Scale, pet.Y - 66 * pet.Scale, PetSettings.Pick().WorkingArea);
+        if (bubble != null) bubble.Place(pet.X + pet.Dir * 12 * pet.Scale, pet.Y - pet.HeadUp * pet.Scale, PetSettings.Pick().WorkingArea);
         // görev çubuğuna tıklanınca o öne geçer; kedi ve balon yeniden en üste alınır
         if (++topmostTick >= 60)
         {
@@ -400,7 +402,7 @@ class PetWindow : Form
         if (sprites == null) return;
         AnimInfo a = def.Anims[pet.Anim];
         int frame = pet.Frame, dir = pet.Dir;
-        bool rotated = pet.State == PetState.Held && Math.Abs(pet.Angle) > 0.005;
+        bool rotated = (pet.State == PetState.Held || pet.Roams) && Math.Abs(pet.Angle) > (pet.State == PetState.Held ? 0.005 : 0.04);
         IntPtr bmp = rotated ? sprites.Rotated(a, frame, dir, pet.Angle) : IntPtr.Zero;
         if (bmp == IntPtr.Zero) { rotated = false; bmp = sprites.Frame(a, frame, dir); }
         double s = sprites.Scale, ax = dir > 0 ? a.AnchorX : def.Logical - a.AnchorX;

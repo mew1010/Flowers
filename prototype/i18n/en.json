@@ -79,6 +79,7 @@
     "favEmpty": "No favorites yet: click the star on a theme",
     "sideDesktop": "Desktop",
     "changedTag": "changed",
+    "noParams": "This theme has no options",
     "resetAll": "Reset theme",
     "resetAllTitle": "Reset all settings of this theme to their defaults",
     "badgeOn": "In use",

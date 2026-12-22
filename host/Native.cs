@@ -32,6 +32,17 @@ static class Native
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] public static extern uint GetDpiForSystem();
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint flags);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+    // Noktanın bulunduğu ekranın ölçeği. GetDpiForSystem oturum açılışında sabitlenir: monitör ya da ölçek sonradan değişince eski kalır
+    public static int DpiAt(System.Drawing.Point p)
+    {
+        uint x, y;
+        try { if (GetDpiForMonitor(MonitorFromPoint(new POINT(p.X, p.Y), 2 /* en yakın */), 0, out x, out y) == 0 && x > 0) return (int)x; }
+        catch { }
+        return (int)GetDpiForSystem();
+    }
     [DllImport("kernel32.dll")] public static extern int GetUserGeoID(int geoClass);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int GetGeoInfo(int geo, int type, StringBuilder data, int size, ushort lang);
     [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)] public static extern bool WTSQuerySessionInformation(IntPtr server, int session, int infoClass, out IntPtr buffer, out int bytes);

@@ -9,9 +9,8 @@
   - Yalnızca simgelerin bulunduğu hücreleri saran tam 2B Öklid Uzaklık Dönüşümü (EDT) + morfolojik
     dış/iç köşe yuvarlatma: boş masaüstü alanlarında asla cam oluşmaz; düz dış kenarlar jilet gibi
     düz, dış köşeler pürüzsüz kavisli, L-şekilli iç dirsekler ipeksi iç kavisli, iç yüzey pürüzsüzdür.
-  - Apple Liquid Glass + Flowers üst anahtar (#sw / #thumb) kalitesinde çok geçişli WebGL2 cam:
-    yüksek doygunluklu Gaussian bulanıklık, dış menisküste Snell kırılması + ince prizma dispersiyonu,
-    üst kenarda parlak cam yansıma şeridi, alt iç ışık + ince koyu sınır, kristal kenar ve derin gölge.
+  - Cam neredeyse berrak bir levhadır (WebGL2): ince buğu, dışbükey kenarda Snell kırılması ve prizma
+    dağılımı, ışığın yönüne göre parlayan ince kenar, yumuşak gölge. Işık imleçle hafifçe döner.
 -->
 <style>
   * { box-sizing: border-box; }
@@ -26,6 +25,7 @@
   .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 9px; border-radius: 5px; background: rgba(255,255,255,.78); }
   #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #fff; font-size: 16px; }
 </style>
+<script src="transition.js"></script>
 </head>
 <body>
 <canvas id="art"></canvas>
@@ -56,7 +56,7 @@ const P = {
 const DEFAULTS = Object.assign({}, P);
 const BACKDROP_URL = 'assets/lg-alps.webp';
 
-// Sabit cam geometrisi (Apple Liquid Glass + #sw dengesi)
+// Sabit cam geometrisi
 const PAD_X = 12;          // simge kenarlarından cam payı (yatay)
 const PAD_Y = 10;          // simge kenarlarından cam payı (dikey)
 const R_OUT = 22;          // dış konveks köşe yarıçapı (px)
@@ -228,7 +228,7 @@ function computeField(iconList) {
 }
 
 /* ======================================================================
-   WebGL2: Cover + 2-Geçişli Gaussian Blur + Apple / #sw Liquid Glass Kompozit
+   WebGL2: arka plan + iki geçişli ince buğu + sıvı cam
    ====================================================================== */
 const cv = document.getElementById('art');
 const gl = cv.getContext('webgl2', { antialias: false, powerPreference: 'low-power' });
@@ -259,7 +259,19 @@ void main() {
     float sc = outAsp / imgAsp;
     uv.x = (uv.x - 0.5) * sc + 0.5;
   }
-  o = texture(uImg, clamp(uv, 0.001, 0.999));
+  // Resim ekrandan küçükse büyütme yumuşak kalır: Catmull-Rom + hafif keskinleştirme (arka plan değişince bir kez çalışır)
+  vec2 px = clamp(uv, 0.001, 0.999) * uImgSize - 0.5, f = fract(px), b = floor(px) + 0.5;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec3 c = vec3(0.0), lo = vec3(1.0), hi = vec3(0.0);
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+    vec3 t = textureLod(uImg, (b + vec2(float(x - 1), float(y - 1))) / uImgSize, 0.0).rgb;
+    c += t * (x == 0 ? w0.x : x == 1 ? w1.x : x == 2 ? w2.x : w3.x) * (y == 0 ? w0.y : y == 1 ? w1.y : y == 2 ? w2.y : w3.y);
+    if (x > 0 && x < 3 && y > 0 && y < 3) { lo = min(lo, t); hi = max(hi, t); }
+  }
+  vec3 soft = textureLod(uImg, uv, 1.6).rgb;
+  c += (c - soft) * 0.45;
+  vec3 mrg = (hi - lo) * 0.35 + 0.02;
+  o = vec4(clamp(c, lo - mrg, hi + mrg), 1.0);           // komşu piksellerin dışına az taşar: kenarda hâle oluşmaz
 }`;
 
 const BLUR_FS = `#version 300 es
@@ -280,11 +292,10 @@ void main() {
   o = vec4(acc / wsum, 1.0);
 }`;
 
-// Apple Liquid Glass + Flowers #sw / #thumb optiği:
-// - Pürüzsüz düz cam gövdesi (backdrop-filter: blur(18px) saturate(175%)), koyu-kristal derinlik
-// - Yalnız gerçek dış kenarda 20 px dışbükey mercek menisküsü + ince prizma dispersiyonu
-// - Üst kenarda #thumb::before gibi ipeksi parlak cam yansıma şeridi + alt kenarda iç ışık / koyu sınır
-// - Jilet gibi yönlü 1 px kristal kenar çerçevesi + derin süzülme gölgesi (#sw 0 12px 32px)
+// Sıvı cam: kenarları dışbükey yuvarlanan (süper elips kesitli) saydam bir levha.
+// - Gövde neredeyse berrak: arkası seçilir, yalnız ince bir buğu simge adlarını okunur tutar
+// - Kenarda ışık Snell yasasıyla kırılır (n = 1.5): arka plan kenara doğru sıkışır ve bükülür; camı cam gösteren budur
+// - Kenar ışığı tek renk çerçeve değildir: ışığın geldiği yüzde ve karşısında parlar, yanlarda söner; ışık imleçle hafifçe döner
 const GLASS_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSharp, uBlur, uFA, uFB;
@@ -327,81 +338,60 @@ void main() {
 
   float d = fieldS(p);
 
-  // ---- Dış Z-derinlik gölgesi (#sw: 0 12px 32px rgba(0,0,0,0.42) + kontak gölgesi) ----
+  // ---- Havada duran levhanın yumuşak gölgesi + dokunduğu yerdeki ince koyuluk ----
   if (d > 0.0) {
-    float dSh = fieldS(p - vec2(0.0, 10.0));
-    float dropSh = exp(-max(dSh, 0.0) / 24.0) * 0.44;
-    float contactSh = exp(-d / 4.5) * 0.22;
-    float outerHair = exp(-pow((d - 0.65) / 0.85, 2.0)) * 0.24;
-    bg *= (1.0 - clamp(dropSh + contactSh + outerHair, 0.0, 0.68));
+    float dSh = fieldS(p - vec2(0.0, 9.0));
+    bg *= 1.0 - clamp(exp(-max(dSh, 0.0) / 17.0) * 0.26 + exp(-d / 3.0) * 0.10, 0.0, 0.5);
   }
   if (d > 1.8) {
     o = vec4(bg, 1.0);
     return;
   }
 
-  float aa = smoothstep(1.1, -0.9, d);
+  float aa = smoothstep(0.7, -0.7, d);
   float distIn = max(-d, 0.0);
   vec2 n2 = fieldGrad(p);
 
-  // ---- Yalnız dış 16 px menisküste (R_OUT=22'den küçük -> köşe ortasında sıfır iz!) Apple mercek kırılması ----
-  const float bevelW = 16.0;
-  float u = clamp(distIn / bevelW, 0.0, 1.0);
-  float rimProfile = pow(1.0 - u, 2.25);
-  float refractPx = 11.5 * rimProfile;
-  vec2 disp = -n2 * refractPx;
+  // ---- Kesit: yükseklik (1 - (1-u)^4)^(1/4); eğimden gelen açıyla kırılma. Kuşak R_OUT'tan dar: köşe ortasında iz oluşmaz ----
+  const float BEVEL = 20.0, DEPTH = 26.0, BASE = 9.0;
+  float u = clamp(distIn / BEVEL, 0.0, 1.0), k = 1.0 - u, q = max(1.0 - k * k * k * k, 1e-4);
+  float height = sqrt(sqrt(q)), slope = min(k * k * k / (sqrt(q) * height) * (DEPTH / BEVEL), 12.0);
+  float ti = atan(slope), tr = asin(sin(ti) / 1.5);
+  float bend = (BASE + DEPTH * height) * tan(ti - tr);
+  vec2 disp = -n2 * bend;
 
-  // Kenarda zarif optik berraklık, iç gövdede tamamen sakin, ipeksi blur(18px) (sıfır kenar çizgilenmesi)
-  float blurK = mix(0.56, 1.0, smoothstep(0.0, 0.72, u));
-  float dispSpread = 0.075 * rimProfile;
-  vec2 pR = p + disp * (1.0 - dispSpread);
-  vec2 pG = p + disp;
-  vec2 pB = p + disp * (1.0 + dispSpread);
-  vec3 refrSharp = vec3(sampleSharp(pR).r, sampleSharp(pG).g, sampleSharp(pB).b);
-  vec3 refrBlur  = vec3(sampleBlur(pR).r,  sampleBlur(pG).g,  sampleBlur(pB).b);
-  vec3 refr = mix(refrSharp, refrBlur, blurK);
+  float spread = 0.045;                                   // cam prizması: kırmızı az, mavi çok kırılır
+  vec2 pR = p + disp * (1.0 - spread), pB = p + disp * (1.0 + spread), pG = p + disp;
+  vec3 crisp = vec3(sampleSharp(pR).r, sampleSharp(pG).g, sampleSharp(pB).b);
+  vec3 misty = vec3(sampleBlur(pR).r, sampleBlur(pG).g, sampleBlur(pB).b);
+  vec3 glass = mix(crisp, misty, mix(0.25, 0.80, smoothstep(0.0, 0.9, u)));
 
-  // ---- #sw kristal gövde: canlı doygunluk (saturate 175%) + ton-uyumlu şeffaf cam derinliği ----
-  vec3 glass = adjustSat(refr, 1.75);
-  float lum = dot(glass, vec3(0.2126, 0.7152, 0.0722));
-  // Parlak bulut/kar üzerinde camın beyaza patlamasını önler, koyu kayada tozlu gri yapmaz
-  glass *= mix(0.95, 0.83, smoothstep(0.35, 0.92, lum));
-  // #sw: ince serin kristal gövde tonu
-  glass = mix(glass, vec3(0.94, 0.98, 1.00), 0.055 + 0.050 * rimProfile);
-  glass = mix(glass, glass * vec3(0.89, 0.94, 1.00), 0.13);
+  // ---- Gövde: rengi canlı, hafif aydınlık; çok parlak arka planda beyaza patlamaz ----
+  glass = adjustSat(glass, 1.22);
+  float lum = dot(sampleBlur(p), vec3(0.2126, 0.7152, 0.0722));
+  glass = mix(glass, vec3(1.0), mix(0.085, 0.03, smoothstep(0.3, 0.9, lum)));
+  glass *= mix(1.0, 0.93, smoothstep(0.55, 0.95, lum));
 
-  // ---- #thumb::before üst cam yansıma şeridi (R_OUT=22 içine asla taşmaz -> köşede sıfır 45° iz!) ----
-  float rimWindow = smoothstep(19.0, 4.0, distIn);
-  float topFace = smoothstep(0.08, 0.96, clamp(-n2.y, 0.0, 1.0));
-  float botFace = smoothstep(0.08, 0.96, clamp(n2.y, 0.0, 1.0));
-  float topBand = topFace * exp(-distIn / 9.5) * smoothstep(0.0, 1.8, distIn) * rimWindow;
-  float topAtten = mix(1.0, 0.55, smoothstep(0.55, 0.95, lum));
-  glass += vec3(0.96, 0.99, 1.00) * topBand * 0.34 * topAtten;
+  // ---- Işık: sol üstten gelir, imleç camın üstündeyken ona doğru birkaç derece döner ----
+  vec2 toP = uPtr - 0.5 * uRes;
+  vec2 L = normalize(vec2(-0.50, -0.86) + uPtrOn * 0.55 * toP / max(uRes.x, uRes.y));
+  float face = dot(n2, L);
+  float key = pow(clamp(face, 0.0, 1.0), 2.6), back = pow(clamp(-face, 0.0, 1.0), 3.2);
 
-  // ---- #sw / #thumb alt iç ışık yansıması + inset 0 -1px 0 rgba(0,0,0,.35) koyu alt dudak ----
-  float botGlow = botFace * exp(-pow((distIn - 4.5) / 3.8, 2.0)) * rimWindow * 0.14;
-  glass += vec3(0.84, 0.94, 1.00) * botGlow;
-  float botDark = botFace * exp(-pow((distIn - 1.0) / 0.95, 2.0)) * 0.30;
-  glass *= (1.0 - botDark);
+  // yuvarlanan kenarın iç yansıması: ışığa bakan yüzde açık, karşı yüzde toplanan ışık, yanlarda ince koyuluk
+  float lip = exp(-distIn / 5.0) * smoothstep(0.0, 1.5, distIn);
+  glass += vec3(1.0, 1.0, 0.98) * lip * (0.13 * key + 0.17 * back);
+  glass *= 1.0 - 0.16 * exp(-pow((distIn - 3.0) / 3.2, 2.0)) * (1.0 - key) * (1.0 - back);
 
-  // ---- Apple iki yönlü Fresnel menisküs parıltısı (üst-sol ışık + alt-sağ iç yansıma) ----
-  float l1 = clamp(dot(-n2, normalize(vec2(0.42, 0.91))), 0.0, 1.0);
-  float l2 = clamp(dot(-n2, normalize(vec2(-0.42, -0.91))), 0.0, 1.0);
-  float bevelSheen = exp(-distIn / 4.2) * rimWindow * (0.06 + 0.24 * pow(l1, 1.5) + 0.16 * pow(l2, 1.8));
-  glass += vec3(0.95, 0.98, 1.00) * bevelSheen * topAtten;
-
-  // ---- İmleç üzerinde yumuşak cam parıltısı ----
+  // ---- İmlecin altında levhanın içine yayılan yumuşak ışık ----
   if (uPtrOn > 0.01) {
     float pd = length(p - uPtr);
-    float glint = exp(-(pd * pd) / (110.0 * 110.0)) * 0.14 * uPtrOn;
-    glass += vec3(0.95, 0.99, 1.00) * glint;
+    glass += vec3(1.0) * exp(-(pd * pd) / (95.0 * 95.0)) * 0.10 * uPtrOn;
   }
 
-  // ---- Jilet gibi 1 px kristal kenar çerçevesi (border: 1px solid + üst inset 1.5px parlak çizgi) ----
-  float rimSharp = exp(-pow((d + 0.65) / 0.80, 2.0));
-  float rimPower = 0.24 + 0.66 * pow(l1, 1.15) + 0.44 * pow(l2, 1.55);
-  vec3 rimCol = mix(vec3(0.84, 0.92, 1.00), vec3(1.00, 1.00, 1.00), clamp(l1 + l2 * 0.5, 0.0, 1.0));
-  glass = mix(glass, rimCol, clamp(rimSharp * rimPower, 0.0, 0.92));
+  // ---- Kenarda saç teli inceliğinde parlak çizgi ----
+  float hair = exp(-pow((d + 0.70) / 0.62, 2.0));
+  glass = mix(glass, vec3(1.0), clamp(hair * (0.16 + 0.80 * key + 0.62 * back), 0.0, 0.95));
 
   vec3 outCol = mix(bg, clamp(glass, 0.0, 1.0), aa);
   o = vec4(outCol, 1.0);
@@ -539,8 +529,8 @@ function rebuildBackdropAndBlur() {
     blurDirty = true;
   }
   if (blurDirty) {
-    // 2 turlu pürüzsüz ~18 px optik Gaussian blur (#sw backdrop-filter: blur(18px) karşılığı)
-    const stepBase = 1.95 * (blurW / 960);
+    // İki turlu ~1.5 px Gauss: yalnız ince buğu, arkadaki manzara seçilir
+    const stepBase = 0.18 * (blurW / 960);
     gl.useProgram(PR_BLUR.p);
     gl.viewport(0, 0, blurW, blurH);
     for (let pass = 0; pass < 2; pass++) {

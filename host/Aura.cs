@@ -306,7 +306,7 @@ sealed class AuraWindow : Form
         double x, y; bool mv;
         if (Cat == null || !Cat(out x, out y, out mv)) return;
         if (x < bounds.Left || x >= bounds.Right || y < bounds.Top || y > bounds.Bottom) return;
-        double dpi = Native.GetDpiForSystem() / 96.0;
+        double dpi = Native.DpiAt(bounds.Location) / 96.0;
         canvas.CatX = (x - bounds.Left) / scale;
         canvas.CatY = (y - bounds.Top) / scale;
         canvas.CatR = 36 * dpi / scale;
@@ -336,7 +336,7 @@ sealed class AuraWindow : Form
     {
         canvas.FloorBlocks.Clear();
         if (!fx.UsesLedges || !snowDrift) { canvas.Ledges.Clear(); return; }
-        double dpi = Native.GetDpiForSystem() / 96.0;
+        double dpi = Native.DpiAt(bounds.Location) / 96.0;
         int floorCheckY = Math.Min(bounds.Bottom - 2, workArea.Bottom + 4);
         var blocks = new List<double[]>();
         var raw = Desktop.Ledges(workArea, 80 * dpi, 20 * dpi, floorCheckY, blocks);

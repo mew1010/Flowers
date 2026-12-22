@@ -68,8 +68,9 @@ static class AuraTest
             foreach (string id in AuraEffect.Ids)
                 for (int lv = 1; lv <= 3; lv++)
                 {
-                    Dump(args[1], id + "-" + lv + "-dark", Screen(id, 4.3, lv), 0x1a2a40);
-                    Dump(args[1], id + "-" + lv + "-light", Screen(id, 4.3, lv), 0xe8e8ee);
+                    double t = id == "meteors" ? 1.45 : id == "birds" ? 5.5 : 4.3;   // kayan yıldız ve sürü karede görünsün
+                    Dump(args[1], id + "-" + lv + "-dark", Screen(id, t, lv), 0x1a2a40);
+                    Dump(args[1], id + "-" + lv + "-light", Screen(id, t, lv), 0xe8e8ee);
                 }
             return 0;
         }
@@ -101,18 +102,18 @@ static class AuraTest
         }
 
         // döngü: bir süre sonra aynı kare (aurora ve kuyruklar hariç hepsi tam süre döngüsüdür)
-        foreach (string id in new[] { "snow", "rain", "leaves", "blossom", "fireflies", "dandelion", "meteors" })
+        foreach (string id in new[] { "snow", "rain", "leaves", "blossom", "fireflies", "dandelion", "meteors", "butterflies" })
         {
-            double d = id == "snow" ? 18 : id == "fireflies" ? 12 : id == "rain" ? 8 : id == "leaves" ? 22 : id == "dandelion" ? 16 : id == "meteors" ? 30 : 10;
+            double d = id == "butterflies" ? 48 : id == "snow" ? 18 : id == "fireflies" ? 12 : id == "rain" ? 8 : id == "leaves" ? 22 : id == "dandelion" ? 16 : id == "meteors" ? 30 : 10;
             var x = Frame(id, 2.5, 3, 320, 180, 0);
-            var y = Frame(id, 2.5 + d / (id == "fireflies" || id == "meteors" ? 1 : 0.63), 3, 320, 180, 0);
+            var y = Frame(id, 2.5 + d / (id == "fireflies" || id == "meteors" || id == "butterflies" ? 1 : 0.63), 3, 320, 180, 0);
             int diff = 0;
             for (int i = 0; i < x.Buf.Length; i++) if (x.Buf[i] != y.Buf[i]) diff++;
             Check(diff <= 8, id + " döngü başa dönmüyor (" + diff + " piksel farklı)");
         }
 
         // zemin: görev çubuğunun üstü. Efektler zeminin altına (çubuğun üstüne) çizmez; yağmur, yaprak ve kar zeminde birikir
-        foreach (string id in new[] { "rain", "leaves", "blossom", "aurora", "dandelion", "meteors" })
+        foreach (string id in new[] { "rain", "leaves", "blossom", "aurora", "dandelion", "meteors", "birds", "butterflies", "bubbles" })
         {
             var q = new AuraCanvas(640, 360) { Floor = 300 };
             var fx = AuraEffect.Create(id);
@@ -174,6 +175,15 @@ static class AuraTest
                 }
             }
             Check(tot[0] > 0 && tot[1] < tot[0] * 0.8, id + " zemin şeridi: kedisiz " + tot[0] + ", kedili " + tot[1]);
+        }
+
+        // göçmen kuşlar: sürü ekranı baştan sona geçip çıkar, arada gök boş kalır
+        {
+            var fx = AuraEffect.Create("birds");
+            var q = new AuraCanvas(320, 180);
+            int full = 0, empty = 0;
+            for (double T = 0; T < 180; T += 1) { q.Clear(); fx.Draw(q, T, 1, 0); if (Painted(q) > 0) full++; else empty++; }
+            Check(full > 40 && empty > 40, "birds ara sıra geçmiyor (dolu " + full + " sn, boş " + empty + " sn)");
         }
 
         // büyütme (düşük çözünürlüklü efektler): çift doğrusal yumuşatma — merkez tam parlak, kenarlar ara tonda
@@ -266,6 +276,7 @@ static class AuraTest
             int lowSeg = 0;
             for (int y = 134; y <= 140; y++) for (int x = 310; x < 430; x++) if (((ql.Buf[y * 640 + x] >> 24) & 255) > 150) lowSeg++;
             Check(seg2 > lowSeg * 1.4, "Bol birikme Az birikmeden kalın değil (" + lowSeg + " vs " + seg2 + ")");
+            Check(lowSeg * 2 <= onTop * 120 / 220.0, "Az birikme Orta'nın yarısından fazla (" + lowSeg + " / " + onTop + ")");
             qs.SnowDrift = false; qs.Clear(); fxSplit.Draw(qs, 451 / 30.0, 2, 451);
             int offSeg = 0;
             for (int y = 134; y <= 140; y++) for (int x = 310; x < 430; x++) if (((qs.Buf[y * 640 + x] >> 24) & 255) > 150) offSeg++;
@@ -371,19 +382,21 @@ static class AuraTest
             var fxM = AuraEffect.Create("meteors");
             var q0 = new AuraCanvas(320, 180) { Floor = 171 };
             var q1 = new AuraCanvas(320, 180) { Floor = 171 };
+            var qp = new AuraCanvas(320, 180) { Floor = 171 };
             const double Dm = 30;
             bool okPop = true;
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 36; i++)
             {
-                double ts = (i + 0.15 + AuraMath.Rand(91, i, 10) * 0.7) / 12 * Dm;
-                double dur = 0.45 + AuraMath.Rand(91, i, 11) * 0.55;
+                double ts = (i + AuraMath.Rand(91, i, 10) * 1.6) / 36 * Dm;
+                double dur = 0.32 + AuraMath.Rand(91, i, 11) * 0.6;
                 double tBurn = AuraMath.Wrap(ts + dur - 4.76, Dm);
-                q0.Clear(); q1.Clear();
+                qp.Clear(); q0.Clear(); q1.Clear();
+                fxM.Draw(qp, tBurn - 0.012, 3, 0);        // aynı anda parlayan başka meteor varsa onun artışı sıçrama sayılmaz
                 fxM.Draw(q0, tBurn - 0.004, 3, 0);
                 fxM.Draw(q1, tBurn + 0.004, 3, 0);
-                long sum0 = 0, sum1 = 0;
-                for (int p = 0; p < q0.Buf.Length; p++) { sum0 += (q0.Buf[p] >> 24) & 255; sum1 += (q1.Buf[p] >> 24) & 255; }
-                if (sum1 > sum0 + 400) { okPop = false; break; }
+                long sump = 0, sum0 = 0, sum1 = 0;
+                for (int p = 0; p < q0.Buf.Length; p++) { sump += (qp.Buf[p] >> 24) & 255; sum0 += (q0.Buf[p] >> 24) & 255; sum1 += (q1.Buf[p] >> 24) & 255; }
+                if (sum1 > sum0 + 400 + 2 * Math.Max(0, sum0 - sump)) { okPop = false; break; }
             }
             Check(okPop, "meteors sönüş anında iyonizasyon izi sıçrama yaptı");
         }

@@ -15,4 +15,6 @@
 - Ayar sayfaları ana programla `prototype/app.html` kabuğu üzerinden konuşur; Alive iletileri `"app":"alive"`, Aura iletileri `"app":"aura"` taşır. İletiler her sayfanın başındaki yorumda listelidir; sayfa ve ana program birlikte güncellenir. Ortak stil ve davranış `liquid.css` ile `liquid.js`'tedir, kopyalanmaz.
 - `host/Brain.cs`, `Reminders.cs` ve `AuraFx.cs` Windows'a bağlı olmamalı, çünkü Linux'ta testlerle denenirler; davranış değişikliği `tests/BrainTest.cs` ya da `tests/AuraTest.cs`'e test olarak eklenir. `AuraFx.cs` pixelfx'ten uyarlandı (bkz. `THIRD-PARTY.md`).
 - Hayvan çizimleri `studio/*.js`'te kodla üretilen piksel sanatıdır (128 px hücre); değişince `node studio/export.mjs` çalıştırılır ve `prototype/alive/pets/*` birlikte gönderilir. Her cins yetişkin ve yavru sayfasıyla, aynı animasyon listesiyle gelir.
+  Kuş ve balık ortak `studio/pixel.js`'i kullanır; `pet.json`'daki `"move": "fly" | "swim"` bütün ekranda gezmeyi açar (`Brain.cs` sonundaki bölüm).
 - Aura küçük resimleri (`prototype/aura/thumbs/*.png`) `mono aura-test.exe dump <klasör>` çıktısındaki `*-3-dark` dosyasından (1920x1080) `ffmpeg -vf scale=320:180:flags=area` ile alınır.
+  Küçük nesneli efektlerde (göçmen kuşlar, kelebekler, köpükler, yıldız kayması) önce `crop=960:540:x:y` ile ekranın bir çeyreği alınır, yoksa nesneler görünmez.

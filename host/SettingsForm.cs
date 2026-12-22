@@ -22,12 +22,11 @@ class SettingsForm : Form
         ShowIcon = true;
         Icon = AppIcon.Create();
         StartPosition = FormStartPosition.CenterScreen;
-        float s = Native.GetDpiForSystem() / 96f;       // süreç fiziksel pikselle çalıştığı için boyut ölçeğe göre hesaplanır
-        Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
-        int initW = Math.Min((int)(1040 * s), (int)(wa.Width * 0.94));
-        int initH = Math.Min((int)(840 * s), (int)(wa.Height * 0.92));
-        ClientSize = new Size(initW, initH);            // açılışta Fit hedefine yakın boyut: sıçrama ve daralma olmaz
-        MinimumSize = new Size(Math.Min((int)(1020 * s), wa.Width), Math.Min((int)(750 * s), wa.Height));   // üst çubuk tek satırda kalır, Alive sayfası kaydırmadan sığar (~710 px iç boy); en, boya göre ayarlanır (Fit)
+        Point at = Cursor.Position;                     // CenterScreen da imlecin ekranını kullanır
+        Rectangle wa = Screen.FromPoint(at).WorkingArea;
+        dpi = Native.DpiAt(at);
+        float s = dpi / 96f;                            // süreç fiziksel pikselle çalıştığı için boyut o ekranın ölçeğine göre hesaplanır
+        ClientSize = new Size(Math.Min((int)(1040 * s), (int)(wa.Width * 0.94)), Math.Min((int)(840 * s), (int)(wa.Height * 0.92)));   // açılışta Fit hedefine yakın boyut: sıçrama ve daralma olmaz
         BackColor = Color.FromArgb(14, 26, 43);       // settings.html --bg ile aynı
 
         web = new WebView2();
@@ -35,6 +34,46 @@ class SettingsForm : Form
         web.DefaultBackgroundColor = BackColor;
         web.CreationProperties = WebEnv.Props();
         Controls.Add(web);
+        SetMinimum(wa);
+    }
+
+    // En küçük boy: üst çubuk tek satırda kalır, Alive sayfası kaydırmadan sığar (~710 px iç boy); en, boya göre ayarlanır (Fit).
+    // Ekran bundan küçükse (1366x768, %150) sayfa o oranda küçültülür: içerik kırpılmaz, kaydırma çubuğu çıkmaz
+    int dpi;
+    void SetMinimum(Rectangle wa)
+    {
+        float s = dpi / 96f;
+        var min = new Size(Math.Min((int)(1020 * s), wa.Width), Math.Min((int)(750 * s), wa.Height));
+        MinimumSize = min;
+        web.ZoomFactor = Math.Min(1, Math.Min(min.Width / (1020.0 * s), min.Height / (750.0 * s)));
+    }
+
+    // Pencere başka ölçekli ekrana geçti ya da ekran ayarı değişti: boy yeni ölçeğe çevrilir ve pencere ekranın içinde kalır
+    void Rescale(int newDpi, Rectangle bounds)
+    {
+        if (newDpi <= 0) return;
+        fitB = fitB * newDpi / dpi;
+        dpi = newDpi;
+        Rectangle wa = Screen.FromRectangle(bounds).WorkingArea;
+        bool normal = WindowState == FormWindowState.Normal;
+        if (normal) MinimumSize = Size.Empty;           // küçülürken eski alt sınır engellemesin
+        if (normal)
+        {
+            int w = Math.Min(bounds.Width, wa.Width), h = Math.Min(bounds.Height, wa.Height);
+            Bounds = new Rectangle(Math.Max(wa.Left, Math.Min(bounds.X, wa.Right - w)), Math.Max(wa.Top, Math.Min(bounds.Y, wa.Bottom - h)), w, h);
+        }
+        SetMinimum(wa);
+        Post("{\"t\":\"refit\"}");                      // önizleme oranı yeni ölçekle yeniden istensin
+    }
+
+    // Ekran çözünürlüğü, ölçeği ya da monitör değişti (HostContext bildirir)
+    public void ScreensChanged()
+    {
+        if (!IsHandleCreated || IsDisposed) return;
+        int d = (int)Native.GetDpiForWindow(Handle);
+        Rectangle b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        if (d > 0 && d != dpi) { b.Width = b.Width * d / dpi; b.Height = b.Height * d / dpi; }
+        Rescale(d, b);
     }
 
     // Başlık çubuğu settings.html zemin rengine boyanır (#0e1a2b).
@@ -111,6 +150,13 @@ class SettingsForm : Form
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x02E0)                              // WM_DPICHANGED: Windows yeni ölçeğe uygun dikdörtgeni önerir
+        {
+            var to = (Native.RECT)Marshal.PtrToStructure(m.LParam, typeof(Native.RECT));
+            Rescale(unchecked((int)(long)m.WParam) & 0xffff, Rectangle.FromLTRB(to.Left, to.Top, to.Right, to.Bottom));
+            m.Result = IntPtr.Zero;
+            return;
+        }
         if (fitOn && m.Msg == 0x0084)                     // WM_NCHITTEST: kenarlar büyütmez, yalnız köşeler
         {
             base.WndProc(ref m);

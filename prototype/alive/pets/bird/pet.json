@@ -1,0 +1,209 @@
+{
+  "id": "bird",
+  "name": {
+    "tr": "Kuş",
+    "en": "Bird"
+  },
+  "move": "fly",
+  "logical": 96,
+  "feet": [
+    48,
+    56
+  ],
+  "cell": 128,
+  "kitten": 0.74,
+  "scale": 0.86,
+  "coats": [
+    "budgie",
+    "budgie_mavi",
+    "budgie_sari",
+    "budgie_mor",
+    "macaw",
+    "macaw_mavi",
+    "macaw_yesil",
+    "macaw_sumbul",
+    "cockatiel",
+    "cockatiel_lutino",
+    "cockatiel_tarcin",
+    "cockatiel_akyuz",
+    "lovebird",
+    "lovebird_fischer",
+    "lovebird_mavi",
+    "lovebird_maske",
+    "canary",
+    "canary_kirmizi",
+    "canary_beyaz",
+    "canary_yesil"
+  ],
+  "groups": {
+    "budgie": [
+      "budgie",
+      "budgie_mavi",
+      "budgie_sari",
+      "budgie_mor"
+    ],
+    "macaw": [
+      "macaw",
+      "macaw_mavi",
+      "macaw_yesil",
+      "macaw_sumbul"
+    ],
+    "cockatiel": [
+      "cockatiel",
+      "cockatiel_lutino",
+      "cockatiel_tarcin",
+      "cockatiel_akyuz"
+    ],
+    "lovebird": [
+      "lovebird",
+      "lovebird_fischer",
+      "lovebird_mavi",
+      "lovebird_maske"
+    ],
+    "canary": [
+      "canary",
+      "canary_kirmizi",
+      "canary_beyaz",
+      "canary_yesil"
+    ]
+  },
+  "anims": {
+    "stand": {
+      "row": 0,
+      "frames": 16,
+      "fps": 7,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 8,
+      "fps": 12,
+      "loop": true,
+      "speed": 24
+    },
+    "sit": {
+      "row": 2,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "groom": {
+      "row": 3,
+      "frames": 16,
+      "fps": 10,
+      "loop": true
+    },
+    "stretch": {
+      "row": 4,
+      "frames": 16,
+      "fps": 9,
+      "loop": false
+    },
+    "sleep": {
+      "row": 5,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "purr": {
+      "row": 6,
+      "frames": 14,
+      "fps": 10,
+      "loop": false
+    },
+    "held": {
+      "row": 7,
+      "frames": 8,
+      "fps": 14,
+      "loop": true,
+      "anchor": [
+        46,
+        44
+      ]
+    },
+    "land": {
+      "row": 8,
+      "frames": 6,
+      "fps": 14,
+      "loop": false
+    },
+    "jump": {
+      "row": 9,
+      "frames": 6,
+      "fps": 16,
+      "loop": false
+    },
+    "fly": {
+      "row": 10,
+      "frames": 8,
+      "fps": 17,
+      "loop": true,
+      "anchor": [
+        50,
+        52
+      ]
+    },
+    "glide": {
+      "row": 11,
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "anchor": [
+        50,
+        52
+      ]
+    },
+    "turn": {
+      "row": 12,
+      "frames": 6,
+      "fps": 15,
+      "loop": false,
+      "anchor": [
+        50,
+        52
+      ]
+    },
+    "cling": {
+      "row": 13,
+      "frames": 12,
+      "fps": 6,
+      "loop": true
+    },
+    "watch": {
+      "row": 14,
+      "frames": 12,
+      "fps": 8,
+      "loop": true
+    },
+    "peek": {
+      "row": 15,
+      "frames": 10,
+      "fps": 6,
+      "loop": true
+    },
+    "sing": {
+      "row": 16,
+      "frames": 20,
+      "fps": 12,
+      "loop": false
+    },
+    "shake": {
+      "row": 17,
+      "frames": 12,
+      "fps": 18,
+      "loop": false
+    },
+    "welcome": {
+      "row": 18,
+      "frames": 16,
+      "fps": 14,
+      "loop": false
+    },
+    "drink": {
+      "row": 19,
+      "frames": 16,
+      "fps": 8,
+      "loop": true
+    }
+  }
+}

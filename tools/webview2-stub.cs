@@ -14,7 +14,7 @@ namespace Microsoft.Web.WebView2.Core {
   public class CoreWebView2Environment { public string BrowserVersionString; }
   public class CoreWebView2 {
     public CoreWebView2Settings Settings; public CoreWebView2Profile Profile; public CoreWebView2Environment Environment;
-    public CoreWebView2MemoryUsageTargetLevel MemoryUsageTargetLevel;
+    public CoreWebView2MemoryUsageTargetLevel MemoryUsageTargetLevel; public string Source { get { return null; } }
     public void SetVirtualHostNameToFolderMapping(string h, string f, CoreWebView2HostResourceAccessKind k) { }
     public void PostWebMessageAsString(string s) { } public void Navigate(string u) { }
     public void Reload() { } public void Stop() { }
@@ -28,7 +28,7 @@ namespace Microsoft.Web.WebView2.WinForms {
   using Microsoft.Web.WebView2.Core;
   public class CoreWebView2CreationProperties { public string UserDataFolder; public string AdditionalBrowserArguments; }
   public class WebView2 : Control {
-    public CoreWebView2 CoreWebView2; public CoreWebView2CreationProperties CreationProperties; public System.Drawing.Color DefaultBackgroundColor;
+    public CoreWebView2 CoreWebView2; public CoreWebView2CreationProperties CreationProperties; public System.Drawing.Color DefaultBackgroundColor; public double ZoomFactor;
     public Task EnsureCoreWebView2Async(object env) { return null; }
   }
 }

@@ -222,6 +222,115 @@ static class BrainTest
         Check(!catOnly, "çizimi olmayan canlı kediye özgü davranışlara geçmez");
     }
 
+    // Kuş ve balık: bütün ekranda gezer; kuş pencerelere, zemine ve yan kenarlara konar
+    static Dictionary<string, AnimInfo> RoamAnims(string[] names, string once)
+    {
+        var d = new Dictionary<string, AnimInfo>();
+        foreach (string n in names) d[n] = new AnimInfo { Frames = 8, Fps = 12, Loop = Array.IndexOf(once.Split(' '), n) < 0, Speed = n == "walk" ? 24 : 0, AnchorX = 48, AnchorY = 56 };
+        return d;
+    }
+    static void Roaming()
+    {
+        var birdAnims = RoamAnims("stand walk sit groom stretch sleep purr held land jump fly glide turn cling watch peek sing shake welcome drink".Split(' '), "stretch purr land jump turn sing shake welcome");
+        foreach (string n in new[] { "fly", "glide", "turn" }) { birdAnims[n].AnchorX = 50; birdAnims[n].AnchorY = 52; }
+        var fishAnims = RoamAnims("stand walk run turn sleep purr held watch yawn stretch shake dig welcome drink".Split(' '), "turn purr yawn stretch shake welcome");
+        foreach (var kv in fishAnims) { kv.Value.AnchorX = 50; kv.Value.AnchorY = kv.Key == "held" ? 40 : 48; }
+        var w = new World(0, 0, 1920, 1040);
+        w.Ledges.Add(new Ledge(7, 500, 1300, 400));
+
+        var b = new Pet(birdAnims, 3) { Scale = 1.3, UserActive = false };
+        b.SetAnims(birdAnims, 48, 56, "fly");
+        b.Call(1500, w);
+        Check(b.State == PetState.Fly && b.X > 1920, "kuş ekrana yandan girer");
+        bool ledge = false, floor = false, left = false, right = false, corner = false, sane = true, flips = true, jump = false;
+        double px = b.X, py = b.Y; int dir = b.Dir; var seen = new HashSet<string>();
+        for (int i = 0; i < 30 * 3600; i++)
+        {
+            PetState was = b.State;
+            b.Update(1 / 30.0, w);
+            seen.Add(b.Anim);
+            if (!birdAnims.ContainsKey(b.Anim)) { Check(false, "kuşta olmayan animasyon: " + b.Anim); break; }
+            sane &= b.X > -80 && b.X < 2000 && b.Y >= 0 && b.Y <= 1040;
+            jump |= Math.Abs(b.X - px) > 45 || Math.Abs(b.Y - py) > 45;
+            if (b.Flying && was == b.State && b.Dir != dir) flips = false;   // havada yalnız dönüş animasyonuyla yön değişir
+            px = b.X; py = b.Y; dir = b.Dir;
+            if (b.State == PetState.Land) { if (b.On == 7 && b.Y == 400) { ledge = true; corner |= b.X < 510 || b.X > 1290; } if (b.On == 0 && b.Y == 1040) floor = true; }
+            if (b.State == PetState.Cling) { left |= b.Wall < 0 && b.X == 0 && b.Dir < 0; right |= b.Wall > 0 && b.X == 1920 && b.Dir > 0; }
+        }
+        Check(sane, "kuş ekrandan çıkmaz"); Check(!jump, "kuş ışınlanmaz"); Check(flips, "kuş havada birden ters dönmez");
+        Check(ledge && corner && floor && left && right, "kuş pencereye, köşesine, zemine ve iki yan kenara konar: " + ledge + corner + floor + left + right);
+        foreach (string n in new[] { "sing", "groom", "peek", "glide", "turn", "sleep", "walk" }) Check(seen.Contains(n), "kuş yapar: " + n);
+
+        // penceresi kapanınca uçar, sallanınca ürker, sürüklenince birlikte gider
+        Func<bool> onLedge = delegate { for (int i = 0; i < 30 * 3600; i++) { b.Update(1 / 30.0, w); if (b.On == 7 && b.State == PetState.Stand) return true; } return false; };
+        Check(onLedge(), "kuş pencereye yeniden konar");
+        double x0 = b.X; w.Ledges[0] = new Ledge(7, 510, 1310, 402); b.Update(1 / 30.0, w);
+        Check(Math.Abs(b.X - x0 - 10) < 0.01 && b.Y == 402, "pencere kayınca kuş da kayar");
+        for (int i = 0; i < 20; i++) { w.Ledges[0] = new Ledge(7, 510 + i % 2 * 60, 1310 + i % 2 * 60, 402); b.Update(1 / 30.0, w); }
+        Check(!b.OnGround, "sallanan pencereden uçar");
+        w.Ledges[0] = new Ledge(7, 500, 1300, 400);
+        Check(onLedge(), "sonra yine konar");
+        w.Ledges.Clear(); Run(b, w, 0.2);
+        Check(b.State == PetState.Jump, "pencere kapanınca havalanır: " + b.State);
+        b.Wait(true); Run(b, w, 25);
+        Check(b.State == PetState.Sit && b.On == 0 && b.Y == 1040, "hatırlatmada düz yere konup bekler: " + b.State);
+        b.Wait(false); Run(b, w, 5);
+        b.Grab(700, 500); b.Drag(705, 500, 0.03); b.Drag(740, 500, 0.03); b.Update(0.03, w); b.Release();
+        Check(b.State == PetState.Fly && b.Vx > 0, "bırakınca uçar");
+        Run(b, w, 40);
+        b.Pat(); if (b.OnGround) Check(b.State == PetState.Purr, "sevilir");
+        // yazarken pencerenin önünde durmaz
+        var typing = new World(0, 0, 1920, 1040) { AvoidX1 = 400, AvoidX2 = 1500 };
+        for (int i = 0; i < 30 * 20; i++) { b.Hush(); b.Update(1 / 30.0, typing); }
+        bool clear = true;
+        for (int i = 0; i < 30 * 60; i++) { b.Hush(); b.Update(1 / 30.0, typing); if (b.OnGround) clear &= b.X < 400 || b.X > 1500; }
+        Check(clear, "yazarken kuş pencerenin önüne konmaz");
+
+        var f = new Pet(fishAnims, 5) { Scale = 1.3, UserActive = false };
+        f.SetAnims(fishAnims, 50, 48, "swim");
+        f.Call(200, w);
+        bool inside = true, smooth = true; flips = true; seen.Clear();
+        double minX = 1e9, maxX = 0, minY = 1e9, maxY = 0; px = f.X; py = f.Y; dir = f.Dir;
+        for (int i = 0; i < 30 * 3600; i++)
+        {
+            PetState was = f.State;
+            f.Update(1 / 30.0, w);
+            seen.Add(f.Anim);
+            if (!fishAnims.ContainsKey(f.Anim)) { Check(false, "balıkta olmayan animasyon: " + f.Anim); break; }
+            if (i > 300) inside &= f.X > 20 && f.X < 1900 && f.Y > 20 && f.Y < 1020;
+            smooth &= Math.Abs(f.X - px) < 14 && Math.Abs(f.Y - py) < 14;
+            if (f.Dir != dir && was != PetState.Turn) flips = false;
+            if (i > 300) { minX = Math.Min(minX, f.X); maxX = Math.Max(maxX, f.X); minY = Math.Min(minY, f.Y); maxY = Math.Max(maxY, f.Y); }
+            px = f.X; py = f.Y; dir = f.Dir;
+        }
+        Check(inside, "balık camın içinde kalır"); Check(smooth, "balık sıçramaz"); Check(flips, "balık yalnız dönerek yön değiştirir");
+        Check(maxX - minX > 1500 && maxY - minY > 750, "balık bütün ekranda yüzer: " + (int)(maxX - minX) + "x" + (int)(maxY - minY));
+        foreach (string n in new[] { "stand", "run", "turn", "yawn", "dig", "sleep", "stretch" }) Check(seen.Contains(n), "balık yapar: " + n);
+        f.Call(100, w); Run(f, w, 4); double wx = f.X;
+        f.Wait(true, true); Run(f, w, 12);
+        Check(Math.Abs(f.X - wx) < 80, "hatırlatma gelince balık yakında durur: " + (int)Math.Abs(f.X - wx));
+        Check(f.State == PetState.Drink, "balık hatırlatırken yerinde bekler: " + f.State);
+        f.Wait(false); Run(f, w, 8);
+        f.Grab(900, 300); f.Drag(900, 300, 0.03); f.Release();
+        Check(f.State == PetState.Walk && Math.Abs(f.Y - 300) < 30, "bırakılan balık düşmez, yüzer");
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var q = new Pet(fishAnims, seed) { Scale = 1.3, UserActive = false };
+            q.SetAnims(fishAnims, 50, 48, "swim"); q.Call(seed * 90, w); Run(q, w, 20 + seed);
+            for (int i = 0; i < 30 * 12; i++) { q.Hush(); q.Update(1 / 30.0, typing); }
+            clear = true;
+            for (int i = 0; i < 30 * 40; i++) { q.Hush(); q.Update(1 / 30.0, typing); clear &= q.X < 400 || q.X > 1500; }
+            Check(clear, "yazarken balık pencerenin önünden çekilir (" + seed + ")");
+        }
+
+        // tür değişimi: kedi → balık → kuş → kedi
+        var s = new Pet(CatAnims(), 8); s.Call(900, w); Run(s, w, 3);
+        s.SetAnims(fishAnims, 50, 48, "swim"); Check(s.State == PetState.Walk, "kediden balığa"); Run(s, w, 10);
+        s.SetAnims(birdAnims, 48, 56, "fly"); Check(s.Flying, "balıktan kuşa"); Run(s, w, 30);
+        s.SetAnims(CatAnims()); Run(s, w, 4);
+        Check(s.OnGround && s.Y == 1040 && s.Angle == 0, "kuştan kediye: yere iner: " + s.State);
+    }
+
     static int Main()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -669,6 +778,7 @@ static class BrainTest
 
         Reminders();
         CatPlay();
+        Roaming();
         Console.WriteLine(fails == 0 ? "Tüm testler geçti" : fails + " test başarısız");
         return fails == 0 ? 0 : 1;
     }

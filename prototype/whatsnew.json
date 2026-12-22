@@ -818,5 +818,28 @@
       "Alive visual & animation polish: Fixed ground sinking, edge clipping, Corgi/deer/rabbit poses, dark-coat outlines and species-switch transitions across all 5 species and young variants",
       "Aura effect realism: Added 5-lobed veined maple leaves, smooth rain ripples, silky bokeh glows, seamless meteor and aurora fades, and improved light-background legibility"
     ]
+  },
+  "0.7.0": {
+    "major": true,
+    "tr": [
+      "Alive'a kuş ve balık geldi: ekranın tamamında gezen ilk canlılar. 5 kuş türü (muhabbet kuşu, ara, sultan ve cennet papağanı, kanarya) ve 5 balık türü (beta, japon, melek, palyaço, diskus), her birinde en az 4 renk ve yavru hâli",
+      "Kuş uçar, süzülür, öter; pencere kenarlarına, köşelere ve ekranın yanlarına konar. Balık ekranı akvaryum camı gibi yüzer, yavaş imlece merakla yaklaşır. İkisi de elle tutulup taşınır",
+      "Aura'da üç yeni efekt: ara sıra geçen göçmen kuş sürüleri, kelebekler ve sabun köpükleri",
+      "Yıldız kayması yenilendi: çok daha fazla yıldız ve daha sık, daha gerçekçi kayan yıldızlar",
+      "Kar: \"Az\" birikme yarıdan aza indi",
+      "Sıvı Cam baştan yapıldı: çok daha net, kenarları ışığı gerçek cam gibi kırıyor",
+      "Temalar arası geçiş artık takılmadan, yumuşak geçişle",
+      "Monitör ya da ölçek değişince ayar penceresinin kesik açılması ve Sıvı Cam seçilince sarsılması düzeltildi; seçtiğiniz canlı yeniden başlatınca da korunur"
+    ],
+    "en": [
+      "Bird and fish join Alive: the first pets that roam the whole screen. 5 bird species (budgie, macaw, cockatiel, lovebird, canary) and 5 fish species (betta, goldfish, angelfish, clownfish, discus), each with at least 4 colors and a young version",
+      "Birds fly, glide and sing, and perch on window edges, corners and the sides of the screen. Fish swim as if the screen were aquarium glass and come up to a slow cursor. You can pick up and move both",
+      "Three new Aura effects: migrating bird flocks that pass now and then, butterflies and soap bubbles",
+      "Shooting stars redone: many more stars, and more frequent, more realistic meteors",
+      "Snow: \"Light\" build-up is now less than half",
+      "Liquid Glass rebuilt: much clearer, with edges that bend light like real glass",
+      "Switching themes is now a smooth fade without stutter",
+      "Fixed the settings window opening cut off after a monitor or scale change and shaking when Liquid Glass is selected; your chosen pet now survives a restart"
+    ]
   }
 }

@@ -81,7 +81,6 @@
   .age-seg canvas { width: 56px; height: 36px; }
   .pet-list { display: flex; gap: 10px; padding: 2px 2px 4px; }
   .pet-card { flex: 0 1 132px; }   /* çok maskot olunca kartlar daralır, satır taşmaz */
-  .pet-card canvas { width: 100%; max-width: 104px; height: auto; aspect-ratio: 104 / 60; }
   @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 264px; } .pet-card { flex-basis: 118px; } }
 
   /* Dil seçimi (Flowers'taki gibi sağ panelde bayraklı) */
@@ -139,7 +138,7 @@
     text-align: left; cursor: pointer; transition: transform .15s, background .12s; }
   .coat:hover { transform: translateY(-2px); background: var(--panel-2); }
   .coat .thumb { display: grid; place-items: center; height: 60px; border-radius: 13px; background: var(--panel-2); }
-  .coat canvas { width: 104px; height: 60px; }
+  .coat canvas { width: 100%; max-width: 104px; height: auto; aspect-ratio: 104 / 60; }
   .coat b { padding: 3px 9px 5px; font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .coat[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(255, 154, 60, .7), 0 8px 22px rgba(255, 154, 60, .22); }
   .coat[aria-pressed="true"] b { color: var(--accent); }
@@ -247,7 +246,7 @@
     </div>
     <div class="sec">
       <h2 data-t="behavior"></h2>
-      <label class="switch-row"><span data-t="windows"></span><input type="checkbox" id="windows"><span class="switch"></span></label>
+      <label class="switch-row" id="windowsRow"><span data-t="windows"></span><input type="checkbox" id="windows"><span class="switch"></span></label>
       <label class="switch-row" id="interactRow"><span data-t="interact"></span><input type="checkbox" id="interact"><span class="switch"></span></label>
       <label class="switch-row" id="quietRow"><span data-t="quiet"></span><input type="checkbox" id="quiet"><span class="switch"></span></label>
       <label class="switch-row" id="monitorRow" hidden><span data-t="monitor"></span><select id="monitor"></select></label>
@@ -357,7 +356,13 @@ function drawFrame(ctx, def, anim, i, x, y, h, dir, coat = state.coat, kitten = 
 /* ---------- Önizleme: görev çubuğunda dolaşan seçili canlı + mini izler ---------- */
 const SCRIPT = [['walk', 4], ['sit', 3], ['scratch', 1], ['tap', 1.5], ['knead', 3], ['groom', 2.5], ['walk', 3], ['pounce', 1.5], ['sniff', 2], ['run', 1.6], ['hiss', 1.4], ['run', 1], ['tailchase', 2], ['stretch', 1.5], ['sleep', 4], ['yawn', 1.75], ['purr', 1.25], ['stand', 1.5]];
 const TAP_AT = [.28, .48, .68], TAP_OFF = [[-7, 3], [2, -5], [8, 2]];
-const scene = { x: 120, dir: 1, step: 0, t: 0, last: 0, override: null, hitMask: 0, marks: [] };
+// Uçan ve yüzen canlının kendi sırası; uçuşta yükselir, uçuş bitmeden alçalıp konar
+const ROAM = {
+  fly: [['stand', 1.6], ['jump', .37], ['fly', 3.4], ['land', .42], ['sit', 2.5], ['groom', 3.2], ['walk', 2], ['sing', 1.7], ['peek', 1.7], ['jump', .37], ['fly', 1.6], ['glide', .8], ['fly', 2.4], ['land', .42], ['shake', .66], ['stretch', 1.8], ['sleep', 4]],
+  swim: [['walk', 5], ['stand', 2.4], ['yawn', 1.45], ['walk', 4], ['run', 1.2], ['stand', 1.6], ['stretch', 1.8], ['walk', 4], ['dig', 2.9], ['sleep', 4], ['shake', .66]],
+};
+const scriptOf = def => def && ROAM[def.move] || SCRIPT;
+const scene = { alt: 0, x: 120, dir: 1, step: 0, t: 0, last: 0, override: null, hitMask: 0, marks: [] };
 function addStageMark(kind, def, anim, size, h, dx = 0, dy = 0) {
   const k = size / def.logical, hit = anim.hit || def.feet;
   const mx = scene.x + scene.dir * (hit[0] + dx - def.feet[0]) * k;
@@ -398,37 +403,47 @@ function tick(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
   for (let i = scene.marks.length - 1; i >= 0; i--) { scene.marks[i].age += dt; if (scene.marks[i].age >= 3) scene.marks.splice(i, 1); }
   if (def) {
-    const [anim, dur] = scene.override ? [scene.override.anim, scene.override.dur] : SCRIPT[scene.step];
+    const [anim, dur] = scene.override ? [scene.override.anim, scene.override.dur] : scriptOf(def)[scene.step %= scriptOf(def).length];
     const a = def.anims[anim] || def.anims.stand, want = state.size * (state.kitten && def.kitten || 1) * (def.scale || 1);   // yavru küçük; Claude gibi bazı canlılar pet.json'daki scale ile
     scene.size = scene.size ? scene.size + (want - scene.size) * (1 - Math.exp(-dt * 14)) : want;   // boy değişince önizleme yumuşakça büyür / küçülür
     const size = Math.abs(want - scene.size) < .3 ? want : scene.size;
     cv.dataset.anim = anim;
     scene.t += dt;
-    if (a.speed) {
-      scene.x += scene.dir * a.speed * (size / def.logical) * dt;
-      if (scene.x > w - 50) { scene.x = w - 50; scene.dir = -1; } else if (scene.x < 50) { scene.x = 50; scene.dir = 1; }
+    const air = def.move === 'fly' && (anim === 'fly' || anim === 'glide'), speed = air ? 120 : a.speed;
+    if (speed) {
+      scene.x += scene.dir * speed * (size / def.logical) * dt;
+      const out = scene.x > w - 50 && scene.dir > 0 || scene.x < 50 && scene.dir < 0;
+      if (out && def.move && anim !== 'walk' || out && def.move === 'swim') { const tn = def.anims.turn; scene.back = { anim, t: scene.t, dur }; scene.override = { anim: 'turn', dur: tn.frames / tn.fps, flip: true }; scene.t = 0; }   // havada ve suda dönerek yön değiştirir
+      else if (out) scene.dir = -scene.dir;
+      scene.x = Math.max(50, Math.min(w - 50, scene.x));
     }
+    const turning = scene.override && scene.override.flip;
+    const high = def.move === 'swim' || def.move === 'fly' && (turning || air && (dur - scene.t > .9 || (scriptOf(def)[scene.step + 1] || [])[0] !== 'land'));
+    scene.alt += ((high ? def.move === 'swim' ? h / 2 - 30 : h * .34 : 0) - scene.alt) * (1 - Math.exp(-dt * (high ? 2.4 : 5)));
     const len = a.frames / a.fps, u = len > 0 ? scene.t / len : 0;
     if (anim === 'scratch' && !(scene.hitMask & 1) && u >= .5) { scene.hitMask |= 1; addStageMark('scratch', def, a, size, h); }
     if (anim === 'sniff' && !(scene.hitMask & 1) && u >= .45) { scene.hitMask |= 1; addStageMark('fog', def, a, size, h); }
     if (anim === 'tap') TAP_AT.forEach((at, i) => { if (!(scene.hitMask & (1 << i)) && u >= at) { scene.hitMask |= 1 << i; addStageMark('paw', def, a, size, h, TAP_OFF[i][0], TAP_OFF[i][1]); } });
     const n = Math.floor(scene.t * a.fps), frame = a.loop ? n % a.frames : Math.min(n, a.frames - 1);
-    drawFrame(ctx, def, anim, frame, scene.x, h - 30, size, scene.dir);
+    drawFrame(ctx, def, anim, frame, scene.x, h - 30 - (def.move ? scene.alt : 0), size, scene.dir);
     drawStageMarks(ctx);
     if (scene.t >= dur) {
       scene.t = 0; scene.hitMask = 0;
-      if (scene.override) scene.override = null;
-      else { scene.step = (scene.step + 1) % SCRIPT.length; if (Math.random() < .5) scene.dir = -scene.dir; }
+      if (scene.override) {
+        if (scene.override.flip) scene.dir = -scene.dir;
+        scene.override = null;
+        if (scene.back) { scene.t = scene.back.t; scene.back = null; }   // dönüşten sonra yoluna devam eder
+      } else { scene.step = (scene.step + 1) % scriptOf(def).length; if (!def.move && Math.random() < .5) scene.dir = -scene.dir; }
     }
   }
 }
 $('stage').onclick = () => {
   const def = defs[state.pet], purr = def && def.anims.purr;
   scene.override = { anim: 'purr', dur: purr ? purr.frames / purr.fps : 1.25 };
-  scene.t = 0; scene.hitMask = 0;
+  scene.t = 0; scene.hitMask = 0; scene.back = null;
 };
 $('stage').addEventListener('mousemove', e => {
-  const anim = scene.override ? scene.override.anim : SCRIPT[scene.step][0];
+  const anim = scene.override ? scene.override.anim : (scriptOf(defs[state.pet])[scene.step] || [])[0];
   if (anim !== 'stand' && anim !== 'sit') return;
   const mx = e.clientX - $('stage').getBoundingClientRect().left;
   if (Math.abs(mx - scene.x) > 8) scene.dir = mx > scene.x ? 1 : -1;
@@ -443,11 +458,12 @@ function thumb(def, coat, kitten, w, h, cv = document.createElement('canvas')) {
   if (def.thumbs && def.thumbs.complete && def.thumbs.naturalWidth) {
     const idx = Math.max(0, def.coats.indexOf(coat)), row = kitten && def.kitten ? 1 : 0, cell = def.cell;
     ctx.save(); ctx.imageSmoothingEnabled = false;
-    ctx.translate(Math.round(w / 2), Math.round(h - 2));
+    if (def.move) ctx.translate(Math.round((w - s) / 2 + def.feet[0] * sc), Math.round((h - s) / 2 + def.feet[1] * sc));   // ayağı yere basmaz: ortalanır
+    else ctx.translate(Math.round(w / 2), Math.round(h - 2));
     ctx.drawImage(def.thumbs, idx * cell, row * cell, cell, cell, -def.feet[0] * sc, -def.feet[1] * sc, s, s);
     ctx.restore();
   } else if (coat === state.coat || def.thumbsFailed || def.images[coat + (kitten && def.kitten ? '-kitten' : '')]) {
-    drawFrame(ctx, def, 'walk', 0, w / 2, h - 2, s, 1, coat, kitten);
+    drawFrame(ctx, def, 'walk', 0, w / 2, def.move ? h * .55 : h - 2, s, 1, coat, kitten);
   }
   return cv;
 }
@@ -619,7 +635,12 @@ function render() {
   seg('activity', ['calm', 'normal', 'playful'], 'activity');
   showMonitors();
   $('monitorRow').title = t('monitorNote');
-  $('interactRow').title = t('interactNote'); $('quietRow').title = t('quietNote');
+  // yüzen canlı pencereye çıkmaz, uçan canlı ekrana iz bırakmaz
+  const move = def && def.move;
+  $('windowsRow').hidden = move === 'swim'; $('interactRow').hidden = move === 'fly';
+  $('windowsRow').querySelector('span').textContent = texts['windows_' + state.pet] ?? t('windows');
+  $('interactRow').querySelector('span').textContent = texts['interact_' + state.pet] ?? t('interact');
+  $('interactRow').title = texts['interactNote_' + state.pet] ?? t('interactNote'); $('quietRow').title = t('quietNote');
   $('show').checked = state.show; if (parent !== window) parent.postMessage({ app: 'alive', power: state.show }, '*');   // kabuktaki açık/kapalı noktası
   $('windows').checked = state.windows; $('interact').checked = state.interact; $('quiet').checked = state.quiet;
   $('autostart').checked = state.autostart;
@@ -813,7 +834,7 @@ function onHost(m) {
 }
 
 if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
-else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }, { id: 'blox', name: 'Claude' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
+else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'bird', name: 'Kuş' }, { id: 'fish', name: 'Balık' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }, { id: 'blox', name: 'Claude' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
   windows: true, interact: true, quiet: true, show: true, lang: 'auto', langEff: navigator.language.startsWith('tr') ? 'tr' : 'en', autostart: true, version: '0.0.0',
   reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }] });   // tarayıcıda sahte veri
 requestAnimationFrame(tick);

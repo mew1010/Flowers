@@ -1167,6 +1167,7 @@ class HostContext : ApplicationContext
             Rectangle scr = Settings.Pick().Bounds;
             if (settingsWin != null)
                 settingsWin.Post(Json.Stringify(Json.Obj("t", "screen", "w", scr.Width, "h", scr.Height, "monitors", Settings.MonitorList(), "monitor", Settings.Monitor)));
+            if (settingsWin != null) settingsWin.ScreensChanged();
             RebuildForms();
             if (pet != null) pet.ScreensChanged();
             if (aura != null) aura.ScreensChanged();

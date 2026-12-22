@@ -53,6 +53,7 @@ static class PetSettings
             var root = Json.Read(path);
             if (root == null) return;
             object v;
+            if (root.TryGetValue("pet", out v) && v is string) Pet = (string)v;   // listede yoksa ilk canlı kullanılır
             if (root.TryGetValue("name", out v) && v is string) Name = CleanName((string)v);
             if (root.TryGetValue("coat", out v) && v is string) Coat = (string)v;   // canlının listesinde yoksa ilk cins kullanılır
             if (root.TryGetValue("coatOf", out v) && v is Dictionary<string, object>)
@@ -149,7 +150,7 @@ class PetHost : IDisposable
         this.newsOpen = newsOpen;
         this.send = send;
         PetSettings.Load();
-        var order = new List<string> { "cat", "dog", "deer", "rabbit", "blox" };
+        var order = new List<string> { "cat", "dog", "bird", "fish", "deer", "rabbit", "blox" };
         if (Directory.Exists(petsDir))
             foreach (string d in Directory.GetDirectories(petsDir))
             {
@@ -262,7 +263,7 @@ class PetHost : IDisposable
         else if (key == "quiet" && v is int) win.Pet.Polite = PetSettings.Quiet = (int)v == 1;
         else if (key == "size" && v is int && Array.IndexOf(PetSettings.Sizes, (int)v) >= 0) PetSettings.Size = (int)v;
         else if (key == "activity" && Array.IndexOf(PetSettings.Activities, v as string) >= 0) { PetSettings.Activity = (string)v; win.Pet.Activity = PetSettings.ActivityFactor; }
-        else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v, false)) { PetSettings.Monitor = (string)v; win.Relocate(); }
+        else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v, false)) { PetSettings.Monitor = (string)v; win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size); win.Relocate(); }
         else if (key == "windows" && v is int) win.Pet.CanUseWindows = PetSettings.Windows = (int)v == 1;
         else if (key == "show" && v is int) { SetHidden((int)v == 0); Log.Write("Tercih: show = " + v); return; }
         else return;
@@ -313,14 +314,16 @@ class PetHost : IDisposable
         Pet p = win.Pet;
         x = p.X; y = p.Y;
         moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || Math.Abs(p.Vx) > 20;
-        return win.Visible;
+        return win.Visible && !p.Roams;                 // uçan ve yüzen canlı yerdeki yaprağa basmaz
     }
 
     // Ekran takıldı / çıkarıldı: sayfaya yeni liste, canlının ekranı yoksa birincile geçer
     public void ScreensChanged()
     {
         Post("t", "monitors", "monitors", Settings.MonitorList(), "monitor", PetSettings.Monitor);
-        if (win != null) win.Relocate();
+        if (win == null) return;
+        win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);   // yeni ekranın ölçeği farklı olabilir
+        win.Relocate();
     }
 
     // Yarım saniyede bir (HostContext.Watch)
@@ -348,8 +351,8 @@ class PetHost : IDisposable
         if (PetSettings.Hidden) return "hidden";
         switch (win.Pet.State)
         {
-            case PetState.Walk: case PetState.Run: case PetState.Trail: case PetState.Carry: return "walking";
-            case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: case PetState.Dangle: case PetState.Box: return "resting";
+            case PetState.Walk: case PetState.Run: case PetState.Trail: case PetState.Carry: case PetState.Fly: case PetState.Glide: case PetState.Turn: return "walking";
+            case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: case PetState.Dangle: case PetState.Box: case PetState.Cling: return "resting";
             case PetState.Sleep: return "sleeping";
             case PetState.Groom: case PetState.Itch: case PetState.Shake: return "grooming";
             case PetState.Purr: case PetState.Knead: return "purring";

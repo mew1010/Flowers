@@ -13,7 +13,7 @@
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
       gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / favs {v} / pause {v} / autostartWarnSeen / lang {v}
-      alınan: init {theme,params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,interact,favs,cachedVideos,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v} / cache {cachedVideos}
+      alınan: init {theme,params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,interact,favs,cachedVideos,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v} / refit (pencere başka ölçekli ekrana geçti) / cache {cachedVideos}
               / icons {vis,r} / load {p}
               (updateState, stats ve whatsNew iletilerini kabuk (app.html) alır; üst çubuk, ortak genel ayarlar, güncelleme ve yenilikler kabukta)
 -->
@@ -183,7 +183,8 @@
 
   /* ---------- Sahne ayarları: önizlemenin altında tek sıra; her ayar bir açılır menü ---------- */
   .controls { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 8px; padding: 4px 10px; border-radius: 12px; }
-  .controls[hidden] { display: none; }
+  .controls .no-params { color: var(--muted); font-size: 12.5px; }
+  .controls:has(.no-params) .reset-all { visibility: hidden; }   /* yer kaplamayı sürdürür: çubuğun boyu temadan temaya değişmesin, yoksa pencere oranı oynar ve pencere sarsılır */
   #barBody { display: contents; }
   .ghost-btn.reset-all { margin-left: auto; padding: 3px 10px; }
   .param { display: flex; align-items: center; gap: 10px; padding: 0; }
@@ -753,8 +754,7 @@ function updateResetBtn() {
 function renderControls() {
   const theme = themeById(state.theme), params = (theme.groups || []).flatMap(g => g.params), vals = valuesOf(theme);
   closeDD();
-  $('controls').hidden = !params.length;
-  $('barBody').innerHTML = params.map(p => paramHTML(p, vals)).join('');
+  $('barBody').innerHTML = params.map(p => paramHTML(p, vals)).join('') || `<span class="no-params">${t('noParams')}</span>`;
   $('barBody').querySelectorAll('input[type=range]').forEach(fill);
   updateResetBtn();
 }
@@ -1016,6 +1016,8 @@ function onHost(m) {
     state.screen = { w: m.w, h: m.h };
     if (Array.isArray(m.monitors)) { state.monitors = m.monitors; if (typeof m.monitor === 'string') state.monitor = m.monitor; fillMonitors(); }
     layoutPreview();
+  } else if (m.t === 'refit') {                  // pencere başka ölçekli ekrana geçti: oranı yeniden bildir
+    state.fitA = null; layoutPreview();
   } else if (m.t === 'themeChanged') {
     if (!themeById(m.id) || themeById(m.id).status !== 'ready') return;
     state.theme = m.id;

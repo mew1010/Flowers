@@ -1,4 +1,4 @@
-// Aura'nın çizimleri: kar, yağmur, sonbahar yaprakları, kiraz çiçekleri, kuzey ışıkları, ateş böcekleri.
+// Aura'nın çizimleri: kar, yağmur, sonbahar yaprakları, kiraz çiçekleri, kuzey ışıkları, ateş böcekleri, karahindiba, yıldız kayması, göçmen kuşlar, kelebekler, sabun köpükleri.
 // Hareket ve çizim yöntemi pixelfx kitaplığından uyarlanmıştır (MIT; Copyright (c) 2026 Patch, Hugo Duprez / Sprite Fusion); bkz. THIRD-PARTY.md.
 // Windows'a bağlı değildir: yalnızca int[] tuvale çizer. Her çizim zamanın işlevidir; tek durum, kedinin dağıttığı yatan parçacıkların kısa kaydıdır (Kick); denemesi tests/AuraTest.cs'te.
 // Tuval düşük çözünürlüklüdür (yaklaşık 640x360; ekrana tam sayı katıyla büyütülür). Parçacık sayıları pixelfx'in 320x180'lik sahnesine göre alanla orantılı çoğalır, boyları ve hızları piksel olarak aynen kalır.
@@ -357,6 +357,43 @@ sealed class AuraCanvas
         }
     }
 
+    // Dolu çokgen (mantıksal köşeler x0,y0,x1,y1...): satır başına 4 alt tarama, yatayda tam kapsama; kenarı yumuşak kalır
+    readonly double[] crossX = new double[32];
+    float[] cover = new float[0];
+    public void Poly(double[] p, int n, int c, double a)
+    {
+        if (a <= 0.004 || n < 3) return;
+        double lox = 1e9, hix = -1e9, loy = 1e9, hiy = -1e9;
+        for (int i = 0; i < n; i++) { double x = p[i * 2] * K, y = p[i * 2 + 1] * K; if (x < lox) lox = x; if (x > hix) hix = x; if (y < loy) loy = y; if (y > hiy) hiy = y; }
+        int bx0 = Math.Max(0, (int)Math.Floor(lox)), bx1 = Math.Min(PW - 1, (int)Math.Floor(hix)), by0 = Math.Max(0, (int)Math.Floor(loy)), by1 = Math.Min(PH - 1, (int)Math.Floor(hiy));
+        if (bx1 < bx0) return;
+        if (cover.Length < PW + 1) cover = new float[PW + 1];
+        for (int py = by0; py <= by1; py++)
+        {
+            Array.Clear(cover, bx0, bx1 - bx0 + 1);
+            for (int sub = 0; sub < 4; sub++)
+            {
+                double sy = py + (sub + 0.5) / 4;
+                int m = 0;
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                {
+                    double y0 = p[j * 2 + 1] * K, y1 = p[i * 2 + 1] * K;
+                    if ((y0 <= sy) == (y1 <= sy) || m >= crossX.Length) continue;
+                    double x = p[j * 2] * K + (sy - y0) / (y1 - y0) * (p[i * 2] - p[j * 2]) * K;
+                    int at = m++;
+                    while (at > 0 && crossX[at - 1] > x) { crossX[at] = crossX[at - 1]; at--; }
+                    crossX[at] = x;
+                }
+                for (int i = 0; i + 1 < m; i += 2)
+                {
+                    double l = Math.Max(bx0, crossX[i]), h = Math.Min(bx1 + 1, crossX[i + 1]);
+                    for (int px = (int)l; px < h; px++) cover[px] += (float)((Math.Min(h, px + 1) - Math.Max(l, px)) * 0.25);
+                }
+            }
+            for (int px = bx0; px <= bx1; px++) if (cover[px] > 0.004f) BlendI(px, py, c, (int)(Math.Min(1f, cover[px]) * a * 255 + 0.5));
+        }
+    }
+
     // Taç yaprağı / yaprak çizicileri için: tek piksel, kapsama 0..1 ve alfa
     public void Plot(int px, int py, int c, double a, bool shadow) { int a255 = (int)(a * 255 + 0.5); BlendS(px, py, c, a255, shadow && a255 < 250); }
 }
@@ -425,7 +462,7 @@ abstract class AuraEffect
     // Hafif, orta, yoğun: parçacık sayısının pixelfx'in özgün sahnesine oranı (özgün sayı "orta ile yoğun" arasındadır)
     public static readonly double[] Levels = { 0.14, 0.42, 0.9 };
     protected virtual double[] Table { get { return Levels; } }
-    public static readonly string[] Ids = { "snow", "rain", "leaves", "blossom", "aurora", "fireflies", "dandelion", "meteors" };
+    public static readonly string[] Ids = { "snow", "rain", "leaves", "blossom", "aurora", "fireflies", "dandelion", "meteors", "birds", "butterflies", "bubbles" };
 
     public static AuraEffect Create(string id)
     {
@@ -439,6 +476,9 @@ abstract class AuraEffect
             case "fireflies": return new FirefliesFx();
             case "dandelion": return new DandelionFx();
             case "meteors": return new MeteorsFx();
+            case "birds": return new BirdsFx();
+            case "butterflies": return new ButterfliesFx();
+            case "bubbles": return new BubblesFx();
         }
         return null;
     }
@@ -533,10 +573,10 @@ sealed class SnowFx : AuraEffect
         new double[] { 230, 1, 2, 1.5, 4, 3, 0.45 },
         new double[] { 145, 2, 3, 3.5, 8, 6, 0.75 },
         new double[] { 30, 2, 3, 8, 16, 9, 1.05 } };
-    static readonly double[] WinMax = { 2.6, 4.5, 6.4 };       // pencere üstü kar yastığı (Az / Orta / Bol)
-    static readonly double[] FloorMax = { 3.6, 6.4, 9.0 };     // görev çubuğu kar yığını (Az / Orta / Bol, iki katmanlı)
+    static readonly double[] WinMax = { 1.05, 4.5, 6.4 };      // pencere üstü kar yastığı (Az / Orta / Bol)
+    static readonly double[] FloorMax = { 1.5, 6.4, 9.0 };     // görev çubuğu kar yığını (Az / Orta / Bol, iki katmanlı)
     static readonly double[] LevelScale = { 0.85, 1.0, 1.15 }; // yağış şiddeti birikime hafifçe yansır
-    static readonly double[] BankRate = { 0.13, 0.23, 0.33 };  // saniyede birikme hızı (~25 sn'de dolgunlaşır)
+    static readonly double[] BankRate = { 0.045, 0.23, 0.33 }; // saniyede birikme hızı (~25 sn'de dolgunlaşır)
 
     sealed class LedgeState
     {
@@ -2149,79 +2189,433 @@ sealed class DandelionFx : AuraEffect
 sealed class MeteorsFx : AuraEffect
 {
     const double D = 30;
-    const int S = 91, Max = 12;
-    // Seviyeler iç içe: hafifte i % 3 == 0 (4 tane, ~7.5 sn'de bir), ortada i % 3 != 2 (8 tane), yoğunda hepsi (12, ~2.5 sn'de bir)
+    const int S = 91, Max = 36;
+    // Seviyeler iç içe: hafifte i % 3 == 0 (12 tane, ~2.5 sn'de bir), ortada i % 3 != 2 (24 tane), yoğunda hepsi (36, saniyede birden çok)
     static readonly int[] C = AuraMath.Pal("#9fd8ff", "#dff3ff", "#ffffff", "#b8ffe0", "#ffdca8");
-    static readonly int[] StarCol = AuraMath.Pal("#b8d8ff", "#e8f2ff", "#fff8e8", "#ffdcb4");   // gerçek spektral yıldız renkleri
+    static readonly int[] StarCol = AuraMath.Pal("#a9c6ff", "#cfe0ff", "#f4f7ff", "#fff6e4", "#ffe2b8", "#ffc795");   // sıcaktan soğuğa gerçek yıldız renkleri (O-B ... K-M)
 
-    // Göğün üst %40'ında spektral renkli göz kırpan yıldızlar + radyanttan kayan meteorlar (kesintisiz sönen iyonizasyon izi ve kıvılcımlarla)
+    // Gökte gerçek parlaklık dağılımıyla yüzlerce yıldız (çoğu sönük, birkaçı parlak; samanyolu kuşağında sık) + radyanttan dağılan meteorlar (sönen iyonizasyon izi ve kıvılcımlarla)
     public override void Draw(AuraCanvas q, double t, int level, int frame)
     {
-        double tm = AuraMath.Wrap(t + 4.76, D), top = q.Floor * 0.4;
-        int lv = Math.Max(1, Math.Min(3, level)), ns = Count(q, 32, level);
+        double tm = AuraMath.Wrap(t + 4.76, D), top = q.Floor * 0.62;
+        int lv = Math.Max(1, Math.Min(3, level)), ns = Count(q, 260, level);
         for (int i = 0; i < ns; i++)
         {
-            double tw = 0.5 + 0.5 * Math.Sin(AuraMath.Tau * (1 + (int)(AuraMath.Rand(S, i, 3) * 4)) * tm / D + AuraMath.Rand(S, i, 4) * 6.3);
-            double sx = AuraMath.Rand(S, i, 1) * q.W, sy = AuraMath.Rand(S, i, 2) * top;
-            double br = 0.45 + 0.55 * AuraMath.Rand(S, i, 5);
-            int sc = StarCol[(int)(AuraMath.Rand(S, i, 6) * StarCol.Length)];
-            double al = (0.16 + 0.30 * tw) * br, sr = br > 0.82 ? 0.72 : 0.56;
-            q.SoftDisc(sx, sy, sr, sr, sc, Math.Min(0.95, al * 1.15));
-            if (br > 0.82 && tw > 0.45)
+            double sx = AuraMath.Rand(S, i, 1) * q.W, v = AuraMath.Rand(S, i, 2), sy = Math.Pow(v, 1.25) * top;
+            if (i % 5 < 2)                                      // samanyolu: sağ üstten sola inen eğik kuşak
             {
-                double arm = 1.4 + 0.8 * tw, ca = 0.24 * tw;
-                q.Seg(sx, sy, sx - arm, sy, 0.16, sc, ca, 0);
-                q.Seg(sx, sy, sx + arm, sy, 0.16, sc, ca, 0);
-                q.Seg(sx, sy, sx, sy - arm, 0.16, sc, ca, 0);
-                q.Seg(sx, sy, sx, sy + arm, 0.16, sc, ca, 0);
-                q.Glow(sx, sy, 2.0, sc, 0.12 * tw);
+                double off = AuraMath.Rand(S, i, 7) + AuraMath.Rand(S, i, 8) + AuraMath.Rand(S, i, 9) - 1.5;
+                sy = top * (0.78 - 0.62 * sx / q.W + off * 0.26);
+                if (sy < 0 || sy > top) continue;
+            }
+            double mag = Math.Pow(AuraMath.Rand(S, i, 5), 9), low = sy / top;                        // parlaklık: her kadirde yıldız sayısı hızla artar
+            // hava titremesi: ufka yakın yıldız daha çok ve hızlı kırpışır
+            double f1 = 6 + (int)(AuraMath.Rand(S, i, 3) * 14), f2 = 23 + (int)(AuraMath.Rand(S, i, 10) * 30), ph = AuraMath.Rand(S, i, 4) * 6.3;
+            double tw = 1 - (0.10 + 0.32 * low) * (0.5 + 0.5 * Math.Sin(AuraMath.Tau * f1 * tm / D + ph)) - (0.05 + 0.22 * low) * (0.5 + 0.5 * Math.Sin(AuraMath.Tau * f2 * tm / D + ph * 3));
+            double fade = 1 - AuraMath.Smooth(0.75, 1, low), al = (0.32 + 0.66 * Math.Min(1, mag * 1.6 + 0.35 * AuraMath.Rand(S, i, 6))) * tw * fade;
+            int sc = StarCol[(int)(AuraMath.Rand(S, i, 11) * StarCol.Length)];
+            double sr = 0.40 + 0.56 * mag;
+            q.SoftDisc(sx, sy, sr, sr, sc, Math.Min(0.98, al * 1.3));
+            if (mag > 0.45)
+            {
+                q.Glow(sx, sy, 1.6 + 3.4 * mag, sc, 0.30 * mag * tw * fade);
+                q.Disc(sx, sy, 0.20 + 0.16 * mag, 0xffffff, al);
             }
         }
-        double rx = q.W * 0.9, ry = -q.Floor * 0.45;
+        double rx = q.W * 0.86, ry = -q.Floor * 0.30, far = Math.Sqrt(q.W * q.W + q.Floor * q.Floor);
         for (int i = 0; i < Max; i++)
         {
             if (lv == 1 ? i % 3 != 0 : lv == 2 && i % 3 == 2) continue;
-            double ts = (i + 0.15 + AuraMath.Rand(S, i, 10) * 0.7) / Max * D, dur = 0.45 + AuraMath.Rand(S, i, 11) * 0.55;
-            const double glowTail = 0.45;                       // geçişten sonra yerinde sönen ince iyonizasyon/duman izi
+            // aralık düzenli değil: kimi üst üste gelir, kimi bekletir
+            double ts = (i + AuraMath.Rand(S, i, 10) * 1.6) / Max * D, dur = 0.32 + AuraMath.Rand(S, i, 11) * 0.6;
+            double glow = AuraMath.Rand(S, i, 15) < 0.4 ? 0.35 : 0.8;   // geçişten sonra yerinde sönen iyonizasyon izi
             double age = AuraMath.Wrap(tm - ts, D);
-            if (age >= dur + glowTail) continue;
-            double sx = q.W * (0.05 + AuraMath.Rand(S, i, 12) * 0.7), sy = top * (0.05 + AuraMath.Rand(S, i, 13) * 0.45);
-            double dx = sx - rx, dy = sy - ry, dl = Math.Sqrt(dx * dx + dy * dy);
+            if (age >= dur + glow) continue;
+            double sx = q.W * (0.02 + AuraMath.Rand(S, i, 12) * 0.96), sy = top * (0.02 + AuraMath.Rand(S, i, 13) * 0.55);
+            double dx = sx - rx, dy = sy - ry, dl = Math.Sqrt(dx * dx + dy * dy), persp = 0.35 + 0.9 * Math.Min(1, dl / far * 1.3);   // radyanta yakın olan bize doğru gelir: kısa ve yavaş görünür
+            if (AuraMath.Rand(S, i, 17) < 0.15) { double ang = 0.35 + 2.4 * AuraMath.Rand(S, i, 18); dx = Math.Cos(ang); dy = Math.Sin(ang); dl = 1; }   // sürüden bağımsız gelen tek tük meteor
             dx /= dl; dy /= dl;
-            double v = 220 + AuraMath.Rand(S, i, 14) * 140;
-            bool big = AuraMath.Rand(S, i, 15) < 0.22;          // ara sıra parlak, magnezyum yeşil-altın ateş topu
-            double lenMul = 0.6 + 0.4 * AuraMath.Rand(S, i, 16);
-            double tEnd = Math.Min(age, dur), p = tEnd / dur;
-            double x = sx + dx * v * tEnd, y = sy + dy * v * tEnd;
-            double skyFade = AuraMath.Clamp((top * 1.05 - y) / (top * 0.15));
+            bool big = AuraMath.Rand(S, i, 15) < 0.14;          // ara sıra parlak, magnezyum yeşil-altın ateş topu
+            double lum = big ? 1 : 0.42 + 0.52 * Math.Pow(AuraMath.Rand(S, i, 16), 1.8), v = (210 + AuraMath.Rand(S, i, 14) * 170) * persp;   // çoğu sönük ve ince
+            double tEnd = Math.Min(age, dur), p = tEnd / dur, x = sx + dx * v * tEnd, y = sy + dy * v * tEnd;
+            double skyFade = AuraMath.Clamp((top * 1.05 - y) / (top * 0.2));
             if (skyFade <= 0.005) continue;
-            // Sürekli iyonizasyon izi: meteor uçarken büyür, sönünce patlama/sıçrama olmadan yerinde erir
-            double wakeFade = age <= dur ? 1.0 : Math.Pow(Math.Max(0, 1.0 - (age - dur) / glowTail), 1.8);
-            double wake = 0.15 * skyFade * AuraMath.Smooth(0.18, 0.62, p) * wakeFade;
-            if (wake > 0.004)
-            {
-                double wakeLen = (big ? 92 : 56) * (0.45 + 0.55 * Math.Min(1, p * 2.5)) * lenMul;
-                q.Seg(x, y, x - dx * wakeLen, y - dy * wakeLen, big ? 1.45 : 0.9, big ? C[3] : C[0], wake, 0);
-            }
+            // iz: yalnız geçtiği yol kadar uzar; sönünce yerinde incelip erir, yüksek rüzgârla hafifçe kayar
+            double wakeFade = age <= dur ? 1.0 : Math.Pow(Math.Max(0, 1.0 - (age - dur) / glow), 1.8), path = v * tEnd, drift = age > dur ? (age - dur) * 2.5 : 0;
+            double wake = (big ? 0.34 : 0.17) * lum * skyFade * AuraMath.Smooth(0.10, 0.5, p) * wakeFade, wakeLen = Math.Min(path, (big ? 110 : 60) * persp);
+            if (wake > 0.004) q.Seg(x + drift, y, x - dx * wakeLen + drift, y - dy * wakeLen, big ? 1.3 : 0.7, big ? C[3] : C[0], wake, 0);
             if (age >= dur) continue;
-            double b = Math.Pow(Math.Sin(Math.PI * Math.Pow(p, 0.7)), 0.6) * skyFade;
+            double b = Math.Pow(Math.Sin(Math.PI * Math.Pow(p, big ? 1.7 : 1.15)), 0.7) * skyFade * lum;   // yanış sona doğru parlar, sonra birden söner
             if (b <= 0.01) continue;
-            double mLen = (big ? 105 : 62) * (0.4 + 0.6 * Math.Min(1, p * 3)) * lenMul;
-            q.Seg(x, y, x - dx * mLen, y - dy * mLen, big ? 1.65 : 1.1, big ? C[3] : C[0], 0.32 * b, 0);
-            q.Seg(x, y, x - dx * mLen * 0.58, y - dy * mLen * 0.58, big ? 0.72 : 0.48, C[1], 0.92 * b, 0);
-            q.Disc(x, y, big ? 0.82 : 0.52, C[2], b);
-            q.Glow(x, y, big ? 7.5 : 4.4, big ? C[3] : C[0], (big ? 0.44 : 0.28) * b);
-            if (big && p > 0.25 && p < 0.88)
-            {
-                // Ateş topundan arkaya saçılan 3 minik sıcak kıvılcım
-                for (int sp = 0; sp < 3; sp++)
+            double mLen = Math.Min(path, (big ? 130 : 46 + 58 * lum) * persp);
+            q.Seg(x, y, x - dx * mLen, y - dy * mLen, big ? 1.5 : 0.8, big ? C[3] : C[0], 0.34 * b, 0);
+            q.Seg(x, y, x - dx * mLen * 0.6, y - dy * mLen * 0.6, big ? 0.72 : 0.34, C[1], b, 0);
+            q.Disc(x, y, big ? 0.8 : 0.26 + 0.22 * lum, C[2], b);
+            q.Glow(x, y, big ? 9 : 2.6 + 2.4 * lum, big ? C[3] : C[0], (big ? 0.5 : 0.30) * b);
+            if (big && p > 0.35 && p < 0.92)
+                for (int sp = 0; sp < 4; sp++)                  // ateş topundan geride kalan sıcak parçacıklar
                 {
-                    double lag = 0.06 + sp * 0.055 + AuraMath.Rand(S, i, 20 + sp) * 0.04;
-                    double off = (AuraMath.Rand(S, i, 30 + sp) - 0.5) * 4.5 * (p - 0.2);
+                    double lag = 0.05 + sp * 0.045 + AuraMath.Rand(S, i, 20 + sp) * 0.04, off = (AuraMath.Rand(S, i, 30 + sp) - 0.5) * 4.5 * (p - 0.2);
                     double px = x - dx * v * lag - dy * off, py = y - dy * v * lag + dx * off;
-                    if (py >= 0 && py < q.Floor - 4) q.SoftDisc(px, py, 0.45, 0.45, C[4], 0.72 * b * (1 - sp * 0.22));
+                    if (py >= 0 && py < q.Floor - 4) q.SoftDisc(px, py, 0.45, 0.45, C[4], 0.8 * b * (1 - sp * 0.2));
                 }
+        }
+    }
+}
+
+// ---------- Göçmen kuşlar ----------
+// Ara sıra bir sürü ekranı bir uçtan öbürüne geçer; her geçişte tür, yön, yükseklik ve uzaklık değişir.
+// Kuş üç boyutlu düşünülür: iki parçalı kanat (kol ve el) gövdenin iki yanında çırpar, hafif alttan bakan göze izdüşürülür; uzak kanat gövdenin arkasında, yakın kanat önünde kalır
+sealed class BirdsFx : AuraEffect
+{
+    const int S = 117;
+    static readonly double[] Period = { 60, 36, 20 };          // iki sürü arası (sn): hafif, orta, yoğun
+    static readonly double[] Crowd = { 0.6, 0.85, 1.15 };
+
+    // Boylar kanat açıklığının yarısına (Span) oranlıdır
+    sealed class Kind
+    {
+        public double Span, Chord, Neck, Head, Beak, Legs, Tail, Fork, Body, Flap, Amp, Cross, Gap, Tip;
+        public int N, Shape;                                    // Shape 0: V, 1: dağınık/süzülen, 2: tek sıra, 3: hızlı dağınık, 4: bulut (sığırcık)
+        public bool Glide;
+        public int CBody, CBelly, CNeck, CIn, COut, CBill, CLeg;
+    }
+    static readonly Kind[] Kinds = {
+        // yaban kazı
+        new Kind { Span = 11.5, Chord = 0.30, Neck = 0.42, Head = 0.075, Beak = 0.10, Tail = 0.16, Body = 0.155, Flap = 2.9, Amp = 0.62, Cross = 24, Gap = 13, Tip = 0.55, N = 17, Shape = 0,
+            CBody = 0x8a7866, CBelly = 0xd8cdbd, CNeck = 0x5d4f43, CIn = 0x9d8d7c, COut = 0x4a4039, CBill = 0xe08a3c },
+        // leylek: ak gövde, kara uçma tüyleri, geride uzanan kırmızı bacaklar; çoğunlukla süzülür
+        new Kind { Span = 14, Chord = 0.34, Neck = 0.40, Head = 0.07, Beak = 0.22, Legs = 0.42, Tail = 0.14, Body = 0.135, Flap = 1.8, Amp = 0.52, Cross = 30, Gap = 21, Tip = 0.8, N = 13, Shape = 1, Glide = true,
+            CBody = 0xe2ddd2, CBelly = 0xbdb8ae, CNeck = 0xdcd7cc, CIn = 0xe6e2d8, COut = 0x23232a, CBill = 0xd8432c, CLeg = 0xc84a34 },
+        // flamingo: uzun boyun ve bacak, mercan kanat örtüsü, kara uçlar; tek sıra uçar
+        new Kind { Span = 11.5, Chord = 0.27, Neck = 0.78, Head = 0.07, Beak = 0.10, Legs = 0.78, Tail = 0.10, Body = 0.125, Flap = 2.8, Amp = 0.58, Cross = 25, Gap = 15, Tip = 0.6, N = 14, Shape = 2,
+            CBody = 0xf6c9c6, CBelly = 0xf2dcd6, CNeck = 0xf7d3cf, CIn = 0xf0707a, COut = 0x2b2126, CBill = 0x3a2c30, CLeg = 0xe58a92 },
+        // kırlangıç: dar, sivri kanat ve çatal kuyruk; hızlı, kısa süzülüşlü
+        new Kind { Span = 5.4, Chord = 0.27, Neck = 0.10, Head = 0.12, Beak = 0.06, Tail = 0.55, Fork = 0.30, Body = 0.17, Flap = 5.2, Amp = 0.75, Cross = 14, Gap = 17, Tip = 0.2, N = 24, Shape = 3, Glide = true,
+            CBody = 0x3f5c98, CBelly = 0xe9dfd2, CNeck = 0x8c3b2a, CIn = 0x4c69a6, COut = 0x2f4172, CBill = 0x20222a },
+        // sığırcık: yüzlercesi birlikte kıvrılıp açılan bir bulut
+        new Kind { Span = 2.5, Chord = 0.42, Neck = 0.12, Head = 0.13, Beak = 0.12, Tail = 0.28, Body = 0.22, Flap = 7, Amp = 0.7, Cross = 20, Gap = 0, Tip = 0.25, N = 190, Shape = 4,
+            CBody = 0x5a5768, CBelly = 0x77728a, CNeck = 0x5a5768, CIn = 0x6c687c, COut = 0x4b4859, CBill = 0xb59a58 }
+    };
+
+    readonly double[] poly = new double[20];
+
+    public override void Draw(AuraCanvas q, double t, int level, int frame)
+    {
+        int li = Math.Max(0, Math.Min(2, level - 1));
+        double P = Period[li];
+        long k = (long)Math.Floor((t + 7) / P);
+        for (long j = k - 1; j <= k; j++) if (j >= 0) Flock(q, t, t + 7 - j * P, (int)(j % 100000), li);   // en uzun geçiş (~33 sn) en kısa aralıktan uzun olabilir: önceki sürü de çizilir
+    }
+
+    void Flock(AuraCanvas q, double t, double age, int f, int li)
+    {
+        // İlk sürü kaz; sonrakiler art arda aynı tür olmasın diye sırayla karışık ilerler
+        Kind b = Kinds[(f * 2 + (f / 5)) % Kinds.Length];
+        age -= AuraMath.Rand(S, f, 1) * 1.5;
+        double near = 0.72 + 0.5 * AuraMath.Rand(S, f, 2), sp = b.Span * near;
+        int n = Math.Max(3, (int)(b.N * Crowd[li] * (0.8 + 0.4 * AuraMath.Rand(S, f, 3)) * (b.Shape == 4 ? Math.Min(1.4, 0.4 + q.W / 640.0 * 0.6) : 1)));
+        double tail = b.Shape == 0 ? (n / 2 + 1) * b.Gap * 0.95 : b.Shape == 2 ? n * b.Gap * 0.95 : b.Shape == 4 ? 60 : Math.Sqrt(n) * b.Gap * 1.7;
+        tail *= near;
+        double cross = b.Cross * (0.9 + 0.2 * AuraMath.Rand(S, f, 4)) / (0.6 + 0.4 * near), speed = (q.W + sp * 2) / cross;
+        double lead = -sp + speed * age;
+        if (age < 0 || lead - tail > q.W + sp * 3) return;
+        int dir = AuraMath.Rand(S, f, 25) < 0.5 ? 1 : -1;
+        double y0 = q.Floor * (0.14 + 0.34 * AuraMath.Rand(S, f, 6)), climb = (AuraMath.Rand(S, f, 7) - 0.5) * q.Floor * 0.16;
+        double elev = 0.34 + 0.22 * AuraMath.Rand(S, f, 8);     // bakış açısının sinüsü: kanatların ne kadar açık göründüğü
+        double low = q.Floor * 0.78;
+        for (int i = n - 1; i >= 0; i--)
+        {
+            double r1 = AuraMath.Rand(S + f, i, 11), r2 = AuraMath.Rand(S + f, i, 12), r3 = AuraMath.Rand(S + f, i, 13), r4 = AuraMath.Rand(S + f, i, 14);
+            double back, side, sc = near;
+            switch (b.Shape)
+            {
+                case 0:                                         // V: iki kol, biri biraz uzun; aralıklar milimetrik değil
+                {
+                    int arm = r4 < 0.04 ? 0 : i % 5 == 4 ? 1 : i & 1, rank = (i + 1) / 2;
+                    back = rank * b.Gap * 0.88 * (1 + 0.10 * (r1 - 0.5)); side = (arm == 0 ? -1 : 1) * rank * b.Gap * 0.72 * (1 + 0.12 * (r2 - 0.5));
+                    break;
+                }
+                case 2: back = i * b.Gap * 0.9 * (1 + 0.05 * (r1 - 0.5)); side = 5 * Math.Sin(i * 0.5 + t * 0.5) + (r2 - 0.5) * 3; break;
+                case 4:
+                {
+                    // küre içindeki sabit yerler yavaşça döner, uzar ve bükülür: sürü tek bir gövde gibi kıvrılır
+                    double u = r1 * AuraMath.Tau, v = r2 * 2 - 1, rr = Math.Pow(r3, 0.42), cs = Math.Sqrt(1 - v * v);
+                    double px = rr * cs * Math.Cos(u + t * 0.33), pz = rr * cs * Math.Sin(u + t * 0.33), py = rr * v;
+                    double bend = Math.Sin(t * 0.55 + f) * 0.55;
+                    back = 45 - 58 * (1 + 0.28 * Math.Sin(t * 0.43 + f)) * px; side = 24 * (1 - 0.35 * Math.Sin(t * 0.43 + f)) * py / 0.45 + 26 * bend * Math.Sin(px * 2.6 + t * 0.7) / 0.45;
+                    sc *= 1 + 0.25 * pz;
+                    break;
+                }
+                default: back = Math.Sqrt(n) * b.Gap * 1.5 * r1; side = (r2 - 0.5) * Math.Sqrt(n) * b.Gap * 1.5; break;
             }
+            // küçük kişisel sapmalar: sıra bozulmadan yerinden oynar
+            double w1 = Math.Sin(t * (0.35 + 0.3 * r3) + r1 * 6.3), w2 = Math.Sin(t * (0.5 + 0.4 * r4) + r2 * 6.3), loose = b.Shape == 3 ? 9 : b.Shape == 1 ? 5 : 1.4;
+            double along = lead - (back + w1 * loose) * near;
+            double xs = dir > 0 ? along : q.W - along;
+            if (xs < -sp * 1.6 || xs > q.W + sp * 1.6) continue;
+            double prog = AuraMath.Clamp(along / q.W);
+            double y = y0 + climb * prog + 5 * Math.Sin(age * 0.33 + f) + (side * 0.45 + w2 * loose * 0.6) * near;
+            if (y > low) y = low;
+            // çırpış: V'de öndeki kuşun ardından gecikmeyle dalga gibi geçer; süzülen türler birkaç çırpıp kanat açık kayar
+            double hz = b.Flap * (0.93 + 0.14 * r4), ph = t * hz * AuraMath.Tau + (b.Shape == 0 || b.Shape == 2 ? -i * 0.55 : r3 * 6.3), power = 1;
+            if (b.Glide)
+            {
+                double cyc = AuraMath.Wrap(t / (b.Shape == 1 ? 6.5 : 1.7) + r1, 1);
+                power = AuraMath.Smooth(0, 0.07, cyc) * (1 - AuraMath.Smooth(b.Shape == 1 ? 0.30 : 0.55, b.Shape == 1 ? 0.42 : 0.68, cyc));
+            }
+            double lift = Math.Sin(ph) * b.Amp * power + 0.12, hand = Math.Sin(ph - 0.85) * b.Amp * 1.25 * power + 0.16;
+            y -= Math.Cos(ph) * sp * 0.045 * power;             // aşağı vuruşta gövde hafif yükselir
+            Bird(q, b, xs, y, b.Span * sc, dir, lift, hand, elev, (climb * -0.0008 + w2 * 0.05) * dir);
+        }
+    }
+
+    // x ileri (uçuş yönü), yan açıklık z; göz hafif alttan bakar
+    void Bird(AuraCanvas q, Kind b, double x, double y, double s, int dir, double lift, double hand, double elev, double tilt)
+    {
+        double ct = Math.Cos(tilt), st = Math.Sin(tilt);
+        bool tiny = s < 4;
+        Wing(q, b, x, y, s, dir, lift, hand, -elev, ct, st, 0.82, tiny);
+        // gövde: gaganın ucundan kuyruğa iğ biçimi, alt yanı açık
+        double bl = 0.36 * s, bh = b.Body * s * 0.66;
+        if (b.Legs > 0) q.Seg(X(x, -bl * 0.7, 0, dir, ct, st), Y(y, -bl * 0.7, 0, ct, st), X(x, -bl - b.Legs * s, 0.02 * s, dir, ct, st), Y(y, -bl - b.Legs * s, 0.02 * s, ct, st), 0.028 * s, b.CLeg, 1, 0.95);
+        Set(0, x, y, bl, -bh * 0.25, dir, ct, st); Set(1, x, y, bl * 0.45, -bh, dir, ct, st); Set(2, x, y, -bl * 0.45, -bh * 0.75, dir, ct, st);
+        Set(3, x, y, -bl - b.Tail * s, -bh * (b.Fork > 0 ? 0.7 : 0.35), dir, ct, st);
+        if (b.Fork > 0) Set(4, x, y, -bl - (b.Tail - b.Fork) * s, 0, dir, ct, st); else Set(4, x, y, -bl - b.Tail * s, bh * 0.1, dir, ct, st);
+        Set(5, x, y, -bl - b.Tail * s * (b.Fork > 0 ? 0.92 : 0.96), bh * (b.Fork > 0 ? 0.75 : 0.45), dir, ct, st); Set(6, x, y, -bl * 0.4, bh * 0.85, dir, ct, st); Set(7, x, y, bl * 0.5, bh * 0.95, dir, ct, st); Set(8, x, y, bl, bh * 0.45, dir, ct, st);
+        q.Poly(poly, 9, b.CBody, 1);
+        if (!tiny) q.Seg(X(x, bl * 0.55, bh * 0.45, dir, ct, st), Y(y, bl * 0.55, bh * 0.45, ct, st), X(x, -bl * 0.55, bh * 0.4, dir, ct, st), Y(y, -bl * 0.55, bh * 0.4, ct, st), bh * 0.75, b.CBelly, 0.85, 0.6);
+        // boyun ve baş
+        double nx = bl * 0.85 + b.Neck * s, ny = -bh * 0.2 - b.Neck * s * 0.05;
+        q.Seg(X(x, bl * 0.7, 0, dir, ct, st), Y(y, bl * 0.7, 0, ct, st), X(x, nx, ny, dir, ct, st), Y(y, nx, ny, ct, st), Math.Max(b.Head * 0.85, bh / s * 0.8) * s, b.CNeck, 1, 1);
+        if (!tiny)
+        {
+            q.Seg(X(x, nx, ny, dir, ct, st), Y(y, nx, ny, ct, st), X(x, nx + b.Beak * s, ny + b.Beak * s * 0.16, dir, ct, st), Y(y, nx + b.Beak * s, ny + b.Beak * s * 0.16, ct, st), 0.035 * s, b.CBill, 1, 1);
+            q.Disc(X(x, nx, ny, dir, ct, st), Y(y, nx, ny, ct, st), b.Head * s * 0.62, b.CNeck, 1);
+        }
+        Wing(q, b, x, y, s, dir, lift, hand, elev, ct, st, 1, tiny);
+    }
+
+    static double X(double x, double a, double b, int dir, double ct, double st) { return x + dir * (a * ct - b * st); }
+    static double Y(double y, double a, double b, double ct, double st) { return y + a * st + b * ct; }
+    void Set(int i, double x, double y, double a, double b, int dir, double ct, double st) { poly[i * 2] = X(x, a, b, dir, ct, st); poly[i * 2 + 1] = Y(y, a, b, ct, st); }
+
+    // side: yakın kanatta +, uzak kanatta - bakış sinüsü; light: uzak kanat biraz gölgede
+    void Wing(AuraCanvas q, Kind b, double x, double y, double s, int dir, double lift, double hand, double side, double ct, double st, double light, bool tiny)
+    {
+        double arm = 0.46 * s, rest = 0.54 * s, ch = b.Chord * 1.3 * s, root = 0.12 * s, yaw = side > 0 ? -0.30 : 0.30;   // yaw: kuş tam yandan değil, biraz önden görülür; kanatlar birbirinin üstüne binmez
+        double ey = -Math.Sin(lift) * arm + Math.Cos(lift) * arm * side, ex = root + 0.05 * s + yaw * arm * Math.Cos(lift);
+        double ty = ey - Math.Sin(hand) * rest + Math.Cos(hand) * rest * side, tx = ex - (0.16 + (0.55 - b.Tip) * 0.25) * s + yaw * rest * Math.Cos(hand);
+        int cin = light < 1 ? AuraMath.Mix(b.CIn, 0x1c2230, 1 - light) : b.CIn, cout = light < 1 ? AuraMath.Mix(b.COut, 0x1c2230, (1 - light) * 0.6) : b.COut;
+        // el (uçma tüyleri)
+        Set(0, x, y, ex, ey, dir, ct, st); Set(1, x, y, ex - 0.03 * s, ey + (ty - ey) * 0.45, dir, ct, st); Set(2, x, y, tx + ch * b.Tip * 0.35, ty, dir, ct, st);
+        Set(3, x, y, tx - ch * b.Tip * 0.45, ty - (ty - ey) * 0.06, dir, ct, st); Set(4, x, y, ex - ch * 0.88, ey + (ty - ey) * 0.42, dir, ct, st); Set(5, x, y, ex - ch, ey, dir, ct, st);
+        q.Poly(poly, 6, cout, 1);
+        // kol: örtü tüyleri açık, arka kenarda uçma tüyü şeridi
+        double mid = tiny ? 1 : 0.62;
+        Set(0, x, y, root, 0, dir, ct, st); Set(1, x, y, ex, ey, dir, ct, st);
+        if (!tiny)
+        {
+            Set(2, x, y, ex - ch, ey, dir, ct, st); Set(3, x, y, root - ch * 1.08, 0, dir, ct, st);
+            q.Poly(poly, 4, cout, 1);
+        }
+        Set(2, x, y, ex - ch * mid, ey + (ty - ey) * (tiny ? 0 : 0.10), dir, ct, st); Set(3, x, y, root - ch * 1.05 * mid, 0, dir, ct, st);
+        q.Poly(poly, 4, cin, 1);
+    }
+}
+
+// ---------- Sabun köpükleri ----------
+// Zar gerçek bir sabun filmi gibi renklenir: kalınlık yukarıdan aşağı artar (sıvı süzülür), girişim renkleri kenarda belirginleşir; ortası neredeyse saydamdır.
+// Aşağıda belirip esintiyle yükselir, şeklini hafifçe bozarak salınır, sonunda patlayıp birkaç damlaya dağılır
+sealed class BubblesFx : AuraEffect
+{
+    const double D = 30;
+    const int S = 143;
+    static readonly int[] Film = MakeFilm();
+    // İnce film girişimi: üç dalga boyu için sin²(2πnd/λ); d 0..900 nm, açık zeminde de görünsün diye renk doygun tutulur
+    static int[] MakeFilm()
+    {
+        var f = new int[256];
+        for (int i = 0; i < 256; i++)
+        {
+            double d = 90 + i / 255.0 * 760, r = Math.Pow(Math.Sin(AuraMath.Tau * 1.33 * d / 640), 2), g = Math.Pow(Math.Sin(AuraMath.Tau * 1.33 * d / 535), 2), b = Math.Pow(Math.Sin(AuraMath.Tau * 1.33 * d / 450), 2);
+            f[i] = ((int)(70 + 185 * r) << 16) | ((int)(70 + 185 * g) << 8) | (int)(80 + 175 * b);
+        }
+        return f;
+    }
+
+    public override void Draw(AuraCanvas q, double t, int level, int frame)
+    {
+        double real = t;
+        t = Begin(t) % D;
+        int n = Math.Max(3, Count(q, 13, level)), nb = Bound(0, n);
+        for (int i = 0; i < nb; i++)
+        {
+            int m, k; double u;
+            Trip(t, D, i, S, 2, 3, out m, out k, out u);
+            if (!Alive(0, i, n, Fall(D, m, k))) continue;
+            int id = i * 8 + k;
+            double r = 3.2 + 10.5 * Math.Pow(AuraMath.Rand(S, id, 1), 2.2), life = 0.72 + 0.26 * AuraMath.Rand(S, id, 2), secs = u * D / m / Slow;
+            // büyük köpük ağırdır, yavaş yükselir; esinti hepsini aynı yöne taşır
+            double rise = (q.Floor * (0.55 + 0.5 * AuraMath.Rand(S, id, 3))) * Math.Pow(Math.Min(u, life), 0.92) * (1.12 - r / 60);
+            double breeze = 14 * Math.Sin(AuraMath.Tau * real / 37 + 1) + 6 * Math.Sin(AuraMath.Tau * real / 13);
+            double x = AuraMath.Rand(S, id, 4) * (q.W + 40) - 20 + (AuraMath.Rand(S, id, 5) - 0.4) * 70 * u + breeze * u + (2 + r * 0.35) * Math.Sin(secs * (0.7 + 0.5 * AuraMath.Rand(S, id, 6)) + i);
+            double y = q.Floor - r - 4 - q.Floor * 0.42 * AuraMath.Rand(S, id, 7) - rise;
+            if (y < -r) continue;
+            double born = AuraMath.Smooth(0, 0.05, u), popAge = (u - life) * D / m / Slow;
+            if (popAge <= 0) Bubble(q, x, y, r * (0.35 + 0.65 * born), born, secs, i);
+            else if (popAge < 0.5) Pop(q, x, y, r, popAge, id);
+        }
+    }
+
+    static void Pop(AuraCanvas q, double x, double y, double r, double age, int id)
+    {
+        if (age < 0.07) q.Ring(x, y, r * (1 + age * 2.5), r * (1 + age * 2.5), 0.4, 0xffffff, 0.55 * (1 - age / 0.07));
+        int n = 6 + (int)(r * 0.7);
+        for (int j = 0; j < n; j++)
+        {
+            double a = AuraMath.Tau * (j + AuraMath.Rand(S, id, 20 + j)) / n, v = 16 + 30 * AuraMath.Rand(S, id, 50 + j), go = v * (1 - Math.Exp(-6 * age)) / 6;
+            double py = y + Math.Sin(a) * (r + go) + 60 * age * age;
+            if (py < q.Floor) q.SoftDisc(x + Math.Cos(a) * (r + go), py, 0.55, 0.55, 0xeaf6ff, 0.8 * (1 - age / 0.5));
+        }
+    }
+
+    static void Bubble(AuraCanvas q, double lx, double ly, double lr, double alpha, double t, int seed)
+    {
+        double wob = 0.045 * Math.Sin(t * 5.1 + seed) * Math.Exp(-t * 0.35) + 0.014 * Math.Sin(t * 2.3 + seed * 2);   // ilk anda titrer, sonra yatışır
+        double x = lx * q.K, y = ly * q.K, rx = lr * q.K * (1 + wob), ry = lr * q.K * (1 - wob);
+        int x0 = Math.Max(0, (int)(x - rx - 1)), x1 = Math.Min(q.PW - 1, (int)(x + rx + 1)), y0 = Math.Max(0, (int)(y - ry - 1)), y1 = Math.Min(q.PH - 1, (int)(y + ry + 1));
+        double edge = 1.0 / Math.Max(2, Math.Min(rx, ry)), ph = seed * 1.7;
+        for (int py = y0; py <= y1; py++)
+        {
+            double v = (py + 0.5 - y) / ry;
+            for (int px = x0; px <= x1; px++)
+            {
+                double u = (px + 0.5 - x) / rx, d2 = u * u + v * v;
+                if (d2 >= 1 + edge * 2) continue;
+                double d = Math.Sqrt(d2), cov = AuraMath.Clamp((1 - d) / edge + 0.5);
+                if (cov <= 0) continue;
+                double cz = Math.Sqrt(Math.Max(0, 1 - d2)), fres = Math.Pow(1 - cz, 2.6);          // kenara doğru yansıma artar
+                double swirl = 0.10 * Math.Sin(u * 3.1 + v * 2.2 + t * 0.6 + ph) + 0.07 * Math.Sin(u * 5.3 - v * 4.1 - t * 0.45 + ph * 2);
+                double thick = 0.40 + 0.24 * v + swirl - 0.16 * (1 - cz);
+                int c = Film[(int)(AuraMath.Clamp(thick) * 255)];
+                double a = 0.035 + 0.78 * fres;
+                // pencere yansıması: sol üstte eğri parlak dörtgen, sağ altta içten gelen soluk eşi
+                double hu = u + 0.46, hv = v + 0.50, h = 1 - (hu * hu * 14 + hv * hv * 26 + hu * hv * -22);
+                double hu2 = u - 0.48, hv2 = v - 0.52, h2 = 1 - (hu2 * hu2 * 26 + hv2 * hv2 * 40 + hu2 * hv2 * -38);
+                double shine = Math.Max(AuraMath.Smooth(0, 0.35, h) * 0.85, AuraMath.Smooth(0, 0.8, h2) * 0.34);
+                if (shine > 0.01) { c = AuraMath.Mix(c, 0xffffff, shine); a = Math.Max(a, shine); }
+                q.BlendI(px, py, c, (int)(255 * a * cov * alpha));
+            }
+        }
+    }
+}
+
+// ---------- Kelebekler ----------
+// Kanatlar gövde ekseni çevresinde açılıp kapanır: kanadın yana uzanan payı açının kosinüsüyle kısalır, kapanınca alt yüzü görünür. Uçuş düz değildir; birkaç çırpış, kısa süzülüş, ani yön değişimi
+sealed class ButterfliesFx : AuraEffect
+{
+    const double D = 48;
+    const int S = 171;
+    // kanat üstü, dip, kenar, benek, alt yüz
+    static readonly int[][] Coats = {
+        AuraMath.Pal("#ee8a22", "#b9560f", "#1f1512", "#fff4e0", "#dca564"),   // kral kelebeği
+        AuraMath.Pal("#3f8fe8", "#2a5fc4", "#10182c", "#d8efff", "#8f8272"),   // mavi morfo
+        AuraMath.Pal("#f4e27a", "#e3c23f", "#b08a2c", "#f09a3c", "#e8e2a0"),   // limon kelebeği
+        AuraMath.Pal("#f5f2ea", "#d9d8d2", "#4a4a50", "#3a3a40", "#e4e6c8"),   // lahana kelebeği
+        AuraMath.Pal("#d8452e", "#7d2a1c", "#1d1518", "#f7efe6", "#6b5448") };  // atalanta
+    // sağ kanadın çizgisi: (yana, ileri), gövdeden ölçülür; kanat boyu 1
+    static readonly double[] Fore = { 0.02, 0.10, 0.34, 0.44, 0.74, 0.72, 0.98, 0.78, 1.00, 0.62, 0.86, 0.36, 0.78, 0.10, 0.44, -0.04, 0.03, -0.06 };
+    static readonly double[] Hind = { 0.03, 0.02, 0.42, 0.02, 0.72, -0.10, 0.76, -0.34, 0.62, -0.58, 0.42, -0.68, 0.24, -0.62, 0.08, -0.30 };
+    readonly double[] poly = new double[20];
+    double[] shown = new double[0];
+    double prev = double.NaN;
+
+    static void Place(AuraCanvas q, int i, double t, out double x, out double y)
+    {
+        double p = t / D, rx = 0.9 + AuraMath.Rand(S, i, 3) * 0.7, ry = 1.0 + AuraMath.Rand(S, i, 4) * 0.8;
+        x = q.W * (0.5 + 0.62 * AuraMath.LoopNoise(p + AuraMath.Rand(S, i, 1), rx, S + i * 3)) + 13 * AuraMath.LoopNoise(p + 0.3, 6.5, S + 700 + i);
+        y = q.Floor * (0.48 + 0.42 * AuraMath.LoopNoise(p + AuraMath.Rand(S, i, 2), ry, S + 300 + i * 3)) + 9 * AuraMath.LoopNoise(p + 0.7, 8.5, S + 900 + i);
+    }
+
+    public override void Draw(AuraCanvas q, double t, int level, int frame)
+    {
+        double dt = double.IsNaN(prev) ? 10 : Math.Max(0, Math.Min(0.2, t - prev));
+        prev = t;
+        t = t % D;
+        int n = Count(q, 5.5, level), all = Math.Max(n, shown.Length);
+        if (shown.Length < all) Array.Resize(ref shown, all);
+        for (int i = 0; i < all; i++)
+        {
+            // seviye değişince bir anda belirip kaybolmaz
+            shown[i] = i < n ? Math.Min(1, shown[i] + dt * 0.8) : Math.Max(0, shown[i] - dt * 0.8);
+            if (shown[i] <= 0) continue;
+            double x, y, x1, y1;
+            Place(q, i, t, out x, out y); Place(q, i, t + 0.35, out x1, out y1);
+            double vx = x1 - x, vy = y1 - y, head = Math.Atan2(vx, -vy);     // 0: yukarı
+            // yana ve yukarı uçarken gövde uçuş yönüne tam dönmez, biraz dik durur
+            head = Math.Atan2(Math.Sin(head), Math.Cos(head) + 0.55);
+            double cyc = AuraMath.Wrap(t / (D / Math.Round(D / (1.6 + 1.2 * AuraMath.Rand(S, i, 5)))) + AuraMath.Rand(S, i, 6), 1);
+            double flap = 1 - AuraMath.Smooth(0.68, 0.76, cyc) * (1 - AuraMath.Smooth(0.94, 1.0, cyc));
+            double beat = Math.Sin(AuraMath.Tau * t * Math.Round(D * (5.2 + 1.6 * AuraMath.Rand(S, i, 7))) / D);
+            double open = 0.30 + 0.92 * beat * flap;            // radyan: + yukarı, - aşağı
+            double s = 7.2 + 4.2 * AuraMath.Rand(S, i, 8);
+            y -= beat * flap * -1.6;
+            y = Math.Max(s, Math.Min(q.Floor - s * 1.3, y));
+            Fly(q, Coats[(int)(AuraMath.Rand(S, i, 9) * Coats.Length)], x, y, s, head, open, shown[i]);
+        }
+    }
+
+    void Shape(double[] w, double x, double y, double s, double ch, double sh, int side, double open, double grow)
+    {
+        // kanat noktası üç boyutta: yana cos, yukarı (bakışa ve ekranın üstüne doğru) sin
+        double co = Math.Cos(open), si = Math.Sin(open) * 0.42;
+        double cx = side * 0.45, cy = w == Fore ? 0.30 : -0.28;
+        for (int j = 0; j < w.Length / 2; j++)
+        {
+            double a = side * w[j * 2], f = w[j * 2 + 1], z = w[j * 2] * si;
+            a = cx + (a - cx) * grow; f = cy + (f - cy) * grow;
+            double px = a * co * s, py = -f * s * 0.92;
+            poly[j * 2] = x + px * ch - py * sh; poly[j * 2 + 1] = y + px * sh + py * ch - z * s;
+        }
+    }
+
+    void Fly(AuraCanvas q, int[] c, double x, double y, double s, double head, double open, double alpha)
+    {
+        double ch = Math.Cos(head), sh = Math.Sin(head);
+        // yukarı kapanan kanadın alt yüzü görünür; ışık açıyla değişir
+        double under = AuraMath.Smooth(0.75, 1.15, open), lit = 0.10 * Math.Sin(open * 1.4);
+        for (int side = -1; side <= 1; side += 2)
+            for (int part = 0; part < 2; part++)
+            {
+                double[] w = part == 0 ? Hind : Fore;
+                int n = w.Length / 2, top = AuraMath.Mix(part == 0 ? AuraMath.Mix(c[0], c[1], 0.25) : c[0], c[4], under * 0.8);
+                top = lit > 0 ? AuraMath.Mix(top, 0xffffff, lit) : AuraMath.Mix(top, 0x000000, -lit * 1.6);
+                Shape(w, x, y, s, ch, sh, side, open, 1); q.Poly(poly, n, c[2], alpha);
+                Shape(w, x, y, s, ch, sh, side, open, 0.80); q.Poly(poly, n, top, alpha);
+                Shape(w, x, y, s, ch, sh, side, open, 1);
+                // damarlar dipten kenara; kenarda ak benekler
+                double rx = x, ry = y - (part == 0 ? 0 : 0);
+                for (int j = 2; j < n - 1; j++)
+                {
+                    double ex = poly[j * 2], ey = poly[j * 2 + 1];
+                    q.Seg(rx + (ex - rx) * 0.18, ry + (ey - ry) * 0.18, ex, ey, 0.10, c[2], 0.55 * alpha * (1 - under * 0.5), 0.8 * alpha);
+                    double mx = (ex + poly[j * 2 + 2]) / 2, my = (ey + poly[j * 2 + 3]) / 2;
+                    if (j < n - 2) q.SoftDisc(rx + (mx - rx) * 0.90, ry + (my - ry) * 0.90, s * 0.055, s * 0.055, c[3], alpha);
+                }
+                // dipteki koyu gölge
+                q.SoftDisc(x + side * 0.12 * s * Math.Cos(open) * ch, y + side * 0.12 * s * Math.Cos(open) * sh, s * 0.26, s * 0.26, c[1], 0.45 * alpha);
+            }
+        // gövde: karın, göğüs, baş ve duyargalar
+        double fx = sh, fy = -ch;
+        q.Seg(x + fx * s * 0.10, y + fy * s * 0.10, x - fx * s * 0.46, y - fy * s * 0.46, s * 0.075, 0x2a211d, alpha, alpha);
+        q.Seg(x + fx * s * 0.22, y + fy * s * 0.22, x - fx * s * 0.08, y - fy * s * 0.08, s * 0.13, 0x3a2e28, alpha, alpha);
+        q.Disc(x + fx * s * 0.28, y + fy * s * 0.28, s * 0.065, 0x231b18, alpha);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            double ax = x + fx * s * 0.62 + side * ch * s * 0.20, ay = y + fy * s * 0.62 + side * sh * s * 0.20;
+            q.Seg(x + fx * s * 0.30, y + fy * s * 0.30, ax, ay, 0.12, 0x2a211d, 0.9 * alpha, 0.9 * alpha);
+            q.Disc(ax, ay, s * 0.028, 0x2a211d, alpha);
         }
     }
 }
