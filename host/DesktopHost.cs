@@ -263,7 +263,7 @@ class HostContext : ApplicationContext
                 delegate { return whatsNew != null; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); });
         }
         catch (Exception ex) { Log.Write("Canlı başlatılamadı: " + ex); }
-        try { aura = new AuraHost(delegate { return hotkey.Locked || hotkey.DisplayOff || panic; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); },
+        try { aura = new AuraHost(Path.Combine(pageDir, @"aura\sounds"), delegate { return hotkey.Locked || hotkey.DisplayOff || panic; }, delegate(string json) { if (settingsWin != null) settingsWin.Post(json); },
             pet == null ? (AuraWindow.CatProbe)null : pet.CatFeet, pet == null ? (Action)null : pet.RaiseTopmost); }
         catch (Exception ex) { Log.Write("Aura başlatılamadı: " + ex); }
         if (pet != null) pet.Link(WallNight, delegate { return aura != null && AuraSettings.On && Array.IndexOf(Falling, AuraSettings.Effect) >= 0; });
@@ -673,7 +673,7 @@ class HostContext : ApplicationContext
 
     void PollAudio()
     {
-        bool listen = Settings.Duck && !Settings.Mute && Settings.Vol > 0;
+        bool listen = Settings.Duck && (!Settings.Mute && Settings.Vol > 0 || AuraSettings.On && AuraSettings.Sound);
         if (audioResultReady)
         {
             audioResultReady = false;

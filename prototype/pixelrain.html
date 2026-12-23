@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Pixel Rainy Window</title>
+<!--
+  Piksel Yağmurlu Pencere: gece şehrine bakan pencere (video yok, hepsi kod).
+  - Camdaki damlalar birikir, birleşir, ağırlaşınca iz bırakarak süzülür; her damla arkasındaki şehri ters gösterir
+  - Sokakta arabalar geçer, ıslak asfalt ışıkları yansıtır; daireler yanıp söner, arada şimşek çakar
+  Tuval, ışık ve ana program iletileri: pixel.js. Ses: ambient.js
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0f1c; }
+  #art { position: fixed; left: 0; top: 0; display: block; image-rendering: pixelated; }
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px; background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(0,0,0,.4); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+</style>
+<script src="transition.js"></script>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
+<script src="pixel.js"></script>
+<script>
+'use strict';
+const P = { fps: 30 };
+const { clamp, mix, smooth, hash, noise, fbm, BAYER, rgb, pack, ramp, blend, add, Scene } = PIX;
+
+PIX.run(P, (W, H) => {
+  const s = new Scene(W, H), cx = Math.round(W * .52), SY = H - 47, X0 = 12, X1 = W - 12, Y0 = 9;   // SY: pervazın üstü; cam X0..X1, Y0..SY
+  const bays = Math.max(2, Math.round(W / 165)), mull = Array.from({ length: bays - 1 }, (_, i) => Math.round(X0 + (X1 - X0) * (i + 1) / bays)), TR = Y0 + 46;   // dikmeler ve üst kayıt
+  const at = (x, y) => y * W + x, lerpC = (a, b, t) => [0, 1, 2].map(k => mix(a[k], b[k], t));
+
+  /* ================= Dışarısı: caddenin tek kaçışlı perspektifi ================= */
+  const HZ = Math.round(SY * .47), F = 132, A = 15, CAM = 23;                    // ufuk, odak, cadde yarı genişliği (m), göz yüksekliği (m)
+  const lots = [];
+  for (const d of [-1, 1]) lots.push({ d, z0: .5, z1: 7, h: 46, i: 7, seed: 5000 + d, lit: .3, fw: 2.4, fh: 3.5, tone: .5 });   // çok geniş ekranda kenarlar boş kalmasın
+  for (const d of [-1, 1]) for (let z = 7, i = 0; z < 420; i++) { const w = 11 + hash(i, d, 1) * 12, k = hash(i, d, 2); lots.push({ d, z0: z, z1: z + w, h: 27 + k * k * 52 + (i % 4 === 2 ? 12 : 0), i, seed: i * 31 + (d > 0 ? 977 : 0), lit: .24 + .3 * hash(i, d, 3), fw: 1.9 + hash(i, d, 4) * 1.5, fh: 3.2 + hash(i, d, 5) * .8, tone: hash(i, d, 6) }); z += w + (i % 5 === 3 ? 9 : 0); }
+  const SKY = [rgb('#0d1226'), rgb('#1a1c36'), rgb('#3a2c48'), rgb('#6b4450')], HAZE = rgb('#4d3a4e'), WARM = [rgb('#ffd98a'), rgb('#ffb85c'), rgb('#ffe9bd'), rgb('#ff9d4a'), rgb('#cfe4ff'), rgb('#8fc3ff')];
+  const FACE = [rgb('#1c1a2b'), rgb('#231c26'), rgb('#161d30'), rgb('#2a2028'), rgb('#1a2433')], NEON = [rgb('#ff4f7b'), rgb('#36e0d8'), rgb('#ffb02e'), rgb('#7d6bff'), rgb('#58f08a'), rgb('#ff6a3c')];
+  const fogOf = z => 1 - Math.exp(-z / 150);
+  // Yapı yüzeyi: [renk, parlaklık sınıfı (pencere kimliği)]; u yüzey boyunca, Y yerden yükseklik
+  const wins = [], winKey = new Map();
+  const face = (L, u, Y, z, front) => {
+    const f = fogOf(z), base = lerpC(FACE[L.i % 5], [40, 34, 48], L.tone * .4);
+    if (Y > L.h - 1.1) return [lerpC(lerpC(base, [70, 62, 80], .35), HAZE, f), 0];
+    if (Y < 4.6) {                                                               // dükkânlar: camekân, tente, tabela
+      const n = Math.floor(u / 6.5), fu = u / 6.5 - n, q = hash(n, L.seed, 7), c = q < .55 ? WARM[Math.floor(q * 9) % 4] : NEON[Math.floor(q * 40) % 6];
+      if (Y > 3.7) return [lerpC(lerpC(c, base, q < .3 ? .75 : .35), HAZE, f * .6), 0]; if (fu < .06 || fu > .94 || Y < .5) return [lerpC(base, HAZE, f), 0];
+      if (q > .8) return [lerpC([22, 20, 28], HAZE, f), 0]; const item = noise(u * 2.2, Y * 1.6, L.i) > .56 ? .55 : 1; return [lerpC(lerpC(c, [255, 214, 150], .5).map(v => v * (.62 + .3 * (Y / 3.7)) * item), HAZE, f * .5), 0];
+    }
+    const fy = (Y - 4.6) / L.fh, r = Math.floor(fy), cu = u / L.fw, c = Math.floor(cu), a = cu - c, b = fy - r, wide = L.i % 3 === 1;
+    const inW = wide ? b > .3 && b < .82 && a > .04 && a < .96 : a > .24 && a < .76 && b > .22 && b < .8;
+    if (!inW) { const sill = !wide && b > .14 && b < .22 && a > .18 && a < .82; return [lerpC(lerpC(base, [96, 82, 96], sill ? .3 : 0).map(v => v * (.86 + .2 * noise(u * 1.3, Y * .7, L.i))), HAZE, f), 0]; }
+    const key = L.seed * 40009 + (front ? 20000 : 0) + r * 311 + c; let id = winKey.get(key);
+    if (!id) { const q = hash(r, c + (front ? 500 : 0), L.seed); wins.push({ on: q < L.lit, c: WARM[Math.floor(hash(c, r, L.seed + 1) * 6.99) % 6], tv: hash(r, c, L.seed + 2) < .05, seed: q }); id = wins.length; winKey.set(key, id); }
+    const bar = !wide && Math.abs(a - .5) < .035 || !wide && Math.abs(b - .52) < .03, cur = b > .5 && Math.abs(a - .5) > .17 && hash(r, c, L.seed + 5) < .5 || hash(r, c, L.seed + 6) < .25 && b > .45;
+    return [lerpC([14, 18, 32], HAZE, f * .8), id, (bar ? .3 : cur ? .62 : 1) * (.8 + .3 * b), f];
+  };
+  const hit = (dx, y) => {                                                       // yapı kesişimi: en yakın parsel; y ufka göre yukarı +
+    const d = dx < 0 ? -1 : 1, ax = Math.abs(dx) + .001, zw = F * A / ax;
+    for (const L of lots) { if (L.d !== d) continue; const X = ax * L.z0 / F; if (X >= A && X < A + 26 && L.z0 > 8) { const Y = y * L.z0 / F + CAM; if (Y >= 0 && Y < L.h) return [L, X, Y, L.z0, true]; } if (zw >= L.z0 && zw < L.z1) { const Y = y * zw / F + CAM; if (Y >= 0 && Y < L.h) return [L, zw, Y, zw, false]; } }
+    return null;
+  };
+  const skyAt = (x, y) => { const v = clamp(y / HZ), cl = fbm(x / 46 + 3, y / 15, 8, 4), c = v < .5 ? lerpC(SKY[0], SKY[1], v * 2) : v < .85 ? lerpC(SKY[1], SKY[2], (v - .5) / .35) : lerpC(SKY[2], SKY[3], (v - .85) / .15); return c.map(q => q * (.72 + .62 * cl)); };
+  const far = x => { const c = Math.floor((x - cx) / 7), q = hash(c, 3, 9); return Math.abs(x - cx) < 60 ? 12 + 34 * q * q + (Math.abs(c) < 2 ? 22 : 0) : 0; };
+  const base = new Float32Array(W * SY * 3), wid = new Uint32Array(W * SY), wk = new Float32Array(W * SY), wfog = new Float32Array(W * SY), street = new Uint8Array(W * SY), skyM = new Uint8Array(W * SY);
+  const put = (i, c, id, k, f) => { base[i * 3] = c[0]; base[i * 3 + 1] = c[1]; base[i * 3 + 2] = c[2]; wid[i] = id || 0; wk[i] = k || 0; wfog[i] = f || 0; };
+  for (let y = 0; y < SY; y++) for (let x = 0; x < W; x++) {
+    const i = at(x, y), dx = x + .5 - cx, up = HZ - y - .5, h = hit(dx, up);
+    if (h) { const r = face(h[0], h[1], h[2], h[3], h[4]); put(i, r[0], r[1], r[2], r[3]); continue; }
+    if (up > 0) { const t = far(x); if (up < t && Math.abs(dx) < 62) { const lit = hash(x, y, 4) < .1 && (x & 1) && (y & 1); put(i, lit ? [240, 190, 130] : lerpC([52, 42, 62], SKY[2], .35)); } else { put(i, skyAt(x, y)); skyM[i] = 1; } continue; }
+    // ıslak asfalt: yapıların aynadaki görüntüsü, pürüzle dağılmış
+    const z = F * CAM / -up, X = dx * z / F, walk = Math.abs(X) > 9.8, puddle = smooth(.42, .62, fbm(X / 3.2, z / 9, 21));
+    let c = walk ? [44, 40, 52] : [22, 22, 34]; if (walk && (((z * .7) % 1) < .08 || Math.abs(Math.abs(X) - 9.95) < .15)) c = [30, 28, 38];
+    if (!walk) { if (Math.abs(X) < .18 && z % 6 < 3.4) c = [120, 108, 96]; else if (z > 56 && z < 60 && Math.floor((X + 20) / 1.1) & 1) c = [112, 106, 108]; }   // şerit, yaya geçidi
+    const f = fogOf(z); let refl = null; for (let k = 0, sum = [0, 0, 0], n = 0; k < 5; k++) { const j = (hash(x, y, k + 30) - .5) * 9, m = hit(dx + (hash(x, y, k + 40) - .5) * 1.4, -up + j - 2 * CAM * F / (F * A / (Math.abs(dx) + .001)) + 0); if (m) { const r = face(m[0], m[1], m[2], m[3], m[4]), w = r[1] ? wins[r[1] - 1] : null, q = w && w.on ? w.c.map(v => v * .9) : r[0]; sum = sum.map((v, a) => v + q[a]); n++; } if (k === 4) refl = n ? sum.map(v => v / n) : skyAt(x, HZ * .8); }
+    put(i, lerpC(lerpC(c, refl, walk ? .3 : .42 + .28 * puddle), HAZE, f * .75)); street[i] = walk ? 1 : 2;
+  }
+  // Dikey neon tabelalar: kaldırımın üstüne çıkar, yansıması yere düşer
+  const signs = []; { let n = 0; for (const L of lots) if (L.z0 > 13 && L.z0 < 150 && hash(L.i, L.d, 11) < .62 && n < 12) { n++; const z = L.z0 + 2, c = NEON[(L.i * 5 + (L.d > 0 ? 3 : 0)) % 6], w = 2.2, y0 = 7 + hash(L.i, 3) * 3, h = 9 + hash(L.i, L.d, 8) * 8, sx = cx + L.d * (F * (A - w) / z), ex = cx + L.d * (F * A / z); signs.push({ c, l: Math.round(Math.min(sx, ex)), r: Math.max(Math.round(Math.min(sx, ex)) + 2, Math.round(Math.max(sx, ex))), t: Math.round(HZ - (y0 + h - CAM) * F / z), b: Math.round(HZ - (y0 - CAM) * F / z), g: Math.round(HZ + CAM * F / z), z, seed: L.seed, flick: hash(L.i, 9) < .25 }); } }
+
+  /* ================= İçerisi: doğrama, pervaz, eşyalar ================= */
+  const M = {
+    wood: s.ramp(['#07080f', '#12131f', '#26222c', '#4a3630', '#7c5438', '#b98048', '#f0c07a', '#ffe9b4']), white: s.ramp(['#090c16', '#161c2c', '#2b3346', '#4d5262', '#86807c', '#c9b594', '#ffedc2']), glass: s.ramp(['#000000', '#000001']),
+    clay: s.ramp(['#0a070b', '#25141a', '#512720', '#8a4229', '#c46c3b', '#f5a862']), leaf: s.ramp(['#050b10', '#0d1f22', '#17382d', '#2c5a33', '#5c8b3e', '#a5bf58', '#eef0a0']), brass: s.ramp(['#0b0806', '#2c1d12', '#5f4019', '#a0722a', '#e0b04e', '#fff0b0']),
+    green: s.ramp(['#06100f', '#0d2a24', '#13493a', '#1f7a56', '#55b57c', '#c0f0b4']), cream: s.ramp(['#0c0d16', '#272634', '#57504f', '#97836c', '#d8bc8c', '#fff0c8']), red: s.ramp(['#0c070d', '#2d121b', '#601d24', '#a03a30', '#dd7148', '#ffc28a']), blue: s.ramp(['#080b16', '#15203a', '#243a5e', '#3f6188', '#7e9cae', '#e0dcb8']),
+    cat: s.ramp(['#05060b', '#0e1018', '#1c1e28', '#35343c', '#605650', '#a48c70', '#efd3a0']), catL: s.ramp(['#080a11', '#191c27', '#33343e', '#5a5556', '#8f7f70', '#cfb188'])
+  };
+  const grain = (a, b, k) => .6 + .32 * fbm(a / 30, b / 1.6, k, 3) + .05 * Math.sin((b + 5 * noise(a / 36, b / 9, k)) * 1.5);
+  s.fill(0, 0, W, H, () => [M.glass, 0, 0]);
+  const bar = (x0, y0, x1, y1, vert) => s.fill(x0, y0, x1, y1, (x, y) => { const e = vert ? Math.min(x - x0, x1 - 1 - x) : Math.min(y - y0, y1 - 1 - y); return [M.white, .82 + .1 * noise(x / 3, y / 3, 5) - (noise(x / 2, y / 5, 9) > .82 ? .12 : 0), Math.min(e, 2) * 1.3]; });
+  bar(0, 0, X0, SY, true); bar(X1, 0, W, SY, true); bar(0, 0, W, Y0, false); for (const m of mull) bar(m - 3, Y0, m + 3, SY, true); bar(X0, TR - 2, X1, TR + 2, false); bar(X0, SY - 5, X1, SY, false);
+  s.fill(0, SY, W, H, (x, y) => { const v = y - SY; if (v < 27) { const z = 40 / (v + 22); return [M.wood, grain((x - cx) * z, v * 1.6 * z + 20, 3) * (v < 2 ? .8 : 1), .3]; } if (v < 32) return [M.wood, 1.02 * grain(x, y, 4), 3 - (v - 27) * .9]; return [M.wood, .5 * grain(x, y, 6), 0]; });
+  const top = SY + 12;                                                           // eşyaların bastığı çizgi
+  // Bankacı lambası
+  const lx = Math.min(W - 48, cx + Math.round(W * .3)), ly = top - 50, shadeW = 23;
+  s.fill(lx - 14, top - 3, lx + 15, top + 5, (x, y) => { const d = Math.hypot((x + .5 - lx) / 13.5, (y - top - 1) / 3.6); return d > 1 ? null : [M.brass, .85, 3 * Math.sqrt(1 - d * d)]; }); s.fill(lx - 1, ly + 8, lx + 2, top, (x) => [M.brass, .9, 1.4 * Math.cos((x - lx) / 1.4)]);
+  s.fill(lx - shadeW, ly - 7, lx + shadeW + 1, ly + 9, (x, y) => { const dx = Math.abs(x + .5 - lx) / shadeW, v = (y - ly + 7) / 16, w = .78 + .22 * Math.sqrt(clamp(v * 1.2)); if (dx > w || v < .16 * dx * dx) return null; return y > ly + 7 ? [M.brass, .95, 1] : [M.green, 1, 5 * Math.sin(Math.PI * Math.min(1, v + .12)) - 2 * dx]; });
+  s.fill(lx + 11, ly + 9, lx + 12, ly + 21, (x, y) => (y & 1) ? [M.brass, 1, 0] : null); s.fill(lx + 10, ly + 21, lx + 13, ly + 24, () => [M.brass, 1, 1]);
+  // Kitaplar, gözlük
+  const bx = lx - 58; [[0, 36, 5, 'red'], [2, 31, 6, 'blue'], [-1, 28, 4, 'cream']].reduce((y, [dx, w, h, m]) => { s.fill(bx - w / 2 + dx, y - h, bx + w / 2 + dx, y, (x, Y) => { const e = x > bx + w / 2 + dx - 4 && Y > y - h && Y < y - 1; return [e ? M.cream : M[m], e ? .8 - .15 * (Y & 1) : .92 + (Math.abs(x - bx + w / 2 - 6) < 1 ? .2 : 0), e ? 0 : 1.6 * Math.sin(Math.PI * (Y - y + h + .5) / h)]; }); return y - h; }, top + 3);
+  // Kupa
+  const mug = { x: bx + 34, y: top + 5 }; s.fill(mug.x - 7, mug.y - 16, mug.x + 13, mug.y + 1, (x, y) => { const dx = x + .5 - mug.x, v = y - mug.y; const q = Math.hypot(dx - 7, (v + 7.5) * .95); if (Math.abs(dx) > 6.6) return q < 4.9 && q > 2.7 ? [M.cream, .86, 1.4] : null; const el = Math.sqrt(1 - (dx / 6.6) ** 2) * 1.8; if (v < -13.2 - el || v > -1 + el) return null; if (v < -13.2 + el) return Math.hypot(dx / 5.4, (v + 13.2) / 1.2) < 1 ? [M.clay, .5, 0] : [M.cream, 1.05, 1]; return [Math.abs(v + 8) < 1.2 ? M.blue : M.cream, .92, 5 * Math.cos(dx / 5)]; });
+  // Saksıda devetabanı (solda)
+  const gx = Math.max(38, cx - Math.round(W * .36)), gy = top + 6; const leafAt = (lx, ly, r, a, seed) => s.fill(lx - r - 1, ly - r - 1, lx + r + 2, ly + r + 2, (x, y) => { const X = (x + .5 - lx) * Math.cos(a) + (y + .5 - ly) * Math.sin(a), Y = -(x + .5 - lx) * Math.sin(a) + (y + .5 - ly) * Math.cos(a), d = Math.hypot(X / r, Y / (r * .72 * (1 - .35 * X / r))); if (d > 1 || X < -r * .75 && Math.abs(Y) < r * .14) return null; if (Math.abs(Y) > r * .2 && Math.sin(X / r * 9 + seed) > .74 && Math.abs(Y) > r * .32) return null; return [M.leaf, Math.abs(Y) < .55 ? 1.05 : .74 + .2 * hash(seed, 3) + .06 * Math.sin(X * 1.6), 2.2 * (1 - d) + (Y > 0 ? .6 : 0)]; });
+  const stems = [[-20, -46, 10, -2.4], [6, -60, 11, -1.4], [24, -44, 10, -.5], [-9, -36, 9, -2], [15, -31, 8, -.2], [-27, -26, 8, 2.9], [2, -45, 9, -1.8]];
+  for (const [dx, dy] of stems) for (let k = 0; k <= 30; k++) { const q = k / 30, X = Math.round(gx + dx * q * q), Y = Math.round(gy - 17 + (dy + 17) * q); s.fill(X, Y, X + 1, Y + 1, () => [M.leaf, .6, 1]); }
+  stems.forEach(([dx, dy, r, a], i) => leafAt(gx + dx, gy + dy, r, a, i)); s.fill(gx - 13, gy - 21, gx + 14, gy + 2, (x, y) => { const v = (y - gy + 21) / 22, w = v < .2 ? 12.5 : 11 - 3 * v; return Math.abs(x + .5 - gx) > w || v > .95 && Math.abs(x + .5 - gx) > w - 2 ? null : [M.clay, (v < .2 ? .95 : .82) * (v > .2 && v < .27 ? .6 : 1) + .06 * noise(x, y / 2, 3), 6 * Math.cos((x + .5 - gx) / 9)]; });
+  // Pervazda oturup yağmuru izleyen kedi (arkadan)
+  const kx = Math.round(cx - W * .13), ky = top + 6, bodyId = [];
+  const furry = (x, y, k) => [Math.sin(k) > .5 ? M.catL : M.cat, .82 + .18 * noise(x / 1.4, y / 1.6, 5)];
+  for (const d of [-1, 1]) s.poly([[kx + d * 8.5, ky - 47], [kx + d * 7.5, ky - 57], [kx + d * 1.5, ky - 49]], (x, y) => [M.cat, .9, 2]);
+  s.fill(kx - 14, ky - 40, kx + 15, ky + 2, (x, y) => { const v = (y - ky + 40) / 41, w = 5.8 + 8 * smooth(0, .85, v) - 2.2 * smooth(.92, 1, v) + .4 * hash(y, 3), dx = x + .5 - kx; if (Math.abs(dx) > w) return null; const f = furry(x, y, y * .85 + Math.abs(dx) * .25); return [Math.abs(dx) < 1 && v < .8 ? M.cat : f[0], f[1], 9 * Math.sqrt(1 - (dx / w) ** 2)]; });
+  s.fill(kx - 11, ky - 53, kx + 11, ky - 36, (x, y) => { const d = Math.hypot((x + .5 - kx) / 9.8, (y + .5 - ky + 45) / 7.8); if (d > 1) return null; const f = furry(x, y, Math.abs(x - kx) * 1.3 + 1.5); return [y < ky - 45 ? f[0] : M.cat, f[1], 7 * Math.sqrt(1 - d * d)]; });
+  // Perde kenarları
+  for (const d of [0, 1]) s.fill(d ? W - 21 : 0, 0, d ? W : 21, SY + 6, (x, y) => { const k = d ? W - 1 - x : x, w = 15 + 4 * Math.sin(y / 62 + 1) + 1.5 * Math.sin(y / 19); if (k > w) return null; const f = Math.sin(k * 1.15 + .4 * Math.sin(y / 33)); return [M.blue, .7 + .14 * f, 2.4 * f]; });
+
+  const glass = new Uint8Array(W * H); let gl = 0; for (let i = 0; i < W * SY; i++) if (s.mat[i] === M.glass) { glass[i] = 1; gl++; }
+  const lamp = s.light(lx, ly + 17, 15, 78, (x, y) => { if (y >= SY) return 1.25; const below = y > ly + 7, cone = Math.abs(x - lx) < shadeW + (y - ly - 7) * 1.4; return below ? (cone ? 1 : .5) : .3; }), shadeGlow = s.map((x, y, i) => s.mat[i] === M.green ? .3 + .42 * smooth(ly - 6, ly + 8, y) - .12 * Math.abs(x - lx) / shadeW : 0), cool = s.map((x, y, i) => { const [sx, sy] = s.slope(x, y); if (s.mat[i] === M.cat || s.mat[i] === M.catL) return .36 - .09 * sx - .05 * sy; return y >= SY ? .2 + .16 * smooth(SY + 26, SY, y) - .02 * sx : .17 + .05 * -sx * Math.sign(cx - x) + .02 * sy; });
+  const rim = s.map((x, y, i) => { if (y > SY + 14 || glass[i]) return 0; let n = 0; for (const [a, b] of [[-1, 0], [1, 0], [0, -1]]) { const j = at(clamp(x + a, 0, W - 1), Math.max(0, y + b)); if (glass[j]) n = 1; } return n * .5; });   // camdan vuran kenar ışığı
+  const room = new Uint32Array(W * H); let roomFlash = -1;
+
+  /* ================= Hareketliler ================= */
+  let rs = 11; const rnd = () => { rs = (Math.imul(rs, 1103515245) + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+  const cars = Array.from({ length: 15 }, (_, i) => ({ away: i % 2 === 0, lane: i % 4 < 2 ? 3 : 7, z: 24 + i * 19 + rnd() * 8, v: 8 + rnd() * 5, c: [[52, 52, 66], [90, 34, 38], [168, 160, 150], [40, 58, 88], [196, 146, 40]][Math.floor(rnd() * 5)] }));
+  const walkers = Array.from({ length: 12 }, (_, i) => ({ d: i & 1 ? 1 : -1, x: 10.8 + rnd() * 3, z: 32 + rnd() * 70, v: (rnd() < .5 ? -1 : 1) * (.9 + rnd() * .6), c: [...NEON, [230, 220, 200], [60, 90, 170]][i % 8] }));
+  const rain = Array.from({ length: Math.round(W * .42) }, () => ({ x: rnd() * W, y: rnd() * SY, z: .35 + rnd() * .65 }));
+  const bg = new Uint32Array(W * SY), col = new Float32Array(W * SY * 3), fogG = new Float32Array(W * SY).fill(1), LV = 22;
+  const q8 = (v, b) => { const k = v / 255 * LV + b; return k >= LV ? 255 : Math.round((k | 0) * 255 / LV); };
+  function outside(t, dt, flash) {
+    col.set(base);
+    for (let k = 0; k < 3; k++) { const w = wins[Math.floor(rnd() * wins.length)]; if (rnd() < dt * 2.4 && w) w.on = w.on ? rnd() < .35 : rnd() < .55 * .6; }   // ışıklar yanar söner
+    const tv = .55 + .45 * noise(t * 3.1, 2, 6);
+    for (let i = 0; i < W * SY; i++) { const id = wid[i]; if (id) { const w = wins[id - 1]; if (w.on) { const k = wk[i], f = wfog[i] * .62, a = w.tv ? tv : 1, c = w.tv ? WARM[5] : w.c; for (let j = 0; j < 3; j++) col[i * 3 + j] = c[j] * k * a * (1 - f) + HAZE[j] * f; } } }
+    const glow = (x, y, c, k) => { if (x < 0 || x >= W || y < 0 || y >= SY) return; const i = at(x | 0, y | 0) * 3; col[i] += c[0] * k; col[i + 1] += c[1] * k; col[i + 2] += c[2] * k; };
+    for (const g of signs) {
+      const on = g.flick && noise(t * 9, g.seed, 3) > .72 ? .25 : 1, f = Math.exp(-g.z / 190) * on, w = g.r - g.l;
+      for (let y = Math.max(0, g.t); y < Math.min(SY, g.b); y++) for (let x = Math.max(0, g.l); x < Math.min(W, g.r); x++) { const i = at(x, y) * 3, edge = x === g.l || x === g.r - 1 || y === g.t || y === g.b - 1, v = (y - g.t) / Math.max(4, w * 1.15), gly = v % 1, hz = (x - g.l) / w, ink = gly > .16 && gly < .84 && hash(Math.floor(v) * 7 + Math.floor(gly * 4), Math.floor(hz * 4), g.seed) > .42, k = edge ? .8 : ink ? 1 : .16; for (let j = 0; j < 3; j++) col[i + j] = mix(col[i + j] * .3, ink && !edge ? 60 + g.c[j] * .8 : g.c[j], k * f); }
+      for (let y = Math.max(0, g.t - 9); y < Math.min(SY, g.b + 9); y++) for (let x = Math.max(0, g.l - 11); x < Math.min(W, g.r + 11); x++) { const dx = Math.max(g.l - x, x - g.r + 1, 0), dy = Math.max(g.t - y, y - g.b + 1, 0), d = Math.hypot(dx, dy); if (d > 0 && d < 10) glow(x, y, g.c, .17 * f * (1 - d / 10) ** 2); }
+      for (let y = Math.max(HZ, g.g); y < Math.min(SY, g.g + (g.b - g.t) * 1.1 + 14); y++) { const sh = Math.round((noise(y / 2.2, t * 2.4, g.seed) - .5) * 5), a = .34 * f * (1 - (y - g.g) / ((g.b - g.t) * 1.1 + 14)); for (let x = g.l; x < g.r; x++) if (x + sh >= 0 && x + sh < W && street[at(x + sh, y)]) glow(x + sh, y, g.c, a * (.6 + .8 * hash(x, y, (t * 7) | 0))); }
+    }
+    for (const c of cars) { c.z += (c.away ? 1 : -1) * c.v * dt; if (c.z > 230) c.z = 22; if (c.z < 22) c.z = 230; }
+    for (const c of cars.slice().sort((a, b) => b.z - a.z)) {
+      const k = F / c.z, X = cx + (c.away ? 1 : -1) * c.lane * k, Yb = HZ + CAM * k, w = 1.9 * k, h = 1.5 * k, f = Math.exp(-c.z / 170), len = 4.4 * k * k * CAM / F * .9;   // yukarıdan bakış: tavan da görünür
+      const lc = c.away ? [255, 42, 36] : [255, 238, 200];
+      for (let y = Math.floor(Yb - h - len); y < Yb; y++) for (let x = Math.floor(X - w / 2); x < X + w / 2; x++) if (x >= 0 && x < W && y >= 0 && y < SY && glass[at(x, y)]) { const i = at(x, y) * 3, v = (y - Yb + h + len) / (h + len), roof = v < .62, gls = v > .16 && v < .27 || v > .5 && v < .66; for (let j = 0; j < 3; j++) col[i + j] = mix(HAZE[j], (gls ? [20, 26, 40] : c.c)[j] * (roof ? .85 : .5), f * .95); }
+      for (const d of [-1, 1]) { const x = Math.round(X + d * w * .36), y = Math.round(Yb - h * .42), r = Math.max(1, Math.round(k * .34)); for (let b = -r - 3; b <= r + 3; b++) for (let a = -r - 4; a <= r + 4; a++) { const q = Math.hypot(a, b) / (r + 3); if (q < 1) glow(x + a, y + b, lc, (Math.hypot(a, b) < r * .8 ? 1 : .22 * (1 - q)) * f); }
+        const L = c.away ? 11 * k * .5 + 5 : 22 * k * .5 + 7; for (let j = 0; j < L; j++) { const sh = Math.round((noise(j / 2 + x, t * 3, 8) - .5) * 3), y1 = Math.round(Yb + j); if (y1 < SY && x + sh >= 0 && x + sh < W && street[at(x + sh, y1)]) { glow(x + sh, y1, lc, .42 * f * (1 - j / L)); if (r > 1) glow(x + sh + d, y1, lc, .26 * f * (1 - j / L)); } } }
+    }
+    for (const p of walkers) { p.z += p.v * dt; if (p.z < 31 || p.z > 104) p.v = -p.v; const k = F / p.z, X = Math.round(cx + p.d * p.x * k), Y = Math.round(HZ + (CAM - 2) * k), r = Math.max(1, Math.round(k * .62)); for (let y = 0; y < Math.max(1, Math.round(1.5 * k)); y++) glow(X + ((t * 3 + p.x) % 1 < .5 ? 0 : (y > k ? 1 : 0)), Y + y, [1, 1, 1], -46); for (let b = -r; b <= 0; b++) for (let a = -r; a <= r; a++) if (a * a + b * b * 2 <= r * r + .6) { const x = X + a, y = Y + b; if (x >= 0 && x < W && y < SY) { const i = at(x, y) * 3; for (let j = 0; j < 3; j++) col[i + j] = p.c[j] * (.42 + .22 * -b / r + (a === 0 ? .1 : 0)); } } }
+    for (let y = 0, i = 0; y < SY; y++) for (let x = 0; x < W; x++, i++) { const b = BAYER[(y & 7) << 3 | x & 7] * .9, fl = flash * (skyM[i] ? 120 : 30); bg[i] = pack(q8(col[i * 3] + fl * .8, b), q8(col[i * 3 + 1] + fl * .9, b), q8(col[i * 3 + 2] + fl * 1.15, b)); }
+  }
+
+  /* ================= Camdaki damlalar ================= */
+  const drops = [], MAXD = Math.round(W * .95);
+  const spawn = (x, y, r) => { if (drops.length < MAXD) drops.push({ x, y, r, v: 0, hold: 0, tr: 0 }); };
+  for (let i = 0; i < MAXD * .8; i++) spawn(rnd() * W, rnd() * SY, .5 + rnd() ** 2 * 2.1);
+  function glassStep(dt) {
+    for (let k = 0; k < 7; k++) if (rnd() < dt * 9) spawn(X0 + rnd() * (X1 - X0), Y0 + rnd() * (SY - Y0), .5 + rnd() ** 3 * 1.3);
+    for (let i = 0; i < 160; i++) { const j = Math.floor(rnd() * W * SY); fogG[j] = Math.min(1, fogG[j] + .5); }
+    for (let i = drops.length; i--;) {
+      const p = drops[i]; p.r += dt * .06 * rnd() * 2 * (p.v ? 0 : 1);
+      if (p.r > 2.15 && !p.v && rnd() < dt * .55) p.v = 12;
+      if (!p.v) continue;
+      p.hold -= dt; if (p.hold < 0) { p.go = rnd() < .72 ? 14 + p.r * 17 * rnd() : 2; p.hold = .12 + rnd() * .5; p.side = (rnd() - .5) * 5; }
+      p.v += (p.go - p.v) * dt * 6; p.y += p.v * dt; p.x += p.side * dt * (p.v > 8 ? 1 : 0);
+      for (let a = -1; a <= 1; a++) { const x = Math.round(p.x + a * p.r * .5), y = Math.round(p.y); if (x >= 0 && x < W && y >= 0 && y < SY) fogG[at(x, y)] = 0; }
+      p.tr += p.v * dt; if (p.tr > 5 + rnd() * 9) { p.tr = 0; p.r *= .965; spawn(p.x + (rnd() - .5), p.y - p.r - 1, .5 + rnd() * .55); }
+      for (let j = drops.length; j--;) { const q = drops[j]; if (q !== p && Math.abs(q.x - p.x) < p.r + q.r * .7 && q.y > p.y - p.r * .6 && q.y - p.y < p.r + q.r) { p.r = Math.min(3.7, Math.cbrt(p.r ** 3 + q.r ** 3)); drops.splice(j, 1); if (j < i) i--; } }
+      if (p.y > SY - 5 || p.r < 1.2) { drops.splice(drops.indexOf(p), 1); if (i > drops.length) i = drops.length; }
+    }
+  }
+  const px = (x, y) => bg[at(clamp(Math.round(x), 0, W - 1), clamp(Math.round(y), 0, SY - 1))];
+  function drawGlass(out) {
+    for (let i = 0; i < W * SY; i++) if (glass[i]) { const y = i / W | 0, x = i - y * W, f = fogG[i] * (.13 + .15 * smooth(SY * .55, SY, y)); out[i] = f > BAYER[(y & 7) << 3 | x & 7] * .55 ? blend(bg[i], 0xff7d6a6c, .2) : bg[i]; }
+    for (const p of drops) {
+      const X = Math.round(p.x), Y = Math.round(p.y), r = p.r, long = p.v > 6 ? 1.35 : 1.08;
+      if (r < 1) { const i = at(X, Y); if (X >= 0 && X < W && Y > 0 && Y < SY && glass[i]) { out[i] = blend(px(X, Y - 12), 0xfff6e8dc, .22); if (r > .8 && glass[i - W]) out[i - W] = blend(out[i - W], 0xff140c0a, .45); } continue; }
+      const n = Math.ceil(r * long) + 1; for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
+        const w = b < 0 ? 1 + .32 * -b / n : 1, d = Math.hypot(a * w, b / long) / r; if (d > 1.02) continue; const x = X + a, y = Y + b; if (x < 0 || x >= W || y < 0 || y >= SY) continue; const i = at(x, y); if (!glass[i]) continue;
+        let c = px(X - a * 7, Y - b * 9 - 4); if (d > .72) c = blend(c, b < 0 ? 0xff120a08 : 0xffffeede, b < 0 ? .5 : .22); out[i] = c;   // mercek: ters görüntü, üstü koyu altı parlak
+      }
+      const hi = at(X - Math.round(r * .4), Y - Math.round(r * .45)); if (r > 1.4 && glass[hi]) out[hi] = 0xfffff6ea;
+    }
+  }
+
+  let flash = 0, next = 14 + rnd() * 18, again = 0, tick = 0;
+  outside(0, .1, 0);
+  return (t, dt, out) => {
+    next -= dt; if (next < 0) { flash = 1; again = rnd() < .6 ? .16 : 0; next = 22 + rnd() * 45; if (window.flowersThunder) window.flowersThunder(.7); }
+    if (again > 0 && (again -= dt) <= 0) flash = .8;
+    flash = Math.max(0, flash - dt * 3.2);
+    if (tick++ % 2 === 0) outside(t, dt * 2, flash);
+    const fl = Math.round(flash * 6) / 6; if (fl !== roomFlash) { roomFlash = fl; s.compose(room, [lamp, shadeGlow, cool, rim], [1.02, 1, 1 + 2.2 * fl, 1 + 1.6 * fl]); }
+    glassStep(dt); out.set(room); drawGlass(out);
+    // camın arkasında yağan yağmur
+    for (const p of rain) { p.y += dt * (170 + 190 * p.z); p.x -= dt * 26 * p.z; if (p.y > SY) { p.y -= SY; p.x = rnd() * (W + 40); } const L = 2 + Math.round(5 * p.z); for (let k = 0; k < L; k++) { const x = Math.round(p.x + k * .13), y = Math.round(p.y - k); if (x < 0 || x >= W || y < 0 || y >= SY) continue; const i = at(x, y); if (glass[i]) out[i] = blend(out[i], 0xffdccfc4, .1 + .13 * p.z); } }
+    // kedinin kuyruğu ve kulağı
+    const sw = Math.sin(t * .9) * (noise(t * .35, 4, 4) > .45 ? 1 : .25); for (let k = 0; k < 24; k++) { const q = k / 23, X = kx + 10 + 15 * q + 2 * Math.sin(q * 3), Y = ky + 1 + 3.2 * Math.sin(q * 2.4) - q * q * (6 + 7 * (sw + 1) / 2), r = 2.2 - .7 * q; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) <= r) { const i = at(Math.round(X + a), Math.round(Y + b)); if (i < W * H) out[i] = s.ramps[(k >> 1) % 4 === 1 ? M.catL : M.cat][clamp(Math.round(5.5 - b * 1.2 + (a > 0 ? 1.4 : 0) + (k > 19 ? -2 : 0)), 1, 10)]; } }
+    // kupadan buhar
+    for (let j = 0; j < 24; j++) { const a = (1 - j / 24) * .34, X = Math.round(mug.x + Math.sin(j * .36 - t * 1.5) * (.8 + j * .13) + (noise(j / 6 - t * .7, 3, 8) - .5) * 4), y = mug.y - 16 - j; if (noise(j / 4 - t * 1.3, 1, 9) > .32) { const i = at(X, y); out[i] = blend(out[i], 0xffcfe0ee, a); if (j > 5) out[i + 1] = blend(out[i + 1], 0xffcfe0ee, a * .5); } }
+  };
+});
+</script>
+</body>
+</html>

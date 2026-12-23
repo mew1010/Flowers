@@ -20,7 +20,7 @@
               / monitors {monitors,monitor} (ekran takıldı / çıkarıldı)
               / show {v} (tepsiden gizlendi / gösterildi) / lang {eff} / autostart {v}
               / coat {v} (tür değişince o türde son seçilen cins)
-              / petState {v} (ayar penceresi açıkken, değişince: walking, resting, sleeping, grooming, purring, playing, held, hidden)
+              / petState {v} (ayar penceresi açıkken, değişince: walking, resting, sleeping, grooming, purring, playing, eating, held, hidden)
               (updateState, stats ve whatsNew iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
       hatırlatma: {id, kind (water, stand, custom), on, every (dk; 0 ise belli saatte)}; aralıklı olanda isteğe bağlı left (kalan dk); custom ayrıca {text, at (gece yarısından beri dk), repeat (once, daily, weekdays)}
 -->
@@ -834,7 +834,7 @@ function onHost(m) {
 }
 
 if (host) { host.addEventListener('message', e => onHost(JSON.parse(e.data))); send({ t: 'hello' }); }
-else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'bird', name: 'Kuş' }, { id: 'fish', name: 'Balık' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }, { id: 'blox', name: 'Claude' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
+else onHost({ t: 'init', monitors: query.has('monitors') ? [{ id: '', w: 1920, h: 1080, primary: true }, { id: 'D2', w: 2560, h: 1440, primary: false }] : [], monitor: '', pet: 'cat', pets: [{ id: 'cat', name: 'Kedi' }, { id: 'dog', name: 'Köpek' }, { id: 'bird', name: 'Kuş' }, { id: 'fish', name: 'Balık' }, { id: 'deer', name: 'Geyik' }, { id: 'rabbit', name: 'Tavşan' }, { id: 'squirrel', name: 'Sincap' }, { id: 'panda', name: 'Panda' }, { id: 'hedgehog', name: 'Kirpi' }, { id: 'blox', name: 'Claude' }], name: '', coat: 'mainecoon', kitten: false, size: 158, activity: 'playful',
   windows: true, interact: true, quiet: true, show: true, lang: 'auto', langEff: navigator.language.startsWith('tr') ? 'tr' : 'en', autostart: true, version: '0.0.0',
   reminders: [{ id: 'water', kind: 'water', on: true, every: 60, left: 60 }, { id: 'stand', kind: 'stand', on: true, every: 30, left: 30 }] });   // tarayıcıda sahte veri
 requestAnimationFrame(tick);

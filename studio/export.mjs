@@ -110,7 +110,7 @@ const serializeCanvasFn = async canvas => {
   return { indexed: true, w, h, pal, trns, scan: btoa(bin), colorCount: ordered.length };
 };
 
-const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['cat', 'dog', 'blox', 'deer', 'rabbit', 'bird', 'fish'];
+const targets = process.argv.slice(2).length ? process.argv.slice(2) : ['cat', 'dog', 'blox', 'deer', 'rabbit', 'bird', 'fish', 'squirrel', 'panda', 'hedgehog'];
 const browser = await chromium.launch();
 const workerCount = Math.min(4, Math.max(1, availableParallelism()));
 
@@ -121,7 +121,9 @@ for (const petId of targets) {
   async function makePage() {
     const p = await browser.newPage();
     await p.setContent('<!doctype html><meta charset="utf-8">');
-    if (readFileSync(scriptPath, 'utf8').includes('buildPet(')) await p.addScriptTag({ path: join(here, 'pixel.js') });   // kuş ve balığın ortak araçları
+    const src = readFileSync(scriptPath, 'utf8');
+    if (src.includes('buildPet(')) await p.addScriptTag({ path: join(here, 'pixel.js') });      // ortak piksel araçları
+    if (src.includes('mammalFrame(')) await p.addScriptTag({ path: join(here, 'mammal.js') });   // sincap, panda ve kirpinin ortak iskeleti
     await p.addScriptTag({ path: scriptPath });
     return p;
   }

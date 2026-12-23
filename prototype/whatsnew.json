@@ -854,5 +854,20 @@
       "Jellyfish flee from the mouse, and you can wipe the drops off the glass with it",
       "Soap bubbles now pop when you touch them with the mouse, and no longer jump to a new spot now and then"
     ]
+  },
+  "0.9.0": {
+    "major": true,
+    "tr": [
+      "Ambiyanslara kodla çizilen dört piksel sahne: gerçek akışkan benzetimiyle yanan Piksel Şömine, neonlu şehre bakan Piksel Yağmur, gün batımından geceye giden Piksel Tren ve fırtınadaki Piksel Deniz Feneri. Hepsi sesli ve indirme gerektirmiyor",
+      "Alive'a kirpi, panda ve sincap geldi: 5 kirpi türü, 4 panda türü (kızıl panda dahil) ve 5 sincap türü, her biri farklı renklerde ve yavrularıyla",
+      "Türe özgü hareketler: kirpi top olup yuvarlanıyor, panda bambu yiyor ve takla atıyor, sincap fındık kemirip gömüyor",
+      "Aura'da ses efektleri: her efektin gerçek kayıtlardan kendi sesi var. Aura ayarlarından açılıyor, başka ses çalarken susuyor"
+    ],
+    "en": [
+      "Four pixel scenes drawn by code join the ambiences: Pixel Fireplace burning with a real fluid simulation, Pixel Rainy Window over a neon city, Pixel Train Journey from sunset into the night and Pixel Lighthouse in a storm. All have sound and need no download",
+      "Hedgehog, panda and squirrel join Alive: 5 hedgehog species, 4 kinds of panda (red pandas included) and 5 squirrel species, each in several colors and with a young version",
+      "Moves of their own: the hedgehog curls into a ball and rolls, the panda eats bamboo and tumbles, the squirrel nibbles and buries nuts",
+      "Sound effects in Aura: every effect has its own sound made from real recordings. Turn them on in the Aura settings; they go quiet while other audio plays"
+    ]
   }
 }

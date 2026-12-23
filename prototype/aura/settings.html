@@ -12,8 +12,8 @@
     ?embedded=1: kabuğun ortak üst çubuğu (anahtar, sürüm, kaynak kullanımı, güncelleme) boş .top'un üstünde durur
   - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /aura/settings.html)
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / pref {key,v} (on 0|1, effect, level 1|2|3, snowDrift 0|1, snowDepth 1|2|3, monitor) / log {v} (sayfa hatası, günlüğe yazılır)
-      alınan: init {on,effect,level,snowDrift,snowDepth,effects,monitors,monitor,lang,langEff,autostart,isolated,version}
+      gönderilen: hello / pref {key,v} (on 0|1, effect, level 1|2|3, snowDrift 0|1, snowDepth 1|2|3, sound 0|1, vol 0..100, monitor) / log {v} (sayfa hatası, günlüğe yazılır)
+      alınan: init {on,effect,level,snowDrift,snowDepth,sound,vol,effects,monitors,monitor,lang,langEff,autostart,isolated,version}
               / state {v} (ayar penceresi açıkken, değişince: off, running, paused)
               / monitors {monitors,monitor} / lang {eff}
               (updateState ve stats iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
@@ -67,6 +67,10 @@
   .status[hidden] { display: none; }
   .status .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ffc15a; box-shadow: 0 0 8px #ffc15a; }
   #monitor { width: 100%; margin-top: 4px; font: inherit; font-size: 12px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 4px; cursor: pointer; }
+  input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 26px; margin: 4px 0 0; background: transparent; cursor: pointer; }
+  input[type=range]:focus { outline: none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; border-radius: 50%; }
+  .hint { margin-top: 4px; color: var(--muted); font-size: 12px; }
   .sec[hidden], .sub-sec[hidden] { display: none; }
   .sub-sec { margin-top: 10px; }
 </style>
@@ -89,6 +93,13 @@
     <div class="sec">
       <h2 data-t="level"></h2>
       <div class="seg" id="level" role="group"></div>
+    </div>
+    <div class="sec">
+      <label class="switch-row"><span data-t="sound"></span><input type="checkbox" id="sound"><span class="switch"></span></label>
+      <div class="sub-sec" id="volWrap" hidden>
+        <input type="range" id="vol" min="0" max="100" step="1">
+        <p class="hint" data-t="soundNote"></p>
+      </div>
     </div>
     <div class="sec" id="snowSec" hidden>
       <label class="switch-row"><span data-t="snowDrift"></span><input type="checkbox" id="snowDrift"><span class="switch"></span></label>
@@ -117,7 +128,7 @@ const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 // Sayfadaki betik hataları ana programın günlüğüne düşer (yalnız ilk birkaçı)
 let logged = 0;
 addEventListener('error', e => { if (logged++ < 8) send({ t: 'log', v: e.message + ' ' + e.filename + ':' + e.lineno }); });
-const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies', 'dandelion', 'meteors', 'birds', 'butterflies', 'bubbles', 'jellyfish', 'raindrops', 'balloons'], level: 2, snowDrift: true, snowDepth: 2, monitors: [], monitor: '', run: 'off' };
+const state = { on: false, effect: 'snow', effects: ['snow', 'rain', 'leaves', 'blossom', 'aurora', 'fireflies', 'dandelion', 'meteors', 'birds', 'butterflies', 'bubbles', 'jellyfish', 'raindrops', 'balloons'], level: 2, snowDrift: true, snowDepth: 2, sound: false, vol: 50, monitors: [], monitor: '', run: 'off' };
 
 /* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
 let texts = {};
@@ -160,6 +171,9 @@ function render() {
     b.textContent = t('level_' + (i + 1));
     b.setAttribute('aria-pressed', String(state.level === i + 1));
   });
+  $('sound').checked = state.sound;
+  $('volWrap').hidden = !state.sound;
+  $('vol').value = state.vol; $('vol').style.setProperty('--p', state.vol + '%'); $('vol').setAttribute('aria-label', t('volume'));
   const isSnow = state.effect === 'snow';
   $('snowSec').hidden = !isSnow;
   $('snowDrift').checked = state.snowDrift;
@@ -190,13 +204,15 @@ function showMonitors() {
 }
 $('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
 $('on').onchange = e => { state.on = e.target.checked; send({ t: 'pref', key: 'on', v: state.on ? 1 : 0 }); render(); };
+$('sound').onchange = e => { state.sound = e.target.checked; send({ t: 'pref', key: 'sound', v: state.sound ? 1 : 0 }); render(); };
+$('vol').oninput = e => { state.vol = +e.target.value; e.target.style.setProperty('--p', state.vol + '%'); send({ t: 'pref', key: 'vol', v: state.vol }); };
 $('snowDrift').onchange = e => { state.snowDrift = e.target.checked; send({ t: 'pref', key: 'snowDrift', v: state.snowDrift ? 1 : 0 }); render(); };
 addEventListener('scroll', () => document.querySelector('.top').classList.toggle('stuck', scrollY > 2), { passive: true });
 addEventListener('message', e => { if (e.source === parent && e.data && e.data.setLang) setLang(e.data.setLang); });
 
 function onHost(m) {
   if (m.t === 'init') {
-    Object.assign(state, { on: !!m.on, effect: m.effect, level: m.level, snowDrift: m.snowDrift !== false, snowDepth: m.snowDepth || 2,
+    Object.assign(state, { on: !!m.on, effect: m.effect, level: m.level, snowDrift: m.snowDrift !== false, snowDepth: m.snowDepth || 2, sound: !!m.sound, vol: m.vol ?? 50,
       effects: m.effects || state.effects, monitors: m.monitors || [], monitor: m.monitor || '' });
     setLang(m.langEff).then(() => document.documentElement.classList.add('ready'));
   }

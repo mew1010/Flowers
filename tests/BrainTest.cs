@@ -223,6 +223,35 @@ static class BrainTest
     }
 
     // Kuş ve balık: bütün ekranda gezer; kuş pencerelere, zemine ve yan kenarlara konar
+    // Türe özgü davranışlar: sincap, panda, kirpi
+    static void Species()
+    {
+        var w = new World(0, 0, 1920, 1040);
+        string[][] kinds = { new[] { "nibble", "bury*", "tailflick" }, new[] { "bamboo", "tumble", "rearup*" }, new[] { "anoint", "forage*", "curl*", "ball", "uncurl*" } };
+        foreach (string[] kind in kinds)
+        {
+            var an = Anims(); var seen = new HashSet<string>();
+            foreach (string k in kind) an[k.TrimEnd('*')] = new AnimInfo { Frames = 16, Fps = 12, Loop = !k.EndsWith("*"), Speed = k == "tumble" ? 80 : 0 };
+            var p = new Pet(an, 21); p.Call(900, w); Run(p, w, 2);
+            double rolled = 0;
+            for (int i = 0; i < 30 * 1500; i++) { double x = p.X; p.Update(1 / 30.0, w); seen.Add(p.Anim); if (p.Anim == "tumble") rolled = Math.Max(rolled, Math.Abs(p.X - x)); }
+            foreach (string k in kind) { string n = k.TrimEnd('*'); if (n != "curl" && n != "ball" && n != "uncurl") Check(seen.Contains(n), "türe özgü davranış kendiliğinden gelir: " + n); }
+            if (kind[0] == "bamboo") Check(rolled > 0, "takla atarken ilerler");
+            Check(kind[0] != "anoint" || !seen.Contains("ball"), "kirpi durduk yere top olmaz");
+            if (kind[0] != "anoint") continue;
+            // hızla geçen imleç: top olur, imleç uzaklaşınca açılır
+            var h = new Pet(an, 5); h.Call(900, w); Run(h, w, 3);
+            bool ball = false;
+            for (int i = 0; i < 60 && !ball; i++) { h.See(h.X + (i % 2 == 0 ? -120 : 120), h.Y - 20, 1 / 30.0); h.Update(1 / 30.0, w); ball = h.State == PetState.Curl || h.State == PetState.Ball; }
+            Check(ball, "ürkünce top olur " + h.State);
+            for (int i = 0; i < 90; i++) { h.See(1900, 100, 1 / 30.0); h.Update(1 / 30.0, w); }
+            Check(h.State == PetState.Ball, "bir süre kapalı kalır " + h.State);
+            Run(h, w, 14);
+            Check(h.State < PetState.Curl, "tehlike geçince açılır " + h.State);
+            Check(an.ContainsKey(h.Anim), "geçerli animasyon " + h.Anim);
+        }
+    }
+
     static Dictionary<string, AnimInfo> RoamAnims(string[] names, string once)
     {
         var d = new Dictionary<string, AnimInfo>();
@@ -778,6 +807,7 @@ static class BrainTest
 
         Reminders();
         CatPlay();
+        Species();
         Roaming();
         Console.WriteLine(fails == 0 ? "Tüm testler geçti" : fails + " test başarısız");
         return fails == 0 ? 0 : 1;

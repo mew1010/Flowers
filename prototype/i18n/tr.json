@@ -72,8 +72,9 @@
     "catSpace": "Uzay ve ateş",
     "pct": "%{n}",
     "loadingPct": "Yükleniyor %{n}",
-    "catCozy": "Bir ambiyans videosu seçin",
-    "ambienceTitle": "Ambiyans videoları",
+    "catCozy": "Bir ambiyans seçin",
+    "ambienceTitle": "Ambiyanslar",
+    "pixelPrefOff": "Piksel temaların çözünürlüğü sabittir",
     "favAdd": "Favorilere ekle",
     "favRemove": "Favorilerden çıkar",
     "favEmpty": "Henüz favori yok: bir temanın köşesindeki yıldıza tıkla",
@@ -257,6 +258,22 @@
     "liquidglass": {
       "name": "Sıvı Cam",
       "desc": "Masaüstü simgelerini gerçek optik kırılma ve parlak kenar yansımalı sıvı cam yüzeylerle sarar"
+    },
+    "pixelfire": {
+      "name": "Piksel Şömine",
+      "desc": "Bütünüyle kodla çizilen piksel bir oda: alevler gerçek akışkan benzetimiyle yanar, şöminenin üstündeki saat gerçek saati gösterir, dışarıda kar yağar, kedi uykusunda soluk alıp verir"
+    },
+    "pixelrain": {
+      "name": "Piksel Yağmur",
+      "desc": "Islak camın ardında piksel bir gece şehri: damlalar birikir, birleşir ve süzülür, arabalar geçer, neonlar ıslak yolda titrer, arada şimşek çakar"
+    },
+    "pixeltrain": {
+      "name": "Piksel Tren",
+      "desc": "Vagon penceresinden dağlar, göller ve köyler akar; 12 dakikada gün batımı yıldızlı geceye, şafağa ve gündüze döner. Arada tünel gelir, bardaktaki çay titrer"
+    },
+    "pixellight": {
+      "name": "Piksel Deniz Feneri",
+      "desc": "Fırtınalı gecede piksel bir deniz feneri: dönen ışık yağmuru, denizi ve kayaları tarar, dalgalar kayalarda köpürür, uzakta bir gemi dalgalarda iner çıkar"
     }
   }
 }

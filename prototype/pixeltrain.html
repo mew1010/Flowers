@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Pixel Train Journey</title>
+<!--
+  Piksel Tren Yolculuğu: vagon penceresinden akan manzara (video yok, hepsi kod).
+  - Dağlar, göl, ormanlar, köyler, telgraf direkleri katman katman uzaklığa göre akar; gün 12 dakikada gün batımından geceye, şafağa döner
+  - Arada tünel gelir; raylarda vagon sarsılır, bardaktaki çay titrer
+  Tuval, ışık ve ana program iletileri: pixel.js. Ses: ambient.js
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #141a2c; }
+  #art { position: fixed; left: 0; top: 0; display: block; image-rendering: pixelated; }
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px; background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(0,0,0,.4); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+</style>
+<script src="transition.js"></script>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
+<script src="pixel.js"></script>
+<script>
+'use strict';
+const P = { fps: 30 };
+const { clamp, mix, smooth, hash, noise, fbm, BAYER, rgb, pack, ramp, blend, Scene } = PIX;
+
+PIX.run(P, (W, H) => {
+  const s = new Scene(W, H), cx = Math.round(W * .5), X0 = 26, X1 = W - 26, Y0 = 13, SY = H - 60, R = 13, GH = SY + 2;   // camın kenarları, yuvarlak köşe
+  const HZ = Math.round(SY * .57), S = 2.2;                                      // ufuk; ufuktan k satır aşağıdaki yer saniyede S·k piksel akar
+  const at = (x, y) => y * W + x, wrap = (v, n) => ((v % n) + n) % n;
+
+  /* ---- Günün akışı: 12 dakikada gün batımı → gece → şafak → gündüz. [an, gök üst, orta, ufuk, güneş/ay ışığı, gölge, güç] ---- */
+  const DAY = [[0, '#33305f', '#a84d6c', '#ffb46c', '#ffb079', '#463c66', 1], [.1, '#171c42', '#4a3868', '#c9606a', '#9a6a88', '#2a2c50', .8], [.2, '#070c20', '#0d1938', '#22315a', '#8ea9dc', '#101a36', .62], [.47, '#060a1c', '#0b1632', '#1c2b52', '#8ea9dc', '#0f1833', .62], [.57, '#263a66', '#80698f', '#f8a988', '#f0a48c', '#3a4068', .85], [.67, '#3f7ab6', '#90bcd6', '#f4e2c2', '#ffe4ba', '#4f6d8c', 1.06], [.86, '#3d7dbe', '#94c0dc', '#e6e6d4', '#fff0d2', '#52708e', 1.1], [1, '#33305f', '#a84d6c', '#ffb46c', '#ffb079', '#463c66', 1]].map(k => [k[0], ...k.slice(1, 6).map(rgb), k[6]]);
+  const c3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+  const dayAt = q => { let i = 0; while (i < DAY.length - 2 && DAY[i + 1][0] <= q) i++; const A = DAY[i], B = DAY[i + 1], t = smooth(A[0], B[0], q); return { top: c3(A[1], B[1], t), mid: c3(A[2], B[2], t), low: c3(A[3], B[3], t), sun: c3(A[4], B[4], t), amb: c3(A[5], B[5], t), k: mix(A[6], B[6], t), night: smooth(.1, .2, q) * (1 - smooth(.5, .58, q)) }; };
+
+  /* ---- Manzara şeritleri: piksel = malzeme·16 + aydınlık + 1; renkler günün ışığıyla her saniye yeniden kurulur ---- */
+  const MAT = { snow: '#e4ecf4', rock: '#77727c', rock2: '#5c6472', forest: '#2f5238', pine: '#23452f', leafA: '#4d7434', leafB: '#7c8a36', leafC: '#b5702c', trunk: '#54402f', wall: '#d8cbb0', wall2: '#b98f6c', roof: '#9a4634', roof2: '#5b5660', stone: '#8d8a86', wire: '#2c2a30', hay: '#c9a550', cow: '#efe8dc', wood: '#5d4837', lit: '#ffcf7a', dark: '#2a2c38', grass: '#6b8a3c', wheat: '#c2a24a', soil: '#7d5e42', meadow: '#86993f', path: '#b7a583' }, MK = Object.keys(MAT), MC = MK.map(k => rgb(MAT[k])), id = Object.fromEntries(MK.map((k, i) => [k, i]));
+  const strip = (L, h, haze) => ({ L, h, haze, d: new Uint16Array(L * h), lut: new Uint32Array(MK.length * 16 + 1) });
+  const dot = (T, x, y, m, l) => { y = Math.round(y); if (y < 0 || y >= T.h) return; T.d[y * T.L + wrap(Math.round(x), T.L)] = id[m] * 16 + clamp(Math.floor(l * 16), 0, 15) + 1; };
+  const dith = (x, y) => (BAYER[(y & 7) << 3 | x & 7] - .5) * .09;
+  const per = (x, L, f, sd, n = 4) => { const u = x / L; return mix(fbm(u * L / f, sd, sd, n), fbm((u - 1) * L / f, sd, sd, n), smooth(.85, 1, u)); };   // şerit başa döndüğünde dikiş kalmaz
+
+  // Uzak karlı dağlar ve orta sıradağlar: sırt çizgisinden inen çıkıntılar güneşe göre aydınlanır
+  const ridge = (L, h, f, amp, sd, haze, snowLine, rough) => { const T = strip(L, h, haze), hs = Float32Array.from({ length: L }, (_, x) => { const a = per(x, L, f, sd, 2), b = 1 - Math.abs(per(x, L, f * .45, sd + 5, 5) * 2 - 1); return h - (a * .55 + b * .6) * amp - (per(x, L, 7, sd + 9, 3) - .5) * rough; });
+    for (let x = 0; x < L; x++) for (let y = Math.max(0, Math.floor(hs[x])); y < h; y++) { const dep = y - hs[x], spur = fbm((x + dep * .75 * Math.sin(x / 31 + sd)) / 9, y / 26, sd + 20, 4), spur2 = fbm((x + 2 + dep * .75 * Math.sin((x + 2) / 31 + sd)) / 9, y / 26, sd + 20, 4), lit = .5 + (spur - spur2) * 5.5 + (hs[wrap(x - 2, L)] - hs[wrap(x + 2, L)]) * .05, el = (h - y) / h + (spur - .5) * .5 + (noise(x / 3, y / 4, sd + 40) - .5) * .12, sn = el > snowLine; dot(T, x, y, sn ? 'snow' : el < .2 ? 'forest' : 'rock2', clamp((sn ? lit * .85 + .08 : .18 + lit * .62) + dith(x, y))); } return T; };
+  const far = ridge(1500, 74, 170, 64, 3, .5, .46, 5), mid = ridge(1700, 46, 120, 38, 17, .34, .78, 3);
+  // Ormanlı tepeler: her biri ayrı ağaç tepesi
+  const hills = strip(1900, 34, .24); { const hs = x => 27 - 15 * per(wrap(x, 1900), 1900, 130, 31, 3); for (let k = 0; k < 5200; k++) { const x = hash(k, 1) * 1900, top = hs(x), q = Math.sqrt(k / 5200), y = top + (34 - top) * q, open = per(x, 1900, 60, 44, 2) > .6 && q > .45; if (open) { if (k % 3 === 0) for (let a = -3; a < 4; a++) dot(hills, x + a, y, 'meadow', .55 + dith(x + a | 0, y | 0)); continue; } const h = 3 + hash(k, 2) * 3.4, pine = hash(k, 3) < .7; for (let b = 0; b < h; b++) { const w = pine ? b / h * 2.2 : 1.9 * Math.sin((b + 1) / (h + 1) * 3); for (let a = -Math.round(w); a <= Math.round(w); a++) dot(hills, x + a, y - h + b, pine ? 'pine' : hash(k, 4) < .3 ? 'leafC' : 'leafA', .5 - a * .13 - b / h * .22 + hash(k, 5) * .16); } } }
+  // Ağaçlar
+  function tree(T, x, yb, h, kind, sd) {
+    if (kind === 0) { for (let b = 0; b < h; b++) { const q = b / h, tier = (q * 6) % 1, w = (.35 + tier * .65) * q * h * .27 + .6; if (q > .93) { for (let a = -1; a < 1; a++) dot(T, x + a, yb - h + b, 'trunk', .4); continue; } for (let a = -Math.ceil(w); a <= w; a++) { const e = Math.abs(a) / w; if (e > .8 && hash(a, b, sd) < .45) continue; dot(T, x + a, yb - h + b + Math.round(e * tier * 1.6), 'pine', .5 - a / w * .22 - (1 - tier) * .2 + .2 * hash(a, b, sd + 1)); } } return; }
+    const m = ['leafA', 'leafB', 'leafC'][kind - 1], tw = Math.max(1, h * .045); for (let b = 0; b < h * .55; b++) for (let a = -Math.round(tw); a <= Math.round(tw * .6); a++) dot(T, x + a, yb - b, 'trunk', .5 - a * .14 + .1 * hash(a, b, sd));
+    const blobs = []; for (let k = 0; k < 13; k++) { const a = hash(k, 1, sd) * 6.283, r = Math.sqrt(hash(k, 2, sd)); blobs.push([x + Math.cos(a) * r * h * .25, yb - h * .62 + Math.sin(a) * r * h * .24, h * (.12 + .08 * hash(k, 3, sd))]); }
+    blobs.sort((a, b) => b[1] - a[1]); for (const [bx, by, r] of blobs) for (let b = -Math.ceil(r); b <= r; b++) for (let a = -Math.ceil(r); a <= r; a++) { const d = Math.hypot(a, b) / r + (hash(Math.round(bx + a), Math.round(by + b), sd) - .5) * .42; if (d > 1) continue; dot(T, bx + a, by + b, m, .5 - a / r * .16 - b / r * .26 + (hash(Math.round(bx + a) >> 1, Math.round(by + b) >> 1, sd + 4) - .5) * .26); }
+  }
+  // Köy: evler, kilise, ambar, saman balyaları, inekler
+  const VH = 44, vil = strip(2600, VH, .14), YB = VH - 3; { const house = (x, w, h, sd) => { const wl = hash(sd, 1) < .6 ? 'wall' : 'wall2', rf = hash(sd, 2) < .65 ? 'roof' : 'roof2', side = Math.round(w * .42), rh = Math.round(h * .75); for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) dot(vil, x + a, YB - b, wl, a < side ? .82 : .5 + .05 * hash(a, b, sd)); for (let b = 0; b < rh; b++) { const q = b / rh; for (let a = Math.round(q * side / 2) - 1; a < side - q * side / 2 + 1; a++) dot(vil, x + a, YB - h - b, a < 1 || a > side - 1 ? rf : wl, .8); for (let a = side / 2 + q * (side / 2 - 2) * -1 + side / 2; a <= w - q * 2 + 1; a++) dot(vil, x + a, YB - h - b, rf, .42 + .14 * ((b + sd) & 1) + .08 * hash(a, b)); } for (let a = 2; a < w - 1; a += 4) for (let f = 2; f < h - 1; f += 5) { const on = hash(a, f, sd) < .62; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) dot(vil, x + a + i, YB - f - j, on ? 'lit' : 'dark', .8); } dot(vil, x + w - 3, YB - h - rh, 'stone', .5); dot(vil, x + w - 3, YB - h - rh - 1, 'stone', .6); };
+    for (const [v0, n] of [[180, 9], [1120, 13], [2020, 8]]) { for (let i = 0; i < n * 2; i++) tree(vil, v0 - 20 + hash(i, v0) * n * 21, YB - 1, 8 + hash(i, v0, 2) * 8, 1 + Math.floor(hash(i, v0, 3) * 3), i); for (let i = 0; i < n; i++) house(v0 + i * 18 + hash(i, v0, 5) * 6, 11 + Math.floor(hash(i, v0, 6) * 7), 6 + Math.floor(hash(i, v0, 7) * 5), i + v0);
+      const kx = v0 + n * 8; for (let b = 0; b < 21; b++) for (let a = 0; a < 7; a++) dot(vil, kx + a, YB - b, 'wall', a < 4 ? .86 : .55); for (let b = 0; b < 15; b++) for (let a = -Math.round(4 * (1 - b / 15)); a <= 4 * (1 - b / 15); a++) dot(vil, kx + 3 + a, YB - 21 - b, 'roof2', a < 0 ? .7 : .4); for (let b = 0; b < 3; b++) dot(vil, kx + 3, YB - 15 - b, 'lit', .8); dot(vil, kx + 3, YB - 37, 'lit', .7); }
+    for (let i = 0; i < 26; i++) { const x = 420 + hash(i, 61) * 640 + (i & 1 ? 1100 : 0); if (i % 3) { for (let a = -2; a <= 2; a++) for (let b = 0; b < 4; b++) if (Math.hypot(a, b - 1.5) < 2.5) dot(vil, x + a, YB - b, 'hay', .75 - a * .1 - (3 - b) * .08); } else { for (let a = 0; a < 5; a++) for (let b = 0; b < 2; b++) dot(vil, x + a, YB - 2 - b, a === 1 || a === 4 ? 'dark' : 'cow', .8); dot(vil, x, YB, 'dark', .5); dot(vil, x + 4, YB, 'dark', .5); dot(vil, x + 5, YB - 3, 'cow', .8); } }
+    for (let i = 0; i < 70; i++) { const x = hash(i, 71) * 2600; tree(vil, x, YB, 7 + hash(i, 72) * 9, hash(i, 73) < .4 ? 0 : 1 + (i % 3), 300 + i); } }
+  const T1 = strip(2300, 62, .06), T2 = strip(2900, 128, 0);
+  for (let i = 0; i < 74; i++) { const g = Math.floor(hash(i, 81) * 13), x = g * 177 + (hash(i, 82) - .5) * 150, k = hash(g, 83); tree(T1, x, 60 - hash(i, 84) * 2, 24 + hash(i, 85) * 30, k < .4 ? 0 : hash(i, 86) < .75 ? 1 + Math.floor(k * 9) % 3 : 1 + i % 3, 500 + i); }
+  for (let i = 0; i < 19; i++) { const x = hash(i, 91) * 2900; if (x > 1500 && x < 2100) continue; tree(T2, x, 126, 70 + hash(i, 92) * 48, hash(i, 93) < .35 ? 0 : 1 + i % 3, 700 + i); }
+  for (let x = 0; x < 2900; x++) { const h = 5 + 13 * Math.max(0, per(x, 2900, 34, 95, 3) - .38) * 2; for (let b = 0; b < h; b++) if (hash(x, b, 96) < .93) dot(T2, x, 127 - b, hash(x >> 2, b >> 1, 97) < .3 ? 'leafB' : 'grass', .32 + .35 * b / h + .25 * hash(x, b, 98)); }   // hat boyunca çalılar
+
+  /* ---- Zemin: tarlalar kaçışa göre; göl göğü ve dağları yansıtır ---- */
+  const FL = 4096, field = new Uint16Array(FL * 64), ROWS = GH - HZ;             // field[v][u]: v uzaklık şeridi
+  for (let v = 0; v < 64; v++) for (let u = 0; u < FL; u++) { const c = Math.floor((u + v * 9 + 40 * noise(u / 300, v / 9, 5)) / 190), r = Math.floor((v + 5 * noise(u / 160, 3, 6)) / 9), k = hash(wrap(c, 21), r, 7), m = k < .3 ? 'meadow' : k < .5 ? 'grass' : k < .72 ? 'wheat' : k < .84 ? 'soil' : 'grass', e = ((u + v * 9 + 40 * noise(u / 300, v / 9, 5)) % 190 + 190) % 190 < 5, row = k > .5 && k < .84 ? .1 * Math.sin((u + v * 14) * .5) : 0; field[v * FL + u] = id[e ? 'leafA' : m] * 16 + clamp(Math.floor((.56 + row + (hash(u >> 1, v, 8) - .5) * .2 + (e ? -.22 : 0)) * 16), 0, 15) + 1; }
+  const groundLut = new Uint32Array((MK.length * 16 + 1) * 8), LK = Float32Array.from({ length: 2048 }, (_, i) => smooth(.56, .66, mix(noise(i / 38, 2, 55), noise((i - 2048) / 38, 2, 55), smooth(.9, 1, i / 2048)))), lakeAt = u => LK[Math.floor(u / 16) & 2047];
+
+  const clouds = new Float32Array(900 * 100), cloudL = new Float32Array(900 * 100); for (let y = 0; y < 100; y++) for (let x = 0; x < 900; x++) { const f = (x, y) => { const g = X => fbm(X / 70, y / 17, 61, 5); return mix(g(x), g(x - 900), smooth(.8, 1, x / 900)); }, d = f(x, y); clouds[y * 900 + x] = smooth(.5, .68, d + .05 * Math.sin(y / 9)); cloudL[y * 900 + x] = clamp(.5 + (d - f(x, y + 3)) * 5); }
+  const stars = Array.from({ length: 190 }, (_, i) => [hash(i, 1) * W | 0, hash(i, 2) ** 1.4 * HZ * .9 | 0, hash(i, 3)]);
+
+  /* ================= Kompartıman ================= */
+  const M = { panel: s.ramp(['#08070b', '#1a1013', '#3a1d18', '#673320', '#9c5a30', '#d29553', '#ffdf9f']), cream: s.ramp(['#0b0b13', '#22212c', '#4a4448', '#81705f', '#bfa380', '#f0dcae', '#fffbe6']), rub: s.ramp(['#040407', '#0b0c12', '#191b24', '#33363f', '#5e6066', '#a29d92']), chrome: s.ramp(['#07080e', '#1a1e2a', '#3e4654', '#747d88', '#b4b8b8', '#f4eed8', '#ffffff']), red: s.ramp(['#0a0509', '#240b14', '#521420', '#8c2328', '#c5443a', '#f0835c', '#ffcfa0']), brass: s.ramp(['#0c0806', '#30200f', '#694918', '#ab7e2b', '#e4b852', '#fff2b4']), tea: s.ramp(['#120505', '#3a0f08', '#7c270c', '#bf4f12', '#f08a2a', '#ffd070']), seat: s.ramp(['#060a10', '#0e1b28', '#193246', '#2b5266', '#548188', '#9cb8a4', '#ececc4']), glass: s.ramp(['#000000', '#000001']), paper: s.ramp(['#0f0f18', '#35323a', '#6e655e', '#ab9a80', '#e2cfa4', '#fff8de']) };
+  const rr = (x, y, g) => { const dx = Math.max(X0 - g + R - x - .5, x + .5 - X1 - g + R, 0), dy = Math.max(Y0 - g + R - y - .5, y + .5 - SY - g + R, 0); return Math.hypot(dx, dy) - R; };   // cam kenarına uzaklık (içeride eksi)
+  const grain = (a, b, k) => .6 + .34 * fbm(a / 34, b / 1.7, k, 3) + .06 * Math.sin((b + 5 * noise(a / 40, b / 9, k)) * 1.3);
+  s.fill(0, 0, W, H, (x, y) => { const d = rr(x, y, 0); if (d < 0) return [M.glass, 0, 0]; if (d < 3) return [M.rub, .8, 2 - Math.abs(d - 1.5)]; if (d < 6.5) return [M.chrome, .74, 2 * Math.sin((d - 3) / 3.5 * Math.PI)]; if (y < Y0) return [M.cream, .74 + .05 * noise(x, y, 3), .4]; return y > SY + 9 && y < SY + 12 ? [M.brass, .8, 2 - Math.abs(y - SY - 10.5)] : [M.panel, grain(y > SY ? x : y, y > SY ? y : x, 11), .3]; });
+  s.fill(X0 + 4, SY + 19, X1 - 4, H, (x, y) => { const e = Math.min((x - X0 - 4) % 118, 118 - (x - X0 - 4) % 118, y - SY - 19); return e < 2 ? [M.panel, .95, e] : [M.panel, grain(x, y, 12) * .92, 2]; });
+  // kadife perdeler
+  for (const d of [0, 1]) s.fill(d ? W - 58 : 0, 0, d ? W : 58, SY + 16, (x, y) => { const k = d ? W - 1 - x : x, v = y / (SY + 16), w = v < .62 ? mix(54, 21, smooth(.05, .62, v)) : mix(21, 30, smooth(.64, 1, v)); if (k > w || k < 4) return null; if (Math.abs(v - .62) < .022) return [M.brass, .9, 2]; const f = Math.sin(k / w * 21 + .8); return y > SY + 13 ? (x & 1 ? [M.brass, .85, 1] : null) : [M.red, .74 + .12 * f + .05 * noise(x, y, 4), 2.8 * f]; });
+  s.fill(0, 4, W, 8, (x, y) => [M.brass, .85, 2 * Math.sin((y - 3.5) / 4 * Math.PI)]); for (let x = 9; x < 56; x += 7) for (const X of [x, W - 1 - x]) s.fill(X - 1, 3, X + 2, 10, (a, b) => Math.abs(a - X) === 1 || b === 3 || b === 9 ? [M.brass, 1, 1] : null);
+  // açılır masa ve üstündekiler
+  const tx = cx - 6, ty = SY + 25, tw = Math.min(126, W * .34), glassX = tx + 34, by = ty - 5;
+  s.fill(tx - tw / 2, ty - 11, tx + tw / 2, ty + 6, (x, y) => { const v = (y - ty + 11) / 11, in0 = (1 - v) * 9; if (x < tx - tw / 2 + in0 || x > tx + tw / 2 - in0) return null; return y >= ty + 3 ? [M.brass, .75, 1] : y >= ty ? [M.panel, .7, 1.5] : [M.panel, grain(x * 1.4, y * 2.5, 15) * 1.05, .4]; }); s.poly([[tx - 5, ty + 6], [tx + 5, ty + 6], [tx + 2, H], [tx - 2, H]], () => [M.brass, .7, 1]);
+  s.fill(tx - 44, by - 4, tx - 8, by + 3, (x, y) => { const a = x - tx + 26, c = 1.6 * Math.cos(a / 11.6 * 1.5); return y < by - c - 1 || y > by + 1.6 - Math.abs(a) * .02 ? null : [Math.abs(a) < 1 ? M.rub : M.paper, y > by ? .8 : .96 - ((y + x * 0) & 1 ? .22 : 0) * (Math.abs(a) > 3 && Math.abs(a) < 16 ? 1 : 0), .8 * Math.cos(a / 6)]; });   // açık kitap
+  s.fill(glassX - 9, by - 1, glassX + 10, by + 4, (x, y) => Math.hypot((x + .5 - glassX) / 9, (y - by - 1.2) / 2.3) > 1 ? null : [M.cream, .95, 1]);
+  s.fill(glassX - 6, by - 20, glassX + 12, by + 2, (x, y) => { const dx = x + .5 - glassX, v = y - by, hol = v > -11; const q = Math.hypot(dx - 6, (v + 5.5)); if (hol && Math.abs(dx) > 5.4) return q < 4.6 && q > 2.9 ? [M.brass, .95, 1] : null; if (Math.abs(dx) > (hol ? 5.4 : 4.7)) return null; if (hol) return [M.brass, (Math.sin(dx * 1.9) * Math.sin(v * 1.5) > .2 ? .6 : .95), 4 * Math.cos(dx / 4.2)]; return v < -15 ? (Math.abs(dx) > 3.8 || v === -20 ? [M.chrome, .7, 0] : null) : [M.tea, .7 + .3 * Math.cos(dx / 2.6 - .5), 0]; });   // çay
+  // koltuk sırtları, başlık örtüsü
+  for (const d of [-1, 1]) { const ex = d < 0 ? 0 : W; s.fill(d < 0 ? 0 : W - 58, SY - 22, d < 0 ? 58 : W, H, (x, y) => { const k = d < 0 ? x : W - 1 - x, v = y - SY + 22, w = 40 + 5 * Math.sin(Math.min(1.5, v / 26)) + (v > 64 ? (v - 64) * 1.2 : 0); if (k > w || k > w - 11 && v < 11 - Math.sqrt(Math.max(0, 121 - (k - w + 11) ** 2))) return null; const cl = v > 3 && v < 27 && k < w - 8; if (cl) return [M.cream, v > 24 && (x & 1) ? .5 : .84 + .06 * ((x + y) & 1), 3 * Math.cos(k / w * 1.5) + 2]; const st = (k + 400) % 13; return [st < 1 ? M.brass : M.seat, st < 1 ? .6 : .82 + .08 * noise(x, y, 3), 6 * Math.sqrt(Math.max(0, 1 - (k / w) ** 4)) + 1.4 * Math.sin(st / 13 * Math.PI)]; }); }
+  const glass = new Uint8Array(W * H); for (let i = 0; i < W * GH; i++) glass[i] = s.mat[i] === M.glass ? 1 : 0;
+  const daylight = s.map((x, y, i) => { const [sx, sy] = s.slope(x, y), out = Math.max(0, rr(x, y, 0)), up = y > SY ? .5 - .32 * sy : .3; let near = Math.exp(-out / 26); if (s.mat[i] === M.red) near = .55 + .3 * Math.max(-1, -sx * (x < cx ? -1 : 1) * .5); const t = y > ty - 12 && y < ty && Math.abs(x - tx) < tw / 2 ? .38 : 0; return .1 + near * (up + t) + (y > SY - 24 && (x < 58 || x > W - 58) && (s.mat[i] === M.seat || s.mat[i] === M.cream) ? .16 : 0); });
+  const lampL = s.light(tx + 3, SY - 34, 46, 92); for (let i = 0; i < lampL.length; i++) lampL[i] = lampL[i] * .8 + .1;   // tavandaki lamba
+  const room = new Uint32Array(W * H);
+  // güneş ışığının rengini odaya da taşımak için: iki ton arası karışım
+  let D = dayAt(0), lastDay = -9, lit = -1, shade = 1, tick = 0, cam = 0, passT = 24, passX = -1, wasTun = false;
+  const skyRow = new Float32Array(GH * 3);
+  const setLut = (T, haze, out = T.lut) => { for (let m = 0; m < MK.length; m++) for (let l = 0; l < 16; l++) { const q = l / 15, c = MC[m]; if (MK[m] === 'lit') { const w = D.night > .05 || D.k < .9 ? 1 : .35; out[m * 16 + l + 1] = pack(...c3([120, 130, 150], c, w).map(v => Math.min(255, v * (.55 + .5 * w)) | 0)); continue; } const v = [0, 1, 2].map(j => { const a = D.amb[j] / 255 * (.5 + .5 * q), b = D.sun[j] / 255 * Math.pow(q, 1.25) * D.k * 1.3; return Math.min(255, c[j] * (a + b)); }); out[m * 16 + l + 1] = pack(...c3(v, c3(D.low, D.mid, .45), haze).map(Math.round)); } };
+  const Q = 26, qz = (v, b) => { const k = v / 255 * Q + b; return k >= Q ? 255 : k <= 0 ? 0 : (k | 0) * 255 / Q | 0; };
+
+  const blit = (out, T, off, y0) => { const { L, h, d, lut } = T, o = Math.floor(off); for (let y = Math.max(0, -y0); y < h && y + y0 < GH; y++) { const r = y * L, q = (y + y0) * W; for (let x = X0, k = wrap(o + X0, L); x < X1; x++) { const c = d[r + k]; if (c) out[q + x] = lut[c]; if (++k === L) k = 0; } } };
+  const view = new Uint32Array(W * GH), skyBuf = new Uint32Array(W * (HZ + 2)); let skyT = -9;
+
+  return (t, dt, out) => {
+    cam += dt; const q = (t / 720) % 1, jolt = noise(t * 2.1, 5, 2) > .72 && (t * 11 % 1) < .5 ? 1 : 0;
+    if (t - lastDay > 1 || t < lastDay) { lastDay = t; D = dayAt(q); for (const T of [far, mid, hills, vil, T1, T2]) setLut(T, T.haze); for (let k = 0; k < 8; k++) setLut(null, .3 * (1 - k / 7) ** 1.5, groundLut.subarray(k * (MK.length * 16 + 1))); for (let y = 0; y < GH; y++) { const v = clamp(y / HZ), c = v < .55 ? c3(D.top, D.mid, v / .55) : c3(D.mid, D.low, ((v - .55) / .45) ** 1.3); skyRow.set(c, y * 3); } }
+    const tun = wrap(t, 230), inTun = tun > 196 && tun < 206; if (inTun !== wasTun) { wasTun = inTun; if (window.flowersTunnel) window.flowersTunnel(inTun); }                     // tünel
+    // gök, bulut, güneş ve ay
+    const sunUp = q > .5 ? Math.sin((q - .5) / .5 * Math.PI) : 0, sq = q < .06 ? 1 - q / .06 * 1 : q > .54 ? 1 : 0, sxp = Math.round(q > .5 ? mix(X0 + W * .12, W * .68, (q - .54) / .46) : W * .68 + q * 200), syp = Math.round(q > .5 ? HZ + 6 - (HZ - 24) * Math.min(1, sunUp * 1.25) * (q > .9 ? smooth(1.02, .8, q) * .85 + .15 : 1) : HZ - 16 + q * 420), moon = D.night > .02, mxp = Math.round(W * .28 + (q - .3) * 160), myp = Math.round(28 + (q - .33) ** 2 * 900);
+    if (!inTun) {
+      if (t - skyT > .12 || t < skyT) { skyT = t;
+      const co = wrap(t * 1.6, 900);
+      for (let y = 0; y < HZ + 2; y++) { const r = y * 3, sr = skyRow[r], sg = skyRow[r + 1], sb = skyRow[r + 2], cy = Math.min(99, Math.floor(y / HZ * 99)); for (let x = X0; x < X1; x++) { const k = cy * 900 + ((x + co) % 900 | 0), a = clouds[k] * (.35 + .5 * D.k * .8), l = cloudL[k], b = BAYER[(y & 7) << 3 | x & 7]; let cr = sr, cg = sg, cb = sb; if (sq) { const d = Math.hypot(x - sxp, (y - syp) * 1.15), g = 70 * Math.exp(-d / 38) * sq; cr += g * D.sun[0] / 200; cg += g * D.sun[1] / 230; cb += g * D.sun[2] / 300; if (d < 9.5) { cr = 255; cg = 244; cb = 206; } } if (moon) { const d = Math.hypot(x - mxp, y - myp), g = 26 * Math.exp(-d / 22) * D.night; cr += g; cg += g; cb += g * 1.1; if (d < 7.6) { const cr0 = noise(x / 2.6, y / 2.6, 9) > .6 ? .84 : 1; cr = mix(cr, 236 * cr0, D.night); cg = mix(cg, 236 * cr0, D.night); cb = mix(cb, 222 * cr0, D.night); } } if (a > .01) { const u = D.sun[0] * l * D.k + D.amb[0] * (1 - l * .5), w = D.sun[1] * l * D.k + D.amb[1] * (1 - l * .5), z = D.sun[2] * l * D.k + D.amb[2] * (1 - l * .5); cr += (u - cr) * a; cg += (w - cg) * a; cb += (z - cb) * a; } skyBuf[y * W + x] = pack(qz(cr, b), qz(cg, b), qz(cb, b)); } }
+      if (moon) for (const [x, y, k] of stars) { const i = y * W + x; if (x > X0 && x < X1 && Math.hypot(x - mxp, y - myp) > 11 && clouds[Math.min(99, Math.floor(y / HZ * 99)) * 900 + ((x + co) % 900 | 0)] < .4) { const v = D.night * (.35 + .65 * k) * (.75 + .25 * Math.sin(t * (1 + 3 * k) + k * 40)); if (v > .2) skyBuf[i] = blend(skyBuf[i], 0xfffff2e2, v); } }
+      }
+      view.set(skyBuf);
+      const spd = k => cam * S * k;
+      blit(view, far, spd(.9), HZ - 72); blit(view, mid, spd(2.8), HZ - 43); blit(view, hills, spd(7), HZ - 31);
+      // zemin
+      for (let y = HZ + 1; y < GH; y++) { const k = y - HZ, z = 60 / k, lutO = Math.min(7, Math.floor(k / 6)) * (MK.length * 16 + 1), v = Math.min(63, Math.floor(z * 3.1 + 2)), r = v * FL; for (let x = X0; x < X1; x++) { const u = (x - cx) * z / 4 + cam * S * 15, uu = u * 4.2, lk0 = k < 27 && k > 1 ? lakeAt(uu) : 0, lk = lk0 > .05 ? (lk0 + (noise(uu / 60, v / 5, 57) - .5) * .5) * smooth(27, 21, k + 5 * noise(uu / 26, 1, 58)) : 0; if (lk > .5) { const wob = Math.round((noise(x / 9, y * 1.3 + t * 2.2, 59) - .5) * k * .38), my = Math.max(0, HZ - Math.round(k * 1.7) + (noise(x / 5, y - t * 1.5, 60) > .7 ? 1 : 0)), sx = clamp(x + wob, X0, X1 - 1), gl = noise(x / 4, y * 2 - t * 3, 62) > .8; view[at(x, y)] = blend(view[at(sx, my)], gl ? 0xffe8e0d4 : 0xff3a2a1c, gl ? .2 : .2); } else { const c = field[r + (wrap(Math.floor(uu), FL))]; view[at(x, y)] = lk > .32 ? groundLut[lutO + id.path * 16 + 9] : groundLut[lutO + c]; } } }
+      blit(view, vil, spd(13), HZ + 13 - YB); blit(view, T1, spd(31), HZ + 31 - 60);
+      const o2 = spd(58), y2 = HZ + 62 - 126; blit(view, T2, o2, y2);
+      // telgraf direkleri ve sarkan teller
+      const PO = 300, po = spd(92), px0 = -wrap(po, PO), wc = pack(...c3(MC[id.wire].map(v => v * .5), D.amb, .35)), pl = T2.lut;
+      for (let k = 0; k < 2 + W / PO; k++) { const X = Math.round(px0 + k * PO); for (let y = 10; y < GH; y++) for (let a = -2; a <= 2; a++) if (X + a >= X0 && X + a < X1) view[at(X + a, y)] = pl[id.wood * 16 + clamp(9 - a * 2 + Math.floor(hash(a, y, k) * 3), 0, 15) + 1]; for (const [yy, w] of [[20, 13], [31, 11]]) for (let a = -w; a <= w; a++) for (let b = 0; b < 3; b++) if (X + a >= X0 && X + a < X1) { view[at(X + a, yy + b)] = pl[id.wood * 16 + 12 - b * 3]; if (Math.abs(Math.abs(a) - w + 2) < 2 && b === 0) { view[at(X + a, yy - 1)] = view[at(X + a, yy - 2)] = pl[id.snow * 16 + 13]; } } }
+      for (const [yy, dx, sag] of [[18, -11, 15], [18, 11, 16], [29, -9, 14], [29, 9, 15]]) for (let x = X0; x < X1; x++) { const u = wrap(x - px0 - dx, PO) / PO, y = Math.round(yy + sag * 4 * u * (1 - u)); view[at(x, y)] = wc; }
+      // karşıdan geçen tren
+      passT -= dt; if (passT < 0) { passT = 95 + 60 * hash(Math.floor(t), 3); passX = 0; }
+      if (passX >= 0) { passX += dt * 560; const LEN = 1900; for (let x = X0; x < X1; x++) { const u = x - W + passX; if (u < 0 || u > LEN) continue; const c = u % 236, gap = c < 6; for (let y = 22; y < GH; y++) { const wn = y > 48 && y < 86 && c > 16 && (c - 16) % 37 < 27, i = at(x, y); if (gap && y > 28) { view[i] = blend(view[i], 0xff0a0808, .75); continue; } if (wn) { const b = noise(u / 5, y / 6, 71); view[i] = D.night > .3 || D.k < .9 ? pack(...[255, 208, 140].map(v => v * (.62 + .4 * b))) : pack(70 + 40 * b, 84 + 40 * b, 98 + 40 * b); } else view[i] = pl[id[y > 98 && y < 104 ? 'wall' : y < 28 ? 'roof2' : 'roof'] * 16 + clamp(Math.floor((y < 34 ? .75 : .52) * 16 + BAYER[(y & 7) << 3 | x & 7] * 2), 0, 15) + 1]; } } if (passX > W + LEN) passX = -1; }
+      // güneşin önünden geçen ağaç odayı bir an gölgeler
+      const c2 = T2.d[clamp(syp - y2, 0, 127) * T2.L + wrap(Math.floor(o2) + sxp, T2.L)]; shade += ((sq && c2 || passX >= 0 && passX > W * .3 ? .55 : 1) - shade) * Math.min(1, dt * 16);
+    } else {
+      const edge = Math.min(tun - 196, 206 - tun); for (let y = 0; y < GH; y++) for (let x = X0; x < X1; x++) { const u = x + tun * 380, n = noise(u / 26, y / 3, 81); view[at(x, y)] = pack(8 + 12 * n, 8 + 10 * n, 12 + 12 * n); }
+      const lp = W - wrap(tun * 380, 420); for (let y = 30; y < 62; y++) for (let x = Math.max(X0, Math.floor(lp - 40)); x < Math.min(X1, lp + 40); x++) { const d = Math.hypot((x - lp) / 34, (y - 46) / 9); if (d < 1) view[at(x, y)] = blend(view[at(x, y)], 0xff6cc0ff, Math.ceil((1 - d) * 5 - BAYER[(y & 7) << 3 | x & 7]) / 5 * .9); } shade += ((edge < .25 ? .5 : .12) - shade) * Math.min(1, dt * 8);
+    }
+    for (let y = 0; y < GH; y++) { const sy = Math.min(GH - 1, y + jolt) * W; for (let x = X0; x < X1; x++) { const i = y * W + x; if (glass[i]) out[i] = view[sy + x]; } }
+    // camda içerinin yansıması: hava karardıkça lamba belirir
+    const dim = Math.max(D.night, inTun ? 1 : 0, 1 - D.k), refl = clamp(dim * 1.2) * .5; if (refl > .05) for (const lx of [tx + 52]) for (let y = 26; y < 58; y++) for (let x = lx - 34; x < lx + 34; x++) { const d = Math.hypot((x - lx) / 30, (y - 40) / 13), i = at(x, y); if (d < 1 && glass[i] && refl * (1 - d) > BAYER[(y & 7) << 3 | x & 7] * .5) out[i] = blend(out[i], d < .34 ? 0xffb4e6ff : 0xff5a96d8, d < .34 ? .42 : .2); }
+    // kompartıman ışığı
+    if (tick++ % 3 === 0) { const day = Math.round(D.k * (1 - D.night * .8) * shade * 14) / 14, lamp = Math.round(clamp(.25 + dim * 1.1, .25, 1) * 20) / 20, key = day * 100 + lamp; if (key !== lit) { lit = key; s.compose(room, [daylight, lampL], [day * 1.5, lamp * .95]); } }
+    for (let i = 0; i < W * H; i++) if (!glass[i]) out[i] = room[i];
+    // titreyen çay, kaşık, buhar
+    const ty0 = by - 15, r1 = jolt ? 1 : 0; for (let a = -3; a <= 3; a++) { const y = ty0 + (Math.sin(a * 1.4 + t * 17) * (r1 + .45) > .4 ? 1 : 0); out[at(glassX + a, y)] = s.ramps[M.tea][11 - (a & 1) * 2]; } for (let k = 0; k < 10; k++) { const x = glassX + 2 + Math.round(k * .28) + r1, y = by - 16 - k; out[at(x, y)] = s.ramps[M.chrome][k > 7 ? 12 : 9]; }
+    for (let j = 0; j < 20; j++) { const a = (1 - j / 20) * .3, X = Math.round(glassX + Math.sin(j * .4 - t * 1.9) * (.7 + j * .12) + (noise(j / 6 - t * .8, 3, 8) - .5) * 4), i = at(X, by - 21 - j); if (noise(j / 4 - t * 1.4, 1, 9) > .34) { out[i] = blend(out[i], 0xffdfe8f0, a); if (j > 5) out[i + 1] = blend(out[i + 1], 0xffdfe8f0, a * .5); } }
+  };
+});
+</script>
+</body>
+</html>

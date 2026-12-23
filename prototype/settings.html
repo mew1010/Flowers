@@ -383,7 +383,7 @@
       <button type="button" class="ghost-btn view-all" id="viewAll"></button>
     </div>
     <div class="theme-list" id="themes"></div>
-    <div id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Choose an ambience video</h2><span class="beta">1440p</span></div><div class="theme-list" id="videos"></div></div>
+    <div id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Choose an ambience</h2></div><div class="theme-list" id="videos"></div></div>
   </section>
 </main>
 
@@ -523,7 +523,7 @@ function renderPrefDD(id, items, val, label, disabled) {
 function renderTopPrefs() {
   const vid = !!themeById(state.theme)?.video;
   renderPrefDD('fpsDD', [15, 30, 60].map(v => ({ v, label: v + ' fps' })), state.fps, t('fps'), vid);
-  renderPrefDD('resDD', [[100, 'qualityHigh'], [75, 'qualityMid'], [50, 'qualityLow']].map(([v, k]) => ({ v, label: t(k) })), state.res, t('quality'), vid);
+  renderPrefDD('resDD', [[100, 'qualityHigh'], [75, 'qualityMid'], [50, 'qualityLow']].map(([v, k]) => ({ v, label: t(k) })), state.res, t('quality'), vid || themeById(state.theme)?.cat === 'cozy');
 }
 // Ekran seçimi: yalnız birden çok ekran takılıysa görünür; birincilin değeri boş, "*" tüm ekranlarda çalışır
 function fillMonitors() {
@@ -604,7 +604,7 @@ const inCat = th => state.cat === 'all' || (state.cat === 'fav' ? state.favs.inc
 const chipsHtml = () => Object.keys(CATS).map(c => `<button type="button" class="cat-chip" data-cat="${c}" aria-pressed="${c === state.cat}">${t(CATS[c])}</button>`).join('');
 // Şerit: kategori çiplerine göre süzülür (Tümü: hepsi, favoriler başta); "Tümünü gör" aynı seçimi ızgarada gösterir
 function renderThemes() {
-  const all = state.registry.themes.filter(th => th.status === 'ready'), ready = all.filter(th => th.cat !== 'cozy'), cozy = all.filter(th => th.cat === 'cozy');   // videolar alttaki kendi satırında
+  const all = state.registry.themes.filter(th => th.status === 'ready'), ready = all.filter(th => th.cat !== 'cozy'), cozy = all.filter(th => th.cat === 'cozy');   // ambiyanslar (video ve piksel) alttaki kendi satırında
   $('videoRow').hidden = !cozy.length;
   $('videos').innerHTML = cozy.map(th => themeCard(th, true)).join('');
   const shown = ready.filter(th => state.favs.includes(th.id)).concat(ready.filter(th => !state.favs.includes(th.id))).filter(inCat);   // favoriler başa
@@ -622,7 +622,7 @@ function renderGallery() {
   const match = inCat;
   const all = state.registry.themes, ready = all.filter(th => th.status === 'ready' && match(th)), soon = all.filter(th => th.status !== 'ready' && match(th));
   const grid = l => `<div class="gal-grid">${l.map(th => themeCard(th, true)).join('')}</div>`;
-  const main = ready.filter(th => th.cat !== 'cozy'), cozy = ready.filter(th => th.cat === 'cozy');   // videolar en altta kendi bölümünde
+  const main = ready.filter(th => th.cat !== 'cozy'), cozy = ready.filter(th => th.cat === 'cozy');   // ambiyanslar en altta kendi bölümünde
   $('galBody').innerHTML = (main.length ? grid(main) : cozy.length ? '' : `<p class="gal-empty">${t(state.cat === 'fav' ? 'favEmpty' : 'catAll')}</p>`) +
     (cozy.length ? (main.length ? `<h3 class="gal-sec">${t('ambienceTitle')}</h3>` : '') + grid(cozy) : '') +
     (soon.length ? `<h3 class="gal-sec">${t('badgeSoon')}</h3><div class="gal-grid">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
@@ -955,16 +955,17 @@ function renderHead() {
   document.documentElement.style.setProperty('--accent-soft', `color-mix(in srgb, ${accent} 16%, transparent)`);
   const bg = thumbUrl(th.thumb);   // cam görünümünün arka planı: seçili temanın resmi
   document.documentElement.style.setProperty('--glass-bg', bg ? `url("${bg}")` : 'none');
-  // Video kendi kare hızı ve çözünürlüğüyle oynar: bu iki ayar videolarda kullanılmaz
-  const vid = !!th.video;
+  // Video kendi kare hızı ve çözünürlüğüyle oynar: bu iki ayar videolarda kullanılmaz. Piksel temaların çözünürlüğü sabittir
+  const vid = !!th.video, px = !vid && th.cat === 'cozy';
   $('previewBox').classList.toggle('interactive', !!(state.interact && !vid));
-  if (vid && openDD && (openDD.id === 'fpsDD' || openDD.id === 'resDD')) closeDD();
+  if ((vid && openDD?.id === 'fpsDD') || ((vid || px) && openDD?.id === 'resDD')) closeDD();
   renderTopPrefs();
   for (const [rowId, ddId, title] of [['fpsRow', 'fpsDD', 'fpsTitle'], ['resRow', 'resDD', 'qualityTitle']]) {
-    $(rowId).classList.toggle('off', vid);
-    $(rowId).title = t(vid ? 'videoPrefOff' : title);
+    const off = vid || (px && rowId === 'resRow');
+    $(rowId).classList.toggle('off', off);
+    $(rowId).title = t(vid ? 'videoPrefOff' : off ? 'pixelPrefOff' : title);
     const btn = $(ddId).querySelector('.dd-btn');
-    if (btn) btn.disabled = vid;
+    if (btn) btn.disabled = off;
   }
   showSlow();
 }

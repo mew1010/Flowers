@@ -19,6 +19,8 @@ static class AuraSettings
     public static int Level = 2;                        // 1 hafif, 2 orta, 3 yoğun
     public static bool SnowDrift = true;                // kar birikmesi açık mı (yalnız Kar efektinde kullanılır)
     public static int SnowDepth = 2;                    // kar birikme yoğunluğu: 1 az, 2 orta, 3 bol
+    public static bool Sound;                           // efektin sesi; varsayılan kapalı: güncelleme kendiliğinden ses çıkarmasın
+    public static int Vol = 50;                         // 0..100
     public static string Monitor = "";                  // efektin ekranı (Screen.DeviceName); boş = birincil ekran
 
     public static void Load()
@@ -34,6 +36,8 @@ static class AuraSettings
             if (root.TryGetValue("level", out v) && v is int && (int)v >= 1 && (int)v <= 3) Level = (int)v;
             if (root.TryGetValue("snowDrift", out v) && v is bool) SnowDrift = (bool)v;
             if (root.TryGetValue("snowDepth", out v) && v is int && (int)v >= 1 && (int)v <= 3) SnowDepth = (int)v;
+            if (root.TryGetValue("sound", out v) && v is bool) Sound = (bool)v;
+            if (root.TryGetValue("vol", out v) && v is int && (int)v >= 0 && (int)v <= 100) Vol = (int)v;
             if (root.TryGetValue("monitor", out v) && v is string) Monitor = (string)v;
             Log.Write("Aura ayarları okundu: " + (On ? Effect + ", " + Level : "kapalı"));
         }
@@ -46,7 +50,7 @@ static class AuraSettings
         {
             Directory.CreateDirectory(Log.DataDir);
             Json.WriteAtomic(FilePath, Json.Obj("version", 1, "on", On, "effect", Effect, "level", Level,
-                "snowDrift", SnowDrift, "snowDepth", SnowDepth, "monitor", Monitor));
+                "snowDrift", SnowDrift, "snowDepth", SnowDepth, "sound", Sound, "vol", Vol, "monitor", Monitor));
             CloudSync.MarkDirty();
         }
         catch (Exception ex) { Log.Write("Aura ayarları kaydedilemedi: " + ex.Message); }
@@ -54,7 +58,7 @@ static class AuraSettings
 
     public static Dictionary<string, object> ExportPortable()
     {
-        return Json.Obj("on", On, "effect", Effect, "level", Level, "snowDrift", SnowDrift, "snowDepth", SnowDepth);
+        return Json.Obj("on", On, "effect", Effect, "level", Level, "snowDrift", SnowDrift, "snowDepth", SnowDepth, "sound", Sound, "vol", Vol);
     }
 
     public static void ImportPortable(Dictionary<string, object> root)
@@ -66,6 +70,8 @@ static class AuraSettings
         if (root.TryGetValue("level", out v) && v is int && (int)v >= 1 && (int)v <= 3) Level = (int)v;
         if (root.TryGetValue("snowDrift", out v) && v is bool) SnowDrift = (bool)v;
         if (root.TryGetValue("snowDepth", out v) && v is int && (int)v >= 1 && (int)v <= 3) SnowDepth = (int)v;
+        if (root.TryGetValue("sound", out v) && v is bool) Sound = (bool)v;
+        if (root.TryGetValue("vol", out v) && v is int && (int)v >= 0 && (int)v <= 100) Vol = (int)v;
     }
 
     public static Screen Pick() { return Settings.Find(Monitor); }
@@ -76,6 +82,7 @@ class AuraHost : IDisposable
     readonly Func<bool> hostHidden;                     // oturum kilitli ya da ekran kapalı
     readonly Action<string> send;                       // ayar penceresine ileti (pencere kapalıysa yutulur)
     AuraWindow win;
+    readonly AuraSound sound;
     DateTime saveDue = DateTime.MaxValue, nextCheck = DateTime.MinValue;
     string lastState = "";
     int logLines;
@@ -83,12 +90,13 @@ class AuraHost : IDisposable
     readonly AuraWindow.CatProbe cat;                   // kedinin ayakları (canlı kapalıysa ya da yoksa null)
     readonly Action onRaised;                           // Aura öne çıkınca canlıyı üstünde tutar (z-sırası titremez)
 
-    public AuraHost(Func<bool> hostHidden, Action<string> send, AuraWindow.CatProbe cat, Action onRaised)
+    public AuraHost(string soundDir, Func<bool> hostHidden, Action<string> send, AuraWindow.CatProbe cat, Action onRaised)
     {
         this.hostHidden = hostHidden;
         this.cat = cat;
         this.onRaised = onRaised;
         this.send = send;
+        sound = new AuraSound(soundDir);
         AuraSettings.Load();
         Apply();
     }
@@ -106,12 +114,21 @@ class AuraHost : IDisposable
         if (!AuraSettings.On)
         {
             if (win != null) { win.Close(); win.Dispose(); win = null; Log.Write("Aura kapatıldı"); }
+            ApplySound();
             return;
         }
-        if (win == null) win = new AuraWindow { Cat = cat, Raised = onRaised };
+        if (win == null) win = new AuraWindow { Cat = cat, Raised = onRaised, Popped = sound.Pop };
         win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());   // açılırken tam ekran uygulama öndeyse hiç gösterilmez
         win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level, AuraSettings.SnowDrift, AuraSettings.SnowDepth);
+        ApplySound();
         nextCheck = DateTime.MinValue;
+    }
+
+    // Efekt görünürken çalar; tam ekran uygulamada, kilitte ve (ayar açıksa) başka bir uygulama ses çalarken yumuşakça susar
+    void ApplySound()
+    {
+        bool play = AuraSettings.On && AuraSettings.Sound && win != null && !win.Paused && !Settings.Ducked;
+        sound.Set(play ? AuraSettings.Effect : null, Math.Pow(AuraSettings.Vol / 100.0, 1.5) * 1.6);   // kulağa eşit adımlı gelsin
     }
 
     public void ReloadFromSettings(Dictionary<string, object> common)
@@ -139,7 +156,7 @@ class AuraHost : IDisposable
             {
                 lastState = "";
                 var init = Json.Obj("t", "init", "on", AuraSettings.On, "effect", AuraSettings.Effect, "level", AuraSettings.Level,
-                    "snowDrift", AuraSettings.SnowDrift, "snowDepth", AuraSettings.SnowDepth,
+                    "snowDrift", AuraSettings.SnowDrift, "snowDepth", AuraSettings.SnowDepth, "sound", AuraSettings.Sound, "vol", AuraSettings.Vol,
                     "effects", new List<object>(AuraEffect.Ids), "monitors", Settings.MonitorList(), "monitor", AuraSettings.Monitor);
                 foreach (var kv in common) init[kv.Key] = kv.Value;
                 init["app"] = "aura";
@@ -164,6 +181,8 @@ class AuraHost : IDisposable
         else if (key == "level" && v is int && (int)v >= 1 && (int)v <= 3) AuraSettings.Level = (int)v;
         else if (key == "snowDrift" && v is int) AuraSettings.SnowDrift = (int)v == 1;
         else if (key == "snowDepth" && v is int && (int)v >= 1 && (int)v <= 3) AuraSettings.SnowDepth = (int)v;
+        else if (key == "sound" && v is int) AuraSettings.Sound = (int)v == 1;
+        else if (key == "vol" && v is int && (int)v >= 0 && (int)v <= 100) { AuraSettings.Vol = (int)v; ApplySound(); saveDue = DateTime.Now.AddMilliseconds(600); return; }   // kaydırırken pencere yeniden kurulmasın
         else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v, false)) AuraSettings.Monitor = (string)v;
         else return;
         Log.Write("Tercih: aura " + key + " = " + v);
@@ -181,6 +200,7 @@ class AuraHost : IDisposable
             win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());
             win.SetFloor(AuraSettings.Pick());          // görev çubuğu taşındı ya da gizlenme ayarı değişti
         }
+        ApplySound();
         if (settingsOpen)                               // ayar sayfasında "şu an ne yapıyor" yazısı
         {
             string st = !AuraSettings.On ? "off" : win == null ? "off" : win.Paused ? "paused" : "running";
@@ -191,6 +211,7 @@ class AuraHost : IDisposable
     public void Dispose()
     {
         if (saveDue != DateTime.MaxValue) AuraSettings.Save();
+        sound.Dispose();
         if (win != null) { win.Close(); win.Dispose(); win = null; }
     }
 }
@@ -215,6 +236,7 @@ sealed class AuraWindow : Form
     public delegate bool CatProbe(out double x, out double y, out bool moving);
     public CatProbe Cat;
     public Action Raised;
+    public Action<int, double> Popped;                  // patlayan köpük sayısı ve yeri
 
     public AuraWindow()
     {
@@ -371,6 +393,7 @@ sealed class AuraWindow : Form
         ProbeLedges();
         ProbeMouse(tNow);
         fx.Draw(canvas, tNow, level, frame++);
+        if (fx.Pops > 0) { if (Popped != null) Popped(fx.Pops, fx.PopPan); fx.Pops = 0; }
         int[] frameBuf = canvas.Buf;
         if (canvas.K == 1) { up.Run(canvas, scale, pix); frameBuf = pix; }
         Marshal.Copy(frameBuf, 0, bits, frameBuf.Length);

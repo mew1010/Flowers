@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 
 static class AuraMath
@@ -503,6 +504,9 @@ abstract class AuraEffect
     public static readonly double[] Levels = { 0.14, 0.42, 0.9 };
     protected virtual double[] Table { get { return Levels; } }
     public static readonly string[] Ids = { "snow", "rain", "leaves", "blossom", "aurora", "fireflies", "dandelion", "meteors", "birds", "butterflies", "bubbles", "jellyfish", "raindrops", "balloons" };
+
+    // Bu karede duyulması gereken patlamalar (sabun köpüğü) ve yeri (-1 sol .. 1 sağ); çizen okuyup sıfırlar
+    public int Pops; public double PopPan;
 
     public static AuraEffect Create(string id)
     {
@@ -2508,6 +2512,7 @@ sealed class BubblesFx : AuraEffect
     const int S = 143;
     public override bool UsesMouse { get { return true; } }
     readonly Dictionary<long, double[]> popped = new Dictionary<long, double[]>();   // imleçle patlayanlar: köpük anahtarı -> x, y, an, damlaların savrulma yönü x, y
+    double lastReal = double.NaN;
     double lastX = double.NaN, lastY;                          // imlecin önceki karedeki yeri: hızlı geçişte arada kalan köpükler de patlar
     static readonly int[] Film = MakeFilm();
     // İnce film girişimi: üç dalga boyu için sin²(2πnd/λ); d 0..900 nm, açık zeminde de görünsün diye renk doygun tutulur
@@ -2557,13 +2562,15 @@ sealed class BubblesFx : AuraEffect
                 double px, py;                          // köpüğe en yakın imleç noktası
                 Nearest(ax, ay, q.MouseX, q.MouseY, x, y, out px, out py);
                 double dx = x - px, dy = y - py, dist = Math.Sqrt(dx * dx + dy * dy);
-                if (dist <= r * (0.35 + 0.65 * born) + 0.7) popped[fall] = hit = new[] { x, y, real, dx / Math.Max(dist, r), dy / Math.Max(dist, r) };
+                if (dist <= r * (0.35 + 0.65 * born) + 0.7) { popped[fall] = hit = new[] { x, y, real, dx / Math.Max(dist, r), dy / Math.Max(dist, r) }; Heard(q, x); }
             }
             if (hit != null) { if (real - hit[2] < 0.5) Pop(q, hit[0], hit[1], r, real - hit[2], id, hit[3], hit[4]); }
             else if (popAge <= 0) Bubble(q, x, y, r * (0.35 + 0.65 * born), born, secs, i);
-            else if (popAge < 0.5) Pop(q, x, y, r, popAge, id, 0, 0);
+            else if (popAge < 0.5) { if (popAge <= real - lastReal) Heard(q, x); Pop(q, x, y, r, popAge, id, 0, 0); }
         }
+        lastReal = real;
     }
+    void Heard(AuraCanvas q, double x) { Pops++; PopPan = (x / q.W * 2 - 1) * 0.7; }
 
     // Zar dokunulan yerden yırtılıp karşı yana doğru toplanır: damlaların çoğu (ox, oy) yönüne savrulur
     static void Pop(AuraCanvas q, double x, double y, double r, double age, int id, double ox, double oy)
@@ -3328,4 +3335,133 @@ sealed class BalloonsFx : AuraEffect
         quad[4] = Tx(lx, r, ct, st, u2, v2); quad[5] = Ty(ly, r, ct, st, u2, v2); quad[6] = Tx(lx, r, ct, st, u3, v3); quad[7] = Ty(ly, r, ct, st, u3, v3);
         q.Poly(quad, 4, c, 1);
     }
+}
+
+// ---------- Ses ----------
+// Stereo IMA ADPCM wav: bellekte sıkışık durur, blok blok çözülür (30 sn'lik döngü 5 MB yerine 0,8 MB)
+class AdpcmClip
+{
+    static readonly int[] Steps = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
+    static readonly int[] Moves = { -1, -1, -1, -1, 2, 4, 6, 8 };
+    readonly byte[] file;
+    readonly int data, dataLen, align, perBlock;
+    public readonly int Rate, Frames;                   // Frames: gerçek uzunluk (son bloktaki dolgu sayılmaz)
+
+    public AdpcmClip(byte[] wav)
+    {
+        file = wav;
+        if (wav.Length < 44 || BitConverter.ToUInt32(wav, 0) != 0x46464952 /* RIFF */) throw new InvalidDataException("wav değil");
+        int fact = 0;
+        for (int p = 12; p + 8 <= wav.Length; )
+        {
+            uint id = BitConverter.ToUInt32(wav, p); int len = BitConverter.ToInt32(wav, p + 4), at = p + 8;
+            if (len < 0 || at + len > wav.Length) throw new InvalidDataException("bozuk wav");
+            if (id == 0x20746d66 /* fmt */)
+            {
+                if (BitConverter.ToInt16(wav, at) != 0x11 || BitConverter.ToInt16(wav, at + 2) != 2) throw new InvalidDataException("stereo IMA ADPCM bekleniyor");
+                Rate = BitConverter.ToInt32(wav, at + 4); align = BitConverter.ToUInt16(wav, at + 12);
+            }
+            else if (id == 0x74636166 /* fact */) fact = BitConverter.ToInt32(wav, at);
+            else if (id == 0x61746164 /* data */) { data = at; dataLen = len; }
+            p = at + len + (len & 1);
+        }
+        if (align < 16 || align % 8 != 0 || dataLen < align) throw new InvalidDataException("bozuk wav");
+        perBlock = (align - 8) + 1;                     // iki kanal, örnek başına 4 bit
+        int blocks = dataLen / align;
+        Frames = fact > 0 ? Math.Min(fact, blocks * perBlock) : blocks * perBlock;
+    }
+    public int PerBlock { get { return perBlock; } }
+
+    // Bloğu l/r içine açar; dönen değer bloktaki geçerli örnek sayısı
+    public int Decode(int block, short[] l, short[] r)
+    {
+        int at = data + block * align;
+        for (int ch = 0; ch < 2; ch++)
+        {
+            short[] o = ch == 0 ? l : r;
+            int v = BitConverter.ToInt16(file, at + ch * 4), ix = Math.Max(0, Math.Min(88, (int)file[at + ch * 4 + 2])), n = 0;
+            o[n++] = (short)v;
+            for (int p = at + 8 + ch * 4; p < at + align; p += 8)
+                for (int b = 0; b < 8; b++)
+                {
+                    int code = file[p + (b >> 1)] >> ((b & 1) * 4) & 15, st = Steps[ix], d = st >> 3;
+                    if ((code & 4) != 0) d += st;
+                    if ((code & 2) != 0) d += st >> 1;
+                    if ((code & 1) != 0) d += st >> 2;
+                    v = Math.Max(-32768, Math.Min(32767, (code & 8) != 0 ? v - d : v + d));
+                    ix = Math.Max(0, Math.Min(88, ix + Moves[code & 7]));
+                    o[n++] = (short)v;
+                }
+        }
+        return Math.Min(perBlock, Frames - block * perBlock);
+    }
+}
+
+// Döngüler yumuşakça açılıp kapanır; efekt değişince eskisi sönerken yenisi yükselir. Tek iş parçacığından çağrılır
+class AuraMixer
+{
+    public const int Rate = 32000;
+    class Voice
+    {
+        public AdpcmClip Clip; public string Id; public int Block = -1, Pos, Len; public short[] L, R; public double Gain, Goal; public bool Once; public double PanL = 1, PanR = 1;
+        public bool Next(out int l, out int r)
+        {
+            l = r = 0;
+            if (Pos >= Len)
+            {
+                Block++;
+                if (Block * Clip.PerBlock >= Clip.Frames) { if (Once) return false; Block = 0; }
+                Len = Clip.Decode(Block, L, R); Pos = 0;
+            }
+            l = L[Pos]; r = R[Pos++];
+            return true;
+        }
+    }
+    readonly List<Voice> voices = new List<Voice>();
+    const double FadeSec = 1.6;
+    double master;
+
+    public bool Silent { get { return voices.Count == 0; } }
+
+    // Çalması gereken döngü (null: sus)
+    public void Play(string id, AdpcmClip clip)
+    {
+        bool have = false;
+        foreach (Voice v in voices) if (!v.Once) { v.Goal = v.Id == id && clip != null ? 1 : 0; have |= v.Goal > 0; }
+        if (!have && clip != null) voices.Add(Make(id, clip, 1, false));
+    }
+    static Voice Make(string id, AdpcmClip clip, double goal, bool once)
+    {
+        return new Voice { Clip = clip, Id = id, L = new short[clip.PerBlock], R = new short[clip.PerBlock], Goal = goal, Once = once, Gain = once ? goal : 0 };
+    }
+    // Tek seferlik ses; pan -1 sol .. 1 sağ
+    public void Shot(AdpcmClip clip, double gain, double pan)
+    {
+        if (clip == null || voices.Count > 10) return;
+        Voice v = Make("", clip, gain, true);
+        v.PanL = Math.Min(1, 1 - pan); v.PanR = Math.Min(1, 1 + pan);
+        voices.Add(v);
+    }
+
+    // 16 bit stereo doldurur; volume 0..1 (değişince çıtırdamasın diye yumuşak izlenir)
+    public void Fill(short[] buf, double volume)
+    {
+        const double slide = 1.0 / (Rate * 0.08), fade = 1.0 / (Rate * FadeSec);
+        for (int i = 0; i + 1 < buf.Length; i += 2)
+        {
+            master += Math.Max(-slide, Math.Min(slide, volume - master));
+            double l = 0, r = 0;
+            for (int k = voices.Count - 1; k >= 0; k--)
+            {
+                Voice v = voices[k];
+                int a, b;
+                if (!v.Once) v.Gain += Math.Max(-fade, Math.Min(fade, v.Goal - v.Gain));
+                if (!v.Once && v.Gain <= 0 && v.Goal <= 0 || !v.Next(out a, out b)) { voices.RemoveAt(k); continue; }
+                double g = v.Once ? v.Gain : Math.Sin(v.Gain * Math.PI / 2);
+                l += a * g * v.PanL; r += b * g * v.PanR;
+            }
+            buf[i] = Clip16(l * master); buf[i + 1] = Clip16(r * master);
+        }
+    }
+    static short Clip16(double v) { return (short)Math.Max(-32768, Math.Min(32767, Math.Round(v))); }
 }

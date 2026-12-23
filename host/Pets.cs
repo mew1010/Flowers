@@ -150,7 +150,7 @@ class PetHost : IDisposable
         this.newsOpen = newsOpen;
         this.send = send;
         PetSettings.Load();
-        var order = new List<string> { "cat", "dog", "bird", "fish", "deer", "rabbit", "blox" };
+        var order = new List<string> { "cat", "dog", "bird", "fish", "deer", "rabbit", "squirrel", "panda", "hedgehog", "blox" };
         if (Directory.Exists(petsDir))
             foreach (string d in Directory.GetDirectories(petsDir))
             {
@@ -313,7 +313,7 @@ class PetHost : IDisposable
     {
         Pet p = win.Pet;
         x = p.X; y = p.Y;
-        moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || Math.Abs(p.Vx) > 20;
+        moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || p.State == PetState.Tumble || Math.Abs(p.Vx) > 20;
         return win.Visible && !p.Roams;                 // uçan ve yüzen canlı yerdeki yaprağa basmaz
     }
 
@@ -352,9 +352,11 @@ class PetHost : IDisposable
         switch (win.Pet.State)
         {
             case PetState.Walk: case PetState.Run: case PetState.Trail: case PetState.Carry: case PetState.Fly: case PetState.Glide: case PetState.Turn: return "walking";
-            case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: case PetState.Dangle: case PetState.Box: case PetState.Cling: return "resting";
+            case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: case PetState.Dangle: case PetState.Box: case PetState.Cling:
+            case PetState.Curl: case PetState.Ball: case PetState.Uncurl: return "resting";
             case PetState.Sleep: return "sleeping";
-            case PetState.Groom: case PetState.Itch: case PetState.Shake: return "grooming";
+            case PetState.Groom: case PetState.Itch: case PetState.Shake: case PetState.Anoint: return "grooming";
+            case PetState.Nibble: case PetState.Bamboo: case PetState.Forage: return "eating";
             case PetState.Purr: case PetState.Knead: return "purring";
             case PetState.Held: return "held";
             default: return "playing";

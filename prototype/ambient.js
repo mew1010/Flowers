@@ -1,18 +1,18 @@
-/* Tema sesleri: internet yok; sahil, Maldivler ve İzlanda kıyısının dalgası sounds/sea.mp3, akvaryum fokurtusu sounds/aquarium.mp3 kaydıdır, diğer sesler WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
+/* Tema sesleri: internet yok; sahil, Maldivler ve İzlanda kıyısının dalgası sounds/sea.mp3, akvaryum fokurtusu sounds/aquarium.mp3, piksel temaların ateşi, yağmuru, treni ve fırtınası sounds/*.ogg kaydıdır, diğer sesler WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1, rain: 1, train: 1, storm: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = theme === 'volcano' ? 45 : 180; hp.Q.value = 0.6;   // volkanın gümbürtüsü alçak kalır
+    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'train', 'rain', 'storm'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
     master.connect(hp).connect(trim).connect(ac.destination);
 
     // 5 sn'lik döngülü gürültü; sonu başına karıştırılır, döngü yerinde tık duyulmaz
@@ -58,13 +58,13 @@
     // when: 'day' / 'night' / 'any'; ilk olay [0, first] sn sonra, sonrakiler every aralığıyla
     const every = (min, max, when, play, first = max) => events.push({ min, max, when, play, next: ac.currentTime + rand(0.2, first) });
 
-    // Gerçek kayıt döngüsü: son 3 sn başa eşit güçte karıştırılır, döngü yeri duyulmaz
-    async function recording(url, level, night) {
+    // Gerçek kayıt döngüsü: son 3 sn başa eşit güçte karıştırılır, döngü yeri duyulmaz. seamless: kayıt zaten dikişsiz döngü (rayların ritmi bozulmasın)
+    async function recording(url, level, night, seamless) {
       const g = ac.createGain(), mix = ac.createGain();
       g.gain.value = 0; g.connect(mix).connect(master);
       beds.push({ mix, night });
       const buf = await ac.decodeAudioData(await (await fetch(url)).arrayBuffer());
-      const sr = buf.sampleRate, s = Math.round(sr * 0.2), e = buf.length - s, F = sr * 3;   // 0,2 sn: MP3 kenar boşluğu atlanır
+      const sr = buf.sampleRate, s = seamless ? 0 : Math.round(sr * 0.2), e = buf.length - s, F = seamless ? 0 : sr * 3;   // 0,2 sn: MP3 kenar boşluğu atlanır
       for (let c = 0; c < buf.numberOfChannels; c++) {
         const d = buf.getChannelData(c);
         for (let i = 0; i < F; i++) { const a = i / F * Math.PI / 2; d[s + i] = d[s + i] * Math.sin(a) + d[e - F + i] * Math.cos(a); }
@@ -74,6 +74,18 @@
       src.connect(g);
       src.start(0, rand(src.loopStart, src.loopEnd));
       g.gain.setTargetAtTime(level, ac.currentTime, 0.5);
+      return g;
+    }
+    // Sayfa şimşek çakınca çağırır: ses ışıktan 1-4 sn sonra gelir; uzaktaysa daha kısık ve boğuk
+    function thunder(level) {
+      let clip;
+      fetch('sounds/thunder.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { clip = b; }).catch(err => console.warn('Gök gürültüsü kaydı yüklenemedi', err));
+      window.flowersThunder = k => {
+        if (!clip || ac.state !== 'running') return;              // ses kapalıyken birikip sonra çalmasın
+        const far = rand(1, 4), t = ac.currentTime + far, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+        src.buffer = clip; src.playbackRate.value = rand(0.7, 1); f.type = 'lowpass'; f.frequency.value = 4200 / far; g.gain.value = level * k / Math.sqrt(far);
+        src.connect(f).connect(g).connect(panned(master, rand(-0.6, 0.6))); src.start(t);
+      };
     }
 
     // ---- Sesler ----
@@ -109,6 +121,16 @@
       every(6, 16, 'any', t => gull(t, 2), 4);                    // martılar gece de öter; dalganın üstünde duyulsun
     } else if (theme === 'aquarium') {                            // akvaryum: hava taşının fokurtusu (motor uğultusu ve vınlama kayıttan ayıklandı)
       ready = recording('sounds/aquarium.mp3', 0.22, 1).catch(err => console.warn('Akvaryum kaydı yüklenemedi', err));
+    } else if (theme === 'fire') {                                // Piksel Şömine: çıtırdayan odun
+      ready = recording('sounds/fire.ogg', 0.5, 1).catch(err => console.warn('Ateş kaydı yüklenemedi', err));
+    } else if (theme === 'rain') {                                // Piksel Yağmurlu Pencere
+      ready = recording('sounds/rain.ogg', 0.45, 1).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));
+      thunder(0.3);
+    } else if (theme === 'train') {                               // Piksel Tren Yolculuğu: rayların ritmi; tünelde yükselir
+      ready = recording('sounds/train.ogg', 1, 1, true).then(g => { window.flowersTunnel = on => g.gain.setTargetAtTime(on ? 1.8 : 1, ac.currentTime, 0.25); }).catch(err => console.warn('Tren kaydı yüklenemedi', err));
+    } else if (theme === 'storm') {                               // Piksel Deniz Feneri: dalga, fırtına, gök gürültüsü
+      ready = Promise.all([recording('sounds/sea.mp3', 0.11, 1), recording('sounds/storm.ogg', 0.22, 1)]).catch(err => console.warn('Fırtına kaydı yüklenemedi', err));
+      thunder(0.4);
     } else if (theme === 'meadow') {
       every(1.2, 5, 'day', t => songbird(t, master), 2);
       crickets();

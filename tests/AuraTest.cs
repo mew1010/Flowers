@@ -10,6 +10,47 @@ static class AuraTest
     static int fails;
     static void Check(bool ok, string what) { if (!ok) { fails++; Console.WriteLine("BAŞARISIZ: " + what); } }
 
+    static double Level(short[] b) { double s = 0; foreach (short v in b) s += (double)v * v; return Math.Sqrt(s / b.Length); }
+    static int Jump(short[] b) { int m = 0; for (int i = 2; i < b.Length; i++) m = Math.Max(m, Math.Abs(b[i] - b[i - 2])); return m; }
+
+    // Döngüler ve karıştırıcı (check.sh depo kökünde çalışır): her efektin sesi var, dikişsiz döner, geçişler yumuşak, susunca biter
+    static void Sound()
+    {
+        Func<string, AdpcmClip> open = delegate(string id) { return new AdpcmClip(File.ReadAllBytes(Path.Combine("prototype/aura/sounds", id + ".wav"))); };
+        foreach (string id in AuraEffect.Ids)
+        {
+            AdpcmClip c = open(id);
+            Check(c.Rate == AuraMixer.Rate && c.Frames >= 20 * c.Rate, id + ": ses hızı ya da uzunluğu yanlış");
+            var mix = new AuraMixer(); mix.Play(id, c);
+            var buf = new short[AuraMixer.Rate * 2 * 2];
+            for (int n = 0; n < c.Frames / (AuraMixer.Rate * 2) - 1; n++) mix.Fill(buf, 1);
+            int usual = Jump(buf); double level = Level(buf);
+            Check(level > 300 && level < 6000, id + ": ses düzeyi aykırı (" + level + ")");
+            var seam = new short[AuraMixer.Rate * 2 * 4]; mix.Fill(seam, 1);     // döngünün sonu ve başı
+            Check(Jump(seam) < Math.Max(usual * 6, 9000), id + ": döngü dikişi duyuluyor (" + usual + " / " + Jump(seam) + ")");
+        }
+        var m = new AuraMixer(); var one = new short[AuraMixer.Rate * 2];
+        AdpcmClip snow = open("snow"), rain = open("rain"), pop = open("pop");
+        m.Play("snow", snow); m.Fill(one, 0.5);
+        Check(Math.Abs((int)one[0]) < 50, "ses birden başlıyor");
+        for (int i = 0; i < 3; i++) { m.Play("rain", rain); m.Fill(one, 0.5); }
+        m.Play("snow", snow); m.Fill(one, 0.5); m.Play("rain", rain);            // yarıda geri dönülünce ses yığılmaz
+        for (int i = 0; i < 3; i++) m.Fill(one, 0.5);
+        m.Shot(pop, 0.8, -1);
+        for (int i = 0; i < 3; i++) { m.Play(null, null); m.Fill(one, 0.5); }
+        Check(m.Silent && Level(one) == 0, "ses susmuyor");
+        m.Shot(pop, 0.8, -1); m.Fill(one, 1);
+        int left = 0, right = 0;
+        for (int i = 0; i < one.Length; i += 2) { left = Math.Max(left, Math.Abs((int)one[i])); right = Math.Max(right, Math.Abs((int)one[i + 1])); }
+        Check(left > 1500 && right == 0 && m.Silent, "köpük sesi yok ya da bitmiyor (" + left + ", " + right + ")");
+        bool threw = false; try { new AdpcmClip(new byte[60]); } catch (InvalidDataException) { threw = true; } Check(threw, "bozuk wav kabul edildi");
+        // imleçle patlayan köpük duyulur
+        var fx = AuraEffect.Create("bubbles"); var q = new AuraCanvas(640, 360) { Floor = 342 }; int heard = 0;
+        for (int f = 0; f < 900; f++) { q.MouseX = f % 30 * 21; q.MouseY = 60 + f / 30 * 9 % 260; q.MouseVX = 600; q.Clear(); fx.Draw(q, 5 + f / 30.0, 3, f); heard += fx.Pops; fx.Pops = 0; }
+        Check(heard > 5 && heard < 400, "köpük patlamaları duyulmuyor (" + heard + ")");
+        Console.WriteLine("ses: tamam, patlama " + heard);
+    }
+
     static int Painted(AuraCanvas q)
     {
         int n = 0;
@@ -506,6 +547,8 @@ static class AuraTest
             Check(less < later * 0.6, "seviye azalınca damlalar azalmıyor (" + later + " -> " + less + ")");
             Console.WriteLine("damlalar: " + (int)first + " -> " + (int)later + " -> " + (int)less);
         }
+
+        Sound();
 
         // süre: 640x360 tuvalde kare başına ortalama (yoğun)
         foreach (string id in AuraEffect.Ids)

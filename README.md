@@ -1,6 +1,6 @@
 # Flowers
 
-Windows için canlı duvar kâğıdı: masaüstü simgeleri manzaranın parçası olur. Görev çubuğunda dolaşan bir kedi ya da köpek, ekranın tamamında gezen bir kuş ya da balık (Alive) ve kar, yağmur, göçmen kuşlar gibi ekran efektleri (Aura) de içindedir.
+Windows için canlı duvar kâğıdı: masaüstü simgeleri manzaranın parçası olur. Görev çubuğunda dolaşan bir kedi, köpek, panda, sincap ya da kirpi, ekranın tamamında gezen bir kuş ya da balık (Alive) ve kar, yağmur, göçmen kuşlar gibi ekran efektleri (Aura) de içindedir.
 
 ## Kurulum
 

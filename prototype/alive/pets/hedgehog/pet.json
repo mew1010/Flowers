@@ -1,0 +1,300 @@
+{
+  "id": "hedgehog",
+  "name": {
+    "tr": "Kirpi",
+    "en": "Hedgehog"
+  },
+  "logical": 96,
+  "feet": [
+    48,
+    88
+  ],
+  "cell": 128,
+  "kitten": 0.62,
+  "scale": 0.8,
+  "coats": [
+    "avrupa",
+    "avrupa_koyu",
+    "avrupa_sarisin",
+    "avrupa_albino",
+    "anadolu",
+    "anadolu_acik",
+    "afrika",
+    "afrika_tarcin",
+    "afrika_kar",
+    "afrika_alaca",
+    "uzunkulak",
+    "uzunkulak_koyu",
+    "kolyeli",
+    "kolyeli_boz"
+  ],
+  "groups": {
+    "avrupa": [
+      "avrupa",
+      "avrupa_koyu",
+      "avrupa_sarisin",
+      "avrupa_albino"
+    ],
+    "anadolu": [
+      "anadolu",
+      "anadolu_acik"
+    ],
+    "afrika": [
+      "afrika",
+      "afrika_tarcin",
+      "afrika_kar",
+      "afrika_alaca"
+    ],
+    "uzunkulak": [
+      "uzunkulak",
+      "uzunkulak_koyu"
+    ],
+    "kolyeli": [
+      "kolyeli",
+      "kolyeli_boz"
+    ]
+  },
+  "anims": {
+    "stand": {
+      "row": 0,
+      "frames": 16,
+      "fps": 7,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "speed": 16
+    },
+    "run": {
+      "row": 2,
+      "frames": 8,
+      "fps": 14,
+      "loop": true,
+      "speed": 95
+    },
+    "sit": {
+      "row": 3,
+      "frames": 12,
+      "fps": 6,
+      "loop": true
+    },
+    "groom": {
+      "row": 4,
+      "frames": 12,
+      "fps": 10,
+      "loop": true
+    },
+    "stretch": {
+      "row": 5,
+      "frames": 12,
+      "fps": 8,
+      "loop": false
+    },
+    "sleep": {
+      "row": 6,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "purr": {
+      "row": 7,
+      "frames": 12,
+      "fps": 8,
+      "loop": false
+    },
+    "held": {
+      "row": 8,
+      "frames": 9,
+      "fps": 8,
+      "loop": true,
+      "anchor": [
+        53,
+        34
+      ]
+    },
+    "fall": {
+      "row": 9,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "land": {
+      "row": 10,
+      "frames": 4,
+      "fps": 14,
+      "loop": false
+    },
+    "jump": {
+      "row": 11,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "watch": {
+      "row": 12,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "peek": {
+      "row": 13,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "pounce": {
+      "row": 14,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "knead": {
+      "row": 15,
+      "frames": 8,
+      "fps": 6,
+      "loop": true
+    },
+    "yawn": {
+      "row": 16,
+      "frames": 14,
+      "fps": 8,
+      "loop": false
+    },
+    "tailchase": {
+      "row": 17,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "scratch": {
+      "row": 18,
+      "frames": 12,
+      "fps": 12,
+      "loop": false,
+      "hit": [
+        72,
+        60
+      ]
+    },
+    "tap": {
+      "row": 19,
+      "frames": 18,
+      "fps": 12,
+      "loop": false,
+      "hit": [
+        73,
+        68
+      ]
+    },
+    "sniff": {
+      "row": 20,
+      "frames": 16,
+      "fps": 9,
+      "loop": false,
+      "hit": [
+        87,
+        73.6
+      ]
+    },
+    "hiss": {
+      "row": 21,
+      "frames": 14,
+      "fps": 10,
+      "loop": false
+    },
+    "loaf": {
+      "row": 22,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "itch": {
+      "row": 23,
+      "frames": 18,
+      "fps": 14,
+      "loop": false
+    },
+    "shake": {
+      "row": 24,
+      "frames": 12,
+      "fps": 16,
+      "loop": false
+    },
+    "roll": {
+      "row": 25,
+      "frames": 20,
+      "fps": 11,
+      "loop": false
+    },
+    "sleepside": {
+      "row": 26,
+      "frames": 12,
+      "fps": 4,
+      "loop": true
+    },
+    "slowblink": {
+      "row": 27,
+      "frames": 12,
+      "fps": 6,
+      "loop": false
+    },
+    "welcome": {
+      "row": 28,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "drink": {
+      "row": 29,
+      "frames": 12,
+      "fps": 8,
+      "loop": true
+    },
+    "trail": {
+      "row": 30,
+      "frames": 12,
+      "fps": 12,
+      "loop": true,
+      "speed": 9
+    },
+    "dig": {
+      "row": 31,
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "curl": {
+      "row": 32,
+      "frames": 12,
+      "fps": 14,
+      "loop": false
+    },
+    "ball": {
+      "row": 33,
+      "frames": 16,
+      "fps": 6,
+      "loop": true
+    },
+    "uncurl": {
+      "row": 34,
+      "frames": 18,
+      "fps": 9,
+      "loop": false
+    },
+    "anoint": {
+      "row": 35,
+      "frames": 20,
+      "fps": 10,
+      "loop": true
+    },
+    "forage": {
+      "row": 36,
+      "frames": 24,
+      "fps": 10,
+      "loop": false
+    }
+  }
+}
