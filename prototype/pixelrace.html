@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Pixel Speedway</title>
+<!--
+  Piksel Yarış Stadyumu: üst tribündeki bir koltuktan, gece ışıkları altındaki oval pist (video yok, hepsi kod).
+  - Sahne metre ölçüsüyle, gerçek perspektifle kurulur; pist, tribünler ve orta alan bir kez çizilir, ışığı da o sırada hesaplanır
+  - Yarışın kuralları işler: ısınma turu, yeşil bayrak, geçişler, pit stop, kaza olursa sarı bayrak ve güvenlik aracı, son tur, damalı bayrak, kutlama
+  - Her yarış başka bir sınıfla koşulur. Skor kulesi ve dev ekran gerçek sıralamayı gösterir; tribün olanlara tepki verir
+  Arabalar, seyirciler ve bayraklar her karede yeniden çizilir; ışık, duman ve gökyüzü GPU'dadır. Tuval ve ana program iletileri: pixel.js. Ses: ambient.js
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1626; }
+  #art { position: fixed; left: 0; top: 0; display: block; image-rendering: pixelated; }
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px; background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(0,0,0,.4); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+</style>
+<script src="transition.js"></script>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
+<script src="pixel.js"></script>
+<script>
+'use strict';
+const P = { fps: 30, gpu: true, starts: [24, 95, 170, 260, 560, 700] };           // starts: her açılış yarışın ve gecenin başka bir anında başlar
+const { clamp, mix, smooth, hash, noise, fbm, rgb } = PIX, TAU = Math.PI * 2, DAY = 900;
+/* Ölçü (metre): x start düzlüğü boyunca sağa, y karşı tribüne, z yukarı; ovalin ortası (0, 0). Halka ölçüsü r: iki dönüş merkezini birleştiren
+   doğru parçasına uzaklık; s: orta çizgi boyunca yol. Göz bizim tribünde bir koltuktadır, bakış PT kadar aşağı eğiktir */
+const LS = 46, RI = 22, RO = 36, RM = 27, RW = 36.45, RS = 40, ROW = .85, SEAT = .56, LAP = 4 * LS + TAU * RM, CY = -104, CZ = 40.4, PT = 17.2 * Math.PI / 180, SP = Math.sin(PT), CP = Math.cos(PT);
+// Malzeme: [renk, tür]. Tür 1 mat, 2 asfalt, 3 pencere, 4 parlak boya, 5 kendi ışığı olan, 6 seyirci, 7 çim
+const MAT = {
+  asph: ['#6d7078', 2], asph2: ['#5a5d66', 2], rubber: ['#3f4149', 2], line: ['#e9ebe8', 2], yel: ['#e8b930', 2], grass: ['#4f9440', 7], grass2: ['#3f7d38', 7], white: ['#e8ebee'], conc: ['#8b8f99'], conc2: ['#666b77'], conc3: ['#474c59'], dark: ['#1b202c'], steel: ['#8c95a5'], black: ['#0f1219'],
+  roof: ['#5d6675'], roofB: ['#39517c'], tent: ['#e6e9ee'], glass: ['#1d2735', 4], tyre: ['#1a1b20'], rim: ['#b7bdc8', 4], skinA: ['#e8b890'], skinB: ['#c58d64'], skinC: ['#8a5a3e'], hairA: ['#241e22'], hairB: ['#583b28'], hairC: ['#b98d4e'], denim: ['#33466e'],
+  red: ['#d4322c', 4], blue: ['#2257b8', 4], yellow: ['#f3c321', 4], green: ['#1f9a50', 4], orange: ['#ee6d1d', 4], cream: ['#ece4cd', 4], purple: ['#6e3aa3', 4], teal: ['#1a9aa3', 4], pink: ['#e2609a', 4], coal: ['#262a33', 4], silver: ['#b9c1cd', 4], sky: ['#6fb3e6', 4], lime: ['#a4cf2f', 4], maroon: ['#84202e', 4], chrome: ['#d9e1ea', 4],
+  cR: ['#b04644', 6], cB: ['#3d62a0', 6], cW: ['#d5dbe0', 6], cK: ['#2f3442', 6], cY: ['#d9b13c', 6], cG: ['#3f8a5c', 6], cT: ['#3c97a3', 6], cO: ['#cf7136', 6], cP: ['#8a5aa0', 6], cN: ['#40507a', 6], cS: ['#dda886', 6], cH: ['#3a2d2e', 6], seatA: ['#333d54'], seatB: ['#2c4264'],
+  win: ['#2b3344', 3], lampW: ['#f4f8ff', 5], lampO: ['#ffb45c', 5], lampR: ['#ff4a33', 5], lampG: ['#53f08a', 5], lampB: ['#62a8ff', 5], lampY: ['#ffdd4d', 5], ledK: ['#0b1020', 5], ledB: ['#17325c', 5], ledC: ['#7fe3ff', 5], fire: ['#ffd27a', 5], pinkL: ['#ff7fc0', 5], town: ['#ffb05a', 5], townW: ['#cfe0ff', 5],
+  land: ['#141c2c', 5], land2: ['#0f1624', 5], mesh: ['#8c95a5'], fR: ['#e02f2a'], fG: ['#23b35a'], fY: ['#f6cf2a'], fW: ['#f2f4f5'], fK: ['#16181d'], fB: ['#2a62cc'], suitR: ['#c5342f'], suitB: ['#2b58ab'], suitY: ['#dcae2c'], suitG: ['#2b8a52'], suitO: ['#e07026'], suitP: ['#74469e'], suitT: ['#27929c'], suitK: ['#30343f'], suitW: ['#dfe3e6'], suitM: ['#8b2937']
+};
+const MK = Object.keys(MAT), M = Object.fromEntries(MK.map((k, i) => [k, i + 1])), NB = 16, NG = 12;
+// 3x5 piksel yazı
+const FONT = {};
+for (const [c, v] of Object.entries({ 0: '75557', 1: '26227', 2: '71747', 3: '71717', 4: '55711', 5: '74717', 6: '74757', 7: '71122', 8: '75757', 9: '75717', A: '25755', B: '65656', C: '34443', D: '65556', E: '74647', F: '74644', G: '34553', H: '55755', I: '72227', J: '11152', K: '55655', L: '44447', M: '57755', N: '65555', O: '75557', P: '75744', R: '75655', S: '34216', T: '72222', U: '55557', V: '55552', W: '55775', X: '55255', Y: '55222', Z: '71247', '/': '11244', '.': '00002', ' ': '00000', '-': '00700', ':': '02020', '!': '22202' })) FONT[c] = [...v].map(Number);
+
+const FRAG = `
+uniform float uT, uF, uFlood, uCheer, uFlash, uStar; uniform vec2 uC; uniform vec3 uSky0, uSky1, uAmb, uWave, uMoon; uniform vec4 uBank[${NB}], uGlow[${NG}], uGlowC[${NG}], uL[4];
+uniform sampler2D tA, tB, tD, tMat, tN, tSteam;
+float nz(vec2 p) { return texture(tN, p / 256.).r; }
+vec4 mat(float r) { return texelFetch(tMat, ivec2(max(0, int(r * 255. + .5) - 1), 0), 0); }
+vec3 sky(vec2 q) {
+  float el = (uC.y - q.y) / uF, g0 = max(0., (el + .06) * 1.7), h = min(1., g0); vec3 c = mix(uSky0, uSky1, pow(h, .62));
+  vec2 d = vec2((q.x - uC.x) / uF, el), p = vec2(d.x / (g0 + .22), 1. / (g0 + .22)) * 34. + vec2(uT * .10, 0.); float n = nz(p) * .62 + nz(p * 2.3 + 40.) * .28 + nz(p * 5.7 + 90.) * .1, cl = smoothstep(.46, .72, n);
+  vec2 g = floor(q); float st = hash(ivec2(g), 7); if (st > .9972) c += vec3(.75, .85, 1.) * uStar * (1. - cl) * (.35 + .65 * hash(ivec2(g), 8)) * (.75 + .25 * sin(uT * (1. + 3. * hash(ivec2(g), 9)) + st * 9000.)) * smoothstep(.02, .3, h);
+  vec2 m = (q - uMoon.xy) / uMoon.z; float md = length(m); if (md < 1.) { float t = nz(m * 13. + 60.); c = mix(c, vec3(.96, .95, .86) * (.72 + .4 * t) * (1. - .25 * md * md), uStar * (1. - .75 * cl)); } c += vec3(.35, .42, .55) * uStar * .32 * exp(-md * .55);
+  float hi = nz(p + vec2(1.8, -2.2)); c = mix(c, uSky0 * (.62 + .9 * smoothstep(.0, .3, n - hi + .12)) + uFlood * vec3(.05, .065, .09), cl * .72);
+  return c;
+}
+void main() {
+  vec2 q = floor(pix()); ivec2 iq = ivec2(q); float b = bay(iq); vec4 A = texelFetch(tA, iq, 0), B = texelFetch(tB, iq, 0), T = texelFetch(tD, iq, 0); vec3 c; bool dy = T.r > 0.;
+  vec4 k = mat(dy ? T.r : A.r); int kind = int(k.a * 255. / 30. + .5);
+  if (dy) {
+    vec2 a = T.ba * 2. - 1.004; vec3 n = vec3(a, sqrt(max(0., 1. - dot(a, a)))); float lum = T.g * 1.25;
+    if (kind == 5) c = k.rgb * lum * 1.15;
+    else {
+      float l = 0., sp = 0.; for (int i = 0; i < 4; i++) { float d = max(0., dot(n, uL[i].xyz)); l += d * uL[i].w; if (kind == 4) sp += pow(max(0., dot(n, normalize(uL[i].xyz + vec3(0., 0., 1.)))), 26.) * uL[i].w; }
+      float near = smoothstep(uC.y + uF * .245, uC.y + uF * .33, q.y);                // bizim tribün yarı gölgede kalır
+      c = k.rgb * lum * (uAmb * (.6 + .4 * n.y) + uFlood * vec3(1., .985, .95) * (.2 + .95 * l) * (1. - .66 * near)) + k.rgb * uFlood * near * vec3(.85, .95, 1.1) * .95 * pow(1. - n.z, 1.6) * clamp(.35 + n.y, 0., 1.); if (kind == 4) c += sp * .55 * uFlood + mix(uSky0, vec3(.6, .7, .85), .4) * .16 * pow(1. - n.z, 3.);
+    }
+  } else if (A.r == 0.) c = sky(q);
+  else {
+    bool man = B.g > 0. && B.a == 0. && kind != 5 && kind != 2; if (kind == 6 || man) {                                                                  // seyirci: dalga geçerken ve coşkuda ayağa kalkar
+      float ph = B.r * 6.283, w = B.g - uWave.x; w -= floor(w + .5); float up = uWave.z * smoothstep(uWave.y, 0., abs(w)) + uCheer * (.35 + .65 * step(.3, B.r)) * (.55 + .45 * sin(uT * (5. + 3. * B.r) + ph)) + .3 * step(.985, sin(uT * .31 + ph * 7.));
+      int h = int(floor(up * (1. + 90. * B.b * B.b) + b * .5)); vec4 A2 = texelFetch(tA, iq + ivec2(0, h), 0); vec4 k2 = mat(A2.r); if (int(k2.a * 255. / 30. + .5) == 6 || man && texelFetch(tB, iq + ivec2(0, h), 0).g > 0.) { A = A2; k = k2; }
+      A.g *= 1. + .35 * min(1., up);
+    }
+    float lum = A.g * 1.25, li = A.b * 1.25, sh = 1. - T.g;
+    if (kind == 5) { c = k.rgb * lum; if (B.g > .5) c *= .8 + .2 * sin(uT * (.6 + B.r * 2.) + B.r * 90.); }
+    else {
+      c = k.rgb * lum * (uAmb + uFlood * vec3(1., .985, .95) * li * sh);
+      if (kind == 2) { float g = nz(q * vec2(3.1, 7.3)); c += uFlood * vec3(.8, .9, 1.) * A.a * (.55 + .9 * g) * .42 * sh; }
+      if (kind == 7) c *= .9 + .2 * nz(q * 9.);
+      if (kind == 3) c = mix(c, vec3(1., .78, .46) * (.55 + .5 * lum), step(.34, B.r));
+      if (kind == 4) c += uFlood * A.a * .4;
+    }
+    if (kind == 6 && uFlash > 0.) { float f = hash(iq / 2, int(uT * 9.)); if (f > 1. - uFlash * .006) c = vec3(1.); }
+    c = mix(c, uSky0 * .8 + vec3(.05, .07, .1) * uFlood, clamp((.16 - B.b) * 1.5, 0., .24) * float(kind != 5));
+  }
+  for (int i = 0; i < ${NG}; i++) if (uGlow[i].w > 0.) { vec2 d = (q - uGlow[i].xy) / uGlow[i].z; d.y *= 1.7; float r = dot(d, d); if (r < 6.) c += uGlowC[i].rgb * uGlow[i].w * exp(-r * 1.6) * (.12 + .88 * (dy || A.r > 0. ? k.rgb : vec3(.2))); }
+  if (B.a > 0.) c = mix(c, vec3(.42, .47, .55) * (uAmb + .55 * uFlood), B.a);
+  vec4 S = texture(tSteam, (q + .5) / uR); if (S.r > .01) { float r = nz(q * 5.3 + vec2(uT * 9., uT * 5.)) - .5, a = smoothstep(.03, .85, S.r + r * .28 * (1. - S.r)); c = mix(c, (uAmb + uFlood * .8) * (.5 + .55 * S.g + r * .25) * vec3(.96, .98, 1.), a * .88); }
+  for (int i = 0; i < ${NB}; i++) if (uBank[i].w > 0.) { vec2 d = (q - uBank[i].xy) / uBank[i].z; float r = length(d); if (r < 9.) c += vec3(.74, .87, 1.) * uFlood * uBank[i].w * (.30 * exp(-r * 1.15) + .055 * exp(-r * .38) * (1. - r / 9.) + .16 * exp(-abs(d.y) * 5. - abs(d.x) * .8)); }
+  c = c / (1. + .12 * dot(c, vec3(.3, .6, .1))); c = pow(clamp(c, 0., 1.), vec3(.94)); c = floor(c * 30. + b) / 30.; oC = vec4(c, 1.);
+}`;
+
+PIX.run(P, (W, H, _, S) => {
+  const N = W * H, F = Math.max(Math.min(W * .625, H * 1.11), H * .42), OX = Math.round(W * .5), OY = Math.round(H * (W > H ? .5 : .56)), B255 = v => v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + .5 | 0;   // F: odak uzaklığı (piksel)
+  // Durağan sahne: A = [malzeme, aydınlık, düşen ışık, parıltı], B = [rastgele, tribün açısı, yakınlık, tel örgü]; ZB: 1 / derinlik (büyük = yakın)
+  const A = new Uint8Array(N * 4), B = new Uint8Array(N * 4), ZB = new Float32Array(N), TA0 = new Uint8Array(N * 4), TZ0 = new Float32Array(N), FA = new Uint8Array(N * 4), FZ = new Float32Array(N); let TA = TA0, TZ = TZ0, CX0 = 0, CX1 = W - 1, bake = null;   // TA/TZ: her karede çizilenler; FA/FZ: yakın seyircilerin sırayla yenilenen katmanı; CX: boyanan sütunlar
+  const dep = (y, z) => (y - CY) * CP - (z - CZ) * SP, scX = (x, d) => OX + x * F / d, scY = (y, z, d) => OY - ((y - CY) * SP + (z - CZ) * CP) * F / d;
+  let FM = 0, FL = 0, live = false, LI = 1, GL = 0;                               // boya işlevlerinin yazdığı malzeme, aydınlık, ışık, parıltı
+  const put = (i, z, nx, ny) => { const o = i * 4; if (live) { TZ[i] = z; TA[o] = FM; TA[o + 1] = B255(FL * .8); TA[o + 2] = B255(nx * .5 + .502); TA[o + 3] = B255(ny * .5 + .502); return; }
+    if (bake) { const q = nx * nx + ny * ny; LI = .2 + .24 * Math.max(0, ny) + .75 * Math.pow(q, 1.5) * clamp(.35 + ny); }
+    ZB[i] = z; A[o] = FM; A[o + 1] = B255(FL * .8); A[o + 2] = B255(LI * .8); A[o + 3] = B255(GL); B[o] = bake ? bake[0] : 0; B[o + 1] = bake ? bake[1] : 0; B[o + 2] = B255(z * (bake ? 4 : 20)); B[o + 3] = 0; };
+  /* ================= Pistin ölçüleri ================= */
+  const ring = (x, y) => { const a = Math.abs(x) - LS; return a > 0 ? Math.sqrt(a * a + y * y) : Math.abs(y); }, turnK = x => smooth(-30, 20, Math.abs(x) - LS);
+  const bank = (r, x) => r <= RI ? 0 : (Math.min(r, RW) - RI) * mix(.04, .23, turnK(x)), wallZ = x => bank(RO, x) + 1.7;
+  const rowZ = (k, x) => { const a = k * ROW; return 1.7 + 3 * turnK(x) + .5 * a + .0011 * a * a; }, rimOf = (x, y) => 82 + 30 * smooth(-10, -46, y);          // k. sıranın döşemesi; tribünün üst kenarı
+  const alongOf = (x, y) => Math.abs(x) <= LS ? (y < 0 ? x + LS : 2 * LS + Math.PI * RM + LS - x) : x > 0 ? 2 * LS + RM * (Math.atan2(y, x - LS) + Math.PI / 2) : 4 * LS + Math.PI * RM + RM * (Math.atan2(-y, -x - LS) + Math.PI / 2);
+  const Q = { x: 0, y: 0, a: 0 }, at = (s, r) => {                                // yol s, halka r → yer ve yön
+    s = ((s % LAP) + LAP) % LAP; const h = Math.PI * RM; if (s < 2 * LS) { Q.x = s - LS; Q.y = -r; Q.a = 0; } else if (s < 2 * LS + h) { const a = (s - 2 * LS) / RM; Q.x = LS + r * Math.sin(a); Q.y = -r * Math.cos(a); Q.a = a; }
+    else if (s < 4 * LS + h) { Q.x = LS - (s - 2 * LS - h); Q.y = r; Q.a = Math.PI; } else { const a = (s - 4 * LS - h) / RM; Q.x = -LS - r * Math.sin(a); Q.y = r * Math.cos(a); Q.a = Math.PI + a; } return Q; };
+  const PITR = 16.8, BOXR = 12.5, FIN = LS + 9, pitR = s => { s = ((s + LAP / 2) % LAP + LAP) % LAP - LAP / 2; return s < 46 ? mix(24.4, PITR, smooth(-40, 2, s)) : mix(PITR, 24.4, smooth(90, 132, s)); };   // pit yolu; FIN: bitiş çizgisinin yolu
+  const boxX = i => -34.2 + i * 7.6;
+
+  /* ================= Üçgen çizici: x, y, z dünya ölçüsünde; u, v boya işlevine gider ================= */
+  const PX = new Float64Array(12), PY = new Float64Array(12), PZ = new Float64Array(12), PU = new Float64Array(12), PV = new Float64Array(12); let NX = 0, NY = 0;
+  const vert = (i, x, y, z, u, v) => { const d = Math.max(.3, dep(y, z)); PZ[i] = 1 / d; PX[i] = scX(x, d); PY[i] = scY(y, z, d); PU[i] = u / d; PV[i] = v / d; };
+  const tri = (i, j, k, fn) => {
+    const x0 = PX[i], y0 = PY[i], x1 = PX[j], y1 = PY[j], x2 = PX[k], y2 = PY[k], ar = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (ar > -1e-6 && ar < 1e-6) return; const q = 1 / ar, Z = live ? TZ : ZB;
+    const X0 = Math.max(CX0, Math.ceil(Math.min(x0, x1, x2) - .5)), X1 = Math.min(CX1, Math.floor(Math.max(x0, x1, x2) - .5)), Y0 = Math.max(0, Math.ceil(Math.min(y0, y1, y2) - .5)), Y1 = Math.min(H - 1, Math.floor(Math.max(y0, y1, y2) - .5));
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+      const px = x + .5 - x0, py = y + .5 - y0, b = (px * (y2 - y0) - (x2 - x0) * py) * q, c = ((x1 - x0) * py - px * (y1 - y0)) * q, a = 1 - b - c; if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
+      const z = a * PZ[i] + b * PZ[j] + c * PZ[k], o = y * W + x; if (z <= Z[o] || live && z <= ZB[o]) continue; FM = 0; fn((a * PU[i] + b * PU[j] + c * PU[k]) / z, (a * PV[i] + b * PV[j] + c * PV[k]) / z, x, y); if (FM) put(o, z, NX, NY);
+    }
+  };
+  // Yerel eksenler: l ileri, r sağa, h yukarı. Virajdaki eğim ve kayma için üç eksen de serbesttir
+  let ox = 0, oy = 0, oz = 0, lx = 1, ly = 0, lz = 0, qx = 0, qy = -1, qz = 0, ux = 0, uy = 0, uz = 1;
+  const frame = (x, y, z, a, roll = 0, pitch = 0) => { ox = x; oy = y; oz = z; const c = Math.cos(a), s = Math.sin(a), cr = Math.cos(roll), sr = Math.sin(roll), cp = Math.cos(pitch), sp = Math.sin(pitch); lx = c * cp; ly = s * cp; lz = sp; const rx = s, ry = -c; ux = rx * sr - c * sp * cr; uy = ry * sr - s * sp * cr; uz = cr * cp; qx = rx * cr; qy = ry * cr; qz = -sr; };
+  const wx = (l, r, h) => ox + l * lx + r * qx + h * ux, wy = (l, r, h) => oy + l * ly + r * qy + h * uy, wz = (l, r, h) => oz + l * lz + r * qz + h * uz;
+  const normal = (nl, nr, nh) => { const x = nl * lx + nr * qx + nh * ux, y = nl * ly + nr * qy + nh * uy, z = nl * lz + nr * qz + nh * uz; NX = x; NY = y * SP + z * CP; return [x, y, z]; };
+  const poly = (p, n, fn) => { const [a, b, c] = normal(...n), X = wx(p[0][0], p[0][1], p[0][2]), Y = wy(p[0][0], p[0][1], p[0][2]), Z = wz(p[0][0], p[0][1], p[0][2]); if (a * X + b * (Y - CY) + c * (Z - CZ) >= 0) return; for (let i = 0; i < p.length; i++) { const e = p[i]; vert(i, wx(e[0], e[1], e[2]), wy(e[0], e[1], e[2]), wz(e[0], e[1], e[2]), e[3], e[4]); } for (let i = 2; i < p.length; i++) tri(0, i - 1, i, fn); };   // köşe: [l, r, h, u, v]
+  const box = (l0, l1, r0, r1, z0, z1, side, top, end) => {
+    const s = side && ((u, v, x, y) => { LI = .62; side(u, v, x, y); }), e = (end || side) && ((u, v, x, y) => { LI = .5; (end || side)(u, v, x, y); });
+    poly([[l0, r1, z1, l0, z1], [l1, r1, z1, l1, z1], [l1, r1, z0, l1, z0], [l0, r1, z0, l0, z0]], [0, 1, 0], s); poly([[l0, r0, z1, l0, z1], [l1, r0, z1, l1, z1], [l1, r0, z0, l1, z0], [l0, r0, z0, l0, z0]], [0, -1, 0], s);
+    poly([[l1, r0, z1, r0, z1], [l1, r1, z1, r1, z1], [l1, r1, z0, r1, z0], [l1, r0, z0, r0, z0]], [1, 0, 0], e); poly([[l0, r0, z1, r0, z1], [l0, r1, z1, r1, z1], [l0, r1, z0, r1, z0], [l0, r0, z0, r0, z0]], [-1, 0, 0], e);
+    poly([[l0, r0, z1, l0, r0], [l1, r0, z1, l1, r0], [l1, r1, z1, l1, r1], [l0, r1, z1, l0, r1]], [0, 0, 1], (u, v, x, y) => { LI = .95; (top || side)(u, v, x, y); });
+  };
+  const paint = (m, l = .85, g = .06) => { const id = M[m]; return (u, v) => { FM = id; FL = l + g * (hash(u * 5 | 0, v * 5 | 0, 41) - .5) * 2; }; };
+  // Uçları yuvarlak, incelen parça (kol, bacak, gövde): yerel uçlar ve yarıçaplar
+  const cap = (l0, r0, h0, l1, r1, h1, q0, q1, m, lum = .85, m2 = 0, cut = .2) => {
+    const ay = wy(l0, r0, h0), az = wz(l0, r0, h0), by = wy(l1, r1, h1), bz = wz(l1, r1, h1), d0 = dep(ay, az), d1 = dep(by, bz); if (d0 < .5 || d1 < .5) return;
+    const x0 = scX(wx(l0, r0, h0), d0), y0 = scY(ay, az, d0), x1 = scX(wx(l1, r1, h1), d1), y1 = scY(by, bz, d1), R0 = Math.max(.52, q0 * F / d0), R1 = Math.max(.52, q1 * F / d1), dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy, z0 = 1 / d0, z1 = 1 / d1, Z = live ? TZ : ZB;
+    const xa = Math.max(CX0, Math.floor(Math.min(x0 - R0, x1 - R1))), xb = Math.min(CX1, Math.ceil(Math.max(x0 + R0, x1 + R1))), ya = Math.max(0, Math.floor(Math.min(y0 - R0, y1 - R1))), yb = Math.min(H - 1, Math.ceil(Math.max(y0 + R0, y1 + R1))), fxn = lx, fyn = ly * SP + lz * CP, fzn = -(ly * CP - lz * SP);
+    const zt = Math.max(z0, z1), zm = zt * (1 + Math.max(R0, R1) / F);           // en yakın noktası bile arkada kalan pikseller hesaplanmaz
+    for (let y = ya; y <= yb; y++) for (let x = xa, i = y * W + xa; x <= xb; x++, i++) {
+      if (zm <= Z[i] || live && zm <= ZB[i]) continue; const ex0 = x + .5 - x0, ey0 = y + .5 - y0; let t = L2 > .3 ? (ex0 * dx + ey0 * dy) / L2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const r = R0 + (R1 - R0) * t, ex = ex0 - dx * t, ey = ey0 - dy * t, d = ex * ex + ey * ey; if (d > r * r) continue;
+      const c = Math.sqrt(r * r - d) / r, zb = z0 + (z1 - z0) * t, z = zb * (1 + c * r / F); if (z <= Z[i] || live && z <= ZB[i]) continue; const nx = ex / r, ny = -ey / r; FM = m2 && nx * fxn + ny * fyn + c * fzn > cut ? m2 : m; FL = lum; put(i, z, nx, ny);
+    }
+  };
+  const text = (str, X, Y, m, l = 1, z = 0, k = 1) => { let cx = X; const id = M[m]; for (const ch of str) { const g = FONT[ch] || FONT[' ']; for (let j = 0; j < 5 * k; j++) for (let i = 0; i < 3 * k; i++) if (g[j / k | 0] >> (2 - (i / k | 0)) & 1) { const x = cx + i, y = Y + j; if (x < 0 || y < 0 || x >= W || y >= H) continue; const o = y * W + x; if (z < (live ? Math.max(TZ[o], ZB[o]) : ZB[o]) - 1e-6) continue; FM = id; FL = l; put(o, z, 0, .3); } cx += 4 * k; } return cx - X; };
+  /* ================= Orta alandaki yapılar: zemin ışığı bunların dibinde söner ================= */
+  const SOLID = [];                                                               // [x0, x1, y0, y1]
+  const block = (x0, x1, y0, y1) => SOLID.push([x0, x1, y0, y1]), nearSolid = (x, y) => { let k = 1; for (const b of SOLID) { const dx = Math.max(b[0] - x, 0, x - b[1]), dy = Math.max(b[2] - y, 0, y - b[3]), d = dx * dx + dy * dy; if (d < 9) k = Math.min(k, .45 + .55 * smooth(0, 3, Math.sqrt(d))); } return k; };
+  const TRUCKS = [], TEAM = ['red', 'blue', 'yellow', 'green', 'orange', 'cream', 'purple', 'teal', 'coal', 'maroon'], TILE = ['suitR', 'suitB', 'suitY', 'suitG', 'suitO', 'suitW', 'suitP', 'suitT', 'suitK', 'suitM'];
+  for (let i = 0; i < 10; i++) TRUCKS.push([-33 + i * 5.4 + (i > 4 ? 8 : 0), 7.5, i]);
+  block(-24, 8, -3.6, 1.6); block(17, 33, -3.4, 1.2); block(-39.2, -36.4, -5, -3); for (const [x, y] of TRUCKS) block(x, x + 2.7, y, y + 11);
+
+  /* ================= Zemin: çim, asfalt, çizgiler ================= */
+  const LOGO = 'FLOWERS', flood = (x, y) => .8 + .1 * Math.cos(x * .145) * Math.cos(y * .12) + .1 * smooth(60, 0, Math.abs(x));
+  const ground = (x, y, r) => {
+    const s = alongOf(x, y), n = fbm(x * .8, y * .8, 11, 3), T = turnK(x); GL = 0; LI = flood(x, y); FL = .86 + .22 * (n - .5);
+    if (r >= RI - .2) {
+      const lineR = mix(30.5, 25.6, T), wear = Math.exp(-Math.pow((r - lineR) / 2.6, 2)) * .8 + Math.exp(-Math.pow((r - lineR - 3.6) / 1.7, 2)) * .35, streak = noise(s * .06, r * 5, 15); FM = M.asph; FL = .9 + .18 * (n - .5) - .3 * wear * (.6 + .6 * streak); if (streak * wear > .56) FM = M.rubber;
+      const sm = Math.abs((r - RI) % 4.6 - 4.5); if (sm < .07) FL -= .12; if (hash(Math.floor(s / 17), Math.floor((r - RI) / 4.6), 19) < .2) FL -= .07;
+      for (let i = 0; i < 9; i++) { const c = hash(i, 1, 23) * LAP, q = s - c; if (q > 0 && q < 20) { const m = 24 + hash(i, 2, 23) * 9 + q * q * .012 * (hash(i, 3, 23) - .4); if (Math.abs(Math.abs(r - m) - .75) < .14) { FM = M.rubber; FL = .75; } } }   // eski lastik izleri
+      GL = .16 + .2 * wear; if (r < RI + .22) { FM = M.yel; FL = .95; } else if (r > RO - .45 && r < RO - .2) { FM = M.line; FL = .8; }
+      if (y < 0 && Math.abs(x) < 60 && r > RI + .3 && r < RO - .5) { const f = x - (FIN - LS); if (Math.abs(f) < .95) { FM = (Math.floor((f + .95) / .63) + Math.floor(r / .7)) & 1 ? M.line : M.black; FL = .9; } const gx = ((FIN - LS - 3 - x) % 8 + 8) % 8, gr = Math.abs(r - 27.2) < 1.35 ? r - 27.2 : Math.abs(r - 31.4) < 1.35 ? r - 31.4 : 9; if (x < FIN - LS - 2 && x > FIN - LS - 44 && gr < 9 && (gx < .22 || gx < 1.4 && Math.abs(Math.abs(gr) - 1.25) < .1)) { FM = M.line; FL = .75; } }
+      return;
+    }
+    const rp = pitR(s), nearSide = y < 0 && (s < 140 || s > LAP - 45);
+    if (nearSide && Math.abs(r - rp) < 2.7) { FM = M.asph2; FL = .95 + .2 * (n - .5); GL = .12; const e = Math.abs(Math.abs(r - rp) - 2.5); if (e < .12) { FM = M.line; FL = .85; } LI *= nearSolid(x, y); return; }
+    if (y < 0 && Math.abs(x) < 40 && r > 9.8 && r < PITR - 2.6) { FM = M.conc; FL = .82 + .18 * (n - .5); const i = Math.floor((x + 38) / 7.6), u = (x + 38) - i * 7.6, v = r; if (i >= 0 && i < 10) { if (u < .16 || Math.abs(v - 10.3) < .1) { FM = M.yel; FL = .85; } else if (Math.abs(u - 3.8) < 3.5 && Math.abs(v - 12.5) < 1.5 && (Math.abs(Math.abs(u - 3.8) - 3.4) < .1 && Math.abs(v - 12.5) > .8 || Math.abs(Math.abs(v - 12.5) - 1.42) < .1 && Math.abs(u - 3.8) > 2.5)) { FM = M.line; FL = .8; } } LI *= nearSolid(x, y); return; }
+    if (r > 19.4 && !(y < 0 && Math.abs(x) < LS)) { FM = M.asph2; FL = .92 + .2 * (n - .5); if (r < 19.7) { FM = M.line; FL = .8; } return; }
+    if (y > -10 && y < 19.4 && Math.abs(x) < 40 && (y < 20 && y > -10)) { FM = M.conc2; FL = .8 + .22 * (n - .5); if (Math.abs(y - 5) < .1 && (x * .5 | 0) % 2 === 0) { FM = M.line; FL = .55; } LI *= nearSolid(x, y); if (y > 18.6) { FM = M.grass; } return; }
+    FM = (Math.floor((x + y * .35) / 3.4) & 1) ? M.grass : M.grass2; FL = .92 + .3 * (n - .5);
+    // çime boyanmış çiçek amblemi
+    for (const X of [-51, 52]) { const dx = x - X, dy = y + 1, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); if (d < 2.1) { FM = M.yel; FL = .95; } else if (d < 4.4 + 2.6 * Math.abs(Math.cos(a * 3))) { FM = M.white; FL = .9; } }
+    LI *= nearSolid(x, y);
+  };
+
+  /* ================= Tribün: sıralar ve seyirciler ================= */
+  const SHIRT = ['cR', 'cB', 'cW', 'cK', 'cY', 'cG', 'cT', 'cO', 'cP', 'cN', 'cW', 'cK', 'cB', 'cR', 'cT'].map(k => M[k]), LIVEROW = 21;   // LIVEROW: gözden bu kadar metre öteye kadar seyirciler her karede çizilir
+  const aisle = (s, k) => { const u = ((s % 13.44) + 13.44) % 13.44; return u < 1.25; }, walkway = k => k === 24 || k === 25;
+  const person = (s, k, h, fine) => {                                             // o yerde oturan var mı: malzemeyi yazar
+    const c = Math.floor(s / SEAT), u = (s / SEAT - c - .5) * SEAT; if (hash(c, k, 31) > .94) return false; const q = hash(c, k, 32), t = .92 + .16 * q, hd = h - 1.08 * t, w = u - (hash(c, k, 33) - .5) * .08;
+    if (hd * hd + w * w < .0196) { const m = hash(c, k, 34); FM = fine ? (m < .75 ? M.cH : m < .87 ? M.cR : M.cW) : hd > .03 ? (m < .7 ? M.cH : M.cW) : M.cS; FL = .85 + .25 * q; return true; }
+    if (h < .94 * t && Math.abs(w) < .235 - .25 * Math.max(0, h - .74 * t)) { const block = noise(s * .035, k * .11, 35), m = hash(c, k, 36); FM = m < .42 && block > .62 ? M.cR : m < .42 && block < .36 ? M.cB : SHIRT[Math.floor(hash(c, k, 37) * SHIRT.length)]; FL = .66 + .36 * hash(c, k, 38); return true; }
+    if (q > .955 && Math.abs(Math.abs(w) - .19) < .05 && h < 1.5) { FM = M.cS; FL = .9; return true; }
+    return false;
+  };
+  /* ================= Her pikselden bir ışın: arazi yükseklik işlevine karşı yürür ================= */
+  const SG = 2 * LS + RM * 1.98, gate = (x, y, r) => { if (y < 0 || x < LS || r < RW - .3 || r > RS) return 0; const u = alongOf(x, y) - SG; return u > -10.5 && u < 13.5 ? 1 : 0; };   // araçların tribün altından girip çıktığı kapı
+  const env = (x, y, r) => gate(x, y, r) ? bank(RO, x) : r < RW - .25 ? bank(r, x) : r < RW + .25 ? wallZ(x) : r < RS ? .2 : rowZ((r - RS) / ROW, x) + 1.32;
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    const o = Y * W + X, vx = (X + .5 - OX) / F, vv = (OY - Y - .5) / F, vy = CP + vv * SP, vz = -SP + vv * CP; let t = .8, hit = 0, x = 0, y = 0, z = 0, r = 0, pr = 0, pt = 0, fence = 0, out = 0;
+    for (let i = 0; i < 260; i++) {
+      x = vx * t; y = CY + vy * t; z = CZ + vz * t; r = ring(x, y);
+      if (i && (pr - RW) * (r - RW) < 0) { const q = (RW - pr) / (r - pr), tt = pt + (t - pt) * q, xx = vx * tt, yy = CY + vy * tt, zz = CZ + vz * tt - wallZ(xx), s = alongOf(xx, yy); if (zz > 0 && zz < 3.3) { const w = .16 * tt / 100, u = ((s % 6) + 6) % 6; fence = Math.max(fence, u < w || u > 6 - w ? .75 : (zz % .82) < .13 ? .2 : .06); } }
+      pr = r; pt = t; if (y > 0 && r > rimOf(x, y) || y > 0 && z > 60 || t > 400) { out = 1; break; } const g = z - env(x, y, r); if (g < .015) { hit = 1; break; }
+      let st = Math.max(.04, g / 1.15); if (r > 33.5 && r < 41.5 && z < 12) st = Math.min(st, .22); t += st;
+    }
+    const c = o * 4;
+    if (hit) {
+      GL = 0; LI = 1; let rnd = 0, an = 0;
+      if (gate(x, y, r)) { FM = M.asph2; FL = .8 - .06 * (r - RW); LI = .75 * smooth(47, 36, r); }
+      else if (r < RW - .25) ground(x, y, r);
+      else if (r < RW + .25) {                                                    // beton duvar: iç yüzünde renkli panolar
+        const top = z > wallZ(x) - .14, s = alongOf(x, y); if (top) { FM = M.white; FL = .95; LI = .95; } else { const p = Math.floor(s / 14.2), e = (s / 14.2 - p) * 14.2; FM = [M.suitW, M.suitB, M.suitR, M.suitW, M.suitK, M.suitY, M.suitT][(p * 5 + 2) % 7]; FL = e < .2 ? .4 : .88; LI = .8; if (y < 0 && vy > 0 && r > RW) { FM = M.conc3; FL = .7; LI = .4; } }
+      } else if (r < RS) { FM = M.conc3; FL = .7; LI = .4; const s = alongOf(x, y); if (hash(Math.floor(s / 2.1), 5, 44) < .3 && Math.abs(r - 38.4) < .3) { FM = M.suitO; FL = .8; } }
+      else {
+        const inward = y < 0 && ring(x + vx * .1, y + vy * .1) < r; let k = Math.floor((r - RS) / ROW) + (inward ? 1 : 0), done = 0, tt = t; FM = 0;
+        for (let i = 0; i < (inward ? 70 : 9) && !done; i++, k += inward ? -1 : 1) {
+          if (k < 0) { FM = M.conc3; FL = .6; LI = .4; break; } const rk = RS + k * ROW + .45, dr = (ring(vx * (tt + .05), CY + vy * (tt + .05)) - ring(vx * tt, CY + vy * tt)) / .05; if (Math.abs(dr) < 1e-4) break; for (let j = 0; j < 2; j++) tt += (rk - ring(vx * tt, CY + vy * tt)) / dr; if (tt < t - 1.2) continue;
+          const px = vx * tt, py = CY + vy * tt, h = CZ + vz * tt - rowZ(k, px), s = Math.abs(px) <= LS ? px : (Math.atan2(py, Math.abs(px) - LS)) * rk + (px > 0 ? 500 : 900); x = px; y = py; r = rk;
+          LI = .27 + .22 * smooth(12, 0, k) + .12 * smooth(34, 48, k); rnd = hash(Math.floor(s / SEAT), k, 39);
+          if (rk > rimOf(px, py)) break;
+          if (walkway(k)) { if (h < 0) { FM = M.conc; FL = .7; done = 1; } continue; } if (aisle(s, k)) { if (h < .1) { FM = M.conc; FL = .78 - .25 * (k & 1); done = 1; } continue; }
+          if (h < 0) { FM = k & 1 ? M.conc2 : M.conc3; FL = .7; done = 1; } else if (inward && tt < 36.5 && Math.abs(px) < LS) { if (h < .44) { const u = ((s / SEAT) % 1 + 1) % 1; FM = u > .06 && u < .94 ? M.seatA : M.dark; FL = .75 + .12 * (k & 1) - (h < .3 ? .3 : 0); done = 1; } } else if (person(s, k, h, inward)) { done = 1; if (tt > 60 && hash(Math.floor(s / 40), 1, 51) < .0) FL *= 1; }
+        }
+        t = tt; if (!done && !FM) { FM = M.conc3; FL = .55; } an = ((alongOf(x, y) / LAP) % 1 + 1) % 1;
+      }
+      put(o, 1 / t, 0, 0); if (r >= RS) { B[c] = B255(rnd); B[c + 1] = B255(an); B[c + 2] = B255(4 / t); } else B[c + 2] = B255(20 / t);
+    } else if (vz < -.004) {                                                      // stadyumun ötesi: otopark, yollar ve kasaba ışıkları
+      const D = CZ / -vz, gx = vx * D, gy = CY + vy * D; FM = M.land; FL = .8 + .5 * (noise(gx / 60, gy / 90, 61) - .4); let l = 0;
+      const road = Math.abs(gy - 620 - 90 * Math.sin(gx / 400)) < 16, dens = noise(gx / 260, gy / 420, 62), q = hash(X, Y, 63); if (D > 330) { if (road && q > .55) l = q > .93 ? 1 : .32; else if (q > .985 - .1 * Math.max(0, dens - .45) * smooth(4200, 900, D)) l = .35 + .65 * hash(X, Y, 64); }
+      if (l) { FM = hash(X, Y, 65) > .3 ? M.town : M.townW; FL = l * mix(1, .55, smooth(1500, 6000, D)); } put(o, 1e-5, 0, 0); if (l) { B[c] = B255(q * 7 % 1); B[c + 1] = 255; }
+    } else { const el = vz, hill = .012 + .05 * fbm(vx * 3.1 + 9, 3, 67, 4) - .008, h2 = .004 + .03 * fbm(vx * 6.7, 9, 68, 4); if (el < h2 || el < hill) { FM = el < h2 ? M.land2 : M.land; FL = el < h2 ? .75 : 1.05; if (el < h2 && hash(X, Y, 69) > .985) { FM = M.town; FL = .55; } put(o, 1e-5, 0, 0); } }
+    B[c + 3] = B255(fence);
+  }
+
+  /* ================= Yapılar ================= */
+  const windows = (m, w, h, z0, wm = 'win') => (u, v) => { const a = ((u / w) % 1 + 1) % 1, b = (((v - z0) / h) % 1 + 1) % 1; if (a > .16 && a < .84 && b > .25 && b < .8) { FM = M[wm]; FL = .6 + .4 * hash(Math.floor(u / w), Math.floor((v - z0) / h), 71); } else { FM = M[m]; FL = .8; } };
+  const stripes = (a, b, w) => (u, v) => { FM = Math.floor(u / w) & 1 ? M[a] : M[b]; FL = .9; };
+  frame(0, 0, 0, 0);
+  // Pit duvarı, takım barakaları
+  box(-39, 40, 19.5, 19.9, 0, .8, stripes('white', 'suitR', 1.6), paint('white')); box(-38, 38, 9.45, 9.8, 0, .85, paint('white', .85), paint('white', .95));
+  for (let i = 0; i < 10; i++) { const x = boxX(i); box(x - 2.2, x + 2.2, 6.3, 8.5, 2.3, 2.75, stripes(TILE[i], 'suitW', .55), stripes(TILE[i], 'suitW', .55)); for (const [a, b] of [[-2.1, 8.4], [2.1, 8.4], [-2.1, 6.4], [2.1, 6.4]]) cap(x + a, b, 0, x + a, b, 2.4, .06, .06, M.steel, .8); box(x - 1.6, x + .2, 7.2, 8, 0, 1, paint(TILE[i], .8), paint('steel')); box(x + .7, x + 1.7, 7, 8, 0, 1.3, paint('tyre', 1.4), paint('tyre', 1.6)); }
+  // Garajlar ve revir
+  frame(0, 0, 0, 0); box(-24, 8, -1.6, 3.6, 0, 4.4, (u, v) => { const a = ((u + 24) % 3.2) / 3.2; if (v < 3.1 && a > .1 && a < .9) { FM = M.win; FL = .5 + .45 * (v / 3.1); if (Math.floor((u + 24) / 3.2) % 4 === 2) { FM = M.conc3; FL = .7 + .15 * (Math.floor(v * 4) & 1); } } else { FM = v > 3.5 ? M.suitB : M.white; FL = .85; } }, (u, v) => { FM = M.roof; FL = .8 + .1 * (Math.floor(u / 1.6) & 1); if (Math.abs((u + 100) % 8 - 4) < .9 && Math.abs(v - 1) < .8) { FM = M.white; FL = .8; } });
+  box(17, 33, -1.2, 3.4, 0, 3.8, windows('white', 2, 3.6, .1), (u, v) => { FM = M.white; FL = .82; const a = Math.abs(u - 25), b = Math.abs(v - 1.1); if (a < 1.9 && b < .55 || a < .55 && b < 1.9) { FM = M.suitG; FL = 1; } });
+  // Taşıyıcılar: üstü takım renginde
+  for (const [x, y, i] of TRUCKS) { const c = TILE[i], d = TILE[(i + 5) % 10]; box(x, x + 2.7, -y - 9.2, -y, 1, 4, (u, v) => { FM = M[v < 1.5 ? d : c]; FL = .85; }, (u, v) => { const a = (-v - y) / 9.2; FM = M[a > .42 && a < .56 ? d : c]; FL = .92; if (Math.abs(u - x - 1.35) < .3) { FM = M.white; FL = .85; } }); box(x + .1, x + 2.6, -y - 11.4, -y - 9.6, .6, 3.3, windows(c, 2.5, 2.6, .8), paint(c, .95)); }
+  // Şampiyonluk alanı
+  box(41.5, 47.5, 5, 9, 0, .7, stripes('fK', 'fW', .5), (u, v) => { FM = (Math.floor(u / .75) + Math.floor(v / .75)) & 1 ? M.fK : M.fW; FL = .95; }); box(41.5, 47.5, 4.6, 5, 0, 4.4, (u, v) => { FM = v > 3.3 ? M.suitY : (Math.floor(u * 1.2) + Math.floor(v * 1.2)) & 1 ? M.suitB : M.suitW; FL = .95; }, paint('suitY'));
+  // Skor kulesinin gövdesi (rakamları her karede yazılır)
+  const PYL = { x: -37.8, y: -4, z0: 3.2, h: 14.6 }; box(-39, -36.6, 3, 5, 0, 18.6, (u, v) => { FM = v < 3 ? M.white : v > 18 ? M.suitR : M.black; FL = .85; }, paint('suitR'));
+  // Tribün altındaki tünel: araçlar buradan girip çıkar
+  at(SG + 1.5, RS - .5); frame(Q.x, Q.y, bank(RO, Q.x) - .4, Q.a); box(-12, 12, 0, 5, 0, 5.6, (u, v) => { const a = Math.abs(Math.abs(u) - 5.8); if (a < 4.6 && v < 4.1) { FM = M.black; FL = .55 + .3 * smooth(3, 0, v); } else { FM = v > 4.7 ? M.suitR : (Math.floor((u + v) / .9) & 1) && v < 4.7 && a < 5 ? M.suitY : M.white; FL = .85; } }, paint('conc2')); frame(0, 0, 0, 0);
+  // Bayrak kulesi: bizim duvarın üstünde
+  const FLAG = { x: FIN - LS, y: -RW - .7, z: 4.2 }; box(FLAG.x - 1.5, FLAG.x + 1.5, RW + .1, RW + 1.5, FLAG.z - .3, FLAG.z, paint('suitR'), paint('conc')); for (const a of [-1.4, 1.4]) { cap(FLAG.x + a, RW + 1.3, 0, FLAG.x + a, RW + 1.3, FLAG.z + 1.1, .08, .08, M.steel, .9); cap(FLAG.x + a, RW + .2, FLAG.z, FLAG.x + a, RW + .2, FLAG.z + 1.1, .05, .05, M.steel, .9); } cap(FLAG.x - 1.4, RW + 1.4, FLAG.z + 1.1, FLAG.x + 1.4, RW + 1.4, FLAG.z + 1.1, .05, .05, M.steel, .9);
+  // Karşı tribünün üstü: basın katı ve dev ekran
+  const RZ = rowZ(49, 0), SCR = { x0: -17, x1: 17, z0: RZ + 5.6, z1: RZ + 16.6, y: 80 };
+  box(-42, 42, -86, -80, RZ - 1, RZ + 4.8, (u, v) => { const h = v - RZ + 1; FM = h < .9 ? M.suitR : h > 5 ? M.white : ((u % 2.1) + 2.1) % 2.1 < .3 ? M.steel : M.win; FL = h > 5 ? .8 : .6 + .5 * hash(Math.floor(u / 2.1), 3, 72); }, paint('roof'));
+  box(SCR.x0 - .8, SCR.x1 + .8, -82, -80, SCR.z0 - .8, SCR.z1 + .8, paint('dark', 1.1), paint('steel')); for (const a of [-14, -5, 5, 14]) cap(a, -80.5, RZ + 4, a, -80.5, SCR.z0, .3, .3, M.steel, .7);
+  // Işık bankları: üst kenar boyunca direkler
+  const BANKS = []; { const list = []; for (const x of [-46, -30, 30, 46]) list.push([x, 84, 0]); for (const a of [66, 44, 22, 2, -18]) for (const s of [-1, 1]) { const c = a * Math.PI / 180; list.push([s * (LS + 84 * Math.cos(c)), 84 * Math.sin(c), 0]); }
+    for (const [x, y] of list) { const z = rowZ(49, x), a = Math.atan2(CY - y, -x); frame(x, y, z, a); for (const r of [-1.8, 1.8]) cap(0, r, -2, 0, r, 8.6, .22, .16, M.steel, .8); box(-.4, .1, -4, 4, 8, 11.4, paint('steel', .7), paint('steel'), (u, v) => { const p = ((u + 4) % 1.6) / 1.6, q = ((v - 8) % 1.7) / 1.7; FM = Math.hypot(p - .5, q - .5) < .42 ? M.lampW : M.steel; FL = 1; }); const d = dep(y, z + 9.7); if (d > 10) BANKS.push([scX(x, d), scY(y, z + 9.7, d), 7.2 * F / d, 1]); } }
+  frame(0, 0, 0, 0);
+  // Karşı duvardaki yazılar (hepsi uydurma)
+  { const y = RW - .26, p0 = LS * 2 + Math.PI * RM, W2 = ['LALE LASTIK', 'FLOWERS', 'PAPATYA YAG', 'KARANFIL', 'ORKIDE FREN', 'MENEKSE', 'NILUFER']; let i = 0; for (let p = Math.ceil(p0 / 14.2); p * 14.2 < p0 + 2 * LS - 8; p++, i++) { const x = LS - (p * 14.2 + 13.6 - p0); if (x < -40 || x > 27) continue; const z = wallZ(x) - .3, d = dep(y, z), h = F * 1.5 * CP / d; if (h < 5.4) continue; const m = [1, 0, 0, 1, 0, 1, 0][(p * 5 + 2) % 7]; let w = W2[i % 7]; const room = 13 * F / d; while (w.length * 4 > room) w = w.slice(0, -1); text(w.trim(), Math.round(scX(x, d) + (room - w.trim().length * 4) / 2), Math.round(scY(y, z, d)), m ? 'black' : 'fW', 1, 1); } for (let j = 0; j < N; j++) if (ZB[j] === 1) ZB[j] = 1 / dep(y, 1); }
+  const V = PIX.gpu(W, H, S, FRAG, true), QW = Math.ceil(W / 2), QH = Math.ceil(H / 2), SD = new Uint8Array(QW * QH * 2);
+  V.tex('tD', W, H, 4, TA0); V.tex('tSteam', QW, QH, 2, SD, { linear: 1 }); V.tex('tMat', MK.length, 1, 4, Uint8Array.from(MK.flatMap(k => [...rgb(MAT[k][0]), (MAT[k][1] || 1) * 30])));
+  const wrapT = (f, n) => (x, y) => { const u = smooth(.8, 1, x / n), v = smooth(.8, 1, y / n), a = mix(f(x, y), f(x - n, y), u); return v ? mix(a, mix(f(x, y - n), f(x - n, y - n), u), v) : a; };
+  const TN = new Uint8Array(65536); { const f = wrapT((x, y) => fbm(x / 9, y / 9, 81, 3), 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) TN[y * 256 + x] = B255((f(x, y) - .5) * 1.7 + .5); V.tex('tN', 256, 256, 1, TN, { linear: 1, repeat: 1 }); }
+  /* ================= Gece: [an, ufuk, tepe, gölge ışığı, projektör, yıldız] ================= */
+  const DAYS = [[0, '#ec8f58', '#2f4274', '#444a70', .8, .1], [.09, '#a8587a', '#1c2850', '#363f66', .88, .35], [.2, '#3b4670', '#111a38', '#2f3a60', .92, .8], [.45, '#26345a', '#0a1129', '#27335a', .95, 1], [.8, '#26345a', '#0a1129', '#27335a', .95, 1], [.9, '#4a5682', '#17244a', '#36426c', .9, .6], [.97, '#dd8a66', '#374a7e', '#434a70', .8, .15], [1, '#ec8f58', '#2f4274', '#444a70', .8, .1]].map(k => [k[0], ...k.slice(1, 4).map(h => rgb(h).map(v => v / 255)), ...k.slice(4)]);
+  const dayAt = q => { let i = 0; while (i < DAYS.length - 2 && DAYS[i + 1][0] <= q) i++; const a = DAYS[i], b = DAYS[i + 1], t = smooth(a[0], b[0], q); return a.map((v, j) => Array.isArray(v) ? v.map((c, n) => mix(c, b[j][n], t)) : mix(v, b[j], t)); };
+  const uBank = new Float32Array(NB * 4), uGlow = new Float32Array(NG * 4), uGlowC = new Float32Array(NG * 4), uL = new Float32Array(16); BANKS.slice(0, NB).forEach((b, i) => uBank.set(b, i * 4));
+  [[-.62, .5, .6, .42], [.62, .5, .6, .42], [-.6, -.5, .62, .4], [.6, -.5, .62, .4]].forEach(([x, y, z, w], i) => { const l = Math.hypot(x, y, z); uL.set([x / l, (y * SP + z * CP) / l, (-y * CP + z * SP) / l, w], i * 4); });   // göz ölçüsünde dört köşenin ışığı
+  /* ================= Arabalar: kesitlerden kurulan gövdeler. Kesit: [ileri, yarı en, kuşak yüksekliği]; kabin: [arka cam altı, tavan arkası, tavan önü, ön cam altı] ================= */
+  const CLS = {
+    stok: { n: 'STOK', len: 2.45, sec: [[-2.45, .88, .92], [-2.2, .98, .98], [-1.3, 1.02, .95], [1.1, 1.02, .88], [2, .98, .72], [2.45, .8, .5]], cab: [-1.75, -.85, .3, 1.05], cw: .8, ch: 1.42, wing: 1, wh: [1.42, -1.42, .36], v: 1 },
+    gt: { n: 'GT', len: 2.35, sec: [[-2.3, .95, .85], [-2, 1.04, .92], [-1, 1.05, .84], [.7, 1.02, .74], [1.9, .99, .56], [2.35, .78, .38]], cab: [-1.7, -.55, .25, 1.15], cw: .74, ch: 1.2, wing: 2, wh: [1.4, -1.35, .35], v: 1.05 },
+    kamyonet: { n: 'KAMYONET', len: 2.6, sec: [[-2.6, .95, 1.12], [-2.4, 1, 1.16], [.1, 1.02, 1.16], [1.5, 1.02, 1.1], [2.3, .98, .98], [2.6, .84, .7]], cab: [-.35, -.2, .75, 1.35], cw: .84, ch: 1.78, bed: 1, wh: [1.65, -1.6, .42], v: .94 },
+    klasik: { n: 'KLASIK', len: 2.4, sec: [[-2.4, .6, .7], [-2, .88, .98], [-1, .98, 1.05], [.9, .96, 1.02], [2, .84, .92], [2.4, .56, .66]], cab: [-1.55, -.75, .2, .75], cw: .74, ch: 1.6, wh: [1.45, -1.4, .4], fend: 1, v: .9 },
+    formula: { n: 'FORMULA', len: 2.6, open: 1, sec: [[-2.2, .3, .7], [-1.5, .42, .95], [-.3, .72, .7], [.4, .62, .62], [1.2, .3, .52], [2.6, .16, .34]], cab: null, wing: 3, wh: [1.7, -1.6, .36], v: 1.12 },
+    pace: { n: '', len: 2.3, sec: [[-2.3, .88, .86], [-2, .98, .94], [-1, 1, .9], [1, 1, .84], [2, .96, .66], [2.3, .8, .46]], cab: [-1.7, -.8, .25, 1.05], cw: .78, ch: 1.36, bar: 1, wh: [1.4, -1.35, .35], v: 1 },
+    cekici: { n: '', len: 3, sec: [[-3, 1, 1], [.2, 1.02, 1], [.9, 1.02, 1.3], [2.4, 1, 1.2], [3, .92, .9]], cab: [.3, .45, 1.5, 2], cw: .9, ch: 2.2, bar: 1, crane: 1, wh: [1.9, -1.7, .46], v: .6 },
+    supurge: { n: '', len: 3, sec: [[-3, 1.05, 2], [.8, 1.05, 2], [.9, 1.02, 1.2], [2.6, 1, 1.1], [3, .92, .8]], cab: [.85, 1, 1.9, 2.4], cw: .9, ch: 2, bar: 1, brush: 1, wh: [1.9, -1.7, .46], v: .45 }
+  };
+  const digit = (n, u, v) => { const g = FONT[n]; const i = Math.floor(u * 3), j = Math.floor(v * 5); return i >= 0 && i < 3 && j >= 0 && j < 5 && (g[j] >> (2 - i) & 1); }, K = 1.3;   // K: arabalar okunaklı olsun diye bir parça büyük çizilir
+  const label = (no, u, v) => { const s = String(no); if (s.length === 1) return digit(s, u * 1.4 - .2, v); return u < .5 ? digit(s[0], u * 2.15, v) : digit(s[1], (u - .53) * 2.15, v); };
+  const DP = [{ x: 0, y: 0 }]; let shadowOn = true;
+  // Dört köşe ışığının düşürdüğü dört soluk gölge ve gövdenin altındaki koyu temas gölgesi
+  const shadePoly = (pts, k) => {
+    const n = pts.length; let y0 = 1e9, y1 = -1e9; const p = pts.map(([x, y, z]) => { const d = dep(y, z), X = scX(x, d), Y = scY(y, z, d); if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; return [X, Y]; });
+    for (let y = Math.max(0, Math.ceil(y0 - .5)); y <= Math.min(H - 1, y1 - .5); y++) { let a = 1e9, b = -1e9; const c = y + .5; for (let i = 0; i < n; i++) { const [xa, ya] = p[i], [xb, yb] = p[(i + 1) % n]; if (ya <= c !== yb <= c) { const x = xa + (c - ya) / (yb - ya) * (xb - xa); if (x < a) a = x; if (x > b) b = x; } }
+      for (let x = Math.max(0, Math.ceil(a - .5)); x <= Math.min(W - 1, b - .5); x++) { const o = (y * W + x) * 4; if (TA[o]) continue; const v = TA[o + 1] + k * 255; TA[o + 1] = v > 185 ? 185 : v; } }
+  };
+  const shadowOf = (hl, hw, h) => { const c = (l, r, dx, dy) => { const x = wx(l, r, 0) + dx, y = wy(l, r, 0) + dy; return [x, y, oz + .02 + (dx || dy ? 0 : 0)]; }; shadePoly([c(hl, -hw, 0, 0), c(hl, hw, 0, 0), c(-hl, hw, 0, 0), c(-hl, -hw, 0, 0)], .42); for (const [a, b] of [[1.15, 1], [-1.15, 1], [1.1, -.95], [-1.1, -.95]]) { const e = h * a * .75, f = h * b * .75; shadePoly([c(hl, -hw, e, f), c(hl, hw, e, f), c(-hl, hw, e, f), c(-hl, -hw, e, f)], .13); } };
+  function drawCar(o) {
+    const S0 = CLS[o.cls], c = M[o.c], c2 = M[o.c2], pat = o.pat || 0, W3 = S0.wh, L = S0.len, f = (l, r, h) => [l * K, r * K, h * K];
+    const T = turnK(o.x), tilt = o.r > RI ? -Math.atan(mix(.04, .23, T)) * (o.free ? 0 : 1) : 0; frame(o.x, o.y, (o.r > RI && !o.free ? bank(o.r, o.x) : 0) + (o.up || 0), o.a, 0, o.pitch || 0);
+    if (tilt) { const a = o.a, na = o.na === undefined ? a : o.na, cx = Math.sin(na), cy = -Math.cos(na), st = Math.sin(-tilt), ct = Math.cos(tilt); ux = -cx * st; uy = -cy * st; uz = ct; const d = lx * ux + ly * uy + lz * uz; lx -= d * ux; ly -= d * uy; lz -= d * uz; const g = Math.hypot(lx, ly, lz); lx /= g; ly /= g; lz /= g; qx = ly * uz - lz * uy; qy = lz * ux - lx * uz; qz = lx * uy - ly * ux; }   // virajda pistin eğimine yatar
+    if (dep(oy, oz) < 8) return; shadowOf(L * K * .95, K * (S0.open ? .75 : .98), S0.ch || 1);
+    const body = (u, v) => { FL = .95; FM = c; if (pat === 1 && Math.abs(v) < .3) FM = c2; else if (pat === 2 && v > .2) FM = c2; else if (pat === 3 && u < -.3) FM = c2; else if (pat === 4 && (u * .9 + Math.abs(v)) % 1.4 < .5) FM = c2; else if (pat === 5 && Math.abs(Math.abs(v) - .45) < .16) FM = c2; if (S0.bed && u < -.4 && u > -2.25 && Math.abs(v) < .84) { FM = M.coal; FL = .8; } };
+    const side = (u, v) => { FL = .9; FM = v < .3 ? M.coal : c; if (v >= .3 && (pat === 2 ? v > .62 : pat === 3 ? u < -.3 : pat === 4 ? (u + v) % 1.2 < .5 : v > .52 && v < .68)) FM = c2; if (!S0.open) for (const w of [W3[0], W3[1]]) { const d = Math.hypot(u - w, v - W3[2]); if (d < W3[2] + .07) FM = d < W3[2] * .55 ? M.rim : M.tyre; } };
+    const s = S0.sec, z0 = .16;
+    for (let i = 0; i < s.length - 1; i++) {
+      const [a, wa, ha] = s[i], [b, wb, hb] = s[i + 1], q = [(ha - hb) / (b - a), 0, 1], g = Math.hypot(q[0], 1), sn = (wa - wb) / (b - a), gs = Math.hypot(sn, 1);
+      poly([[...f(a, -wa * .93, ha), a, -wa], [...f(b, -wb * .93, hb), b, -wb], [...f(b, wb * .93, hb), b, wb], [...f(a, wa * .93, ha), a, wa]], [q[0] / g, 0, 1 / g], body);
+      for (const e of [1, -1]) { o.flip = e; poly([[...f(a, e * wa * .93, ha), a, ha], [...f(b, e * wb * .93, hb), b, hb], [...f(b, e * wb, z0), b, z0], [...f(a, e * wa, z0), a, z0]], [sn / gs * .95, e * .95 / gs, .3], side); }
+    }
+    { const [a, w, h] = s[0], [b, wb, hb] = s[s.length - 1]; poly([[...f(a, -w * .93, h), -w, h], [...f(a, w * .93, h), w, h], [...f(a, w, z0), w, z0], [...f(a, -w, z0), -w, z0]], [-1, 0, .15], (u, v) => { FM = v < .32 ? M.coal : c; FL = .85; if (v > h * .62 && Math.abs(u) > w * .55) { FM = o.brake ? M.lampR : M.maroon; FL = o.brake ? 1.1 : .7; } }); poly([[...f(b, -wb * .93, hb), -wb, hb], [...f(b, wb * .93, hb), wb, hb], [...f(b, wb, z0), wb, z0], [...f(b, -wb, z0), -wb, z0]], [1, 0, .15], (u, v) => { FM = v < .22 ? M.coal : Math.abs(u) > wb * .6 ? M.chrome : c; FL = .9; }); }
+    if (S0.cab) {
+      const [r0, r1, r2, r3] = S0.cab, w = S0.cw, hb = s[2][2] - .03, ht = S0.ch, wt = w * .8, glass = (u, v) => { FM = M.glass; FL = 1; }, dz = ht - hb;
+      poly([[...f(r1, -wt, ht), 0, 0], [...f(r2, -wt, ht), 1, 0], [...f(r2, wt, ht), 1, 1], [...f(r1, wt, ht), 0, 1]], [0, 0, 1], (u, v) => { FM = pat === 1 && Math.abs(v - .5) < .2 || pat === 3 || pat === 5 && Math.abs(Math.abs(v - .5) - .3) < .1 ? c2 : c; FL = 1.05; });
+      for (const [a, b, n] of [[r3, r2, 1], [r0, r1, -1]]) { const l = Math.abs(a - b), g = Math.hypot(l, dz); poly([[...f(b, -wt, ht), 0, 0], [...f(b, wt, ht), 0, 0], [...f(a, w, hb), 0, 0], [...f(a, -w, hb), 0, 0]], [n * dz / g, 0, l / g], glass); }
+      for (const e of [1, -1]) poly([[...f(r1, e * wt, ht), 0, 1], [...f(r2, e * wt, ht), 1, 1], [...f(r3, e * w, hb), 1.3, 0], [...f(r0, e * w, hb), -.3, 0]], [0, e * .92, .38], (u, v) => { FM = Math.abs(u - .5) < .07 ? c : M.glass; FL = .9; });
+    } else {                                                                      // açık teker: kask, hava girişi, tekerler
+      cap(...f(-.15, 0, .85), ...f(-.15, 0, .87), .2 * K, .2 * K, c2, 1, M.glass, .55); cap(...f(-.75, 0, .95), ...f(-1.5, 0, .85), .2 * K, .12 * K, c, .95);
+      for (const l of [W3[0], W3[1]]) for (const e of [1, -1]) { cap(...f(l, e * .72, W3[2]), ...f(l, e * .95, W3[2]), W3[2] * K, W3[2] * K, M.tyre, 1.1); cap(...f(l, e * .97, W3[2] + .05), ...f(l, e * .98, W3[2] + .05), W3[2] * .5 * K, W3[2] * .5 * K, M.rim, .8); }
+      poly([[...f(2.35, -.95, .34), 0, 0], [...f(2.75, -.95, .3), 0, 0], [...f(2.75, .95, .3), 0, 0], [...f(2.35, .95, .34), 0, 0]], [0, 0, 1], () => { FM = c2; FL = 1; });
+    }
+    if (S0.wing) { const h = S0.wing === 3 ? 1.05 : S0.wing === 2 ? 1.3 : 1.18, l = -L + .12, w = S0.wing === 3 ? .75 : .92; poly([[...f(l - .1, -w, h), 0, 0], [...f(l + .3, -w, h - .04), 0, 0], [...f(l + .3, w, h - .04), 0, 0], [...f(l - .1, w, h), 0, 0]], [0, 0, 1], () => { FM = c2; FL = 1; }); for (const e of [-1, 1]) poly([[...f(l - .1, e * w, h + .1), 0, 0], [...f(l + .35, e * w, h + .1), 0, 0], [...f(l + .35, e * w, h - .32), 0, 0], [...f(l - .1, e * w, h - .32), 0, 0]], [0, e, 0], () => { FM = c; FL = .9; }); poly([[...f(l - .1, -w, h), 0, 0], [...f(l - .1, w, h), 0, 0], [...f(l - .1, w, h - .15), 0, 0], [...f(l - .1, -w, h - .15), 0, 0]], [-1, 0, 0], () => { FM = c2; FL = .8; }); }
+    if (S0.fend) for (const l of [W3[0], W3[1]]) for (const e of [-1, 1]) { cap(...f(l - .35, e * .86, .6), ...f(l + .35, e * .86, .6), .3 * K, .27 * K, c, .95); cap(...f(l, e * 1.04, .36), ...f(l, e * 1.05, .36), .32 * K, .32 * K, M.tyre, 1.1); cap(...f(l, e * 1.13, .38), ...f(l, e * 1.13, .38), .15 * K, .15 * K, M.rim, 1); }
+    if (S0.bar) for (const e of [-1, 1]) { const on = o.bar && (Math.floor(now * 5) & 1) === (e > 0 ? 1 : 0), [, a, b] = S0.cab, l = (a + b) / 2; cap(...f(l, e * .2, S0.ch + .1), ...f(l, e * .55, S0.ch + .1), .13 * K, .13 * K, on ? M.lampO : M.orange, on ? 1.25 : .7); if (on) glow(wx(l * K, e * .4, 2), wy(l * K, e * .4, 2), oz + 1.6, 5, 1, .6, .15, .9); }
+    if (S0.crane) { cap(...f(-.4, 0, 1), ...f(-2.6, 0, 2.3), .12 * K, .09 * K, M.yellow, .95); cap(...f(-2.6, 0, 2.3), ...f(-2.7, 0, 1.1), .03, .03, M.steel, .8); }
+    if (S0.brush) for (const e of [-1, 1]) cap(...f(-3.1, e * .5, .3), ...f(-3.1, e * .1, .3), .3 * K, .3 * K, M.suitY, .9);
+    if (o.no !== undefined && !S0.open && Math.abs(Math.cos(o.a)) > .93 && !o.yaw) {                       // kapı numarası: yandan bakarken okunur
+      const e = Math.cos(o.a) > 0 ? 1 : -1, bx = wx(0, e * 1.04 * K, .62 * K), by = wy(0, e * 1.04 * K, .62 * K), bz = wz(0, e * 1.04 * K, .62 * K), d = dep(by, bz), str = String(o.no), w = str.length * 4 + 1; if (F * K / d > 7.4) { const X = Math.round(scX(bx, d) - w / 2), Y = Math.round(scY(by, bz, d) - 3), z = 1.002 / d; for (let j = 0; j < 7; j++) for (let i = 0; i < w; i++) { const x = X + i, y = Y + j, q = y * W + x; if (x < 0 || x >= W || y < 0 || y >= H || z < Math.max(TZ[q], ZB[q])) continue; FM = M.fW; FL = .95; put(q, z, 0, .3); } text(str, X + 1, Y + 1, 'fK', 1, z * 1.001); }
+    }
+    if (o.hood) poly([[...f(1.1, -.5, .95), 0, 0], [...f(1.7, -.5, 1.35), 0, 0], [...f(1.7, .5, 1.35), 0, 0], [...f(1.1, .5, .95), 0, 0]], [-.5, 0, .85], () => { FM = c; FL = .9; });
+    if (o.flame > 0) { const l = -L - .1; cap(...f(l, .4, .3), ...f(l - .2 - .3 * o.flame, .4, .3), .1 * K, .05, M.fire, 1.2); glow(wx(l * K, 0, 0), wy(l * K, 0, 0), oz + .4, 4, 1, .55, .2, .7 * o.flame); }
+  }
+  /* ================= Yarışın durumu ================= */
+  let now = 0, cheer = 0, waveOn = 0, wavePos = 0, waveNext = 40, focus = 0; const cars = [], extras = [], runs = [], puffs = [], sparks = [], G = [];
+  const snd = (n, x = 0, k = 1) => { const r = window.flowersRace; if (r && r[n]) r[n](clamp(x / 70, -1, 1), k); }, glow = (x, y, z, r, cr, cg, cb, w) => { const d = dep(y, z); if (G.length < NG && d > 5) G.push([scX(x, d), scY(y, z, d), r * F / d, w, cr, cg, cb]); };
+  const waveAt = (x, y = -90) => { if (!waveOn) return 0; let w = alongOf(x, y) / LAP - wavePos; w -= Math.round(w); return smooth(.05, 0, Math.abs(w)) * waveOn; }, watch = o => clamp((o.x - focus) / 90, -.5, .5) * .9;
+  const race = { phase: 'grid', cls: 'stok', laps: 10, lap: 0, flag: '', flagT: 0, s0: 0, msg: '', order: [], pace: null, num: 0, next: 'gt', show: 0 }, SERIES = ['stok', 'formula', 'kamyonet', 'gt', 'klasik'];
+  const go = g => runs.push({ g, w: 0 }), wait = function* (s) { while (s > 0) s -= yield; };
+  const loc = s => ((s + LAP / 2) % LAP + LAP) % LAP - LAP / 2, lineR = s => { at(s, RM); return mix(30.5, 25.8, turnK(Q.x)); }, gapTo = (a, b) => ((b.s - a.s) % LAP + LAP) % LAP;   // loc: start düzlüğünün başına göre −yarım tur .. +yarım tur
+  const LIV = [['red', 'cream', 1], ['blue', 'yellow', 2], ['yellow', 'coal', 5], ['green', 'cream', 3], ['orange', 'blue', 4], ['cream', 'red', 1], ['purple', 'lime', 5], ['teal', 'orange', 2], ['coal', 'sky', 5], ['maroon', 'yellow', 1], ['sky', 'pink', 3], ['pink', 'cream', 2], ['lime', 'coal', 4], ['silver', 'red', 5]];
+  const newCar = (i, cls, q) => { const [c, c2, pat] = LIV[(i + q * 3) % LIV.length]; return { i, cls, no: [7, 3, 24, 8, 11, 5, 42, 16, 9, 21, 33, 4, 18, 27][(i + q * 3) % 14], c, c2, pat, s: boxX(i) + LS, r: BOXR, v: 0, off: 0, off1: 0, st: 'box', x: 0, y: 0, a: 0, slide: 0, up: 0, pace: 1 + .012 * (hash(i, q, 201) - .5), pitLap: 0, stops: 0, svc: 0, brake: false, smoke: 0, flame: 0, tail: 0, seed: hash(i, q, 202) * 90, hold: 0 }; };
+  const puff = (x, y, z, r, a, l, vx = 0, vy = 0, vz = .6, t = 1.6) => { if (puffs.length < 260) puffs.push({ x, y, z, r, a, l, vx, vy, vz, t, T: t }); };
+  const spark = (x, y, z, n, m = 'fire') => { for (let i = 0; i < n; i++) sparks.push({ x, y, z, vx: (Math.random() - .5) * 7, vy: (Math.random() - .5) * 7, vz: 1 + Math.random() * 4, t: .3 + Math.random() * .4, m: M[m] }); };
+  const onTrack = o => o.st === 'race' || o.st === 'form' || o.st === 'cool' || o.st === 'spin' || o.st === 'stop' || o.st === 'tow';
+  // Aynı şeritte önündeki en yakın araç
+  const ahead = (o, r, max) => { let g = max, w = null; for (const list of [cars, extras]) for (const p of list) if (p !== o && !p.hide && Math.abs(p.r - r) < 2.7 && (onTrack(p) || p.st === 'pit' || p.st === 'out' || p.st === 'pace')) { const d = gapTo(o, p); if (d < g) { g = d; w = p; } } return w ? { g, p: w } : null; };
+  const clear = (o, r, back, front) => { for (const list of [cars, extras]) for (const p of list) if (p !== o && !p.hide && Math.abs(p.r - r) < 2.6 && (onTrack(p) || p.st === 'pace')) { const d = gapTo(o, p); if (d < front || LAP - d < back + Math.max(0, p.v - o.v) * .7) return false; } return true; };
+
+  function stepCar(o, dt) {
+    if (o.st === 'box' || o.st === 'gone' || o.st === 'stop' || o.st === 'party') { o.v = 0; if (o.st !== 'party' && o.st !== 'gone') place(o, dt); return; }
+    const K0 = CLS[o.cls], l = loc(o.s); at(o.s, RM); const T = turnK(Q.x), base = lineR(o.s); let R = base + o.off, vt = 30, A = 8, yel = race.flag === 'yellow';
+    if (o.st === 'race' || o.st === 'cool') {
+      vt = mix(32.5, 25, smooth(.1, .75, T)) * K0.v * (o.pace + .02 * (noise(now * .07, o.seed, 203) - .5) + clamp((race.mid - o.s) * .0006, -.03, .035)) * (o.st === 'cool' ? .68 : 1) * (o.hurt ? .72 : 1); if (yel) vt = Math.min(vt, 20 + o.gapv);
+      const f = ahead(o, o.r, 26), lim = 8.4; o.think = (o.think || 0) - dt;
+      if (f && f.g < 17 && f.p.v < vt + 1 && (!yel || f.p.v < 9) && o.think < 0) { let bo = -1, bd = 99; for (const q of [0, 3, 5.6]) { const rr = Math.min(RO - 1.7, base + q), e = Math.abs(q - o.off1); if (e < .1 || e >= bd || Math.abs(rr - f.p.r) < 2.8 || !clear(o, rr, 8, 9)) continue; bo = q; bd = e; } if (bo >= 0) { o.off1 = bo; o.think = 1.4; } else o.think = .3; }
+      else if (o.off1 > 0 && o.think < 0) { const q = o.off1 > 3 ? 3 : 0; if (clear(o, base + q, 8.5, f && f.p.v < 9 ? 40 : 13)) o.off1 = q; o.think = .7; }
+      if (f && f.g < 24) { const m = f.p.v + (f.g - lim) * 1.25; if (m < vt) { vt = Math.max(0, m); A = 15; } }
+      if (o.st === 'race' && !yel && race.phase === 'race' && o.pitLap && race.lap >= o.pitLap && l > -52 && l < -42) { o.st = 'pit'; o.pitLap = 0; }
+      if (o.st === 'cool' && o.coolS && o.s > o.coolS && l > -52 && l < -42) { o.st = 'pit'; o.park = 1; }
+    } else if (o.st === 'form') {
+      const j = o.slot, p = race.pace, tgt = p.s - 11 - 9.6 * (j >> 1); R = 27.2 + (j & 1) * 4.2; if (l > -46 && l < 126) { const q = pitR(o.s); if (o.left !== 2) R = q; } if (l > 126) o.left = 2; vt = clamp((race.phase === 'grid' ? p.v : 17) + .8 * (tgt - o.s), 0, 24); A = 7; const f = ahead(o, o.r, 14); if (f && f.g < 9) vt = Math.min(vt, Math.max(0, f.p.v + (f.g - 8.2) * 1.5));
+    } else if (o.st === 'pit') {
+      const bx = boxX(o.i) + LS, d = bx - l; R = l > -20 && d < 9 && d > -1 ? BOXR : Math.min(o.r + 3, pitR(o.s)); vt = l > -30 ? 14 : 20; A = 13; if (l > -45 && l < bx) vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * 6.5 * d)) + .25); const f = ahead(o, o.r, 20); if (f && f.p.st !== 'race' && f.g < 14) vt = Math.min(vt, Math.max(0, f.p.v + (f.g - 7.6)));
+      if (l > -20 && Math.abs(d) < .2) { o.st = 'box'; o.s = o.s + d; o.v = 0; o.svc = o.park ? 0 : 4.4 + 2.2 * hash(o.i, Math.floor(now), 204); o.svcT = o.svc; if (o.park) o.park = 2; else { snd('gun', boxX(o.i)); go(service(o)); } }
+    } else if (o.st === 'out') { R = l < boxX(o.i) + LS + 3 ? BOXR : pitR(o.s); vt = l < 88 ? 14 : 24; const f = ahead(o, R, 16); if (f && f.p.st !== 'race' && f.g < 11) vt = Math.min(vt, Math.max(0, f.p.v + (f.g - 8))); if (l > 122) { o.st = o.next || 'race'; o.next = ''; o.off = R - base; o.off1 = 0; o.think = 1; } }
+    else if (o.st === 'pace') { R = o.R === undefined ? pitR(o.s) : o.R; vt = o.vt; A = 6; }
+    else if (o.st === 'spin') { vt = 0; A = 11; R = o.r + (o.dr || 0) * o.v * .1; o.slide += o.w * dt * Math.min(1, o.v / 8); if (o.v > 2 && Math.random() < .8) puff(o.x, o.y, .5, 1.1, .5, .9, 0, 0, .7, 1.8); if (o.v < .1) { o.st = 'stop'; } }
+    else if (o.st === 'gate') { const u = o.s - o.gs; R = o.gd > 0 ? mix(o.r0, 47, smooth(-13, 1, u)) : mix(47, base, smooth(1, 17, u)); vt = o.gd > 0 ? 11 : 13; const f = ahead(o, o.r, 14); if (o.gd < 0 && u > 17) { o.st = 'cool'; o.coolS = o.s; o.off = o.r - base; o.off1 = 0; } if (o.gd > 0 && u > 2) { o.st = 'gone'; o.hide = 1; } }
+    else if (o.st === 'tow') { R = o.R === undefined ? base : o.R; vt = o.vt; }
+    if (o.st === 'race' || o.st === 'cool') { o.off += clamp(o.off1 - o.off, -3.4 * dt, 3.4 * dt); R = Math.min(RO - 1.7, base + o.off); }
+    const v0 = o.v; o.v += clamp(vt - o.v, -A * 1.35 * dt, A * .8 * dt); if (o.v < 0) o.v = 0; o.brake = v0 - o.v > 3.2 * dt; if (o.brake && v0 > 24 && Math.random() < .018 && o.st === 'race') o.flame = 1;
+    const ds = o.v * dt * (Math.abs(Q.x) > LS || T > .5 ? RM / Math.max(RM * .6, o.r) : 1), r0 = o.r, cap = Math.max(o.st === 'race' || o.st === 'cool' ? 1.6 : .6, o.v * .42) * dt; o.s += ds; o.r += clamp(R - o.r, -cap, cap); o.vr = mix(o.vr || 0, (o.r - r0) / dt, .25); place(o, dt);
+  }
+  function place(o) {
+    at(o.s, o.r); o.x = Q.x; o.y = Q.y; o.na = Q.a; let a = Q.a - Math.atan2(o.v > .5 ? o.vr || 0 : 0, Math.max(5, o.v)); const T = turnK(Q.x); if (o.st === 'race') a += .07 * T; o.a = a + o.slide; o.yaw = Math.abs(o.slide) > .2; o.flame = Math.max(0, o.flame - .09); o.pitch = clamp((o.brake ? -.02 : .006), -.03, .03);
+    if (o.smoke > 0 && Math.random() < o.smoke) puff(o.x - Math.cos(o.a) * 2.6, o.y - Math.sin(o.a) * 2.6, .9, .7, .5 * o.smoke, o.smoke > .7 ? .95 : .55, Math.cos(o.a) * o.v * .25, Math.sin(o.a) * o.v * .25, 1.1, 2.4); if (o.hurt && o.v > 8 && Math.random() < .4) spark(o.x, o.y, .15, 2);
+  }
+  /* ================= Pit ekibi: her kutuda dört kişi ================= */
+  const CREW = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 4; j++) CREW.push({ i, j, x: boxX(i) - 2.1 + j * 1.35, y: -8.8, a: -Math.PI / 2, ph: i * 2 + j, top: TILE[i], leg: TILE[i], hat: j === 3 ? 'suitY' : 'suitW', helmet: 1, glove: 'suitK', t: 0, k: 1.16 });
+  const POST = [[1.75, -14.35, Math.PI / 2, 1], [-1.75, -14.35, Math.PI / 2, 1], [1.8, -10.75, -Math.PI / 2, 1], [-2.3, -10.7, -Math.PI / 2, 0]];
+  function* service(o) {
+    let t = 0, zip = 0; const n = o.svc; for (const m of CREW) if (m.i === o.i) m.on = o;
+    while (t < n) { const dt = yield; t += dt; o.svcK = t / n; o.up = .22 * smooth(.5, .9, t) * (1 - smooth(n - 1, n - .7, t)); if ((zip -= dt) < 0 && t > .8 && t < n - 1) { zip = .5 + Math.random() * .4; const e = Math.random() < .5 ? 1 : -1; spark(boxX(o.i) + 1.8 * e, -14, .4, 4); snd('gun', boxX(o.i), .7); } }
+    for (const m of CREW) if (m.i === o.i) m.on = null; o.up = 0; while (!pitClear(o)) yield; o.st = 'out'; o.stops++; snd('peel', boxX(o.i)); for (let i = 0; i < 6; i++) puff(o.x - 2.6, o.y, .3, .6, .4, .9, -1.5, 0, .4, 1.1);
+  }
+  const pitClear = o => !cars.some(p => p !== o && (p.st === 'pit' || p.st === 'out') && Math.abs(loc(p.s) - loc(o.s) + 4) < 9);
+  function stepCrew(m, dt) {
+    const o = m.on, n = o ? o.svcT : 0, t = o ? o.svcK * n : 0, p = POST[m.j], back = o && t > n - .75, tx = o && !back ? boxX(m.i) + p[0] : boxX(m.i) - 2.1 + m.j * 1.35, ty = o && !back ? p[1] : -8.8, dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy); m.walk = d > .12; m.kneel = false; m.arm = null;
+    if (m.walk) { const v = Math.min(d, 6.4 * dt), far = Math.abs(m.x - boxX(m.i)) < 3.5 && Math.abs(dy) > 2.5 && ty < -13; m.a = Math.atan2(dy, far ? (m.j ? -4 : 4) : dx); m.x += v * Math.cos(m.a); m.y += v * Math.sin(m.a); m.ph += v * 3.4; }
+    else if (o && !back) { m.a = p[2]; m.kneel = !!p[3]; m.arm = p[3] ? [[.42, -.12 + .05 * Math.sin(now * 25 + m.j), .1], [.42, -.1, .12]] : [[.4, .05, .1], [.35, .12, .14]]; }
+    else { m.a = -Math.PI / 2 + .3 * Math.sin(now * .3 + m.ph); if (cheer > .6 && m.j < 3) m.arm = [[.1, .45 + .08 * Math.sin(now * 9 + m.j), .3], [.1, .45, .3]]; }
+  }
+  /* ================= Olaylar ================= */
+  const flag = (f, t = 1e9) => { race.flag = f; race.flagT = t; race.wave = 1; if (f) snd('flag', 9, 1); }, say = (m, t = 6) => { race.msg = m; race.msgT = t; };
+  const leader = () => race.order[0], sorted = () => race.order = cars.filter(o => !o.out).sort((a, b) => (a.fin || 99) - (b.fin || 99) || b.s - a.s);
+  const paceOut = () => { const p = { cls: 'pace', c: 'cream', c2: 'orange', pat: 1, s: 104 - LAP + Math.floor((leader() ? leader().s : 0) / LAP) * LAP, r: PITR, v: 0, vt: 0, st: 'pace', bar: 1, slide: 0, up: 0, flame: 0, smoke: 0, seed: 0 }; extras.push(p); return p; };
+  const drop = p => { const i = extras.indexOf(p); if (i >= 0) extras.splice(i, 1); };
+  function* paceIn(p) { p.bar = 1; p.vt = 21; while (!(loc(p.s) > -52 && loc(p.s) < -40)) yield; p.R = undefined; p.vt = 13; while (loc(p.s) < 40 || loc(p.s) > 100) yield; p.vt = 7; while (loc(p.s) < 84) yield; p.vt = 0; yield* wait(2); drop(p); }
+  function* grid() {
+    race.phase = 'grid'; race.lap = 0; race.order = cars.slice(); say(CLS[race.cls].n, 9); snd('horn', 0, 1); yield* wait(4); say('ISINMA TURU', 8);
+    const p = race.pace = paceOut(); p.s = 100; for (const o of cars) { o.s = loc(o.s); o.fin = 0; o.stops = 0; } const ord = cars.slice().sort((a, b) => b.s - a.s); ord.forEach((o, j) => { o.slot = j; o.left = 0; }); race.order = ord.slice();
+    snd('start', 0, 1); yield* wait(2.5); p.vt = 7; for (const o of ord) { o.st = 'form'; snd('peel', o.x, .5); yield* wait(.9); } while (loc(p.s) < 122 && p.s < 130) yield; p.R = 28.5; p.vt = 13; yield* wait(9); p.vt = 17;
+    while (p.s < LAP * 2 - 70) yield; say('HAZIR', 6); cheer = Math.max(cheer, .6); race.pace = { s: 0, v: 17 }; const ghost = race.pace; go(paceIn(p)); ghost.s = p.s; race.phase = 'roll'; while (true) { const dt = yield; ghost.s += 17 * dt; if (cars.every(o => o.s < 0) === false && ord[0].s > 2 * LAP + FIN - 22) break; }
+    race.s0 = 2 * LAP + FIN; race.phase = 'race'; flag('green', 7); say('START', 5); cheer = 1; snd('green', 0, 1); snd('cheer', 0, 1); for (const o of cars) { o.st = 'race'; o.off = o.r - lineR(o.s); o.off1 = o.slot & 1 ? 3 : 0; o.think = 2 + Math.random(); o.gapv = 0; }
+  }
+  const pick = () => { const c = cars.filter(o => o.st === 'race' && !o.hurt && o !== leader()); return c[Math.floor(Math.random() * c.length)]; };
+  function* spinOut() {                                                          // savrulma → sarı bayrak, güvenlik aracı, gerekirse çekici
+    let o = null; while (!o) { yield* wait(.4); if (race.phase !== 'race' || race.lap >= race.laps - 2) return; o = pick(); if (o && !(turnK(o.x) > .5 && Math.abs(o.x) < 66 && o.v > 18)) o = null; }
+    o.st = 'spin'; o.w = (Math.random() < .5 ? 1 : -1) * (5 + 3 * Math.random()); o.dr = .5 - Math.random() * 1.6; snd('skid', o.x, 1); snd('gasp', 0, 1); cheer = Math.max(cheer, .5); race.show = o.i + 1; yield* wait(1.1); flag('yellow'); say('SARI BAYRAK', 8); const dead = Math.random() < .5;
+    const p = paceOut(); p.vt = 10; for (const c of cars) c.gapv = 0; while (o.st !== 'stop') yield; if (dead) o.smoke = .5; const L = leader(); while (loc(p.s) < 121) yield; p.R = 28; p.vt = 17;
+    if (!dead) { yield* wait(3.5); o.slide = Math.atan2(Math.sin(o.slide), Math.cos(o.slide)); for (let t = 0, a = o.slide; t < 1; ) { t += (yield) * .5; o.slide = a * (1 - smooth(0, 1, t)); o.v = 0; o.vr = 0; } for (let t = 0; t < 7 && !clear(o, o.r, 22, 5);) t += yield; o.st = race.phase === 'race' ? 'race' : 'cool'; if (o.st === 'cool') o.coolS = o.s; o.off = o.r - lineR(o.s); o.off1 = 0; o.think = 2; o.gapv = 3; o.pitLap = race.lap; yield* wait(9); }
+    else {
+      const t = { cls: 'cekici', c: 'orange', c2: 'cream', pat: 2, s: 60, r: PITR, v: 0, vt: 12, st: 'tow', bar: 1, slide: 0, up: 0, flame: 0, smoke: 0, seed: 1 }; t.s += Math.floor(o.s / LAP) * LAP; if (t.s > o.s - 30) t.s -= LAP; extras.push(t); while (loc(t.s) < 122 && loc(t.s) > 0) { t.R = pitR(t.s); yield; } t.vt = 19; t.R = 24.5; const end = o.s + 8.6;
+      while (t.s < end) { const d = end - t.s; t.vt = Math.min(19, Math.sqrt(2 * 5 * Math.max(0, d)) + .4); if (d < 30) t.R = o.r; yield; if (d < .3) break; } t.vt = 0; yield* wait(3.5); snd('chain', o.x, 1); const a = Math.atan2(Math.sin(o.slide), Math.cos(o.slide)); for (let k = 0; k < 1;) { k += (yield) * .6; o.slide = a * (1 - k); } o.slide = 0; o.st = 'gone'; o.smoke = .15; o.out = 1; t.vt = 15; t.R = 24.4; o.towed = 1; go(function* () { while (o.towed) { o.s = t.s - 8.4; o.r = mix(o.r, t.r, .12); o.up = .25; o.v = t.v; o.vr = 0; place(o); yield; } }());
+      yield* wait(4); go(function* () { while (!(loc(t.s) > -52 && loc(t.s) < -40)) yield; t.R = undefined; while (loc(t.s) < 118) { t.R = pitR(t.s); t.vt = 13; yield; } drop(t); o.towed = 0; o.hide = 1; o.smoke = 0; }()); while (loc(t.s) > 0 && loc(t.s) < 100) yield;
+    }
+    yield* wait(4); say('YESIL GELIYOR', 6); go(paceIn(p)); while (!(loc(p.s) > -40 && loc(p.s) < 100)) yield; while (leader().st === 'race' && !(loc(leader().s) > LS && loc(leader().s) < FIN + 6)) yield; for (const c of cars) c.gapv = 0; race.show = 0; if (race.phase !== 'race') return; flag('green', 6); say('YESIL BAYRAK', 5); snd('green', 0, .8); cheer = Math.max(cheer, .8); race.show = 0; for (const c of cars) c.gapv = 0; L.think = 0;
+  }
+  function* blowUp() { const o = pick(); if (!o) return; const tyre = Math.random() < .5; o.hurt = 1; o.smoke = tyre ? 0 : .95; snd(tyre ? 'bang' : 'blow', o.x, 1); snd('gasp', 0, .6); o.pitLap = race.lap; race.show = o.i + 1; say(tyre ? 'LASTIK PATLADI' : 'MOTOR', 6); while (o.st !== 'box') { if (race.phase !== 'race') return; yield; } if (!tyre) { o.svc = o.svcT = 9; } yield* wait(2); o.hurt = 0; while (o.smoke > 0) o.smoke -= (yield) * .4; o.smoke = 0; race.show = 0; }
+  function* laps() {
+    const L = race.laps; cars.forEach((o, i) => { o.pitLap = 3 + Math.floor(hash(i, race.num, 205) * (L - 6)); }); for (const o of cars) o.last = 0; const e1 = Math.random() < .75 ? 2 + Math.floor(Math.random() * (L - 5)) : 0, e2 = Math.random() < .6 ? 3 + Math.floor(Math.random() * (L - 5)) : 0; let d1 = 0, d2 = 0, lead = null, white = 0, half = 0, noisy = 0;
+    for (;;) {
+      const dt = yield; sorted(); const o = leader(); race.lap = Math.max(0, Math.floor((o.s - race.s0) / LAP)); noisy -= dt; if (lead && lead !== o && !lead.fin && noisy < 0 && o.st === 'race') { say('LIDER ' + o.no, 4); cheer = Math.max(cheer, .75); snd('cheer', 0, .6); noisy = 5; } lead = o;
+      if (e1 && !d1 && race.lap >= e1 && race.flag !== 'yellow') { d1 = 1; go(spinOut()); } if (e2 && !d2 && race.lap >= e2 && race.flag !== 'yellow' && e2 !== e1) { d2 = 1; go(blowUp()); }
+      if (!half && race.lap >= L >> 1) { half = 1; snd('talk', 0, 1); } if (!white && race.lap >= L - 1) { white = 1; flag('white', 9); say('SON TUR', 7); cheer = 1; snd('cheer', 0, .8); }
+      if (white && o.s >= race.s0 + L * LAP) { flag('check', 26); break; }
+    }
+    const win = leader(); win.fin = 1; race.win = win; race.phase = 'end'; cheer = 1; snd('cheer', 0, 1.3); snd('horn', 0, 1); say('KAZANAN ' + win.no, 14); race.show = win.i + 1; go(fireworks(26)); win.coolS = win.s + LAP * 2; win.st = 'cool'; let n = 1; const T0 = now;
+    while (cars.some(o => !o.out && !o.fin) && now - T0 < 24) { yield; for (const o of cars) if (!o.fin && !o.out && o.st === 'race') { if (Math.floor((o.s - race.s0) / LAP) > Math.floor((o.last - race.s0) / LAP) && o.last) { o.fin = ++n; o.st = 'cool'; o.coolS = o.s + 60; } o.last = o.s; } sorted(); }
+    for (const o of cars) { if (!o.fin && !o.out) { o.fin = ++n; if (o.st === 'race') { o.st = 'cool'; o.coolS = o.s + 40; } } if (o.st === 'race') { o.st = 'cool'; o.coolS = o.coolS || o.s + 40; } if (o !== win && o.st === 'box') o.park = 2; if (o !== win && (o.st === 'pit' || o.st === 'out')) { o.park = 1; if (o.st === 'out') { o.next = 'cool'; o.coolS = o.s; } } } sorted();
+    while (!(loc(win.s) > LS - 26 && loc(win.s) < LS)) yield; yield* donuts(win);
+  }
+  function* donuts(o) {                                                          // kazanan start düzlüğünde patinajla döner, sonra kupaya gider
+    o.st = 'party'; const x0 = o.x; let x = o.x, y = o.y, a = 0, v = o.v, t = 0; while (v > 1) { const dt = yield; v -= 9 * dt; x += v * dt; o.x = x; o.y = y += (-29 - y) * dt; o.a = 0; } snd('donut', x, 1); cheer = 1;
+    while (t < 9) { const dt = yield; t += dt; const w = 3.6 * smooth(0, 1, t) * smooth(9.2, 8, t); a += w * dt; x += Math.cos(a - .9) * 4.4 * dt * Math.min(1, w); y += Math.sin(a - .9) * 4.4 * dt * Math.min(1, w); y = clamp(y, -32, -26); o.x = x; o.y = y; o.a = a; o.r = -y; o.yaw = 1; const c = Math.cos(a), s = Math.sin(a); if (t < 8.3) for (const e of [-1, 1]) puff(x - c * 2 + s * e, y - s * 2 - c * e, .3, .8, .3, 1, -c * 3, -s * 3, 1, 2.9); if (Math.random() < .1) snd('cheer', 0, .3); }
+    const a0 = Math.atan2(Math.sin(a), Math.cos(a)); for (let k = 0; k < 1;) { k += (yield) * .8; o.a = a0 * (1 - smooth(0, 1, k)); } o.a = 0; o.yaw = 0; o.slide = 0; o.s = Math.floor(o.s / LAP) * LAP + LS + x; o.r = -y; o.off = o.r - lineR(o.s); o.off1 = 0; o.v = 2; o.vr = 0; o.st = 'cool'; o.coolS = o.s; o.trophy = 1;
+    while (o.st !== 'box') yield; race.phase = 'podium'; cheer = 1; snd('fanfare', 40, 1); say('SAMPIYON ' + o.no, 14); o.crown = 1; for (let k = 0; k < 13; ) { const dt = yield; k += dt; race.podium = Math.min(1, k * .6); cheer = Math.max(cheer, .7); if (k < 10) for (let j = 0; j < 3; j++) sparks.push({ x: 41 + Math.random() * 7, y: -5 - Math.random() * 5, z: 6 + Math.random() * 1.5, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 2, vz: 1.5 * Math.random(), t: 2.5 + Math.random() * 2, slow: 1, m: M[['fR', 'fY', 'fB', 'fG', 'pinkL', 'fW'][Math.floor(Math.random() * 6)]] }); } race.podium = 0; o.crown = 0; flag('');
+  }
+  const SKYT = Math.min(.4, Math.tan(Math.atan((OY - 2) / F) - Math.atan2(SP, CP)));   // görünen göğün üst kenarının eğimi: fişekler kadrajda patlar
+  const FW = ['lampR', 'lampB', 'lampY', 'lampG', 'pinkL', 'lampW', 'lampO'];
+  function* fireworks(n) { for (let i = 0; i < n; i++) { go(function* () { const x = (Math.random() - .5) * 230, y = 150 + Math.random() * 50, h = CZ + (y - CY) * SKYT * (.45 + .5 * Math.random()), b = { x, y, z: 20, vx: 0, vy: 0, vz: 0, t: 1.3, rise: h, sky: 1, m: M.fire }; sparks.push(b); snd('whistle', x, .6); yield* wait(1.25); const c = M[FW[Math.floor(Math.random() * 7)]], c2 = Math.random() < .4 ? M[FW[Math.floor(Math.random() * 7)]] : c, k = 150, sp = 20 + Math.random() * 14; for (let j = 0; j < k; j++) { const u = Math.random() * 2 - 1, f = Math.random() * TAU, q = Math.sqrt(1 - u * u) * sp * (.85 + .15 * Math.random()); sparks.push({ x, y, z: h, vx: Math.cos(f) * q, vy: 0, vz: u * sp, t: 1.5 + Math.random() * .9, sky: 1, m: j % 3 ? c : c2 }); } race.boom = { x, y, z: h, t: .5, c }; snd('boom', x, .8 + Math.random() * .4); }()); yield* wait(.35 + Math.random() * 1.5); } }
+  function* interval() {
+    race.phase = 'break'; race.msg = ''; yield* wait(3); while (cars.some(o => !o.out && o.st !== 'box')) yield; const i0 = SERIES.indexOf(race.cls); race.next = SERIES[(i0 + 1) % SERIES.length]; say('SIRADAKI ' + CLS[race.next].n, 14); waveNext = 1.5; snd('talk', 0, 1);
+    for (const o of cars.slice().sort((a, b) => boxX(b.i) - boxX(a.i))) { if (o.out) continue; o.st = 'out'; o.next = 'cool'; o.coolS = 1e9; o.park = 0; go(function* () { while (o.st !== 'cool') yield; o.off1 = 3; while (loc(o.s) < SG - 13 || loc(o.s) > SG) yield; o.st = 'gate'; o.gd = 1; o.gs = SG + Math.floor(o.s / LAP) * LAP; o.r0 = o.r; }()); yield* wait(1.5); }
+    while (cars.some(o => !o.hide)) yield; cars.length = 0; race.order = [];
+    const sw = []; for (let k = 0; k < 2; k++) { const w = { cls: 'supurge', c: 'silver', c2: 'orange', pat: 2, s: SG, r: 47, v: 6, vt: 15, st: 'gate', gd: -1, gs: SG, bar: 1, slide: 0, up: 0, flame: 0, smoke: 0, seed: k, off: 0, off1: 0, pace: .74, gapv: 0 }; extras.push(w); sw.push(w); go(function* () { while (w.st === 'gate') yield; w.st = 'tow'; w.R = k ? 33 : 27.5; const e = SG + LAP - 13; while (w.s < e) { w.vt = 15; if (Math.random() < .25) puff(w.x - Math.cos(w.a) * 4, w.y - Math.sin(w.a) * 4, .2, .9, .22, .8, 0, 0, .3, 1.2); yield; } w.st = 'gate'; w.gd = 1; w.gs = SG + LAP; w.r0 = w.r; while (!w.hide) yield; drop(w); }()); yield* wait(2.2); }
+    yield* wait(12); race.num++; race.cls = race.next; race.next = SERIES[(SERIES.indexOf(race.cls) + 1) % 5]; race.laps = 9 + Math.floor(Math.random() * 4); const fresh = []; for (let i = 9; i >= 0; i--) { const o = newCar(i, race.cls, race.num); o.s = SG; o.r = 47; o.v = 8; o.st = 'gate'; o.gd = -1; o.gs = SG; o.pace = 1; o.gapv = 0; o.park = 1; fresh.push(o); cars.push(o); cars.sort((a, b) => a.i - b.i); snd('peel', 60, .3); yield* wait(1.7); }
+    race.order = cars.slice(); while (cars.some(o => o.st !== 'box')) yield; for (const o of cars) { o.pace = 1 + .012 * (hash(o.i, race.num, 201) - .5); o.park = 0; } yield* wait(4);
+  }
+  function* show() { for (;;) { yield* grid(); yield* laps(); yield* interval(); } }
+  for (let i = 0; i < 10; i++) cars.push(newCar(i, race.cls, 0)); race.order = cars.slice(); go(show());
+  const PEOPLE = []; { const T = ['suitW', 'suitB', 'suitO', 'suitR', 'suitG', 'suitK', 'suitY']; for (let i = 0; i < 16; i++) PEOPLE.push({ x: -34 + hash(i, 1, 301) * 76, y: i < 9 ? -5 - hash(i, 2, 301) * 1.2 : 5.2 + hash(i, 2, 301) * 1.4, a: hash(i, 3, 301) * 6, ph: i, top: T[i % 7], leg: i % 3 ? 'denim' : 'suitK', hat: ['hairA', 'hairB', 'suitW', 'hairC'][i % 4], skin: ['skinA', 'skinB', 'skinC'][i % 3], k: 1.14, tx: null, w: i }); }
+  function stepPeople(o, dt) { if ((o.w -= dt) < 0) { o.w = 6 + Math.random() * 14; o.tx = clamp(o.x + (Math.random() - .5) * 26, -34, 40); } o.walk = false; if (o.tx !== null) { const d = o.tx - o.x; if (Math.abs(d) < .1) o.tx = null; else { o.walk = true; o.a = d > 0 ? 0 : Math.PI; const v = Math.min(Math.abs(d), 1.3 * dt); o.x += v * Math.sign(d); o.ph += v * 4.2; } } else o.a = -Math.PI / 2 + Math.sin(o.ph); }
+
+  function tick(dt) {
+    now += dt; for (let i = runs.length - 1; i >= 0; i--) { const r = runs[i]; if (!r.on) { r.on = 1; if (r.g.next().done) { runs.splice(i, 1); continue; } } if (r.g.next(dt).done) runs.splice(runs.indexOf(r), 1); }
+    let m = 0, n = 0; for (const o of cars) if (o.st === 'race') { m += o.s; n++; } race.mid = n ? m / n : 0; for (const o of cars) if (!o.towed) stepCar(o, dt); for (const o of extras) stepCar(o, dt);
+    if (race.flagT < 1e8 && (race.flagT -= dt) < 0) race.flag = ''; if (race.msgT && (race.msgT -= dt) < 0) { race.msgT = 0; race.msg = ''; } cheer = Math.max(race.phase === 'race' ? .12 : .04, cheer - dt * (race.phase === 'end' ? .02 : .13));
+    if (!waveOn && (waveNext -= dt) < 0) { waveOn = 1; wavePos = .55; race.waves = 2.2; snd('wave', 0, 1); } if (waveOn) { wavePos -= dt / 15; if ((race.waves -= dt / 15) < 0) { waveOn = 0; waveNext = 110 + Math.random() * 120; } }
+    const L = leader(); if (L) focus += (L.x - focus) * Math.min(1, dt * 2); for (const o of CREW) stepCrew(o, dt); for (const o of PEOPLE) stepPeople(o, dt);
+    for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; if ((p.t -= dt) <= 0) { puffs.splice(i, 1); continue; } p.x += (p.vx + 1.1) * dt; p.y += (p.vy + .4) * dt; p.z += p.vz * dt; p.vx *= 1 - 1.4 * dt; p.vy *= 1 - 1.4 * dt; p.r += 1.25 * dt; }
+    for (let i = sparks.length - 1; i >= 0; i--) { const p = sparks[i]; if ((p.t -= dt) <= 0) { sparks.splice(i, 1); continue; } if (p.rise) { p.z += (p.rise - p.z) * dt * 2.6; if (sparks.length < 1400) sparks.push({ x: p.x + (Math.random() - .5) * .6, y: p.y, z: p.z - 1, vx: 0, vy: 0, vz: -2, t: .5, sky: 1, m: M.fire }); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.z = Math.max(.05, p.z + p.vz * dt); if (p.slow) { p.vz += (-1.7 - p.vz) * dt * 2; p.vx += Math.sin(p.t * 6 + p.x) * dt * 4; } else if (p.sky) { p.vx *= 1 - 1.5 * dt; p.vz = p.vz * (1 - 1.5 * dt) - 5 * dt; } else p.vz -= 9.8 * dt; } if (race.boom && (race.boom.t -= dt) < 0) race.boom = null;
+  }
+  /* ================= İnsanlar: eklemli küçük gövdeler. o: x, y, z, a (baktığı yön), pose, ph (evre), renkler ================= */
+  function drawMan(o) {
+    const q = o.k || 1, h = v => v * q; frame(o.x, o.y, o.z || 0, o.a); const top = M[o.top], leg = M[o.leg || 'denim'], skin = M[o.skin || 'skinA'], hat = M[o.hat || 'hairA'], w = o.walk ? Math.sin(o.ph) : 0, kn = o.kneel ? 1 : 0, b = o.bend || 0, hz = h(kn ? .52 : o.sit ? .5 : .9), sz = hz + h(.52) * Math.cos(b), sx = h(.52) * Math.sin(b);
+    if (o.ground !== false) shadePoly([[o.x - .3, o.y - .18, oz], [o.x + .3, o.y - .18, oz], [o.x + .3, o.y + .18, oz], [o.x - .3, o.y + .18, oz]], .3);
+    for (const e of [-1, 1]) { const f = w * e * .34; if (o.sit) { cap(0, e * h(.1), hz, h(.42), e * h(.13), hz + h(.02), h(.09), h(.075), leg, .8); continue; } if (kn) { cap(0, e * h(.1), hz, h(.3), e * h(.12), h(.3), h(.09), h(.07), leg, .8); cap(h(.3), e * h(.12), h(.3), h(.02), e * h(.12), h(.06), h(.07), h(.06), leg, .75); continue; } cap(0, e * h(.09), hz, h(f), e * h(.1), h(.08) + Math.max(0, w * e) * .06, h(.095), h(.065), leg, .82); }
+    cap(0, 0, hz + h(.02), sx, 0, sz, h(.15), h(.185), top, .88, o.vest ? M[o.vest] : 0, -.3); cap(sx * 1.2, 0, sz + h(.24), sx * 1.2 + h(.01), 0, sz + h(.26), h(.125), h(.125), hat, .95, skin, o.helmet ? .6 : .15);
+    const arm = o.arm || [[.12 - w * .22, -.3], [.12 + w * .22, -.3]];               // el: [ileri, omuza göre yükseklik, yana]
+    for (const [i, e] of [[0, -1], [1, 1]]) { const [al, ah, as = .27] = arm[i], x1 = sx + h(al), r1 = e * h(as), z1 = sz + h(ah), mx = (sx + x1) / 2 + (ah > .1 ? 0 : -h(.05)), mr = (e * h(.2) + r1) / 2 + e * h(.05), mz = (sz + z1) / 2 - (ah < .1 ? h(.04) : 0); cap(sx, e * h(.2), sz - h(.02), mx, mr, mz, h(.065), h(.055), top, .85); cap(mx, mr, mz, x1, r1, z1, h(.052), h(.045), o.glove ? M[o.glove] : skin, .92); }
+    return [sx, sz];
+  }
+  // Dalgalanan bayrak: sopanın ucundan [x, y, z] sağa/geriye doğru w × h kumaş; yaw: kumaşın yönü, desen boya işlevinde
+  const flagCloth = (x, y, z, yaw, w, h, ph, fn, amp = .16, drop = 0) => { const n = 5, c = Math.cos(yaw), s = Math.sin(yaw); frame(0, 0, 0, 0); for (let i = 0; i < n; i++) { const g = k => { const u = k / n, o = Math.sin(ph - u * 5) * amp * u; return [x + c * w * u - s * o, y + s * w * u + c * o, z - drop * u * u * h + Math.sin(ph * .7 - u * 4) * amp * .4 * u, u]; }, p = g(i), q = g(i + 1), nx = -(q[1] - p[1]), ny = q[0] - p[0], l = Math.hypot(nx, ny) || 1; const sg = -(nx * p[0] + ny * (p[1] - CY)) >= 0 ? 1 : -1, a = nx / l * sg, b = ny / l * sg; NX = a; NY = b * SP + .2;
+    vert(0, p[0], p[1], p[2], p[3], 0); vert(1, q[0], q[1], q[2], q[3], 0); vert(2, q[0], q[1], q[2] - h, q[3], 1); vert(3, p[0], p[1], p[2] - h, p[3], 1); const L0 = .82 + .2 * Math.cos(ph - p[3] * 5); const f = (u, v) => { fn(u, v); FL *= L0; }; tri(0, 1, 2, f); tri(0, 2, 3, f); } };
+  const FLAGS = { green: () => { FM = M.fG; FL = 1; }, yellow: () => { FM = M.fY; FL = 1; }, white: () => { FM = M.fW; FL = 1; }, check: (u, v) => { FM = (Math.floor(u * 5) + Math.floor(v * 4)) & 1 ? M.fK : M.fW; FL = 1; }, blue: (u, v) => { FM = Math.abs(u - (1 - v)) < .16 ? M.fY : M.fB; FL = 1; }, red: () => { FM = M.fR; FL = 1; } };
+  /* ================= Önümüzdeki sıralar: yakın seyirciler ================= */
+  const FANS = [],  CHEERF = [['suitR', 'suitW'], ['suitB', 'suitY'], ['suitG', 'suitW'], ['suitO', 'suitK'], ['suitP', 'suitW']];
+  for (let k = 0; k < 90; k++) { const r = RS + k * ROW + .45; if (walkway(k)) continue; for (let c = -80; c <= 80; c++) { const x = (c + .5) * SEAT; if (Math.abs(x) > LS || rowZ(k, x) > CZ || aisle(x, k)) continue; const z = rowZ(k, x), y = -r, d = dep(y, z + .8); if (d < 1.9 || d > 37) continue; const X = scX(x, d), Yt = scY(y, z + 1.9, d); if (X < -40 || X > W + 40 || Yt > H + 10) continue; if (hash(c, k, 31) > .9) continue;
+    const q = hash(c, k, 81), team = Math.floor(noise(c * .12, k * .3, 82) * 5.4) % 5, t = hash(c, k, 83) < .5 ? CHEERF[team] : null; FANS.push({ x: x + (hash(c, k, 84) - .5) * .08, y, z, d, a: Math.PI / 2 - x * .006 + (hash(c, k, 85) - .5) * .3, q, ph: q * 40, k: .93 + .14 * hash(c, k, 86), top: t ? t[0] : ['suitK', 'suitW', 'denim', 'suitM', 'suitT', 'suitO', 'suitG', 'suitB', 'suitP', 'suitY'][Math.floor(hash(c, k, 87) * 10)], skin: ['skinA', 'skinB', 'skinA', 'skinC'][Math.floor(hash(c, k, 88) * 4)], cap: hash(c, k, 89) < (t ? .42 : .16) ? t ? t[0] : ['suitR', 'suitK', 'suitB', 'suitW'][Math.floor(hash(c, k, 93) * 4)] : '', hat: ['hairA', 'hairB', 'hairA', 'hairA', 'hairB', 'hairC'][Math.floor(hash(c, k, 90) * 6)], hair: hash(c, k, 92) < .35, up: 0, act: hash(c, k, 91) < .017 ? 'flag' : hash(c, k, 91) < .12 ? 'phone' : hash(c, k, 91) < .2 ? 'cup' : hash(c, k, 91) < .25 ? 'foam' : '', team }); } }
+  FANS.sort((a, b) => a.d - b.d); for (const o of FANS) { const d = dep(o.y, o.z + 1); o.sx = scX(o.x, d); o.sw = 1.1 * F / d; o.t = 0; }
+  const LIVE = FANS.filter(o => o.d <= LIVEROW + 1 && o.act !== 'flag'), WAVERS = FANS.filter(o => o.act === 'flag'), FT = Math.max(0, Math.floor(Math.min(H, ...FANS.map(o => scY(o.y, o.z + 2.6, dep(o.y, o.z + 1))))) - 2);
+  // Yakın seyirciler sütun sütun, sırayla yenilenir: kalabalık canlı kalır, işlemci boş kalır
+  let band = 0; const TA32 = new Uint32Array(TA0.buffer), FA32 = new Uint32Array(FA.buffer);
+  function fansLayer(all) { const n = cheer > .3 || waveOn ? 4 : 7; TA = FA; TZ = FZ; for (let b = 0; b < (all ? n : 1); b++) { band = (band + 1) % n; CX0 = Math.floor(W * band / n); CX1 = Math.floor(W * (band + 1) / n) - 1; for (let y = FT; y < H; y++) { const o = y * W; FA32.fill(0, o + CX0, o + CX1 + 1); FZ.fill(0, o + CX0, o + CX1 + 1); } for (const o of LIVE) if (o.sx + o.sw > CX0 && o.sx - o.sw < CX1) drawFan(o); } CX0 = 0; CX1 = W - 1; TA = TA0; TZ = TZ0; }
+  function drawFan(o) {
+      const dt = Math.min(.3, now - o.t); if (dt > 0) o.t = now;
+      const e = o.up += ((Math.min(1, cheer * (.55 + .9 * o.q) + waveAt(o.x)) > .5 ? 1 : 0) - o.up) * Math.min(1, dt * (3 + 4 * o.q)), t = now * (1 + .3 * o.q) + o.ph, near = o.d < 9, jump = cheer > .8 && o.q > .3 ? Math.abs(Math.sin(t * 6)) * .07 * e : 0, lean = Math.sin(t * .23) * .05;
+      frame(o.x + Math.sin(t * .31) * .025, o.y + .1 * e, o.z + jump, o.a + lean + watch(o)); const q = o.k, hz = mix(.46, .92, e) * q, sz = hz + .5 * q, tp = M[o.top], sk = M[o.skin];
+      if (o.d < 11 && e > .3) for (const s of [-1, 1]) cap(0, s * .09, .06, 0, s * .09, hz - .1, .075, .1 * q, M.denim, .62);
+      cap(-.02, 0, hz - .22, -.02, 0, hz, .17 * q, .17 * q, M.denim, .7); cap(-.02, 0, hz + .06, .02 + .05 * (1 - e), 0, sz, .165 * q, .2 * q, tp, .84); cap(.02, -.13 * q, sz - .02, .02, .13 * q, sz - .02, .1 * q, .1 * q, tp, .9); cap(.03, 0, sz + .1, .03, 0, sz + .14, .06, .06, sk, .85);
+      const hd = sz + .27 * q; cap(.04, 0, hd, .045, 0, hd + .03, .118 * q, .12 * q, sk, .92, M[o.hat], -.62); if (o.hair) cap(.0, 0, hd, -.03, 0, sz + .02, .11 * q, .09 * q, M[o.hat], .85); cap(.02, 0, hd + .04, .02, 0, hd + .06, .118 * q, .1 * q, M[o.hat], .98); if (o.cap) { cap(.025, 0, hd + .075, .025, 0, hd + .1, .122 * q, .1 * q, M[o.cap], 1); cap(.14, 0, hd + .08, .2, 0, hd + .07, .07, .05, M[o.cap], .85); }
+      const clap = cheer > .25 && o.q < .5, y0 = sz - .04, arm = (i, l, r, z, g = sk) => { const s0 = i * .2 * q, ml = l * .5 - .02, mr = (s0 + r) / 2 + i * .06, mz = (y0 + z) / 2 - (z > y0 ? 0 : .05); cap(0, s0, y0, ml, mr, mz, .062 * q, .05 * q, tp, .82); cap(ml, mr, mz, l, r, z, .043 * q, .034 * q, tp, .86); cap(l, r, z, l, r, z + .03, .044, .044, g, .95); };
+      const wv = Math.sin(t * 7);
+      if (o.act === 'flag' && (e > .4 || Math.sin(t * .17) > .3)) { const c = Math.sin(t * 2.6), hx = .25, hr = .25 + c * .12, z = sz + .42; arm(1, hx, hr, z); arm(-1, .3, -.12, sz - .22); cap(hx, hr, z - .1, hx + .05, hr + c * .5, z + 1.05, .018, .014, M.steel, .8); const tx = wx(hx + .05, hr + c * .5, z + 1.05), ty = wy(hx + .05, hr + c * .5, z + 1.05), tz = wz(hx, hr, z + 1.05), [f1, f2] = CHEERF[o.team]; flagCloth(tx, ty, tz, c > 0 ? Math.PI - .2 : .2, .95, .6, t * 6, (u, v) => { FM = M[v > .33 && v < .67 ? f2 : f1]; FL = .95; }, .12); }
+      else if (e > .55 && o.q > .74) { arm(-1, .1 + .06 * wv, -.26, sz + .5 + .05 * wv); arm(1, .1 - .06 * wv, .27 + .04 * wv, sz + .52, o.act === 'foam' ? M[CHEERF[o.team][1]] : sk); if (o.act === 'foam') { cap(.1, .27 + .04 * wv, sz + .56, .11, .28 + .04 * wv, sz + .68, .085, .085, M[CHEERF[o.team][1]], 1); cap(.11, .3 + .04 * wv, sz + .7, .12, .31 + .05 * wv, sz + .9, .034, .03, M[CHEERF[o.team][1]], 1); }; }
+      else if (e > .5 && o.q > .5) { const c = Math.sin(t * 5); arm(1, .16, .24, sz + .28 + .12 * c); arm(-1, .24, -.2, sz - .2 + .06 * c); }
+      else if (clap) { const c = .05 + .07 * Math.abs(Math.sin(t * 8)); arm(-1, .34, -c, sz - .06); arm(1, .34, c, sz - .06); }
+      else if (o.act === 'phone' && Math.sin(t * .11) > -.2) { arm(-1, .3, -.07, sz + .2); arm(1, .3, .07, sz + .2); cap(.34, -.05, sz + .27, .34, .06, sz + .27, .045, .045, M.black, .8, M.lampB, -2); }
+      else if (o.act === 'cup' && Math.sin(t * .37) > .6) { arm(1, .2, .08, sz + .12); cap(.24, .06, sz + .16, .24, .06, sz + .24, .045, .055, M.suitR, 1); arm(-1, .28, -.1, sz - .3); }
+      else { arm(-1, .28, -.13, sz - .32); arm(1, .28, .13, sz - .32); }
+  }
+  // Biraz ötedeki sıralar bir kez, durağan sahneye çizilir; dalga ve coşkuyu gölgelendirici canlandırır
+  live = false; for (const o of FANS) if (o.d > LIVEROW + 1 && o.act !== 'flag') { bake = [B255(.02 + .96 * o.q), B255(Math.max(.01, alongOf(o.x, o.y) / LAP))]; o.act = ''; drawFan(o); } bake = null; live = true;
+  V.tex('tA', W, H, 4, A); V.tex('tB', W, H, 4, B);
+  /* ================= Çizim ================= */
+  const S1 = { d: dep(SCR.y, SCR.z1) }, SX0 = Math.round(scX(SCR.x0, S1.d)), SX1 = Math.round(scX(SCR.x1, S1.d)), SY0 = Math.round(scY(SCR.y, SCR.z1, S1.d)), SY1 = Math.round(scY(SCR.y, SCR.z0, dep(SCR.y, SCR.z0))), SZ = 1.004 / dep(SCR.y, SCR.z1);
+  const rect = (x0, y0, x1, y1, m, l, z) => { FM = M[m]; FL = l; for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) if (z > ZB[y * W + x] && z > TZ[y * W + x]) put(y * W + x, z, 0, .3); };
+  const LEDF = { green: 'lampG', yellow: 'lampY', white: 'lampW', red: 'lampR' }, LEDT = { cream: 'lampW', coal: 'townW', maroon: 'lampR', red: 'lampR', blue: 'lampB', yellow: 'lampY', green: 'lampG', orange: 'lampO', purple: 'pinkL', teal: 'ledC', sky: 'ledC', pink: 'pinkL', lime: 'lampG', silver: 'lampW' };
+  function screen() {                                                             // dev ekran: ilan, bayrak, sıralama
+    const w = SX1 - SX0, h = SY1 - SY0, z = SZ, T = M; rect(SX0, SY0, SX1, SY1, 'ledK', 1.1, z); const z2 = z * 1.001, z3 = z * 1.002, mid = (s, y, m, k = 1) => text(s, Math.round(SX0 + (w - s.length * 4 * k + k) / 2), y, m, 1.05, z3, k), f = race.flag;
+    if (f && (race.wave = race.wave || 0) + 0 >= 0 && (f === 'yellow' ? now % 6 < 2.6 : race.flagT > 3)) { if (f === 'check') { for (let y = 0; y < h; y += 5) for (let x = 0; x < w; x += 6) if (((x / 6 + (now * 3 | 0)) ^ y / 5) & 1) rect(SX0 + x, SY0 + y, Math.min(SX1, SX0 + x + 6), Math.min(SY1, SY0 + y + 5), 'lampW', .9, z2); if (race.win) { rect(SX0 + (w >> 1) - 10, SY0 + (h >> 1) - 8, SX0 + (w >> 1) + 11, SY0 + (h >> 1) + 8, 'ledK', 1, z2 * 1.0005); mid(String(race.win.no), SY0 + (h >> 1) - 5, 'lampY', 2); } } else { rect(SX0, SY0, SX1, SY1, LEDF[f], .75 + .15 * Math.sin(now * 9), z2); const s = race.msg || { green: 'YESIL BAYRAK', yellow: 'SARI BAYRAK', white: 'SON TUR' }[f] || '', k = s.length * 8 < w - 4 ? 2 : 1; mid(s, SY0 + (h >> 1) - (k > 1 ? 5 : 2), 'ledK', k); } return; }
+    rect(SX0, SY0, SX1, SY0 + 8, 'ledB', 1.1, z2); text(race.msg || (race.phase === 'race' ? 'TUR ' + Math.min(race.laps, race.lap + 1) + '/' + race.laps : 'FLOWERS'), SX0 + 2, SY0 + 2, race.msg ? 'lampY' : 'lampW', 1, z3); { const c = CLS[race.cls].n; if (!race.msg && w > 80) text(c, SX1 - c.length * 4 - 1, SY0 + 2, 'ledC', 1, z3); }
+    const show = race.show ? cars.find(o => o.i === race.show - 1) : null, o = show || race.order[Math.floor(now / 7) % Math.min(3, Math.max(1, race.order.length))];
+    if (race.phase === 'race' && Math.floor(now / 14) % 2 === 0 && !show) { race.order.slice(0, 6).forEach((c, i) => { const X = SX0 + 2 + (i % 3) * Math.floor(w / 3), Y = SY0 + 11 + (i / 3 | 0) * 9; if (Y + 6 > SY1) return; text(String(i + 1), X, Y, 'townW', .7, z3); rect(X + 5, Y, X + 8, Y + 5, LEDT[c.c], 1, z3); text(String(c.no), X + 10, Y, 'lampW', 1, z3); }); return; }
+    if (!o) { const n = 'SIRADAKI'; mid(n, SY0 + 12, 'townW'); mid(CLS[race.next].n, SY0 + 20, 'lampY', w > 110 ? 2 : 1); return; }
+    if (o) {                                                                      // yayındaki araba: yandan görünüş
+      const cx = SX0 + (w >> 1), cy = SY0 + 8 + Math.round((h - 8) * .62), m = LEDT[o.c], m2 = LEDT[o.c2], K0 = CLS[o.cls]; for (let y = SY0 + 9; y < SY1; y++) for (let x = SX0; x < SX1; x++) if (y > cy + 4) { if (((x + now * 60 | 0) >> 3) % 3 === 0 && y === cy + 6) rect(x, y, x + 1, y + 1, 'townW', .5, z2); }
+      for (let x = -15; x <= 15; x++) { const u = x / 15 * K0.len; let hb = 0; for (let i = 0; i < K0.sec.length - 1; i++) if (u >= K0.sec[i][0] && u <= K0.sec[i + 1][0]) hb = mix(K0.sec[i][2], K0.sec[i + 1][2], (u - K0.sec[i][0]) / (K0.sec[i + 1][0] - K0.sec[i][0])); const b = Math.round(hb * 6.5); rect(cx + x, cy + 3 - b, cx + x + 1, cy + 3, Math.abs(x) % 9 < 2 ? m2 : m, .9, z3); if (K0.cab && u > K0.cab[0] && u < K0.cab[3]) { const t = u < K0.cab[1] ? (u - K0.cab[0]) / (K0.cab[1] - K0.cab[0]) : u > K0.cab[2] ? (K0.cab[3] - u) / (K0.cab[3] - K0.cab[2]) : 1, y = Math.round(mix(hb, K0.ch, t) * 6.5); rect(cx + x, cy + 3 - y, cx + x + 1, cy + 4 - b, 'townW', .45, z3); if (t === 1) rect(cx + x, cy + 3 - y, cx + x + 1, cy + 4 - y, m, 1, z3); } }
+      for (const l of [K0.wh[0], K0.wh[1]]) { const x = cx + Math.round(l / K0.len * 15); rect(x - 2, cy, x + 3, cy + 5, 'ledB', .5, z3 * 1.0002); rect(x - 1, cy + 1, x + 2, cy + 4, 'townW', .7, z3 * 1.0004); } text(String(o.no), SX0 + 3, SY0 + 12, 'lampY', 1, z3); { const k = race.order.indexOf(o); if (k >= 0) text('P' + (k + 1), SX1 - 13, SY0 + 12, 'lampW', 1, z3); }
+    }
+  }
+  const PD = dep(PYL.y + .9, PYL.z0 + 7), PX0 = Math.round(scX(-39, PD)), PZ2 = 1.03 / dep(-5.2, 10), PYT = Math.round(scY(-5, 17.6, dep(-5, 17.6))), PYB = Math.round(scY(-5, 3.4, dep(-5, 3.4)));
+  function pylon() { const n = Math.min(10, Math.floor((PYB - PYT) / 6)), lean = (scX(-39, dep(-5, 17.6)) - scX(-39, dep(-5, 3.4))) / (PYB - PYT); race.order.slice(0, n).forEach((o, i) => { const Y = PYT + 1 + i * 6, X = Math.round(scX(-37.8, dep(-5, 17.6)) - lean * (Y - PYT)) - 4, s = String(o.no); text(s, X + (s.length === 1 ? 2 : 0), Y, i === 0 ? 'lampY' : o.st === 'box' && race.phase === 'race' ? 'lampR' : 'lampW', 1, PZ2); }); }
+  const steam = () => { SD.fill(0); for (const p of puffs) { const d = dep(p.y, p.z); if (d < 5) continue; const X = scX(p.x, d) / 2, Y = scY(p.y, p.z, d) / 2, R = Math.max(1.4, p.r * F / d / 2), a = p.a * Math.min(1, p.t / p.T * 1.5) * Math.min(1, (p.T - p.t) * 6 + .3) * 150; for (let y = Math.max(0, Math.floor(Y - R)); y <= Math.min(QH - 1, Y + R); y++) for (let x = Math.max(0, Math.floor(X - R)); x <= Math.min(QW - 1, X + R); x++) { const e = ((x - X) ** 2 + (y - Y) ** 2) / (R * R); if (e >= 1) continue; const o = (y * QW + x) * 2, v = SD[o] + a * (1 - e) * (1 - e), l = p.l * 255 * (1 - .25 * (y - Y) / R) * .85; SD[o + 1] = SD[o] ? (SD[o + 1] + l) / 2 : l; SD[o] = v > 255 ? 255 : v; } } };
+  const dot = (p) => { const d = dep(p.y, p.z); if (d < 3) return; const x = Math.floor(scX(p.x, d)), y = Math.floor(scY(p.y, p.z, d)); if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x, z = p.sky ? 2e-5 : 1 / d; if (z <= ZB[i] || z <= TZ[i] || p.sky && p.t < .28) return; FM = p.m; FL = p.sky ? Math.min(1.2, p.t * 1.1) : 1.1; put(i, z, 0, .4); if (p.sky && !p.rise && p.t > .9) for (const j of [i + 1, i + W]) if (j < N && !ZB[j]) put(j, z, 0, .4); };
+  function blimp(t) { const u = (t / 210) % 1; if (u > .72) return; const X = mix(-560, 560, u / .72), Y = 640, Z = 172 + 5 * Math.sin(t * .2); frame(X, Y, Z, 0); cap(-17, 0, 0, 15, 0, 0, 7.2, 6, M.silver, .8, 0); cap(-24, 0, 0, -10, 0, 0, 2.2, 7.4, M.silver, .78); poly([[-27, 0, 7, 0, 0], [-20, 0, 5, 0, 0], [-20, 0, -5, 0, 0], [-27, 0, -7, 0, 0]], [0, 1, 0], paint('suitR')); cap(-3, 0, -8, 4, 0, -8, 1.8, 1.8, M.steel, .8); const d = dep(Y - 8, Z), str = 'FLOWERS', w = Math.floor(30 * F / d); if (w > 14) text(str.slice(0, Math.floor(w / 4)), Math.round(scX(X - 1, d) - Math.min(7, Math.floor(w / 4)) * 2), Math.round(scY(Y - 8, Z, d)) - 2, 'lampY', 1, 1.03 / d); if (now % 1.2 < .15) glow(X, Y, Z - 9, 9, 1, .2, .15, .8); }
+  const FM1 = { x: FLAG.x, y: FLAG.y, z: FLAG.z, a: Math.PI / 2, top: 'suitW', leg: 'suitK', hat: 'suitK', ph: 0, k: 1.22, ground: false };
+  function draw(t, dt) {
+    live = true; TA0.fill(0, 0, FT * W * 4); TZ0.fill(0, 0, FT * W); TA32.set(FA32.subarray(FT * W), FT * W); TZ0.set(FZ.subarray(FT * W), FT * W); G.length = 0;
+    for (const list of [cars, extras]) for (const o of list) if (!o.hide) drawCar(o); for (const o of CREW) if (!cars[o.i] || cars[o.i].st === 'box' || race.phase !== 'break') drawMan(o); for (const o of PEOPLE) drawMan(o);
+    // Bayrakçı
+    const f = race.flag, w = Math.sin(now * 5.2), up = f && FLAGS[f]; FM1.arm = up ? [[.12, -.3], [.18, .42 + .12 * w, .3 + .16 * w]] : [[.1, -.32], [.16, -.3]]; FM1.x = FLAG.x + (f === 'check' ? .4 : 0) * Math.sin(now * 2); drawMan(FM1); if (up) { const hx = FM1.x + .5 + .25 * w, z = FLAG.z + 2.1; frame(0, 0, 0, 0); cap(hx, -FM1.y - .2, z - .2, hx + .3 + .7 * w, -FM1.y - .3, z + 1.5, .05, .04, M.steel, 1); flagCloth(hx + .3 + .7 * w, FM1.y + .3, z + 1.5, w > 0 ? 2.95 : .2, 2.9, 1.9, now * 8, FLAGS[f], .3, .16); }
+    if (race.podium) { for (const [i, x] of [[0, 44.5], [1, 42.9], [2, 46.1]]) { const o = race.order[i]; if (!o) continue; const j = Math.abs(Math.sin(now * 4 + i)) * .12 * (i ? .4 : 1); frame(x, -7.4, .7, -Math.PI / 2); cap(0, 0, 0, 0, 0, .35 + (i ? 0 : .4), .5, .5, M.white, .9); drawMan({ x, y: -7.4, z: .7 + (i ? .5 : .9) + j, a: -Math.PI / 2, top: { red: 'suitR', blue: 'suitB', yellow: 'suitY', green: 'suitG', orange: 'suitO', purple: 'suitP', teal: 'suitT', coal: 'suitK', maroon: 'suitM' }[o.c] || 'suitW', leg: 'suitW', hat: 'hairA', ph: 0, k: 1.25, ground: false, arm: [[.12, .5, .22], [.12, .52, .2]] }); if (!i) { frame(x, -7.4, 0, -Math.PI / 2); cap(.15, 0, 3.75 + j, .15, 0, 4.1 + j, .12, .24, M.lampY, .95); } } }
+    screen(); pylon(); for (const p of sparks) dot(p); if (t > 0) blimp(t);
+    for (const o of WAVERS) drawFan(o); fansLayer(); steam(); if (race.boom) { const b = race.boom, c = rgb(MAT[MK[b.c - 1]][0]); glow(b.x, b.y, b.z, 60, c[0] / 255, c[1] / 255, c[2] / 255, b.t * 1.6); }
+    if (race.flag === 'yellow' && now % .8 < .4) for (const s of [2 * LS + 40, 4 * LS + Math.PI * RM + 45, 2 * LS + Math.PI * RM + 40]) { at(s, RW); glow(Q.x, Q.y, wallZ(Q.x) + .6, 6, 1, .75, .1, 1.1); }
+    uGlow.fill(0); G.forEach((g, i) => { uGlow.set(g.slice(0, 4), i * 4); uGlowC.set(g.slice(4), i * 4); }); V.sub('tD', 0, W); V.sub('tSteam', 0, QW);
+  }
+  // Açılışta yarış, o anki zamana kadar çizilmeden ilerletilir
+
+  let fresh = true, mixT = 0; const EAR = {};
+  const mixer = dt => { const S = window.flowersRace; if (!S || (mixT -= dt) > 0) return; mixT = .1; S.mix(cars.map(o => { if (o.hide || o.st === 'gone' || race.phase === 'break' && o.st === 'box') { EAR[o.i] = 0; return null; } const d = Math.hypot(o.x, o.y - CY, CZ), q = EAR[o.i] || d, vr = clamp((d - q) / .1, -40, 40); EAR[o.i] = d; return [o.x / 70, d, o.st === 'party' ? 24 : o.v, 1 - vr / 340, { formula: 1.7, gt: 1.25, klasik: .8 }[o.cls] || 1]; }), cheer); };
+  return (t, dt) => {
+    if (fresh) { const T0 = Math.min(t, 1500); while (now < T0) tick(1 / 15); fresh = false; for (let i = 0; i < LIVE.length; i++) LIVE[i].t = now; fansLayer(true); sparks.length = Math.min(sparks.length, 400); }
+    tick(dt || .001); draw(t, dt); mixer(dt); const K = dayAt((t / DAY) % 1);
+    V.draw({ uT: t % 3600, uF: F, uC: [OX, OY], uFlood: K[4], uStar: K[5], uSky0: K[1], uSky1: K[2], uAmb: K[3], uCheer: smooth(.2, 1, cheer), uFlash: .25 + .9 * cheer, uWave: [((wavePos % 1) + 1) % 1, .05, waveOn], uMoon: [W * .82, H * .07, H * .028], uBank, uGlow, uGlowC, uL }); return false;
+  };
+}, 500, 640);
+</script>
+</body>
+</html>

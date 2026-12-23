@@ -902,5 +902,18 @@
       "Pixel themes stay still in the settings preview, so the open window no longer strains your computer",
       "The pet and Aura no longer appear over a full-screen video on your second screen"
     ]
+  },
+  "0.13.0": {
+    "major": true,
+    "tr": [
+      "Yeni piksel tema: Piksel Yarış Stadyumu. Tribündeki yerimizden bütün pisti görüyoruz: ısınma turu, yeşil bayrak, geçişler, pit stop ve damalı bayrak; her yarış başka bir sınıfla koşuluyor",
+      "Bazen bir araba savruluyor: sarı bayrak çıkıyor, güvenlik aracı öne geçiyor, gerekirse çekici geliyor; kule ve dev ekran gerçek sıralamayı gösteriyor",
+      "Seyirciler olanlara tepki veriyor, kazanan patinaj atıp podyuma çıkıyor; motorlar, tribün, anons ve havai fişekler olaylarla birlikte duyuluyor"
+    ],
+    "en": [
+      "New pixel theme: Pixel Speedway. From our seat in the grandstand we see the whole track: formation lap, green flag, overtakes, pit stops and the chequered flag; every race runs a different class",
+      "Sometimes a car spins: the yellow flag comes out, the safety car leads the field and a tow truck helps if needed; the tower and the big screen show the real order",
+      "The crowd reacts to what happens, the winner does donuts and steps on the podium; engines, crowd, announcer and fireworks follow the race"
+    ]
   }
 }

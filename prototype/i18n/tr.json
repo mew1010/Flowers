@@ -275,6 +275,10 @@
     "pixellight": {
       "name": "Piksel Deniz Feneri",
       "desc": "Fırtınalı gecede deniz feneri, piksel piksel: gerçek gibi kabaran dalgalar, yağmuru, bulutları ve denizi tarayan huzme, kayalarda patlayan köpük ve uzakta bir gemi"
+    },
+    "pixelrace": {
+      "name": "Piksel Yarış Stadyumu",
+      "desc": "Işıklar altında oval bir pist, tribündeki yerimizden, piksellerle: stok arabalar, formula, kamyonetler, GT ve klasikler tur tur yarışıyor, pite giriyor, bazen savruluyor; yeşil, sarı, beyaz ve damalı bayrak, güvenlik aracı, gerçek sıralamayı gösteren kule, ayağa fırlayan seyirciler, havai fişek ve podyum"
     }
   }
 }
