@@ -869,5 +869,13 @@
       "Moves of their own: the hedgehog curls into a ball and rolls, the panda eats bamboo and tumbles, the squirrel nibbles and buries nuts",
       "Sound effects in Aura: every effect has its own sound made from real recordings. Turn them on in the Aura settings; they go quiet while other audio plays"
     ]
+  },
+  "0.9.1": {
+    "tr": [
+      "Alive ayarlarında maskotlar kendi bölümünde, tek uzun satırda: adlar artık kesilmiyor"
+    ],
+    "en": [
+      "In the Alive settings, mascots have their own section in one long row, so names are no longer cut off"
+    ]
   }
 }

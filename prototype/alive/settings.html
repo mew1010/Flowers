@@ -47,9 +47,9 @@
   .top.stuck { background: linear-gradient(180deg, rgba(11, 20, 36, .88), rgba(11, 20, 36, .72)); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }   /* kabuğun (app.html) ortak çubuğu bu boşluğun üstünde durur */
   #version { user-select: text; }
 
-  /* Üstte önizleme ve ayarlar (ayar kartı içeriği kadar), altta tam genişlikte cins şeridi; önizleme kalan boyu doldurur */
-  .layout { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: 1fr auto;
-    grid-template-areas: "main side" "strip strip"; gap: 14px; padding: 0 24px 12px; }
+  /* Üstte önizleme ve ayarlar (ayar kartı içeriği kadar), altta tam genişlikte maskot ve cins şeritleri; önizleme kalan boyu doldurur */
+  .layout { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: 1fr auto auto;
+    grid-template-areas: "main side" "pets pets" "strip strip"; gap: 10px 14px; padding: 0 24px 12px; }
   .main { grid-area: main; display: flex; flex-direction: column; gap: 12px; }
   .side { grid-area: side; align-self: start; padding: 14px 16px; }
   .side h2 { margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -71,7 +71,6 @@
 
   /* Maskot seçimi: cins kartlarıyla aynı görünümde (Kedi, Köpek ve ileride yeni hayvanlar) */
   .mascot-top { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-  .mascot-head { margin: 0; font-size: 14px; font-weight: 650; color: var(--text); }
   .mascot-top .name { width: 200px; }
   /* Yaş seçimi maskot başlığının sağında: yetişkin ve yavru küçük resimle */
   .mascot-top .age-seg { margin-left: auto; }
@@ -79,9 +78,12 @@
   .age-seg { flex: none; padding: 3px; border-radius: 16px; }
   .age-seg button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 12px 4px; border-radius: 13px; font-size: 12px; white-space: nowrap; }
   .age-seg canvas { width: 56px; height: 36px; }
-  .pet-list { display: flex; gap: 10px; padding: 2px 2px 4px; }
-  .pet-card { flex: 0 1 132px; }   /* çok maskot olunca kartlar daralır, satır taşmaz */
-  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 264px; } .pet-card { flex-basis: 118px; } }
+  .pets { grid-area: pets; min-width: 0; }
+  .pets h2 { margin-bottom: 2px; }
+  .pet-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; padding: 2px 2px 0; }   /* bütün maskotlar tek uzun satırda */
+  .coat.pet-card .thumb { height: 50px; }
+  .coat.pet-card canvas { max-width: 86px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 264px; } }
 
   /* Dil seçimi (Flowers'taki gibi sağ panelde bayraklı) */
   .flag-row { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 4px 0; }
@@ -214,14 +216,12 @@
     <div class="stage"><canvas id="stage"></canvas></div>
     <div>
       <div class="mascot-top">
-        <h2 class="mascot-head" data-t="mascot"></h2>
         <label class="name">
           <input id="name" maxlength="24" autocomplete="off" spellcheck="false">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/></svg>
         </label>
         <div class="seg age-seg" id="ages" role="group"></div>
       </div>
-      <div class="pet-list" id="pets" role="group"></div>
     </div>
   </section>
 
@@ -264,6 +264,11 @@
     </div>
     </div>
   </aside>
+
+  <section class="pets">
+    <h2 data-t="mascot"></h2>
+    <div class="pet-list" id="pets" role="group"></div>
+  </section>
 
   <section class="strip">
     <h2 id="coatHead"></h2>
