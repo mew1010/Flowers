@@ -194,7 +194,8 @@
       const live = () => ac.state === 'running' || ac.state === undefined || ac instanceof OfflineAudioContext;
       window.flowersGate = {
         crowd: k => { people = k; crowd.forEach((g, i) => g.setTargetAtTime([0.03, 0.02, 0.008][i] * k * rand(0.7, 1.3), ac.currentTime, 0.6)); },
-        wheels: k => { wheels.setTargetAtTime(0.05 * k * rand(0.7, 1.2), ac.currentTime, 0.15); stones.setTargetAtTime(0.016 * k * rand(0.4, 1.4), ac.currentTime, 0.1); },
+        // Sayfa saniyede dört kez çağırır; duvar kâğıdı duraklatılıp çağrı kesilince teker sesi kendiliğinden söner
+        wheels: k => { const t = ac.currentTime; for (const [g, v, s] of [[wheels, 0.05 * k * rand(0.7, 1.2), 0.15], [stones, 0.016 * k * rand(0.4, 1.4), 0.1]]) { g.cancelScheduledValues(t); g.setTargetAtTime(v, t, s); g.setTargetAtTime(0, t + 1.5, 0.8); } },
         hoof(k, pan, speed) {                                     // çeyrek saniyede bir çağrılır: taşta nal
           if (!live()) return;
           const out = panned(master, pan), t = ac.currentTime + rand(0, 0.06);
@@ -255,9 +256,10 @@
       };
       const R = Object.fromEntries(Object.entries(H).map(([n, f]) => [n, (x = 0, k = 1) => { if (live()) f(now(), x, k); }]));   // ses kapalıyken birikip sonra çalmasın
       // list: [taraf, uzaklık (m), hız (m/sn), doppler, devir katsayısı]; mood: tribünün coşkusu 0-1
+      // Sayfa saniyede on kez çağırır; duvar kâğıdı duraklatılıp çağrı kesilince motorlar kendiliğinden susar, tribün sakinleşir
       R.mix = (list, mood) => {
-        if (!live()) return; const t = ac.currentTime; for (const c of crowd) c.g.gain.setTargetAtTime(c.level * (1 + 2.2 * mood), t, 0.5);
-        motors.forEach((m, i) => { const o = list[i]; if (!o) { m.g.gain.setTargetAtTime(0, t, 0.3); return; } const [x, d, v, dop, rev] = o, n = (44 + v * 4.1) * dop * rev, near = Math.min(1, 60 / d); m.a.frequency.setTargetAtTime(n * 2, t, 0.08); m.b.frequency.setTargetAtTime(n, t, 0.08); m.f.frequency.setTargetAtTime(260 + 1500 * near * near, t, 0.1); m.p.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, x)), t, 0.1); m.g.gain.setTargetAtTime((0.0024 + v * 0.00022) * near * near, t, 0.15); });
+        if (!live()) return; const t = ac.currentTime, hold = (g, v, s, rest) => { g.cancelScheduledValues(t); g.setTargetAtTime(v, t, s); g.setTargetAtTime(rest, t + 1.5, 0.8); }; for (const c of crowd) hold(c.g.gain, c.level * (1 + 2.2 * mood), 0.5, c.level);
+        motors.forEach((m, i) => { const o = list[i]; if (!o) { hold(m.g.gain, 0, 0.3, 0); return; } const [x, d, v, dop, rev] = o, n = (44 + v * 4.1) * dop * rev, near = Math.min(1, 60 / d); m.a.frequency.setTargetAtTime(n * 2, t, 0.08); m.b.frequency.setTargetAtTime(n, t, 0.08); m.f.frequency.setTargetAtTime(260 + 1500 * near * near, t, 0.1); m.p.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, x)), t, 0.1); hold(m.g.gain, (0.0024 + v * 0.00022) * near * near, 0.15, 0); });
       };
       window.flowersRace = R;
     }

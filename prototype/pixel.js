@@ -103,7 +103,7 @@ vec2 pix() { return vec2(gl_FragCoord.x, 0.) / uS + vec2(0., uR.y - gl_FragCoord
 
   /* Tuval, döngü ve ana program bağlantısı. build(W, H, out, S) → draw(t, dt, out): out düşük çözünürlüklü RGBA (Uint32) tampon.
      draw bir dikdörtgen [x, y, w, h] döndürürse yalnız orası, false döndürürse hiçbir yer tuvale yazılmaz.
-     İletiler: settings / reset (fps dışındaki ayarlar yok sayılır) / pause / icons (yalnız önizlemede örnek simge) */
+     İletiler: settings / reset (fps ve P.lang varsa lang dışındaki ayarlar yok sayılır) / pause / icons (yalnız önizlemede örnek simge) */
   function run(P, build, rows = 350, cols = 480) {
     const cv = document.getElementById('art'), g = cv.getContext('2d', { alpha: !!P.gpu }), QS = new URLSearchParams(location.search), PREVIEW = QS.has('preview');
     let draw, img, out, W, H, t = QS.has('t') ? +QS.get('t') : P.starts && !QS.has('still') ? P.starts[Math.floor(Math.random() * P.starts.length)] : 0, last = 0;
@@ -119,7 +119,10 @@ vec2 pix() { return vec2(gl_FragCoord.x, 0.) / uS + vec2(0., uR.y - gl_FragCoord
     let timer = 0; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); if (PREVIEW) settle(); frame(.033, true); }, 100); });
     const gap = () => FlowersHost.stepLimit(P.fps, P.fps !== 60);
     const loop = FlowersHost.createLoop(now => { if (now - last < gap()) return; const dt = last ? Math.min(.1, (now - last) / 1000) : .033; last = now; frame(dt); }, null, gap);
-    const settings = v => { if (typeof v.fps === 'number') P.fps = v.fps; };
+    const settings = v => {
+      if (typeof v.fps === 'number') P.fps = v.fps;
+      if (P.lang && typeof v.lang === 'string' && v.lang !== P.lang) { P.lang = v.lang; resize(); if (PREVIEW) settle(); frame(.033, true); }   // yazısı olan sahne yeni dilde kurulur
+    };
     FlowersHost.connect({ preview: PREVIEW, onMessage: m => {
       if (m.t === 'pause') { if (loop.setPaused(!PREVIEW && !!m.v)) last = 0; }
       else if (m.t === 'settings' || m.t === 'reset') settings(m.v || {});

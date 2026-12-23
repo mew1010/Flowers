@@ -371,7 +371,7 @@ PIX.run(P, (W, H, _, S) => {
   const uTr = new Float32Array(8), uLamp = new Float32Array(16), uFire = new Float32Array(8), dirty = [W, 0]; let railT = 0;
 
   return (t, dt, out) => {
-    const q = (t / DAY) % 1, K = dayAt(q), L = lightAt(q), night = K[7], cloud = .1 + .55 * noise(t / 95, 3, 91);
+    const q = (t / DAY) % 1, K = dayAt(q), L = lightAt(q), night = K[7], cloud = .1 + .55 * noise(t / 95, 3, 91); window.flowersPhase = night > .5 ? 3 : 1;   // ambient.js: gece cırcır böcekleri, gündüz kuşlar
     /* trenler */
     for (let y = BB[1]; y <= BB[3]; y++) { const a = at(BB[0], y), b = at(BB[2], y) + 1; TW.set(inv.subarray(a, b), a); TD.fill(0, a * 4, b * 4); }
     if (TR[0].fresh) { TW.set(inv); TR[0].fresh = false; } let px0 = BB[0], px1 = BB[2]; BB[0] = W; BB[1] = H; BB[2] = 0; BB[3] = 0; live = true; uLamp.fill(0); uFire.fill(0); let loud = 0;
