@@ -584,6 +584,17 @@
       "thumb": "url(thumbs/autumnriver.webp?v=41bff93d4e) center / cover no-repeat, linear-gradient(180deg, #b7772a 0%, #1a1208 100%)"
     },
     {
+      "id": "pixeltrain",
+      "cat": "cozy",
+      "name": "Pixel Train Journey",
+      "desc": "A ten-minute journey past the carriage window, in pixels: villages, lakes, bridges, tunnels, a gorge, snowy mountains, the seaside and the city, in sun, rain, storm, snow and fog, by day and by night",
+      "page": "pixeltrain.html",
+      "bg": "#141a2c",
+      "accent": "#ffb46c",
+      "status": "ready",
+      "thumb": "url(thumbs/pixeltrain.webp?v=f43259af3d) center / cover no-repeat, linear-gradient(180deg, #141a2c 0%, #05070c 100%)"
+    },
+    {
       "id": "pixelfire",
       "cat": "cozy",
       "name": "Pixel Fireplace",
@@ -592,40 +603,29 @@
       "bg": "#120a08",
       "accent": "#ff9547",
       "status": "ready",
-      "thumb": "url(thumbs/pixelfire.webp?v=5f0e08c29d) center / cover no-repeat, linear-gradient(180deg, #120a08 0%, #05070c 100%)"
+      "thumb": "url(thumbs/pixelfire.webp?v=e716225172) center / cover no-repeat, linear-gradient(180deg, #120a08 0%, #05070c 100%)"
     },
     {
       "id": "pixelrain",
       "cat": "cozy",
       "name": "Pixel Rainy Window",
-      "desc": "A night city behind wet glass, in pixels: drops gather, merge and run down, cars pass, neon shimmers on the wet street and lightning flashes now and then",
+      "desc": "A night city behind wet glass, in pixels: drops gather and run down, cars and umbrellas pass, neon shimmers on the wet street; the cat on the sill watches, looks around, scratches and now and then stands up against the glass",
       "page": "pixelrain.html",
       "bg": "#0a0f1c",
       "accent": "#6fb7ff",
       "status": "ready",
-      "thumb": "url(thumbs/pixelrain.webp?v=789cfd3bc2) center / cover no-repeat, linear-gradient(180deg, #0a0f1c 0%, #05070c 100%)"
-    },
-    {
-      "id": "pixeltrain",
-      "cat": "cozy",
-      "name": "Pixel Train Journey",
-      "desc": "Mountains, lakes and villages glide past a carriage window; every 12 minutes sunset turns to a starry night, dawn and day. Tunnels come and go, the tea trembles in its glass",
-      "page": "pixeltrain.html",
-      "bg": "#141a2c",
-      "accent": "#ffb46c",
-      "status": "ready",
-      "thumb": "url(thumbs/pixeltrain.webp?v=9a50ad883e) center / cover no-repeat, linear-gradient(180deg, #141a2c 0%, #05070c 100%)"
+      "thumb": "url(thumbs/pixelrain.webp?v=3224f2e664) center / cover no-repeat, linear-gradient(180deg, #0a0f1c 0%, #05070c 100%)"
     },
     {
       "id": "pixellight",
       "cat": "cozy",
       "name": "Pixel Lighthouse",
-      "desc": "A lighthouse on a stormy night, in pixels: its turning beam sweeps the rain, the sea and the rocks, waves burst into foam and a ship rides the swell far away",
+      "desc": "A lighthouse on a stormy night, in pixels: real rolling waves, a turning beam that sweeps the rain, the clouds and the sea, spray bursting on the rocks and a ship far away",
       "page": "pixellight.html",
       "bg": "#0a1220",
       "accent": "#ffcf6a",
       "status": "ready",
-      "thumb": "url(thumbs/pixellight.webp?v=e0754cad5e) center / cover no-repeat, linear-gradient(180deg, #0a1220 0%, #05070c 100%)"
+      "thumb": "url(thumbs/pixellight.webp?v=7453854708) center / cover no-repeat, linear-gradient(180deg, #0a1220 0%, #05070c 100%)"
     }
   ]
 }

@@ -266,15 +266,15 @@
     },
     "pixelrain": {
       "name": "Piksel Yağmur",
-      "desc": "Islak camın ardında piksel bir gece şehri: damlalar birikir, birleşir ve süzülür, arabalar geçer, neonlar ıslak yolda titrer, arada şimşek çakar"
+      "desc": "Islak camın ardında gece şehri, piksel piksel: damlalar birikip süzülür, arabalar ve şemsiyeliler geçer, neonlar ıslak yolda parlar; pervazdaki kedi izler, etrafa bakar, kaşınır, ara sıra ayağa kalkıp cama dayanır"
     },
     "pixeltrain": {
       "name": "Piksel Tren",
-      "desc": "Vagon penceresinden dağlar, göller ve köyler akar; 12 dakikada gün batımı yıldızlı geceye, şafağa ve gündüze döner. Arada tünel gelir, bardaktaki çay titrer"
+      "desc": "Vagon penceresinden on dakikalık yolculuk, piksel piksel: köyler, göller, köprüler, tüneller, vadi, karlı dağlar, deniz kıyısı ve şehir; güneşte, yağmurda, fırtınada, karda ve siste, gündüz ve gece"
     },
     "pixellight": {
       "name": "Piksel Deniz Feneri",
-      "desc": "Fırtınalı gecede piksel bir deniz feneri: dönen ışık yağmuru, denizi ve kayaları tarar, dalgalar kayalarda köpürür, uzakta bir gemi dalgalarda iner çıkar"
+      "desc": "Fırtınalı gecede deniz feneri, piksel piksel: gerçek gibi kabaran dalgalar, yağmuru, bulutları ve denizi tarayan huzme, kayalarda patlayan köpük ve uzakta bir gemi"
     }
   }
 }

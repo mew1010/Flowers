@@ -7,8 +7,9 @@
 <!--
   Piksel Yağmurlu Pencere: gece şehrine bakan pencere (video yok, hepsi kod).
   - Camdaki damlalar birikir, birleşir, ağırlaşınca iz bırakarak süzülür; her damla arkasındaki şehri ters gösterir
-  - Sokakta arabalar geçer, ıslak asfalt ışıkları yansıtır; daireler yanıp söner, arada şimşek çakar
-  Tuval, ışık ve ana program iletileri: pixel.js. Ses: ambient.js
+  - Sokakta arabalar ve şemsiyeliler geçer, ıslak asfalt ışıkları yansıtır; daireler yanıp söner, arada şimşek çakar
+  - Kedi pervazda yağmuru izler: başını çevirir, omzunun üstünden odaya bakar, kaşınır, yalanır, ayağa kalkıp patilerini cama dayar, sonra yine izlemeye döner
+  Dışarısı ve cam GPU'da (#gl katmanı), oda ve kedi tuvalde çizilir. Tuval ve ana program iletileri: pixel.js. Ses: ambient.js
 -->
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0f1c; }
@@ -30,16 +31,76 @@
 <script src="pixel.js"></script>
 <script>
 'use strict';
-const P = { fps: 30 };
-const { clamp, mix, smooth, hash, noise, fbm, BAYER, rgb, pack, ramp, blend, add, Scene } = PIX;
+const P = { fps: 30, gpu: true };
+const { clamp, mix, smooth, hash, noise, fbm, rgb, blend, Scene } = PIX;
+const CAR = 15, FOOT = 14, SIGN = 12, CAM = 23, A = 15;                          // araba, yaya, tabela sayısı; göz yüksekliği ve cadde yarı genişliği (m)
 
-PIX.run(P, (W, H) => {
-  const s = new Scene(W, H), cx = Math.round(W * .52), SY = H - 47, X0 = 12, X1 = W - 12, Y0 = 9;   // SY: pervazın üstü; cam X0..X1, Y0..SY
-  const bays = Math.max(2, Math.round(W / 165)), mull = Array.from({ length: bays - 1 }, (_, i) => Math.round(X0 + (X1 - X0) * (i + 1) / bays)), TR = Y0 + 46;   // dikmeler ve üst kayıt
-  const at = (x, y) => y * W + x, lerpC = (a, b, t) => [0, 1, 2].map(k => mix(a[k], b[k], t));
+const FRAG = `
+uniform float uT, uHZ, uF, uCX, uYS, uK, uFlash, uRain, uTv; uniform vec4 uCar[${CAR}], uFoot[${FOOT}], uSg[${SIGN}], uSc[${SIGN}];
+uniform sampler2D tBase, tWin, tState, tDrop, tN;
+const vec3 HAZE = vec3(77., 58., 78.) / 255.; const float CAM = ${CAM}.;
+float nz(vec2 p) { return texture(tN, p / 256.).r; }
+vec3 paint(float c) { return c < 1. ? vec3(.2, .21, .27) : c < 2. ? vec3(.42, .13, .15) : c < 3. ? vec3(.68, .66, .62) : c < 4. ? vec3(.14, .24, .38) : vec3(.82, .6, .14); }
+vec3 cloth(float c) { return c < 1. ? vec3(.86, .27, .4) : c < 2. ? vec3(.2, .72, .7) : c < 3. ? vec3(.92, .66, .22) : c < 4. ? vec3(.45, .4, .86) : c < 5. ? vec3(.14, .15, .2) : c < 6. ? vec3(.86, .83, .76) : vec3(.24, .36, .66); }
+vec2 slab(vec3 o, vec3 d, vec3 a, vec3 b) { vec3 p = (a - o) / d, q = (b - o) / d, m = min(p, q), M = max(p, q); return vec2(max(max(m.x, m.y), m.z), min(min(M.x, M.y), M.z)); }
+// Arabanın bir ışını: gövde + kabin; rgb renk, a örtü
+vec4 car(vec3 d, vec4 k) {
+  float away = k.x > 0. ? 1. : 0., X = k.x * 1.; vec3 o = vec3(0., CAM, 0.), P = paint(k.z), c; float z = k.y;
+  vec2 b = slab(o, d, vec3(X - .92, .22, z), vec3(X + .92, .92, z + 4.4)), a = slab(o, d, vec3(X - .76, .9, z + (away > .5 ? .7 : 1.2)), vec3(X + .76, 1.46, z + (away > .5 ? 3.2 : 3.7)));
+  bool B = b.x < b.y, C = a.x < a.y; if (!B && !C) return vec4(0.); bool top = C && (!B || a.x < b.x); vec3 h = o + d * (top ? a.x : b.x); float u = h.x - X, v = h.z - z;
+  if (top) { bool roof = h.y > 1.44; c = roof ? P * (.75 + .5 * nz(vec2(h.x * 40., h.z * 40.))) + .05 : vec3(.05, .07, .11) + .16 * step(.5, fract(h.y * 3. + u)); if (roof && k.z > 3.5 && abs(v - 2.) < .22 && abs(u) < .4) c = vec3(1., .86, .45); }
+  else if (h.y > .9) { c = P * .8; float w0 = away > .5 ? .7 : 1.2, w1 = away > .5 ? 3.2 : 3.7; if (abs(v - w0 + .25) < .27 || abs(v - w1 - .3) < .32) c = vec3(.07, .09, .15); if (abs(u) > .84) c *= 1.3; }
+  else { c = P * .42; float U = abs(u); if (U > .5 && U < .86 && h.y > .52 && h.y < .8) c = away > .5 ? vec3(1.15, .16, .12) : vec3(1.25, 1.15, .95); else if (U < .26 && h.y > .42 && h.y < .6) c = vec3(.6, .58, .52); else if (h.y < .36) c *= .4; }
+  return vec4(c, 1.);
+}
+vec3 town(vec2 q) {                                                              // q: pencerenin düşük çözünürlüklü pikseli
+  q = clamp(floor(q), vec2(0.), vec2(uR.x - 1., uYS - 1.)); ivec2 i = ivec2(q); vec4 B = texelFetch(tBase, i, 0), wn = texelFetch(tWin, i, 0); vec3 c = B.rgb; int kind = int(B.a * 255. + .5), id = int(wn.r * 255. + .5) + int(wn.g * 255. + .5) * 256; vec2 p = q + .5;
+  if (id > 0) { vec4 s = texelFetch(tState, ivec2(id & 63, id >> 6), 0); float tv = s.a < .9 && s.a > .1 ? uTv : 1.; vec3 l = s.rgb * wn.b * 1.1 * tv; c = mix(c, mix(l, HAZE, wn.a * .62), smoothstep(0., .1, max(s.r, s.g))); }
+  float up = uHZ - p.y, dx = p.x - uCX; bool road = kind == 1 || kind == 2; vec3 d = vec3(dx / uF, up / uF, 1.); float z = uF * CAM / max(.001, -up), X = dx * z / uF, wet = 0.; vec3 li = vec3(0.);
+  float rip = road ? nz(vec2(q.x * 3. / uK, q.y * 9. / uK) + vec2(uT * 9., -uT * 21.)) - .5 : 0.;
+  for (int n = 0; n < ${SIGN}; n++) {                                            // neonlar, haleleri ve yerdeki yansımaları
+    vec4 s = uSg[n], k = uSc[n]; if (k.a <= 0.) continue; vec3 col = k.rgb; float wd = s.z - s.x, hh = s.w - s.y, g = fract(k.a) * 1000., f = floor(k.a) / 100.; vec2 e = max(max(s.xy - p, p - s.zw), 0.); float D = length(e);
+    if (D == 0.) { float v = (p.y - s.y) / max(4. * uK, wd * 1.15), gy = fract(v), hx = (p.x - s.x) / wd; bool ed = p.x < s.x + 1. || p.x > s.z - 1. || p.y < s.y + 1. || p.y > s.w - 1., ink = gy > .14 && gy < .86 && hash(ivec2(int(v) * 7 + int(gy * 5.), int(abs(hx - .5) * 5.)), int(uSg[n].x) + 3) > .4; c = mix(c * .3, ink && !ed ? .24 + col * .8 : col, (ed ? .8 : ink ? 1. : .16) * f); }
+    else if (D < 15. * uK) c += col * .2 * f * pow(1. - D / (15. * uK), 2.);
+    if (road && q.y > g) { float L = hh * 1.15 + 16. * uK, t = (q.y - g) / L; if (t < 1.) { float sh = rip * 9. * uK * (.4 + t), w2 = wd * .5 + 1. + 2. * uK * t; li += col * .5 * f * (1. - t) * smoothstep(w2 + 1., w2 - 1., abs(p.x + sh - (s.x + s.z) * .5)) * (.65 + 1.2 * nz(vec2(q.x * 5., q.y * 13. - uT * 30.))); } }
+  }
+  for (int n = 0; n < ${CAR}; n++) {                                             // araba ışıklarının ıslak yoldaki izi
+    vec4 k = uCar[n]; float zz = k.y, m = uF / zz, f = exp(-zz / 170.), Yb = uHZ + (CAM + .7) * m, sx = uCX + k.x * m; bool aw = k.x > 0.; vec3 lc = aw ? vec3(1., .15, .12) : vec3(1., .92, .76);
+    if (road) {
+      if (aw ? X > 0. : X < 0.) { float al = aw ? z - zz - 4.4 : zz - z, la = (X - k.x) / (1. + max(0., al) * .09); if (al > 0.) li += vec3(1., .92, .76) * .3 * exp(-al / 8.) * exp(-la * la) * f; }
+      float L = (aw ? 7. : 12.) * m + 6. * uK, t = (p.y - Yb) / L; if (t > 0. && t < 1.) { float sh = rip * 5. * uK * (.3 + t), w = .16 * m + .8 + t * uK; for (float a = -1.; a < 2.; a += 2.) { float x = (p.x + sh - sx - a * .68 * m) / w; li += lc * .62 * f * (1. - t) * exp(-x * x); } }
+      vec2 sd = vec2((X - k.x) / 1.15, (z - zz - 2.) / 2.9); c *= 1. - .6 * smoothstep(1.15, .7, length(sd)) * f;
+    }
+  }
+  c += li * (kind == 1 ? .55 : 1.);
+  if (up < uF * .1) for (int n = 0; n < ${CAR}; n++) {                            // uzaktan yakına sıralı gövdeler
+    vec4 k = uCar[n]; float zz = k.y, m = uF / zz, sx = uCX + k.x * m, f = exp(-zz / 170.); vec2 lo = vec2(sx - 1.3 * m, uHZ + (CAM - 1.6) * uF / (zz + 4.6) - 1.), hi = vec2(sx + 1.3 * m, uHZ + CAM * m + 1.);
+    if (all(greaterThan(p, lo)) && all(lessThan(p, hi))) { vec4 s = vec4(0.); for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1) * .5 - .25; vec4 r = car(vec3((dx + o.x) / uF, (up - o.y) / uF, 1.), k); s += vec4(r.rgb * r.a, r.a); } if (s.a > 0.) c = mix(c, mix(HAZE, s.rgb / s.a, f), s.a / 4.); }
+    bool aw = k.x > 0.; vec3 lc = aw ? vec3(1., .14, .1) : vec3(1., .92, .76); float r = .5 * m + 2.6 * uK; for (float a = -1.; a < 2.; a += 2.) { vec2 e = p - vec2(sx + a * .68 * m, uHZ + (CAM - .66) * m); float D = length(e); if (D < r * 3.) c += lc * f * (aw ? .34 : .6) * exp(-D * D / (r * r) * 1.6); }
+  }
+  if (up < 0.) for (int n = 0; n < ${FOOT}; n++) {                                // şemsiyeli yayalar: önce bacaklar, sonra kubbe
+    vec4 k = uFoot[n]; float m = uF / k.y, f = exp(-k.y / 190.), sx = uCX + k.x * m, sy = uHZ + CAM * m, wk = sin(uT * 7. + k.w * 20.); vec2 e = p - vec2(sx, sy); if (abs(e.x) > m * 1.3 + 2. || e.y > 3. || e.y < -m * 3. - 3.) continue;
+    float lg = max(smoothstep(.5, -.5, abs(e.x - .13 * m - wk * .16 * m * smoothstep(-.9 * m, 0., e.y)) - .1 * m - .1), smoothstep(.5, -.5, abs(e.x + .13 * m + wk * .16 * m * smoothstep(-.9 * m, 0., e.y)) - .1 * m - .1)) * step(-.95 * m, e.y) * step(e.y, .5 + .12 * m * wk), bd = smoothstep(.5, -.5, abs(e.x) - .25 * m) * step(-1.7 * m, e.y) * step(e.y, -.8 * m);
+    c = mix(c, vec3(.08, .08, .12), lg * f); c = mix(c, vec3(.2, .17, .2), bd * f); vec2 o = (p - vec2(sx, sy - 1.8 * m - .06 * m * abs(wk))) / vec2(.8, .56) / m; float r = length(o), cv = smoothstep(1. + .7 / m, 1. - .7 / m, r); if (cv > 0. && o.y < .55 + .1 * cos(o.x * 9.)) { float an = atan(o.y + .25, o.x), rb = abs(fract(an * 1.2732) - .5); vec3 u = cloth(k.z) * (.52 + .34 * smoothstep(.6, -.8, o.y) + .1 * step(.25, rb) + .22 * exp(-dot(o - vec2(-.2, -.45), o - vec2(-.2, -.45)) * 9.)); c = mix(c, mix(HAZE, u, f), cv); }
+  }
+  { vec2 o = p - vec2(uCX + 5.6 * uF / 40., uHZ + CAM * uF / 40.); float y = -o.y / uK; if (y > 0. && y < 78.) { float w = 3. + y * .3, x = o.x / uK - y * .22 - 5. * (nz(vec2(y * 2.2 - uT * 34., 7.)) - .5) * y * .08; float s = smoothstep(w, 0., abs(x)) * (1. - y / 78.) * nz(vec2(x * 4. + 40., y * 4. - uT * 62.)); c = mix(c, vec3(.5, .44, .5), s * .5); } }   // rögar buharı
+  c += uFlash * (kind == 3 ? vec3(.37, .42, .54) : vec3(.09, .105, .135)); return c;
+}
+void main() {
+  vec2 q = floor(pix()); if (q.y >= uYS) { oC = vec4(0., 0., 0., 1.); return; } ivec2 i = ivec2(q); vec4 D = texelFetch(tDrop, i, 0); vec2 o = floor(D.rg * 255. + .5) - 128.; float b = bay(i); vec3 c = town(q + o);
+  float r = 0.; for (int n = 0; n < 4; n++) { float z = 1. + float(n) * .55; vec2 p = vec2(q.x + q.y * .13 + uT * 34. * uK / z, q.y - uT * 400. * uK / z), l = vec2(2., 34. * uK); p.y += l.y * hash(ivec2(int(floor(p.x / l.x)), n), 37); ivec2 k = ivec2(floor(p / l)); vec2 f = mod(p, l); if (f.x < 1. && f.y < 11. * uK / z && hash(k, 31 + n) < uRain * .2) r += (.05 + .3 * dot(c, vec3(.33))) / z * (.5 + .5 * f.y / (11. * uK / z)); }
+  if (D.b < .49 || D.b > .51 || o.x != 0. || o.y != 0.) { float s = (D.b * 255. - 128.) / 127.; c = s > 0. ? mix(c, vec3(.93, .96, 1.), s) : c * (1. + s); }
+  else { c += r; float f = D.a * (.13 + .15 * smoothstep(uYS * .55, uYS, q.y)); if (f > b * .55) c = mix(c, vec3(.424, .416, .49), .2); }   // camın ince buğusu
+  oC = vec4(floor(clamp(c, 0., 1.) * 26. + b * .95) / 26., 1.);
+}`;
 
-  /* ================= Dışarısı: caddenin tek kaçışlı perspektifi ================= */
-  const HZ = Math.round(SY * .47), F = 132, A = 15, CAM = 23;                    // ufuk, odak, cadde yarı genişliği (m), göz yüksekliği (m)
+PIX.run(P, (W, H, _, S) => {
+  const K = Math.min(H / 270, W / 380), w = W / K, h = H / K, s = new Scene(W, H, K), cx = Math.round(w * .52), SY = Math.round(h) - 47, YS = Math.round(SY * K), CX = cx * K, X0 = 12, X1 = w - 12, Y0 = 9;   // çizim birimi: ekran boyunun 1/270 kadarı; SY: pervazın üstü (YS pikselde); cam X0..X1, Y0..SY
+  const bays = Math.max(2, Math.round(w / 165)), mull = Array.from({ length: bays - 1 }, (_, i) => Math.round(X0 + (X1 - X0) * (i + 1) / bays)), TR = Y0 + 46;   // dikmeler ve üst kayıt
+  const at = (x, y) => y * W + x, lerpC = (a, b, t) => [0, 1, 2].map(k => mix(a[k], b[k], t)), B8 = v => clamp(Math.round(v), 0, 255);
+
+  /* ================= Dışarısı: caddenin tek kaçışlı perspektifi (duran kısmı bir kez pişirilir) ================= */
+  const HZ = Math.round(YS * .47), F = 132 * K;                                  // ufuk, odak
   const lots = [];
   for (const d of [-1, 1]) lots.push({ d, z0: .5, z1: 7, h: 46, i: 7, seed: 5000 + d, lit: .3, fw: 2.4, fh: 3.5, tone: .5 });   // çok geniş ekranda kenarlar boş kalmasın
   for (const d of [-1, 1]) for (let z = 7, i = 0; z < 420; i++) { const w = 11 + hash(i, d, 1) * 12, k = hash(i, d, 2); lots.push({ d, z0: z, z1: z + w, h: 27 + k * k * 52 + (i % 4 === 2 ? 12 : 0), i, seed: i * 31 + (d > 0 ? 977 : 0), lit: .24 + .3 * hash(i, d, 3), fw: 1.9 + hash(i, d, 4) * 1.5, fh: 3.2 + hash(i, d, 5) * .8, tone: hash(i, d, 6) }); z += w + (i % 5 === 3 ? 9 : 0); }
@@ -69,23 +130,23 @@ PIX.run(P, (W, H) => {
     for (const L of lots) { if (L.d !== d) continue; const X = ax * L.z0 / F; if (X >= A && X < A + 26 && L.z0 > 8) { const Y = y * L.z0 / F + CAM; if (Y >= 0 && Y < L.h) return [L, X, Y, L.z0, true]; } if (zw >= L.z0 && zw < L.z1) { const Y = y * zw / F + CAM; if (Y >= 0 && Y < L.h) return [L, zw, Y, zw, false]; } }
     return null;
   };
-  const skyAt = (x, y) => { const v = clamp(y / HZ), cl = fbm(x / 46 + 3, y / 15, 8, 4), c = v < .5 ? lerpC(SKY[0], SKY[1], v * 2) : v < .85 ? lerpC(SKY[1], SKY[2], (v - .5) / .35) : lerpC(SKY[2], SKY[3], (v - .85) / .15); return c.map(q => q * (.72 + .62 * cl)); };
-  const far = x => { const c = Math.floor((x - cx) / 7), q = hash(c, 3, 9); return Math.abs(x - cx) < 60 ? 12 + 34 * q * q + (Math.abs(c) < 2 ? 22 : 0) : 0; };
-  const base = new Float32Array(W * SY * 3), wid = new Uint32Array(W * SY), wk = new Float32Array(W * SY), wfog = new Float32Array(W * SY), street = new Uint8Array(W * SY), skyM = new Uint8Array(W * SY);
-  const put = (i, c, id, k, f) => { base[i * 3] = c[0]; base[i * 3 + 1] = c[1]; base[i * 3 + 2] = c[2]; wid[i] = id || 0; wk[i] = k || 0; wfog[i] = f || 0; };
-  for (let y = 0; y < SY; y++) for (let x = 0; x < W; x++) {
-    const i = at(x, y), dx = x + .5 - cx, up = HZ - y - .5, h = hit(dx, up);
-    if (h) { const r = face(h[0], h[1], h[2], h[3], h[4]); put(i, r[0], r[1], r[2], r[3]); continue; }
-    if (up > 0) { const t = far(x); if (up < t && Math.abs(dx) < 62) { const lit = hash(x, y, 4) < .1 && (x & 1) && (y & 1); put(i, lit ? [240, 190, 130] : lerpC([52, 42, 62], SKY[2], .35)); } else { put(i, skyAt(x, y)); skyM[i] = 1; } continue; }
+  const skyAt = (x, y) => { const v = clamp(y / HZ), cl = fbm(x / 46 / K + 3, y / 15 / K, 8, 4), c = v < .5 ? lerpC(SKY[0], SKY[1], v * 2) : v < .85 ? lerpC(SKY[1], SKY[2], (v - .5) / .35) : lerpC(SKY[2], SKY[3], (v - .85) / .15); return c.map(q => q * (.72 + .62 * cl)); };
+  const far = x => { const c = Math.floor((x - CX) / (7 * K)), q = hash(c, 3, 9); return Math.abs(x - CX) < 60 * K ? K * (12 + 34 * q * q + (Math.abs(c) < 2 ? 22 : 0)) : 0; };
+  const base = new Uint8Array(W * YS * 4), win = new Uint8Array(W * YS * 4);
+  const put = (i, c, kind, id, k, f) => { base.set([B8(c[0]), B8(c[1]), B8(c[2]), kind], i * 4); if (id) win.set([id & 255, id >> 8, B8(k / 1.1 * 255), B8(f * 255)], i * 4); };
+  for (let y = 0; y < YS; y++) for (let x = 0; x < W; x++) {
+    const i = at(x, y), dx = x + .5 - CX, up = HZ - y - .5, b = hit(dx, up);
+    if (b) { const r = face(...b); put(i, r[0], 0, r[1], r[2], r[3]); continue; }
+    if (up > 0) { const t = far(x); if (up < t && Math.abs(dx) < 62 * K) { const lit = hash(x, y, 4) < .1 && (x & 1) && (y & 1); put(i, lit ? [240, 190, 130] : lerpC([52, 42, 62], SKY[2], .35), 0); } else put(i, skyAt(x, y), 3); continue; }
     // ıslak asfalt: yapıların aynadaki görüntüsü, pürüzle dağılmış
     const z = F * CAM / -up, X = dx * z / F, walk = Math.abs(X) > 9.8, puddle = smooth(.42, .62, fbm(X / 3.2, z / 9, 21));
-    let c = walk ? [44, 40, 52] : [22, 22, 34]; if (walk && (((z * .7) % 1) < .08 || Math.abs(Math.abs(X) - 9.95) < .15)) c = [30, 28, 38];
-    if (!walk) { if (Math.abs(X) < .18 && z % 6 < 3.4) c = [120, 108, 96]; else if (z > 56 && z < 60 && Math.floor((X + 20) / 1.1) & 1) c = [112, 106, 108]; }   // şerit, yaya geçidi
-    const f = fogOf(z); let refl = null; for (let k = 0, sum = [0, 0, 0], n = 0; k < 5; k++) { const j = (hash(x, y, k + 30) - .5) * 9, m = hit(dx + (hash(x, y, k + 40) - .5) * 1.4, -up + j - 2 * CAM * F / (F * A / (Math.abs(dx) + .001)) + 0); if (m) { const r = face(m[0], m[1], m[2], m[3], m[4]), w = r[1] ? wins[r[1] - 1] : null, q = w && w.on ? w.c.map(v => v * .9) : r[0]; sum = sum.map((v, a) => v + q[a]); n++; } if (k === 4) refl = n ? sum.map(v => v / n) : skyAt(x, HZ * .8); }
-    put(i, lerpC(lerpC(c, refl, walk ? .3 : .42 + .28 * puddle), HAZE, f * .75)); street[i] = walk ? 1 : 2;
+    let c = walk ? [44, 40, 52] : [22, 22, 34]; if (walk && (((z * .7) % 1) < .08 || ((Math.abs(X) * .8) % 1) < .05 || Math.abs(Math.abs(X) - 9.95) < .15)) c = [30, 28, 38];
+    if (!walk) { if (Math.abs(X) < .18 && z % 6 < 3.4) c = [120, 108, 96]; else if (z > 56 && z < 60 && Math.floor((X + 20) / 1.1) & 1) c = [112, 106, 108]; else if (Math.hypot(X - 5.6, (z - 40) * 1) < .42) c = [58, 56, 62]; }   // şerit, yaya geçidi, rögar
+    const f = fogOf(z), sum = [0, 0, 0]; let n = 0; for (let k = 0; k < 6; k++) { const m = hit(dx + (hash(x, y, k + 40) - .5) * 1.4 * K, -up + (hash(x, y, k + 30) - .5) * 9 * K - 2 * CAM * (Math.abs(dx) + .001) / A); if (m) { const r = face(...m), o = r[1] ? wins[r[1] - 1] : null, q = o && o.on ? o.c : r[0]; for (let a = 0; a < 3; a++) sum[a] += q[a] * (o && o.on ? .9 : 1); n++; } }
+    put(i, lerpC(lerpC(c, n ? sum.map(v => v / n) : skyAt(x, HZ * .8), walk ? .3 : .42 + .28 * puddle), HAZE, f * .75), walk ? 1 : 2);
   }
   // Dikey neon tabelalar: kaldırımın üstüne çıkar, yansıması yere düşer
-  const signs = []; { let n = 0; for (const L of lots) if (L.z0 > 13 && L.z0 < 150 && hash(L.i, L.d, 11) < .62 && n < 12) { n++; const z = L.z0 + 2, c = NEON[(L.i * 5 + (L.d > 0 ? 3 : 0)) % 6], w = 2.2, y0 = 7 + hash(L.i, 3) * 3, h = 9 + hash(L.i, L.d, 8) * 8, sx = cx + L.d * (F * (A - w) / z), ex = cx + L.d * (F * A / z); signs.push({ c, l: Math.round(Math.min(sx, ex)), r: Math.max(Math.round(Math.min(sx, ex)) + 2, Math.round(Math.max(sx, ex))), t: Math.round(HZ - (y0 + h - CAM) * F / z), b: Math.round(HZ - (y0 - CAM) * F / z), g: Math.round(HZ + CAM * F / z), z, seed: L.seed, flick: hash(L.i, 9) < .25 }); } }
+  const signs = []; for (const L of lots) if (L.z0 > 13 && L.z0 < 150 && hash(L.i, L.d, 11) < .62 && signs.length < SIGN) { const z = L.z0 + 2, c = NEON[(L.i * 5 + (L.d > 0 ? 3 : 0)) % 6], y0 = 7 + hash(L.i, 3) * 3, hh = 9 + hash(L.i, L.d, 8) * 8, sx = CX + L.d * F * (A - 2.2) / z, ex = CX + L.d * F * A / z, l = Math.round(Math.min(sx, ex)); signs.push({ c, r: [l, Math.round(HZ - (y0 + hh - CAM) * F / z), Math.max(l + 2, Math.round(Math.max(sx, ex))), Math.round(HZ - (y0 - CAM) * F / z)], g: Math.round(HZ + CAM * F / z), z, seed: L.seed, flick: hash(L.i, 9) < .25 }); }
 
   /* ================= İçerisi: doğrama, pervaz, eşyalar ================= */
   const M = {
@@ -95,13 +156,13 @@ PIX.run(P, (W, H) => {
     cat: s.ramp(['#05060b', '#0e1018', '#1c1e28', '#35343c', '#605650', '#a48c70', '#efd3a0']), catL: s.ramp(['#080a11', '#191c27', '#33343e', '#5a5556', '#8f7f70', '#cfb188'])
   };
   const grain = (a, b, k) => .6 + .32 * fbm(a / 30, b / 1.6, k, 3) + .05 * Math.sin((b + 5 * noise(a / 36, b / 9, k)) * 1.5);
-  s.fill(0, 0, W, H, () => [M.glass, 0, 0]);
+  s.fill(0, 0, w, h, () => [M.glass, 0, 0]);
   const bar = (x0, y0, x1, y1, vert) => s.fill(x0, y0, x1, y1, (x, y) => { const e = vert ? Math.min(x - x0, x1 - 1 - x) : Math.min(y - y0, y1 - 1 - y); return [M.white, .82 + .1 * noise(x / 3, y / 3, 5) - (noise(x / 2, y / 5, 9) > .82 ? .12 : 0), Math.min(e, 2) * 1.3]; });
-  bar(0, 0, X0, SY, true); bar(X1, 0, W, SY, true); bar(0, 0, W, Y0, false); for (const m of mull) bar(m - 3, Y0, m + 3, SY, true); bar(X0, TR - 2, X1, TR + 2, false); bar(X0, SY - 5, X1, SY, false);
-  s.fill(0, SY, W, H, (x, y) => { const v = y - SY; if (v < 27) { const z = 40 / (v + 22); return [M.wood, grain((x - cx) * z, v * 1.6 * z + 20, 3) * (v < 2 ? .8 : 1), .3]; } if (v < 32) return [M.wood, 1.02 * grain(x, y, 4), 3 - (v - 27) * .9]; return [M.wood, .5 * grain(x, y, 6), 0]; });
+  bar(0, 0, X0, SY, true); bar(X1, 0, w, SY, true); bar(0, 0, w, Y0, false); for (const m of mull) bar(m - 3, Y0, m + 3, SY, true); bar(X0, TR - 2, X1, TR + 2, false); bar(X0, SY - 5, X1, SY, false);
+  s.fill(0, SY, w, h, (x, y) => { const v = y - SY; if (v < 27) { const z = 40 / (v + 22); return [M.wood, grain((x - cx) * z, v * 1.6 * z + 20, 3) * (v < 2 ? .8 : 1), .3]; } if (v < 32) return [M.wood, 1.02 * grain(x, y, 4), 3 - (v - 27) * .9]; return [M.wood, .5 * grain(x, y, 6), 0]; });
   const top = SY + 12;                                                           // eşyaların bastığı çizgi
   // Bankacı lambası
-  const lx = Math.min(W - 48, cx + Math.round(W * .3)), ly = top - 50, shadeW = 23;
+  const lx = Math.min(w - 48, cx + Math.round(w * .3)), ly = top - 50, shadeW = 23;
   s.fill(lx - 14, top - 3, lx + 15, top + 5, (x, y) => { const d = Math.hypot((x + .5 - lx) / 13.5, (y - top - 1) / 3.6); return d > 1 ? null : [M.brass, .85, 3 * Math.sqrt(1 - d * d)]; }); s.fill(lx - 1, ly + 8, lx + 2, top, (x) => [M.brass, .9, 1.4 * Math.cos((x - lx) / 1.4)]);
   s.fill(lx - shadeW, ly - 7, lx + shadeW + 1, ly + 9, (x, y) => { const dx = Math.abs(x + .5 - lx) / shadeW, v = (y - ly + 7) / 16, w = .78 + .22 * Math.sqrt(clamp(v * 1.2)); if (dx > w || v < .16 * dx * dx) return null; return y > ly + 7 ? [M.brass, .95, 1] : [M.green, 1, 5 * Math.sin(Math.PI * Math.min(1, v + .12)) - 2 * dx]; });
   s.fill(lx + 11, ly + 9, lx + 12, ly + 21, (x, y) => (y & 1) ? [M.brass, 1, 0] : null); s.fill(lx + 10, ly + 21, lx + 13, ly + 24, () => [M.brass, 1, 1]);
@@ -110,103 +171,137 @@ PIX.run(P, (W, H) => {
   // Kupa
   const mug = { x: bx + 34, y: top + 5 }; s.fill(mug.x - 7, mug.y - 16, mug.x + 13, mug.y + 1, (x, y) => { const dx = x + .5 - mug.x, v = y - mug.y; const q = Math.hypot(dx - 7, (v + 7.5) * .95); if (Math.abs(dx) > 6.6) return q < 4.9 && q > 2.7 ? [M.cream, .86, 1.4] : null; const el = Math.sqrt(1 - (dx / 6.6) ** 2) * 1.8; if (v < -13.2 - el || v > -1 + el) return null; if (v < -13.2 + el) return Math.hypot(dx / 5.4, (v + 13.2) / 1.2) < 1 ? [M.clay, .5, 0] : [M.cream, 1.05, 1]; return [Math.abs(v + 8) < 1.2 ? M.blue : M.cream, .92, 5 * Math.cos(dx / 5)]; });
   // Saksıda devetabanı (solda)
-  const gx = Math.max(38, cx - Math.round(W * .36)), gy = top + 6; const leafAt = (lx, ly, r, a, seed) => s.fill(lx - r - 1, ly - r - 1, lx + r + 2, ly + r + 2, (x, y) => { const X = (x + .5 - lx) * Math.cos(a) + (y + .5 - ly) * Math.sin(a), Y = -(x + .5 - lx) * Math.sin(a) + (y + .5 - ly) * Math.cos(a), d = Math.hypot(X / r, Y / (r * .72 * (1 - .35 * X / r))); if (d > 1 || X < -r * .75 && Math.abs(Y) < r * .14) return null; if (Math.abs(Y) > r * .2 && Math.sin(X / r * 9 + seed) > .74 && Math.abs(Y) > r * .32) return null; return [M.leaf, Math.abs(Y) < .55 ? 1.05 : .74 + .2 * hash(seed, 3) + .06 * Math.sin(X * 1.6), 2.2 * (1 - d) + (Y > 0 ? .6 : 0)]; });
+  const gx = Math.max(38, cx - Math.round(w * .36)), gy = top + 6; const leafAt = (lx, ly, r, a, seed) => s.fill(lx - r - 1, ly - r - 1, lx + r + 2, ly + r + 2, (x, y) => { const X = (x + .5 - lx) * Math.cos(a) + (y + .5 - ly) * Math.sin(a), Y = -(x + .5 - lx) * Math.sin(a) + (y + .5 - ly) * Math.cos(a), d = Math.hypot(X / r, Y / (r * .72 * (1 - .35 * X / r))); if (d > 1 || X < -r * .75 && Math.abs(Y) < r * .14) return null; if (Math.abs(Y) > r * .2 && Math.sin(X / r * 9 + seed) > .74 && Math.abs(Y) > r * .32) return null; return [M.leaf, Math.abs(Y) < .55 ? 1.05 : .74 + .2 * hash(seed, 3) + .06 * Math.sin(X * 1.6), 2.2 * (1 - d) + (Y > 0 ? .6 : 0)]; });
   const stems = [[-20, -46, 10, -2.4], [6, -60, 11, -1.4], [24, -44, 10, -.5], [-9, -36, 9, -2], [15, -31, 8, -.2], [-27, -26, 8, 2.9], [2, -45, 9, -1.8]];
   for (const [dx, dy] of stems) for (let k = 0; k <= 30; k++) { const q = k / 30, X = Math.round(gx + dx * q * q), Y = Math.round(gy - 17 + (dy + 17) * q); s.fill(X, Y, X + 1, Y + 1, () => [M.leaf, .6, 1]); }
   stems.forEach(([dx, dy, r, a], i) => leafAt(gx + dx, gy + dy, r, a, i)); s.fill(gx - 13, gy - 21, gx + 14, gy + 2, (x, y) => { const v = (y - gy + 21) / 22, w = v < .2 ? 12.5 : 11 - 3 * v; return Math.abs(x + .5 - gx) > w || v > .95 && Math.abs(x + .5 - gx) > w - 2 ? null : [M.clay, (v < .2 ? .95 : .82) * (v > .2 && v < .27 ? .6 : 1) + .06 * noise(x, y / 2, 3), 6 * Math.cos((x + .5 - gx) / 9)]; });
-  // Pervazda oturup yağmuru izleyen kedi (arkadan)
-  const kx = Math.round(cx - W * .13), ky = top + 6, bodyId = [];
-  const furry = (x, y, k) => [Math.sin(k) > .5 ? M.catL : M.cat, .82 + .18 * noise(x / 1.4, y / 1.6, 5)];
-  for (const d of [-1, 1]) s.poly([[kx + d * 8.5, ky - 47], [kx + d * 7.5, ky - 57], [kx + d * 1.5, ky - 49]], (x, y) => [M.cat, .9, 2]);
-  s.fill(kx - 14, ky - 40, kx + 15, ky + 2, (x, y) => { const v = (y - ky + 40) / 41, w = 5.8 + 8 * smooth(0, .85, v) - 2.2 * smooth(.92, 1, v) + .4 * hash(y, 3), dx = x + .5 - kx; if (Math.abs(dx) > w) return null; const f = furry(x, y, y * .85 + Math.abs(dx) * .25); return [Math.abs(dx) < 1 && v < .8 ? M.cat : f[0], f[1], 9 * Math.sqrt(1 - (dx / w) ** 2)]; });
-  s.fill(kx - 11, ky - 53, kx + 11, ky - 36, (x, y) => { const d = Math.hypot((x + .5 - kx) / 9.8, (y + .5 - ky + 45) / 7.8); if (d > 1) return null; const f = furry(x, y, Math.abs(x - kx) * 1.3 + 1.5); return [y < ky - 45 ? f[0] : M.cat, f[1], 7 * Math.sqrt(1 - d * d)]; });
   // Perde kenarları
-  for (const d of [0, 1]) s.fill(d ? W - 21 : 0, 0, d ? W : 21, SY + 6, (x, y) => { const k = d ? W - 1 - x : x, w = 15 + 4 * Math.sin(y / 62 + 1) + 1.5 * Math.sin(y / 19); if (k > w) return null; const f = Math.sin(k * 1.15 + .4 * Math.sin(y / 33)); return [M.blue, .7 + .14 * f, 2.4 * f]; });
+  for (const d of [0, 1]) s.fill(d ? w - 21 : 0, 0, d ? w : 21, SY + 6, (x, y) => { const k = d ? w - 1 - x : x, e = 15 + 4 * Math.sin(y / 62 + 1) + 1.5 * Math.sin(y / 19); if (k > e) return null; const f = Math.sin(k * 1.15 + .4 * Math.sin(y / 33)); return [M.blue, .7 + .14 * f, 2.4 * f]; });
 
-  const glass = new Uint8Array(W * H); let gl = 0; for (let i = 0; i < W * SY; i++) if (s.mat[i] === M.glass) { glass[i] = 1; gl++; }
-  const lamp = s.light(lx, ly + 17, 15, 78, (x, y) => { if (y >= SY) return 1.25; const below = y > ly + 7, cone = Math.abs(x - lx) < shadeW + (y - ly - 7) * 1.4; return below ? (cone ? 1 : .5) : .3; }), shadeGlow = s.map((x, y, i) => s.mat[i] === M.green ? .3 + .42 * smooth(ly - 6, ly + 8, y) - .12 * Math.abs(x - lx) / shadeW : 0), cool = s.map((x, y, i) => { const [sx, sy] = s.slope(x, y); if (s.mat[i] === M.cat || s.mat[i] === M.catL) return .36 - .09 * sx - .05 * sy; return y >= SY ? .2 + .16 * smooth(SY + 26, SY, y) - .02 * sx : .17 + .05 * -sx * Math.sign(cx - x) + .02 * sy; });
-  const rim = s.map((x, y, i) => { if (y > SY + 14 || glass[i]) return 0; let n = 0; for (const [a, b] of [[-1, 0], [1, 0], [0, -1]]) { const j = at(clamp(x + a, 0, W - 1), Math.max(0, y + b)); if (glass[j]) n = 1; } return n * .5; });   // camdan vuran kenar ışığı
+  const glass = new Uint8Array(W * H); for (let i = 0; i < W * YS; i++) if (s.mat[i] === M.glass) glass[i] = 1;
+  const lamp = s.light(lx, ly + 17, 15, 78, (x, y) => { if (y >= SY) return 1.25; const below = y > ly + 7, cone = Math.abs(x - lx) < shadeW + (y - ly - 7) * 1.4; return below ? (cone ? 1 : .5) : .3; }), shadeGlow = s.map((x, y, i) => s.mat[i] === M.green ? .3 + .42 * smooth(ly - 6, ly + 8, y) - .12 * Math.abs(x - lx) / shadeW : 0), cool = s.map((x, y, i) => { const [sx, sy] = s.slope(i); return y >= SY ? .2 + .16 * smooth(SY + 26, SY, y) - .02 * sx : .17 + .05 * -sx * Math.sign(cx - x) + .02 * sy; });
+  const rim = s.map((x, y, i) => i >= W && y <= SY + 14 && !glass[i] && (glass[i - 1] || glass[i + 1] || glass[i - W]) ? .5 : 0);   // camdan vuran kenar ışığı
   const room = new Uint32Array(W * H); let roomFlash = -1;
 
   /* ================= Hareketliler ================= */
-  let rs = 11; const rnd = () => { rs = (Math.imul(rs, 1103515245) + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
-  const cars = Array.from({ length: 15 }, (_, i) => ({ away: i % 2 === 0, lane: i % 4 < 2 ? 3 : 7, z: 24 + i * 19 + rnd() * 8, v: 8 + rnd() * 5, c: [[52, 52, 66], [90, 34, 38], [168, 160, 150], [40, 58, 88], [196, 146, 40]][Math.floor(rnd() * 5)] }));
-  const walkers = Array.from({ length: 12 }, (_, i) => ({ d: i & 1 ? 1 : -1, x: 10.8 + rnd() * 3, z: 32 + rnd() * 70, v: (rnd() < .5 ? -1 : 1) * (.9 + rnd() * .6), c: [...NEON, [230, 220, 200], [60, 90, 170]][i % 8] }));
-  const rain = Array.from({ length: Math.round(W * .42) }, () => ({ x: rnd() * W, y: rnd() * SY, z: .35 + rnd() * .65 }));
-  const bg = new Uint32Array(W * SY), col = new Float32Array(W * SY * 3), fogG = new Float32Array(W * SY).fill(1), LV = 22;
-  const q8 = (v, b) => { const k = v / 255 * LV + b; return k >= LV ? 255 : Math.round((k | 0) * 255 / LV); };
+  let rs = 11; const rnd = () => { rs = (Math.imul(rs, 1103515245) + 12345) & 0x7fffffff; return rs / 0x7fffffff; }, pick = a => a[Math.floor(rnd() * a.length)];
+  const cars = Array.from({ length: CAR }, (_, i) => ({ x: (i % 2 ? -1 : 1) * (i % 4 < 2 ? 3 : 7), z: 24 + i * 14 + rnd() * 6, v: (i % 4 < 2 ? 11 : 7.5) + rnd() * .6, c: Math.floor(rnd() * 5) }));   // aynı şeritte hızlar yakın: araya girme yok
+  const feet = Array.from({ length: FOOT }, (_, i) => ({ x: (i & 1 ? 1 : -1) * (10.8 + rnd() * 3), z: 25 + rnd() * 55, v: (rnd() < .5 ? -1 : 1) * (.9 + rnd() * .6), c: i % 7 }));
+  const V = PIX.gpu(W, H, S, FRAG, true), SW = 64, SH = (wins.length >> 6) + 1, state = new Uint8Array(SW * SH * 4), setWin = (o, i) => state.set([...o.k.map(v => B8(v)), o.tv ? 128 : 255], (i + 1) * 4);
+  wins.forEach((o, i) => { o.k = o.on ? o.c.slice() : [0, 0, 0]; setWin(o, i); });
+  V.tex('tBase', W, YS, 4, base); V.tex('tWin', W, YS, 4, win); V.tex('tState', SW, SH, 4, state);
+  { const N = 256, n = (x, y) => noise(x / 8, y / 8, 81) * .65 + noise(x / 4, y / 4, 82) * .35, d = new Uint8Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = smooth(224, 256, x), v = smooth(224, 256, y); d[y * N + x] = B8(255 * mix(mix(n(x, y), n(x - N, y), u), mix(n(x, y - N), n(x - N, y - N), u), v)); } V.tex('tN', N, N, 1, d, { linear: 1, repeat: 1 }); }
+  const drop = new Uint8Array(W * YS * 4), drop32 = new Uint32Array(drop.buffer), film = new Uint32Array(W * YS).fill(0xff808080); V.tex('tDrop', W, YS, 4, drop);
+  const uCar = new Float32Array(CAR * 4), uFoot = new Float32Array(FOOT * 4), uSg = new Float32Array(SIGN * 4), uSc = new Float32Array(SIGN * 4), fading = new Set();
+  signs.forEach((g, i) => uSg.set(g.r, i * 4));
   function outside(t, dt, flash) {
-    col.set(base);
-    for (let k = 0; k < 3; k++) { const w = wins[Math.floor(rnd() * wins.length)]; if (rnd() < dt * 2.4 && w) w.on = w.on ? rnd() < .35 : rnd() < .55 * .6; }   // ışıklar yanar söner
-    const tv = .55 + .45 * noise(t * 3.1, 2, 6);
-    for (let i = 0; i < W * SY; i++) { const id = wid[i]; if (id) { const w = wins[id - 1]; if (w.on) { const k = wk[i], f = wfog[i] * .62, a = w.tv ? tv : 1, c = w.tv ? WARM[5] : w.c; for (let j = 0; j < 3; j++) col[i * 3 + j] = c[j] * k * a * (1 - f) + HAZE[j] * f; } } }
-    const glow = (x, y, c, k) => { if (x < 0 || x >= W || y < 0 || y >= SY) return; const i = at(x | 0, y | 0) * 3; col[i] += c[0] * k; col[i + 1] += c[1] * k; col[i + 2] += c[2] * k; };
-    for (const g of signs) {
-      const on = g.flick && noise(t * 9, g.seed, 3) > .72 ? .25 : 1, f = Math.exp(-g.z / 190) * on, w = g.r - g.l;
-      for (let y = Math.max(0, g.t); y < Math.min(SY, g.b); y++) for (let x = Math.max(0, g.l); x < Math.min(W, g.r); x++) { const i = at(x, y) * 3, edge = x === g.l || x === g.r - 1 || y === g.t || y === g.b - 1, v = (y - g.t) / Math.max(4, w * 1.15), gly = v % 1, hz = (x - g.l) / w, ink = gly > .16 && gly < .84 && hash(Math.floor(v) * 7 + Math.floor(gly * 4), Math.floor(hz * 4), g.seed) > .42, k = edge ? .8 : ink ? 1 : .16; for (let j = 0; j < 3; j++) col[i + j] = mix(col[i + j] * .3, ink && !edge ? 60 + g.c[j] * .8 : g.c[j], k * f); }
-      for (let y = Math.max(0, g.t - 9); y < Math.min(SY, g.b + 9); y++) for (let x = Math.max(0, g.l - 11); x < Math.min(W, g.r + 11); x++) { const dx = Math.max(g.l - x, x - g.r + 1, 0), dy = Math.max(g.t - y, y - g.b + 1, 0), d = Math.hypot(dx, dy); if (d > 0 && d < 10) glow(x, y, g.c, .17 * f * (1 - d / 10) ** 2); }
-      for (let y = Math.max(HZ, g.g); y < Math.min(SY, g.g + (g.b - g.t) * 1.1 + 14); y++) { const sh = Math.round((noise(y / 2.2, t * 2.4, g.seed) - .5) * 5), a = .34 * f * (1 - (y - g.g) / ((g.b - g.t) * 1.1 + 14)); for (let x = g.l; x < g.r; x++) if (x + sh >= 0 && x + sh < W && street[at(x + sh, y)]) glow(x + sh, y, g.c, a * (.6 + .8 * hash(x, y, (t * 7) | 0))); }
-    }
-    for (const c of cars) { c.z += (c.away ? 1 : -1) * c.v * dt; if (c.z > 230) c.z = 22; if (c.z < 22) c.z = 230; }
-    for (const c of cars.slice().sort((a, b) => b.z - a.z)) {
-      const k = F / c.z, X = cx + (c.away ? 1 : -1) * c.lane * k, Yb = HZ + CAM * k, w = 1.9 * k, h = 1.5 * k, f = Math.exp(-c.z / 170), len = 4.4 * k * k * CAM / F * .9;   // yukarıdan bakış: tavan da görünür
-      const lc = c.away ? [255, 42, 36] : [255, 238, 200];
-      for (let y = Math.floor(Yb - h - len); y < Yb; y++) for (let x = Math.floor(X - w / 2); x < X + w / 2; x++) if (x >= 0 && x < W && y >= 0 && y < SY && glass[at(x, y)]) { const i = at(x, y) * 3, v = (y - Yb + h + len) / (h + len), roof = v < .62, gls = v > .16 && v < .27 || v > .5 && v < .66; for (let j = 0; j < 3; j++) col[i + j] = mix(HAZE[j], (gls ? [20, 26, 40] : c.c)[j] * (roof ? .85 : .5), f * .95); }
-      for (const d of [-1, 1]) { const x = Math.round(X + d * w * .36), y = Math.round(Yb - h * .42), r = Math.max(1, Math.round(k * .34)); for (let b = -r - 3; b <= r + 3; b++) for (let a = -r - 4; a <= r + 4; a++) { const q = Math.hypot(a, b) / (r + 3); if (q < 1) glow(x + a, y + b, lc, (Math.hypot(a, b) < r * .8 ? 1 : .22 * (1 - q)) * f); }
-        const L = c.away ? 11 * k * .5 + 5 : 22 * k * .5 + 7; for (let j = 0; j < L; j++) { const sh = Math.round((noise(j / 2 + x, t * 3, 8) - .5) * 3), y1 = Math.round(Yb + j); if (y1 < SY && x + sh >= 0 && x + sh < W && street[at(x + sh, y1)]) { glow(x + sh, y1, lc, .42 * f * (1 - j / L)); if (r > 1) glow(x + sh + d, y1, lc, .26 * f * (1 - j / L)); } } }
-    }
-    for (const p of walkers) { p.z += p.v * dt; if (p.z < 31 || p.z > 104) p.v = -p.v; const k = F / p.z, X = Math.round(cx + p.d * p.x * k), Y = Math.round(HZ + (CAM - 2) * k), r = Math.max(1, Math.round(k * .62)); for (let y = 0; y < Math.max(1, Math.round(1.5 * k)); y++) glow(X + ((t * 3 + p.x) % 1 < .5 ? 0 : (y > k ? 1 : 0)), Y + y, [1, 1, 1], -46); for (let b = -r; b <= 0; b++) for (let a = -r; a <= r; a++) if (a * a + b * b * 2 <= r * r + .6) { const x = X + a, y = Y + b; if (x >= 0 && x < W && y < SY) { const i = at(x, y) * 3; for (let j = 0; j < 3; j++) col[i + j] = p.c[j] * (.42 + .22 * -b / r + (a === 0 ? .1 : 0)); } } }
-    for (let y = 0, i = 0; y < SY; y++) for (let x = 0; x < W; x++, i++) { const b = BAYER[(y & 7) << 3 | x & 7] * .9, fl = flash * (skyM[i] ? 120 : 30); bg[i] = pack(q8(col[i * 3] + fl * .8, b), q8(col[i * 3 + 1] + fl * .9, b), q8(col[i * 3 + 2] + fl * 1.15, b)); }
+    if (rnd() < dt * 3 && wins.length) { const i = Math.floor(rnd() * wins.length), o = wins[i]; o.on = o.on ? rnd() < .35 : rnd() < .33; fading.add(i); }   // ışıklar yanar söner
+    if (fading.size) { for (const i of fading) { const o = wins[i]; let end = true; o.k = o.k.map((v, j) => { const to = o.on ? o.c[j] : 0, n = v + clamp(to - v, -900 * dt, 900 * dt); if (n !== to) end = false; return n; }); setWin(o, i); if (end) fading.delete(i); } V.sub('tState', 0, SW); }
+    for (const c of cars) { c.z += Math.sign(c.x) * c.v * dt; if (c.z > 234) c.z -= 214; if (c.z < 20) c.z += 214; }
+    cars.sort((a, b) => b.z - a.z).forEach((c, i) => uCar.set([c.x, c.z, c.c, 0], i * 4));
+    for (const p of feet) { p.z += p.v * dt; if (p.z < 24 && p.v < 0 || p.z > 82 && p.v > 0) p.v = -p.v; } feet.sort((a, b) => b.z - a.z).forEach((p, i) => uFoot.set([p.x, p.z, p.c, Math.abs(p.x) % 1], i * 4));
+    signs.forEach((g, i) => { const f = Math.exp(-g.z / 190) * (g.flick && noise(t * 9, g.seed, 3) > .72 ? .25 : 1); uSc.set([g.c[0] / 255, g.c[1] / 255, g.c[2] / 255, Math.round(f * 100) + g.g / 1000], i * 4); });
+    V.draw({ uT: t % 1800, uHZ: HZ, uF: F, uCX: CX, uYS: YS, uK: K, uFlash: flash, uRain: .7 + .3 * noise(t / 19, 1, 4), uTv: .55 + .45 * noise(t * 3.1, 2, 6), uCar, uFoot, uSg, uSc });
   }
 
-  /* ================= Camdaki damlalar ================= */
-  const drops = [], MAXD = Math.round(W * .95);
-  const spawn = (x, y, r) => { if (drops.length < MAXD) drops.push({ x, y, r, v: 0, hold: 0, tr: 0 }); };
-  for (let i = 0; i < MAXD * .8; i++) spawn(rnd() * W, rnd() * SY, .5 + rnd() ** 2 * 2.1);
+  /* ================= Camdaki damlalar: her piksele kaynağın kayması (R,G), parlaklık (B) ve buğu (A) yazılır ================= */
+  const drops = [], MAXD = Math.round(w * 1.05), GX0 = X0 * K, GX1 = X1 * K, GY0 = Y0 * K;
+  const spawn = (x, y, r) => { if (drops.length < MAXD) drops.push({ x, y, r: r * K, v: 0, hold: 0, tr: 0 }); };
+  for (let i = 0; i < MAXD * .8; i++) spawn(rnd() * W, rnd() * YS, .45 + rnd() ** 2 * 2.1);
   function glassStep(dt) {
-    for (let k = 0; k < 7; k++) if (rnd() < dt * 9) spawn(X0 + rnd() * (X1 - X0), Y0 + rnd() * (SY - Y0), .5 + rnd() ** 3 * 1.3);
-    for (let i = 0; i < 160; i++) { const j = Math.floor(rnd() * W * SY); fogG[j] = Math.min(1, fogG[j] + .5); }
+    for (let k = 0; k < 7; k++) if (rnd() < dt * 9) spawn(GX0 + rnd() * (GX1 - GX0), GY0 + rnd() * (YS - GY0), .45 + rnd() ** 3 * 1.3);
+    for (let i = 0; i < 280; i++) { const j = Math.floor(rnd() * W * YS), a = film[j] >>> 24; if (a < 255) film[j] = (Math.min(255, a + 128) << 24 | 0x808080) >>> 0; }
     for (let i = drops.length; i--;) {
-      const p = drops[i]; p.r += dt * .06 * rnd() * 2 * (p.v ? 0 : 1);
-      if (p.r > 2.15 && !p.v && rnd() < dt * .55) p.v = 12;
+      const p = drops[i]; p.r += dt * .12 * K * rnd() * (p.v ? 0 : 1);
+      if (p.r > 2.15 * K && !p.v && rnd() < dt * .55) p.v = 12 * K;
       if (!p.v) continue;
-      p.hold -= dt; if (p.hold < 0) { p.go = rnd() < .72 ? 14 + p.r * 17 * rnd() : 2; p.hold = .12 + rnd() * .5; p.side = (rnd() - .5) * 5; }
-      p.v += (p.go - p.v) * dt * 6; p.y += p.v * dt; p.x += p.side * dt * (p.v > 8 ? 1 : 0);
-      for (let a = -1; a <= 1; a++) { const x = Math.round(p.x + a * p.r * .5), y = Math.round(p.y); if (x >= 0 && x < W && y >= 0 && y < SY) fogG[at(x, y)] = 0; }
-      p.tr += p.v * dt; if (p.tr > 5 + rnd() * 9) { p.tr = 0; p.r *= .965; spawn(p.x + (rnd() - .5), p.y - p.r - 1, .5 + rnd() * .55); }
-      for (let j = drops.length; j--;) { const q = drops[j]; if (q !== p && Math.abs(q.x - p.x) < p.r + q.r * .7 && q.y > p.y - p.r * .6 && q.y - p.y < p.r + q.r) { p.r = Math.min(3.7, Math.cbrt(p.r ** 3 + q.r ** 3)); drops.splice(j, 1); if (j < i) i--; } }
-      if (p.y > SY - 5 || p.r < 1.2) { drops.splice(drops.indexOf(p), 1); if (i > drops.length) i = drops.length; }
+      p.hold -= dt; if (p.hold < 0) { p.go = rnd() < .72 ? 14 * K + p.r * 17 * rnd() : 2 * K; p.hold = .12 + rnd() * .5; p.side = (rnd() - .5) * 5 * K; }
+      p.v += (p.go - p.v) * dt * 6; p.y += p.v * dt; p.x += p.side * dt * (p.v > 8 * K ? 1 : 0);
+      for (let a = Math.round(-p.r * .6); a <= p.r * .6; a++) for (let b = 0; b < 2; b++) { const x = Math.round(p.x + a), y = Math.round(p.y) - b; if (x >= 0 && x < W && y >= 0 && y < YS) film[at(x, y)] = 0x808080; }
+      p.tr += p.v * dt; if (p.tr > (5 + rnd() * 9) * K) { p.tr = 0; p.r *= .965; spawn(p.x + (rnd() - .5) * K, p.y - p.r - 1, .4 + rnd() * .6); }
+      for (let j = drops.length; j--;) { const q = drops[j]; if (q !== p && Math.abs(q.x - p.x) < p.r + q.r * .7 && q.y > p.y - p.r * .6 && q.y - p.y < p.r + q.r) { p.r = Math.min(3.7 * K, Math.cbrt(p.r ** 3 + q.r ** 3)); drops.splice(j, 1); if (j < i) i--; } }
+      if (p.y > YS - 5 * K || p.r < 1.2 * K) { drops.splice(drops.indexOf(p), 1); if (i > drops.length) i = drops.length; }
     }
   }
-  const px = (x, y) => bg[at(clamp(Math.round(x), 0, W - 1), clamp(Math.round(y), 0, SY - 1))];
-  function drawGlass(out) {
-    for (let i = 0; i < W * SY; i++) if (glass[i]) { const y = i / W | 0, x = i - y * W, f = fogG[i] * (.13 + .15 * smooth(SY * .55, SY, y)); out[i] = f > BAYER[(y & 7) << 3 | x & 7] * .55 ? blend(bg[i], 0xff7d6a6c, .2) : bg[i]; }
+  function drawGlass() {
+    drop32.set(film);
     for (const p of drops) {
-      const X = Math.round(p.x), Y = Math.round(p.y), r = p.r, long = p.v > 6 ? 1.35 : 1.08;
-      if (r < 1) { const i = at(X, Y); if (X >= 0 && X < W && Y > 0 && Y < SY && glass[i]) { out[i] = blend(px(X, Y - 12), 0xfff6e8dc, .22); if (r > .8 && glass[i - W]) out[i - W] = blend(out[i - W], 0xff140c0a, .45); } continue; }
-      const n = Math.ceil(r * long) + 1; for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
-        const w = b < 0 ? 1 + .32 * -b / n : 1, d = Math.hypot(a * w, b / long) / r; if (d > 1.02) continue; const x = X + a, y = Y + b; if (x < 0 || x >= W || y < 0 || y >= SY) continue; const i = at(x, y); if (!glass[i]) continue;
-        let c = px(X - a * 7, Y - b * 9 - 4); if (d > .72) c = blend(c, b < 0 ? 0xff120a08 : 0xffffeede, b < 0 ? .5 : .22); out[i] = c;   // mercek: ters görüntü, üstü koyu altı parlak
+      const X = Math.round(p.x), Y = Math.round(p.y), r = p.r, fx = p.x - X, fy = p.y - Y, long = p.v > 6 * K ? 1.35 : 1.08, n = Math.ceil(r * long * 1.1) + 1, hx = X - Math.round(r * .4), hy = Y - Math.round(r * .45);   // merkez pikselden ince: damla sıçramadan süzülür
+      for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
+        const U = a - fx, D = b - fy, d = Math.hypot(U * (D < 0 ? 1 + .32 * -D / n : 1), D / long) / r; if (d > 1.02) continue; const x = X + a, y = Y + b; if (x < 0 || x >= W || y < 0 || y >= YS) continue; const i = at(x, y), sh = d > .72 ? (D < 0 ? 128 - 66 * (d - .5) * 2 : 128 + 52 * (d - .5)) : 130;
+        drop32[i] = (0xff << 24 | sh << 16 | clamp(128 - D * 8 - 4 * K, 1, 255) << 8 | clamp(128 - U * 7, 1, 255)) >>> 0;   // mercek: ters görüntü, üstü koyu altı parlak
       }
-      const hi = at(X - Math.round(r * .4), Y - Math.round(r * .45)); if (r > 1.4 && glass[hi]) out[hi] = 0xfffff6ea;
+      if (r > 1.4 * K && hx >= 0 && hx < W && hy >= 0) { const i = at(hx, hy); drop[i * 4 + 2] = 250; if (r > 2.4 * K) drop[i * 4 + 6] = 220; }
     }
+    V.sub('tDrop', 0, W);
   }
 
-  let flash = 0, next = 14 + rnd() * 18, again = 0, tick = 0;
-  outside(0, .1, 0);
+  /* ================= Kedi: arkası dönük oturur; duruşu her karede eklemlerinden çizilir ================= */
+  const KX = Math.round(cx - w * .13), KY = top + 6, CW = Math.ceil(76 * K), CH = Math.ceil(92 * K), OX = Math.round((KX - 34) * K), OY = Math.round((KY - 88) * K), band = Math.max(0, OY);   // hücre: ayak noktası (KX, KY) çizim biriminde
+  const cm = new Uint8Array(CW * CH), cl = new Float32Array(CW * CH), ch = new Float32Array(CW * CH), co = new Uint8Array(CW * CH);   // renk (1 koyu, 2 açık, 3.. özel), yansıtma, kabartma, parça
+  const EYE = [0, 0, 0, 0xff2b8fd8, 0xff0c0a08, 0xff5a4c86];                      // göz, göz bebeği, burun
+  // Duruş: yaw başın dönüşü (0 cama, ±π/2 yandan), tilt yana eğim, dx/dy başın kayması, up ayağa kalkma, lean gövdenin yaslanması, leg kaşıyan ayak
+  const now = { yaw: 0, tilt: 0, dx: 0, dy: 0, up: 0, lean: 0, leg: 0 }, want = { ...now }, act = { a: 'watch', t: 0, d: 5, s: 1, last: '' }, eye = { n: 1.5, ear: 1, side: 1 };
+  let part = 0;
+  const shape = (x0, y0, x1, y1, fn) => { part++; for (let j = Math.max(0, Math.floor((y0 + 88) * K)); j < Math.min(CH, (y1 + 88) * K); j++) for (let i = Math.max(0, Math.floor((x0 + 34) * K)); i < Math.min(CW, (x1 + 34) * K); i++) { const r = fn((i + .5) / K - 34, (j + .5) / K - 88); if (r) { const o = j * CW + i; cm[o] = r[0]; cl[o] = r[1]; ch[o] = r[2] * K; co[o] = part; } } };
+  const fur = (x, y, k) => [Math.sin(k + 1.1 * (noise(x / 3.2, y / 3.2, 12) - .5)) > .5 ? 2 : 1, .8 + .2 * noise(x * 1.1, y * .8, 5) + .06 * Math.sin(x * 3.1 + 2 * noise(y, x / 2, 3))];
+  const limb = (pts, k0) => { let L = 0; const q = pts.slice(1).map((p, i) => { const a = pts[i], l = Math.hypot(p[0] - a[0], p[1] - a[1]); L += l; return [a, p, l, L - l]; }), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), R = Math.max(...pts.map(p => p[2])) + 1; shape(Math.min(...xs) - R, Math.min(...ys) - R, Math.max(...xs) + R, Math.max(...ys) + R, (x, y) => { let b = 1, at0 = 0, rr = 1; for (const [a, p, l, s0] of q) { const t = clamp(((x - a[0]) * (p[0] - a[0]) + (y - a[1]) * (p[1] - a[1])) / (l * l + .001)), r = mix(a[2], p[2], t), d = Math.hypot(x - mix(a[0], p[0], t), y - mix(a[1], p[1], t)) / r; if (d < b) { b = d; at0 = s0 + l * t; rr = r; } } if (b >= 1) return null; const f = fur(x, y, at0 * .95 + k0); return [f[0], f[1], rr * 1.1 * Math.sqrt(1 - b * b)]; }); };
+  function pose(t) {
+    cm.fill(0); part = 0; const p = now, up = p.up, br = 1 + .016 * Math.sin(t * 2) * (1 - up), S0 = mix(-40, -62, up), hx = p.dx + p.lean * 1.1, hy = S0 - 5 + p.dy + .25 * Math.sin(t * 2), bend = v => p.lean * (1 - v) ** 1.5;
+    const sway = Math.sin(t * .9) * (noise(t * .35, 4, 4) > .45 ? 1 : .25) + .5 * Math.sin(t * 4.2) * smooth(.62, .72, noise(t * .45, 9, 4));
+    // kuyruk: pervaza yatar, ucu oynar; ayaktayken aşağı sarkar
+    { const n = []; for (let k = 0; k <= 9; k++) { const q = k / 9; n.push([7 + 19 * q + 2 * Math.sin(q * 3), -1.6 + 3 * Math.sin(q * 2.4) - q * q * (5 + 8 * (sway + 1) / 2) - up * 5 * (1 - q), 2.7 - 1.1 * q]); } limb(n, .4); }
+    // cama dayanan ön patiler
+    if (up > .15) for (const d of [-1, 1]) { const pat = d === act.s ? 2.2 * Math.max(0, Math.sin(t * 5)) * smooth(.55, .7, noise(t * .8, 3, 7)) : 0; limb([[d * 4.5 + hx * .6, S0 + 8, 3.4], [d * 9.6, mix(S0 + 4, S0 - 3, up), 2.7], [d * (9 + 1.4 * up), mix(S0 + 6, S0 - 13 - pat, up), 2.1], [d * (9 + 1.5 * up), mix(S0 + 5, S0 - 15 - pat, up), 2.5]], d); }
+    // gövde: otururken armut, ayaktayken uzun ve ince; arka bacaklar ayrılır
+    shape(-20, S0 - 1, 21, 1, (x, y) => { const v = (y - S0) / -S0; if (v < 0 || v > 1) return null; const sit = 5.8 + 8 * smooth(0, .8, v) + .9 * Math.exp(-(((v - .82) / .14) ** 2)) - 2.4 * smooth(.92, 1, v), st = 6.2 + 4.2 * smooth(.3, .72, v) - 1.4 * smooth(.8, .95, v), e = (mix(sit, st, up) + .55 * (noise(y * 1.7, x > 0 ? 1 : 5, 3) - .5)) * (v < .7 ? br : 1), dx = x - bend(v), u = dx / e; if (Math.abs(u) > 1 || Math.abs(dx) < up * 2.4 * smooth(.82, .98, v)) return null; const f = fur(x, y, y * .85 + Math.abs(dx) * .25), spine = Math.abs(dx) < 1 && v < .8 && v > .06; return [spine ? 1 : f[0], f[1] * (spine ? .84 : 1), 9 * Math.sqrt(1 - u * u)]; });
+    for (const d of [-1, 1]) { const w0 = mix(9.5, 6.4, up); shape(d * w0 - 7, -21, d * w0 + 7, 1, (x, y) => { const X = (x - d * w0) / mix(5.4, 4.6, up), Y = (y + 9) / 10.5, r = X * X + Y * Y; if (r > 1 || y > -.4 || act.a === 'scratch' && now.leg > .3 && d === act.s) return null; const f = fur(x, y, y * .8 + d * x * .35 + 2); return [f[0], f[1] * 1.03, 5 + 3.4 * Math.sqrt(1 - r)]; }); shape(d * w0 - 6, -4, d * w0 + 7, 1.4, (x, y) => { const X = (x - d * (w0 + 1.4)) / 4.6, Y = (y + .9) / 2.1, r = X * X + Y * Y; return r > 1 || act.a === 'scratch' && now.leg > .3 && d === act.s ? null : [2, .86, 2 * Math.sqrt(1 - r)]; }); }   // kalçalar ve arka patiler
+    // baş: üç boyutlu küre; döndükçe ensedeki çizgiler kayar, yüz görünmeye başlar
+    const c = Math.cos(p.tilt), n = Math.sin(p.tilt), yaw = p.yaw, rot = (x, y) => [(x - hx) * c + (y - hy) * n, -(x - hx) * n + (y - hy) * c], sy = Math.sin(yaw), cy = Math.cos(yaw);
+    const muzzle = () => shape(hx - 17, hy - 9, hx + 17, hy + 13, (x, y) => { const [X, Y] = rot(x, y), u = (X - sy * 7.6) / 4.3, v = (Y - 2.7) / 3.3, r = u * u + v * v; if (r > 1) return null; const nose = Math.hypot((X - sy * 11.3) / 1.1, (Y - 1.2) / .9) < 1; return nose ? [5, 1, 3] : [2, 1.04 - .25 * (Math.abs(Y - 3.9) < .4 && X * sy > 6 ? 1 : 0), 3.4 * Math.sqrt(1 - r)]; });
+    for (const d of (sy > 0 ? [1, -1] : [-1, 1])) {                              // kulaklar: ara ara seğirir
+      const tw = eye.side === d ? Math.sin(Math.min(1, eye.ear) * Math.PI) * (.6 + .4 * Math.sin(eye.ear * 13)) : 0, ex = d * 5.4 * cy - sy * .8, wide = 3.7 * (.62 + .38 * Math.abs(cy)), tx = ex + d * 2.1 * cy + d * tw * 1.6, ty = -13.2 + tw * 2.2;
+      shape(hx - 17, hy - 19, hx + 17, hy + 4, (x, y) => { const [X, Y] = rot(x, y), q = (-3.4 - Y) / (-3.4 - ty); if (q < 0 || q > 1) return null; const m = mix(ex, tx, q), W2 = wide * Math.pow(1 - q, .8) + .15, u = (X - m) / W2; if (Math.abs(u) > 1) return null; return -cy * .9 + Math.abs(sy) * .5 > .3 && Math.abs(u) < .55 && q < .75 ? [2, .55, 0] : [1, .92 - .1 * hash(x * 2, y * 2, 4), 2.4 * Math.sqrt(1 - u * u)]; });
+    }
+    if (cy > 0 && Math.abs(sy) > .3) muzzle();
+    shape(hx - 13, hy - 12, hx + 13, hy + 12, (x, y) => { const [X, Y] = rot(x, y), u = X / 9.8, v = Y / 7.9, r = u * u + v * v; if (r > 1) return null; const z = Math.sqrt(1 - r), psi = Math.atan2(u, z) + yaw, A = Math.abs(Math.atan2(Math.sin(psi), Math.cos(psi))), f = fur(x, y, A * 11 + 1.2);   // A: enseden yüze açı
+      const fa = Math.atan2(Math.sin(psi - Math.PI), Math.cos(psi - Math.PI)), ev = [-.62, .62].some(q => ((fa - q) / .3) ** 2 + ((v + .06) / .19) ** 2 < 1); if (ev && act.shut) return [1, Math.abs(v + .02) < .09 ? .3 : .85, 6]; if (ev) return [[-.62, .62].some(q => Math.abs(fa - q) < .1) ? 4 : 3, 1, 6];
+      return [A > 2.1 && v > .1 ? 2 : v < .1 && A < 2.2 ? f[0] : v < -.2 ? f[0] : 1, f[1], 7 * z]; });
+    if (cy <= 0) muzzle();
+    if (p.leg > .02) { const q = p.leg, o = Math.sin(t * 38), d = act.s; limb([[d * 8.5, -8, 5.2], [d * mix(13, 16.5, q), mix(-6, -17, q) + o * .5, 4], [mix(d * 12, hx + d * 12.4, q) + d * o * .7 * q, mix(-1, hy + 9, q) + o * 1.7 * q, 2.3], [mix(d * 14, hx + d * 8.2, q) + d * o * .6 * q, mix(-1, hy + 2.4, q) + o * 2.4 * q, 2.6]], 2); }   // kulağının arkasını kaşıyan ayak
+  }
+  const ACTS = { scratch: 2.6, up: 7, lick: 4.2, room: 2.8 };
+  function catStep(dt, t) {
+    act.t += dt; if (act.t > act.d) {                                            // her işten sonra bir süre yine yağmuru izler
+      act.t = 0; if (act.a !== 'watch') { act.a = 'watch'; act.d = 7 + rnd() * 13; } else { act.a = act.last = pick(Object.keys(ACTS).filter(k => k !== act.last)); act.d = ACTS[act.a] * (.8 + .5 * rnd()); act.s = rnd() < .5 ? -1 : 1; } eye.n = 0; }
+    const a = act.a, d = act.s, W3 = want; eye.n -= dt; eye.ear += dt * 4; act.shut = a === 'scratch' || a === 'lick' || noise(t * 1.3, 8, 8) > .86;
+    if (eye.n < 0) { eye.n = 1 + rnd() * 3.4; if (rnd() < .6) { eye.ear = 0; eye.side = rnd() < .5 ? -1 : 1; } W3.yaw = rnd() < .3 ? 0 : (rnd() * 2 - 1) * (rnd() < .25 ? 1.25 : .7); W3.tilt = (rnd() - .5) * .16; }   // yoldan geçenlere bakar
+    Object.assign(W3, { up: 0, leg: 0, lean: 0, dx: 0, dy: 0 });
+    if (a === 'scratch') Object.assign(W3, { leg: act.t < act.d - .4 ? 1 : 0, lean: -d * 2, tilt: d * .5, yaw: d * .5, dx: d * 1.4, dy: 2.4 }); else if (a === 'lick') Object.assign(W3, { yaw: d * 1.5, tilt: d * .5, dx: d * 3, dy: 5 + 1.5 * Math.sin(t * 11), lean: d * 1.4 }); else if (a === 'room') Object.assign(W3, { yaw: d * 2.05, tilt: -d * .08, dx: d * .8 }); else if (a === 'up') { W3.up = act.t < act.d - .5 ? 1 : 0; W3.tilt = d * .05; }
+    for (const k in now) now[k] += (W3[k] - now[k]) * (1 - Math.exp(-dt * (k === 'up' ? 4.5 : k === 'leg' ? 10 : k === 'dy' && a === 'lick' ? 12 : 6)));
+  }
+  function drawCat(out) {                                                        // pervazın kendi ışığıyla: gecenin mavisi, sağdan lambanın sıcağı, camdan vuran kenar
+    const LX = lx * K - OX, LY = (ly + 17) * K - OY, LZ = 15 * K, R = 78 * K, ed = o => !cm[o], fl = 1 + 2.2 * roomFlash, r1 = s.ramps[M.cat], r2 = s.ramps[M.catL];
+    for (let y = 1; y < CH - 1; y++) for (let x = 1; x < CW - 1; x++) { const o = y * CW + x, m = cm[o]; if (!m) continue; const X = OX + x, Y = OY + y; if (X < 0 || X >= W || Y < 0 || Y >= H) continue; const i = at(X, Y); if (m > 2) { out[i] = EYE[m]; continue; }
+      const q = co[o], hh = ch[o], sx = ((co[o + 1] === q ? ch[o + 1] : hh) - (co[o - 1] === q ? ch[o - 1] : hh)) / 2, sy = ((co[o + CW] === q ? ch[o + CW] : hh) - (co[o - CW] === q ? ch[o - CW] : hh)) / 2, dx = LX - x, dy = LY - y, D = Math.sqrt(dx * dx + dy * dy + LZ * LZ);
+      const rimL = Y < (SY + 14) * K && (ed(o - 1) || ed(o + 1) || ed(o - CW)) ? .5 * (1 + 1.6 * roomFlash) : 0, crease = co[o - CW] > q && cm[o - CW] || co[o + 1] > q && cm[o + 1] || co[o - 1] > q && cm[o - 1] ? .72 : 1, v = (.42 - .1 * sx - .06 * sy) * fl + 1.2 * Math.max(0, (-sx * dx - sy * dy + LZ) / (D * Math.sqrt(sx * sx + sy * sy + 1))) / (1 + D * D / (R * R)) * (1 + LZ / R) + rimL, r = m === 2 ? r2 : r1;
+      out[i] = r[Math.min(r.length - 1, Math.max(0, cl[o] * v * crease * (r.length - 1) + PIX.BAYER[(Y & 7) << 3 | X & 7] * .85 | 0))]; }
+  }
+
+  let flash = 0, next = 14 + rnd() * 18, again = 0;
   return (t, dt, out) => {
     next -= dt; if (next < 0) { flash = 1; again = rnd() < .6 ? .16 : 0; next = 22 + rnd() * 45; if (window.flowersThunder) window.flowersThunder(.7); }
     if (again > 0 && (again -= dt) <= 0) flash = .8;
     flash = Math.max(0, flash - dt * 3.2);
-    if (tick++ % 2 === 0) outside(t, dt * 2, flash);
-    const fl = Math.round(flash * 6) / 6; if (fl !== roomFlash) { roomFlash = fl; s.compose(room, [lamp, shadeGlow, cool, rim], [1.02, 1, 1 + 2.2 * fl, 1 + 1.6 * fl]); }
-    glassStep(dt); out.set(room); drawGlass(out);
-    // camın arkasında yağan yağmur
-    for (const p of rain) { p.y += dt * (170 + 190 * p.z); p.x -= dt * 26 * p.z; if (p.y > SY) { p.y -= SY; p.x = rnd() * (W + 40); } const L = 2 + Math.round(5 * p.z); for (let k = 0; k < L; k++) { const x = Math.round(p.x + k * .13), y = Math.round(p.y - k); if (x < 0 || x >= W || y < 0 || y >= SY) continue; const i = at(x, y); if (glass[i]) out[i] = blend(out[i], 0xffdccfc4, .1 + .13 * p.z); } }
-    // kedinin kuyruğu ve kulağı
-    const sw = Math.sin(t * .9) * (noise(t * .35, 4, 4) > .45 ? 1 : .25); for (let k = 0; k < 24; k++) { const q = k / 23, X = kx + 10 + 15 * q + 2 * Math.sin(q * 3), Y = ky + 1 + 3.2 * Math.sin(q * 2.4) - q * q * (6 + 7 * (sw + 1) / 2), r = 2.2 - .7 * q; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) <= r) { const i = at(Math.round(X + a), Math.round(Y + b)); if (i < W * H) out[i] = s.ramps[(k >> 1) % 4 === 1 ? M.catL : M.cat][clamp(Math.round(5.5 - b * 1.2 + (a > 0 ? 1.4 : 0) + (k > 19 ? -2 : 0)), 1, 10)]; } }
+    glassStep(dt); drawGlass(); outside(t, dt, flash); catStep(dt, t); pose(t);
+    const fl = Math.round(flash * 6) / 6, all = fl !== roomFlash; if (all) { roomFlash = fl; s.compose(room, [lamp, shadeGlow, cool, rim], [1.02, 1, 1 + 2.2 * fl, 1 + 1.6 * fl]); for (let i = 0; i < W * YS; i++) if (glass[i]) room[i] = 0; out.set(room); }
+    else out.set(room.subarray(band * W), band * W);
     // kupadan buhar
-    for (let j = 0; j < 24; j++) { const a = (1 - j / 24) * .34, X = Math.round(mug.x + Math.sin(j * .36 - t * 1.5) * (.8 + j * .13) + (noise(j / 6 - t * .7, 3, 8) - .5) * 4), y = mug.y - 16 - j; if (noise(j / 4 - t * 1.3, 1, 9) > .32) { const i = at(X, y); out[i] = blend(out[i], 0xffcfe0ee, a); if (j > 5) out[i + 1] = blend(out[i + 1], 0xffcfe0ee, a * .5); } }
+    for (let j = 0; j < 24 * K; j++) { const v = j / K, a = (1 - v / 24) * .34, X = Math.round((mug.x + Math.sin(v * .36 - t * 1.5) * (.8 + v * .13) + (noise(v / 6 - t * .7, 3, 8) - .5) * 4) * K), y = Math.round((mug.y - 16) * K) - j; if (noise(v / 4 - t * 1.3, 1, 9) > .32) for (let k = 0; k < (v > 5 ? 2 : 1); k++) { const i = at(X + k, y), al = a * (k ? .5 : 1); out[i] = out[i] >>> 24 === 255 ? blend(out[i], 0xffcfe0ee, al) : (al * 255 << 24 | 0xcfe0ee) >>> 0; } }
+    // kedinin pervaza düşen gölgesi
+    for (let y = Math.round(-4 * K); y < 5 * K; y++) for (let x = Math.round(-19 * K); x < 17 * K; x++) { const q = ((x / K + 1) / 17) ** 2 + ((y / K - 1) / 4) ** 2, i = at(Math.round(KX * K) + x, Math.round(KY * K) + y); if (q < 1) out[i] = blend(out[i], 0xff080406, .6 * (1 - q)); }
+    drawCat(out);
+    return all ? undefined : [0, band, W, H - band];
   };
 });
 </script>

@@ -871,11 +871,20 @@
     ]
   },
   "0.9.1": {
+    "major": true,
     "tr": [
+      "Piksel Tren yenilendi: göller, köprüler, tünel, viyadük, karlı dağlar, deniz kıyısı ve şehir; güneş, yağmur, fırtına, kar, sis ve kuzey ışığı; yeni koltuklar ve masa",
+      "Piksel Deniz Feneri baştan çizildi: gerçek gibi kabaran dalgalar, denizi tarayan huzme, kayalarda patlayan su",
+      "Piksel Yağmur: kedi artık etrafına bakıyor, kaşınıyor, yalanıyor, ayağa kalkıp cama dayanıyor; sokak akıcı hareket ediyor",
+      "Bütün piksel temalar daha ince ayrıntılı ve daha akıcı",
       "Alive ayarlarında maskotlar kendi bölümünde, tek uzun satırda: adlar artık kesilmiyor",
       "Piksel sahneler Flowers'ta kendi bölümünde: Pixel Temalar. Ambiyans videoları hemen altında"
     ],
     "en": [
+      "Pixel Train rebuilt: lakes, bridges, a tunnel, a viaduct, snowy mountains, the seaside and the city; sun, rain, storms, snow, fog and northern lights; new seats and table",
+      "Pixel Lighthouse redrawn: real rolling waves, a beam that sweeps the sea, water bursting on the rocks",
+      "Pixel Rain: the cat now looks around, scratches, licks itself and stands up against the glass; the street moves smoothly",
+      "All pixel themes have finer detail and smoother motion",
       "In the Alive settings, mascots have their own section in one long row, so names are no longer cut off",
       "Pixel scenes have their own section in Flowers, Pixel themes, with the ambience videos right below"
     ]

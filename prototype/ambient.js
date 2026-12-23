@@ -128,6 +128,7 @@
       thunder(0.3);
     } else if (theme === 'train') {                               // Piksel Tren Yolculuğu: rayların ritmi; tünelde yükselir
       ready = recording('sounds/train.ogg', 1, 1, true).then(g => { window.flowersTunnel = on => g.gain.setTargetAtTime(on ? 1.8 : 1, ac.currentTime, 0.25); }).catch(err => console.warn('Tren kaydı yüklenemedi', err));
+      thunder(0.2);                                                // fırtınalı bölgelerdeki şimşek
     } else if (theme === 'storm') {                               // Piksel Deniz Feneri: dalga, fırtına, gök gürültüsü
       ready = Promise.all([recording('sounds/sea.mp3', 0.11, 1), recording('sounds/storm.ogg', 0.22, 1)]).catch(err => console.warn('Fırtına kaydı yüklenemedi', err));
       thunder(0.4);

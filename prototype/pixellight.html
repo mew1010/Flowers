@@ -6,9 +6,9 @@
 <title>Flowers · Pixel Lighthouse</title>
 <!--
   Piksel Deniz Feneri: fırtınalı gecede kayalıktaki fener (video yok, hepsi kod).
-  - Dalgalar uzaktan yakına kabarır, kayalara çarpınca köpük fışkırır; fenerin ışığı dönerken yağmuru, denizi ve kayaları tarar
-  - Bulutlarda şimşek çakar; uzakta bir gemi dalgalarda iner çıkar
-  Tuval, ışık ve ana program iletileri: pixel.js. Ses: ambient.js
+  - Deniz perspektifli bir dalga yüzeyidir: göğü yansıtır, tepeleri köpürür, ayın ve huzmenin izi üstünde parlar; kayalara çarpınca su patlar
+  - Huzme 12 saniyede bir döner: yağmuru, bulutları, suyu ve kayalığı tarar; ara sıra şimşek çakar, uzaktan bir gemi geçer
+  Deniz, gök ve ışık GPU'da (#gl katmanı), serpinti tuvalde çizilir. Tuval ve ana program iletileri: pixel.js. Ses: ambient.js
 -->
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0a1220; }
@@ -30,104 +30,150 @@
 <script src="pixel.js"></script>
 <script>
 'use strict';
-const P = { fps: 30 };
-const { clamp, mix, smooth, hash, noise, fbm, BAYER, rgb, pack, ramp, blend, add, Scene } = PIX;
+const P = { fps: 30, gpu: true };
+const { clamp, mix, smooth, hash, noise, fbm, BAYER, ramp, Scene } = PIX;
 
-PIX.run(P, (W, H) => {
-  const s = new Scene(W, H), HZ = Math.round(H * .52), at = (x, y) => y * W + x, TX = Math.round(W * .7), TB = H - 92, TH = 118, LY = TB - TH - 9;   // ufuk, kule ekseni, dibi, boyu, ışığın yüksekliği
-  const M = { rock: s.ramp(['#04070d', '#0b131e', '#182532', '#2c3b47', '#4c5a60', '#7f8478', '#c2b594', '#fff0c4']), white: s.ramp(['#070c16', '#16202f', '#303d4f', '#566371', '#8b9294', '#c8c0a8', '#fff3d4']), red: s.ramp(['#0a060c', '#230f1a', '#4c1a24', '#7f2a2b', '#b8483a', '#ec8a5c', '#ffd2a0']), iron: s.ramp(['#04060b', '#0d121b', '#1f2733', '#3a434d', '#6c7070', '#b5a988', '#ffeec0']), grass: s.ramp(['#050b0f', '#0c1a1e', '#182e2c', '#2b4836', '#526a42', '#949656', '#ead98e']), roof: s.ramp(['#06080e', '#131824', '#272e3c', '#434a56', '#6d6d6a', '#ab9f86', '#f2dfb4']), wood: s.ramp(['#07070b', '#17151b', '#332a2a', '#584538', '#8c6f50', '#c9a676', '#ffe7b4']), glow: s.ramp(['#1a0f0a', '#6b3a12', '#d98a2b', '#ffc862', '#fff0b4']), none: s.ramp(['#000000', '#000001']) };
-  s.fill(0, 0, W, H, () => [M.none, 0, 0]);
+const FRAG = `
+uniform float uT, uHZ, uFace, uFlash, uFx, uRain, uAn, uHome, uWX; uniform vec2 uMoon, uLamp, uShip, uH1, uH2; uniform vec4 uTow;
+uniform sampler2D tLand, tPal, tN, tCloud, tShore, tBolt, tShip;
+const float CAM = 15.;
+float nz(vec2 p) { return texture(tN, p / 256.).r; }
+vec2 cloud(vec2 q, float v) { vec2 a = texture(tCloud, vec2((q.x + uT * 5.) / 1024., v)).rg, b = texture(tCloud, vec2((q.x * 1.6 + uT * 11. + 400.) / 1024., v * .8 + .1)).rg; return vec2(max(smoothstep(.36, .62, a.x), .75 * smoothstep(.5, .7, b.x)), mix(a.y, b.y, .35)); }
+vec3 sky(vec2 q) {
+  float v = clamp(q.y / uHZ, 0., 1.), md = distance(q, uMoon), mg = exp(-md / 42.); vec2 c = cloud(q, min(v, .995)); vec3 k = mix(vec3(.028, .05, .108), vec3(.115, .172, .27), v * v * .6 + v * .4);
+  float h = hash(ivec2(q), 5); if (h > .9975) k += (h - .9975) * 260. * (.7 + .3 * sin(uT * 2. + h * 9e4)) * (1. - v) * vec3(.8, .9, 1.);
+  float mr = 10.5; if (md < mr) { vec2 m = (q - uMoon) / mr; k = vec3(.92, .94, .87) * (.78 + .22 * sqrt(1. - dot(m, m))) * (nz(q * 5. + 30.) > .57 ? .84 : 1.); }
+  float fl = uFlash * exp(-abs(q.x - uFx) / 150.) * (.3 + .7 * c.y);
+  vec3 cl = vec3(.052, .08, .142) + c.y * vec3(.12, .155, .2) + mg * c.y * vec3(.62, .68, .7) + v * vec3(.045, .06, .07); k = mix(k, cl, c.x * (md < mr ? .8 : .94)); k += mg * .17 * vec3(.85, .95, 1.) + fl * vec3(.62, .68, .86);
+  return k;
+}
+// Dalga yüzeyi (metre): farklı yönlerden gelen, tepesi sivri kabarmalar; uzakta küçük dalgalar söner
+float wave(vec2 p, float fp) {                                                  // fp: bir pikselin denizdeki boyu; pikselden küçük dalga çizilmez
+  vec2 w = p + 6. * (vec2(nz(p * .8 + uT * .8), nz(p.yx * .8 + 70.)) - .5) * 2.; float h = 0., s;
+  s = sin(dot(w, vec2(.105, .062)) + uT * 1.05); h += 1.5 * (1. - 2. * abs(s) + .5 * s) * smoothstep(16., 5., fp);
+  s = sin(dot(w, vec2(.07, -.15)) + uT * 1.3 + 2.); h += .8 * (1. - 2. * abs(s)) * smoothstep(12., 4., fp);
+  s = sin(dot(w, vec2(.33, .12)) + uT * 1.9 + 1.); h += .36 * (1. - 2. * abs(s)) * smoothstep(5., 1.8, fp); s = sin(dot(w, vec2(-.21, .41)) + uT * 2.3); h += .2 * (1. - 2. * abs(s)) * smoothstep(4., 1.4, fp);
+  h += .62 * (nz(p * 2.6 + vec2(uT * 3., uT * 1.4)) - .5) * smoothstep(3., .9, fp) + .2 * (nz(p * 7. - vec2(uT * 5., uT * 2.)) - .5) * smoothstep(1.1, .3, fp);
+  return h * .8;
+}
+void arm(vec2 q, float an, inout vec3 c, bool tower) {                           // huzme: yağmurla puslu havada görünen koni
+  float ca = cos(an), sa = sin(an), j = (q.x - uLamp.x) * sign(ca); if (abs(ca) < .05 || j < 7. || tower) return;
+  float L = uR.x * 1.1 * abs(ca) + 14., t = j / L; if (t > 1.) return; float yc = uLamp.y + sa * 42. * t, w = 2.6 + t * 40. + j * .036, e = 1. - abs(q.y - yc) / w; if (e <= 0.) return;
+  float mist = .55 + .75 * nz(vec2(q.x * .9 + uT * 22., q.y * 1.6 + uT * 7.)); vec3 a = vec3(1., .86, .56) * pow(abs(ca), .45) * (sa < 0. ? .55 : 1.) * pow(e, .85) * pow(1. - t, 1.2) * mist * .62; c += a;
+}
+void main() {
+  vec2 q = floor(pix()); ivec2 iq = ivec2(q); float b = bay(iq), cx = uR.x * .5, F = uR.y * 1.12; vec3 c; vec4 g = texelFetch(tLand, iq, 0); int m = int(g.r * 255. + .5); bool tower = abs(q.x - uLamp.x) < 13. && q.y < uTow.y && q.y > uTow.x;
+  if (m > 0) {                                                                   // kara, ev, kule: malzemenin renk dizisine taranarak
+    vec3 n = vec3(g.b * 2. - 1.004, g.a * 2. - 1.004, 0.); n.z = sqrt(max(.05, 1. - dot(n.xy, n.xy))); float up = -n.y, wet = m == 1 ? smoothstep(uR.y - 70., uR.y - 12., q.y) : 0., v;
+    if (m == 9) v = .72 + .16 * nz(vec2(uT * 40., 3.)) + .16 * nz(q * 9.);        // yanan pencere
+    else if (m == 10) { vec2 d = (q + .5 - uLamp - vec2(0., 1.)) / vec2(10., 12.); v = 1.02 - length(d) * .5 + .7 * uFace - .16 * step(.8, fract(d.x * 3.2 + uAn * 2.)); }   // dönen mercek
+    else {
+      vec3 M = normalize(vec3(uMoon.x - q.x, uMoon.y - q.y, 190.)); v = .15 + .12 * max(0., up) + .42 * max(0., dot(n, M)) + wet * .3 * pow(max(0., dot(n, normalize(M + vec3(0., 0., 1.)))), 14.);
+      for (int i = 0; i < 2; i++) { vec2 l = i == 0 ? uH1 : uH2; vec3 d = vec3(l - q, 15.); float r = length(d); v += uHome * .95 * max(0., dot(n, d / r)) / (1. + r * r / 760.); }
+      vec3 d = vec3(uLamp + vec2(0., 5.) - q, 22.); float r = length(d); v += (.3 + .5 * uFace) * max(0., dot(n, d / r)) / (1. + r * r / 1500.) * (q.y > uTow.x + 1. ? 1. : .4);
+      float sw = exp(-pow(length((q - vec2(uLamp.x - 60., uR.y * .72)) / vec2(230., 150.)), 2.)); v += uFace * .5 * sw * max(0., n.z * .8 + up * .4) + uFlash * (.35 + .4 * max(0., dot(n, normalize(vec3(uFx - q.x, -120., 90.)))));
+      v *= g.g * 1.55;
+    }
+    float N = 17.; c = texelFetch(tPal, ivec2(int(clamp(floor(v * N + b * .9), 0., N)), m), 0).rgb;
+  } else if (q.y < uHZ) {
+    c = sky(q); float bo = texelFetch(tBolt, iq, 0).r; c += bo * smoothstep(.2, .5, uFlash) * vec3(1., 1., 1.1);
+  } else {
+    float k = (q.y - uHZ + .7) / F, far = CAM / k; far = far * far / (F * CAM); vec3 dir = vec3((q.x + .5 - cx) / F, -k, 1.); float t0 = (CAM - 2.6) / k, t1 = (CAM + 2.8) / k, h = 0., t = t0, dt = (t1 - t0) / 12., tp = t0, dp = CAM - k * t0 - wave(dir.xz * t0, far);
+    for (int i = 0; i < 12; i++) { t += dt; float d1 = CAM - k * t - wave(dir.xz * t, far); if (d1 < 0.) { t = mix(tp, t, dp / (dp - d1)); break; } tp = t; dp = d1; }
+    vec2 p = dir.xz * t; float e = max(.35, far * .8); h = wave(p, far); vec3 n = normalize(vec3(h - wave(p + vec2(e, 0.), far), e, h - wave(p + vec2(0., e), far))); vec3 V = normalize(-dir); float nv = max(0., dot(n, V)), fr = .03 + .75 * pow(1. - nv, 4.);
+    vec3 r = reflect(-V, n); float ry = clamp(1. - r.y * 1.7, 0., 1.); vec2 rc = cloud(vec2(q.x + n.x * 260., 0.), ry * .98); vec3 rs = mix(vec3(.03, .055, .11), vec3(.15, .215, .31), ry) + rc.x * rc.y * vec3(.1, .13, .16);
+    c = mix(vec3(.012, .042, .066) + max(0., h * .5 + .35) * vec3(.016, .078, .088), rs, fr);
+    vec3 Lm = normalize(vec3((uMoon.x - cx) / F, (uHZ - uMoon.y) / F, 1.)); float sp = max(0., dot(r, Lm)); c += vec3(.8, .9, .95) * (pow(sp, 90.) * 1.1 + pow(sp, 14.) * .1);
+    vec2 lp = vec2((uLamp.x - cx) / F * 78., 78.), rel = p - lp; float rd = length(rel), az = atan(-rel.y, rel.x), be = 0.;   // huzmenin suda gezen izi: fenerden bakınca aynı doğrultudaki su
+    for (int i = 0; i < 2; i++) { float da = mod(az - uAn + 3.14159 * float(i) + 3.14159, 6.28318) - 3.14159; be += exp(-pow(da / (.075 + 2.2 / rd), 2.)); } c += be * exp(-rd / 210.) * vec3(.95, .82, .55) * (.06 + .6 * fr + .3 * smoothstep(-.4, 1.6, h));
+    float cr = smoothstep(.75, 1.75, h + (nz(p * 3. + uT * 1.4) - .5) * 1.8), fo = cr * smoothstep(.52 - .3 * cr, .6 - .3 * cr, nz(p * vec2(9., 6.) + uT * 2.)) * smoothstep(600., 120., t); float st = smoothstep(.62, .72, nz(vec2(p.x * 1.4 + p.y * .5, p.y * 6. - p.x * 1.6) + uT * .8)) * smoothstep(.4, .62, nz(p * 9.)) * smoothstep(170., 40., t) * .34; c = mix(c, vec3(.56, .67, .7) * (.72 + be * .8 + uFlash * .6), clamp(max(fo * .92, st), 0., 1.));
+    c += uFlash * vec3(.14, .17, .22) * (.4 + fr); float hz = smoothstep(130., 330., t); if (hz > 0.) { float a = nz(vec2(q.x * (1. + t / 900.) + uT * 3., (q.y - uHZ) * 21. + uT * 4.)), a2 = nz(vec2(q.x * (2.4 + t / 500.) - uT * 5., (q.y - uHZ) * 37. + uT * 7.)), mg = exp(-abs(q.x - uMoon.x) / 46.); vec3 f = vec3(.055, .092, .148) + (a - .4) * vec3(.1, .13, .16) + mg * smoothstep(.5, .66, a2) * vec3(.42, .48, .52) + be * .16 * vec3(1., .85, .55); c = mix(c, mix(f, vec3(.1, .15, .225), smoothstep(5., 0., q.y - uHZ)), hz); }   // ufka yakın dalgalar pikselden küçük: yalnız parıltıları seçilir
+    float sd = texelFetch(tShore, iq, 0).r * 255.; if (sd < 40.) {               // kayanın dibinde çalkalanan köpük
+      float su = 7. + 6. * sin(uT * 1.05 - q.x * .05) + 3. * sin(uT * .63 + q.y * .1), a = nz(vec2(q.x * 7. - uT * 16., q.y * 11. + uT * 10.)), a2 = nz(vec2(q.x * 4.2 + uT * 9., q.y * 8.)), f = (1. - sd / (8. + su)) * .75 + (a - .5) * 1.5 + (a2 - .5) * 1.5; if (f > .12) c = mix(c, vec3(.74, .83, .84) * (.62 + .3 * uFace + .5 * uFlash + .2 * a2), clamp(f * 1.9, 0., .95)); }
+    if (uRain > 0. && hash(iq + ivec2(int(uT * 10.) * 13, 0), 9) < .006 * uRain) c += .12;
+  }
+  if (m == 0 || q.y > uHZ) { vec2 sp = (q + .5 - uShip) / vec2(64., 32.); if (m == 0 && sp.x > 0. && sp.x < 1. && sp.y > 0. && sp.y < 1.) { vec4 k = texture(tShip, sp); c = mix(c, k.rgb / max(k.a, .01), k.a * step(q.y, uHZ + 5.)); } }
+  if (m == 0) { float s = 0.; vec2 d = q - vec2(uWX, uTow.z); if (d.y < 0. && d.y > -70.) { float x = d.x + d.y * .75 + 5. * (nz(vec2(d.y * 4. + uT * 22., 9.)) - .5), w = 2. - d.y * .16; s = max(0., 1. - abs(x) / w) * (1. + d.y / 70.) * nz(vec2(q.x * 7. + uT * 12., q.y * 7. + uT * 26.)); } c = mix(c, vec3(.3, .34, .4), clamp(s * .8, 0., .5)); }   // bacanın dumanı
+  arm(q, uAn, c, tower); arm(q, uAn + 3.14159, c, tower);
+  { vec2 d = q + .5 - uLamp; float l = length(d); c += vec3(1., .84, .52) * ((.12 + uFace * .9) * exp(-l / (13. + 9. * uFace)) + uFace * (.5 * exp(-abs(d.y) / 1.7) * exp(-abs(d.x) / 58.) + .4 * exp(-abs(d.x) / 1.4) * exp(-abs(d.y) / 30.))); }   // huzme bize dönünce parlama
+  for (int i = 0; i < 4; i++) { float z = 1. + float(i) * .6; vec2 p = vec2(q.x + q.y * .34 + uT * 60. / z, q.y - uT * 460. / z); vec2 cell = vec2(3., 46.); p.y += 46. * hash(ivec2(int(floor(p.x / 3.)), i), 37); ivec2 k = ivec2(floor(p / cell)); if (hash(k, 31 + i) < uRain * .15) { vec2 f = mod(p, cell); if (f.x < 1. && f.y < 17. / z) c += (.045 + .32 * dot(c, vec3(.33))) / z; } }
+  c = m > 0 ? c : floor(clamp(c, 0., 1.) * 30. + b) / 30.; oC = vec4(c, 1.);
+}`;
 
-  /* ---- Kayalık burun: sağda yükselir, deniz tarafı dik; tabakalı ve çatlaklı ---- */
-  const topOf = x => { const d = x - TX; const base = d < -74 ? TB + 52 + (-74 - d) * 1.5 : d < -34 ? mix(TB + 5, TB + 52, smooth(-34, -74, d)) : d < 48 ? TB + 1 : TB + 1 - 26 * smooth(48, 130, d) + 6 * Math.sin(d / 17); return base + (d < -30 || d > 40 ? 9 * (fbm(x / 11, 3, 5, 3) - .5) : 0) + (d < -60 ? 34 * (fbm(x / 17, 9, 6, 3) - .5) * smooth(-60, -80, d) : 0); };
-  const facet = (x, y) => { let a = 1e9, b = 1e9, id = 0, ox = 0, oy = 0; const X = x / 21 + .9 * fbm(x / 13, y / 10, 3, 3), Y = y / 12 + X * .5 + .7 * fbm(x / 9, y / 7, 4, 3), cx = Math.floor(X), cy = Math.floor(Y); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const px = cx + i + hash(cx + i, cy + j, 1), py = cy + j + hash(cx + i, cy + j, 2), d = Math.hypot(X - px, Y - py); if (d < a) { b = a; a = d; id = (cx + i) * 57 + (cy + j) * 131; ox = X - px; oy = Y - py; } else if (d < b) b = d; } return [id, b - a, ox * (hash(id, 4) - .5) * 9 + oy * (hash(id, 5) - .35) * 7]; };   // kimlik, kenara uzaklık, yüzeyin eğikliği
-  s.fill(0, 0, W, H, (x, y) => { const tp = topOf(x); if (y < tp || x < TX - 122) return null; const [id, e, a] = facet(x, y), dep = y - tp, turf = x > TX - 32 && dep < 3 + 3 * noise(x / 4, 1, 6) + 2 * smooth(48, 90, x - TX); if (turf) return [M.grass, .7 + .3 * hash(x, y, 7), 1.4 * hash(x, y >> 1, 8)]; return [M.rock, (.62 + .2 * hash(id, 3) + .5 * (fbm(x / 4, y / 2.2, 9) - .5)) * (e < .035 && hash(id, 9) < .6 ? .62 : 1), a * 1.5 + 5 * fbm(x / 9 + y / 14, y / 5 - x / 17, 10, 4)]; });
-  // denizden çıkan sivri kayalar
-  const stacks = [[TX - 128, H - 58, 17, 31], [TX - 152, H - 44, 13, 19], [TX - 104, H - 36, 21, 25]]; for (const [X, Y, w, h] of stacks) s.fill(X - w, Y - h, X + w, Y + 9, (x, y) => { const v = (Y - y) / h, half = w * (1 - Math.max(0, v) ** 2.3) * (.6 + .75 * noise(y / 4, X, 11)); if (Math.abs(x + .5 - X - 3 * v) > half || y > Y + 6 * Math.sqrt(Math.max(0, 1 - ((x - X) / w) ** 2)) + 2 * noise(x / 3, 1, X)) return null; const [id, e, a] = facet(x + 70, y); return [M.rock, (.6 + .22 * hash(id, 3) + .4 * (fbm(x / 3, y / 2, 9) - .5)) * (e < .035 ? .65 : 1), 4 * fbm(x / 6, y / 5, 12) + 6 * Math.sqrt(Math.max(0, 1 - ((x - X) / half) ** 2)) + a]; });
+PIX.run(P, (W, H, _, S) => {
+  const s = new Scene(W, H), HZ = Math.round(H * .5), at = (x, y) => y * W + x, TX = Math.round(W * .69), TB = H - 122, TH = clamp(TB - 66, 110, 156), LY = TB - TH - 13;   // ufuk, kule ekseni, dibi, boyu, ışığın yüksekliği
+  const M = { rock: 1, white: 2, red: 3, iron: 4, grass: 5, roof: 6, wood: 7, stone: 8, glow: 9, lens: 10 };
+  const PAL = [['#000000', '#000001'], ['#04070d', '#0c141f', '#1b2733', '#313f4a', '#525f64', '#868a7e', '#c6b99a', '#fff0c8'], ['#070c16', '#18222f', '#354250', '#5f6b74', '#959b9a', '#cfc8b2', '#fff5da'], ['#0a060c', '#260f1a', '#521b24', '#86292a', '#bf4a3a', '#ef8f60', '#ffd6a6'], ['#04060b', '#0d121b', '#1f2733', '#3a434d', '#6c7070', '#b5a988', '#ffeec0'], ['#050b0f', '#0d1b1e', '#1b322d', '#304c37', '#5a7043', '#9c9c58', '#eee094'], ['#06080e', '#141a26', '#2a3240', '#48505c', '#747472', '#b2a68c', '#f6e4ba'], ['#07070b', '#17151b', '#332a2a', '#584538', '#8c6f50', '#c9a676', '#ffe7b4'], ['#06080d', '#151a22', '#2d343c', '#50565a', '#7f7f78', '#b9af98', '#f7e6c2'], ['#1a0f0a', '#6b3a12', '#d98a2b', '#ffc862', '#fff0b4'], ['#3a1c0c', '#a85a1c', '#ffb648', '#ffe28c', '#fffbe0', '#ffffff']];
+  s.ramps = PAL; const n0 = W * H, RX = new Float32Array(n0), RY = new Float32Array(n0);   // kayanın yüzey yönleri
 
-  /* ---- Bekçi evi, çit, patika ---- */
-  const hx = TX + 27, hw = 58, hy = TB + 2; s.fill(hx, hy - 23, hx + hw, hy + 2, (x, y) => { const c = Math.floor((x - hx + ((y >> 2) & 1) * 3) / 6); return [M.white, .72 + .12 * hash(c, y >> 2, 3) - ((y & 3) === 0 ? .14 : 0), (y & 3) ? .8 : 0]; }); s.poly([[hx - 4, hy - 22], [hx + 5, hy - 40], [hx + hw - 5, hy - 40], [hx + hw + 4, hy - 22]], (x, y) => [M.roof, .7 + .16 * hash(Math.floor((x + (y >> 1 & 1) * 2) / 4), y >> 1, 4) - ((y & 1) ? .1 : 0), (y & 1) + .1 * (y - hy + 40)]); for (const X of [hx + 9, hx + hw - 14]) s.fill(X, hy - 49, X + 6, hy - 38, (x, y) => [y < hy - 46 ? M.roof : M.red, .7 + .15 * hash(x >> 1, y >> 1, 5), 1.5 * Math.cos((x - X - 2.5) / 2)]);
-  const lit = []; for (const X of [hx + 7, hx + 37]) s.fill(X, hy - 17, X + 11, hy - 6, (x, y) => { const e = Math.min(x - X, X + 10 - x, y - hy + 17, hy - 7 - y); if (e < 1 || x === X + 5 || y === hy - 12) return [M.wood, .8, 1]; lit.push(at(x, y)); return [M.glow, 0, 0]; }); s.fill(hx + 23, hy - 17, hx + 32, hy + 2, (x, y) => [M.red, x === hx + 30 && y === hy - 8 ? 1.6 : .7 + .1 * ((x - hx) % 3 === 0), 1]);
-  for (let x = hx + hw + 8; x < W; x += 9) { const y0 = Math.round(topOf(x)); s.fill(x, y0 - 9, x + 2, y0 + 1, () => [M.wood, .8, 1]); } for (let x = hx + hw + 8; x < W; x++) for (const k of [7, 4]) { const y = Math.round(mix(topOf(x - x % 9 + 3), topOf(x - x % 9 + 12), (x % 9) / 9)) - k; s.fill(x, y, x + 1, y + 1, () => [M.wood, .7, 1]); }
+  /* ---- Kayalık burun: iri kırık yüzler, içlerinde küçük çatlaklar; her yüz kendi yönüne bakar ---- */
+  const topOf = x => { const d = x - TX, step = 7 * (Math.floor((x + 9 * noise(x / 13, 2, 4)) / 19) % 2), base = d < -128 ? TB + 98 + (-128 - d) * 1.9 : d < -46 ? mix(TB + 4, TB + 98, Math.pow((-46 - d) / 82, .8)) + step : d < 78 ? TB + 1 : TB + 1 - 24 * smooth(78, 190, d) + 5 * Math.sin(d / 21); return base + (d < -40 ? 26 * (fbm(x / 15, 3, 5, 3) - .5) * smooth(-40, -70, d) : d > 90 ? 9 * (fbm(x / 14, 3, 5, 3) - .5) : 0); };
+  const vor = (X, Y, sd) => { const cx = Math.floor(X), cy = Math.floor(Y); let a = 1e9, b = 1e9, id = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const px = cx + i + .1 + .8 * hash(cx + i, cy + j, sd), py = cy + j + .1 + .8 * hash(cx + i, cy + j, sd + 1), d = Math.hypot(X - px, Y - py); if (d < a) { b = a; a = d; id = (cx + i) * 57 + (cy + j) * 131 + sd; } else if (d < b) b = d; } return [id, b - a]; };
+  const rock = (x, y, edge) => {
+    const wx = x + 11 * (fbm(x / 22, y / 17, 3, 3) - .5), wy = y + 9 * (fbm(x / 19, y / 15, 4, 3) - .5), [id, e] = vor(wx / 27 + wy * .012, wy / 19 + wx * .016, 1), [id2, e2] = vor(wx / 9, wy / 6 + wx * .05, 9), i = at(x, y);
+    const R = (X, Y) => { const g = 1 - Math.abs(fbm(X / 34 + Y / 60 + 1.2 * fbm(X / 40, Y / 30, 5, 2), Y / 38 - X / 90, 22, 4) * 2 - 1), c = 1 - Math.abs(fbm(X / 13, Y / 7 + X / 40, 25, 4) * 2 - 1); return g * 24 + c * 6; }, gx = R(x + 1, y) - R(x - 1, y), gy = R(x, y + 1) - R(x, y - 1);   // yağmurun oyduğu oluklar, yatay tabakalar
+    RX[i] = clamp(-gx * .3 + (hash(id, 3) - .5) * .95 + (hash(id2, 3) - .5) * .6, -.92, .92); RY[i] = clamp(-gy * .26 + (hash(id, 4) - .64) * .9 + (hash(id2, 4) - .5) * .55 - .6 * Math.max(0, 1 - edge / 5), -.92, .85);
+    return [M.rock, (.42 + .1 * hash(id, 5) + .1 * hash(id2, 5) + .2 * (fbm(x / 5, y / 3, 6) - .5) + .012 * Math.min(9, R(x, y) - 22)) * (e < .045 && hash(id, 9) < .4 ? .5 : 1) * (e2 < .06 && hash(id2, 9) < .35 ? .7 : 1), 0];
+  };
+  s.fill(0, 0, W, H, (x, y) => { const tp = topOf(x), dep = y - tp, d = x - TX; if (dep < 0 || d < -190) return null; const tuft = 3 + 6 * noise(x / 5, 1, 6) + 5 * smooth(70, 150, d) + 5 * fbm(x / 21, 5, 7, 2); if (d > -58 && dep < tuft) return [M.grass, (dep < 1.5 ? .78 : .56) + .28 * hash(x, y, 7), 1.6 * hash(x, y >> 1, 8)]; return rock(x, y, dep); });
+  for (let k = 0; k < 90; k++) { const x = TX - 54 + hash(k, 41) * (W - TX + 54) | 0, y = Math.round(topOf(x)); for (let j = 0; j < 2 + 4 * hash(k, 42); j++) s.fill(x + (j > 2 ? (k & 1 ? 1 : -1) : 0), y - j, x + 1 + (j > 2 ? (k & 1 ? 1 : -1) : 0), y - j + 1, () => [M.grass, .8, 1]); }   // rüzgârda yatmış otlar
+  // Denizden çıkan sivri kayalar
+  const stacks = [[TX - 214, H - 74, 20, 41], [TX - 186, H - 58, 14, 23], [TX - 246, H - 50, 11, 15], [TX - 158, H - 26, 27, 34], [TX - 206, H - 18, 15, 17]];
+  for (const [X, Y, w, h] of stacks) s.fill(X - w * 1.3, Y - h, X + w * 1.3, Y + 9, (x, y) => { const v = (Y - y) / h, hw = w * Math.pow(1 - clamp(v), .62) * (.68 + .6 * noise(y / 6, X, 11)) + (v < 0 ? w * .1 : 0), dx = x + .5 - X - 5 * v * (X % 2 ? 1 : -1); if (Math.abs(dx) > hw || y > Y + 5 * Math.sqrt(Math.max(0, 1 - (dx / w) ** 2)) + 2 * noise(x / 3, 1, X)) return null; const r = rock(x + 0, y, Math.min(9, (hw - Math.abs(dx)) * .8 + 1)), i = at(x, y); RX[i] = clamp(RX[i] * .8 + dx / hw * .5, -.92, .92); return r; });
 
-  /* ---- Fener kulesi ---- */
-  const half = y => mix(15.5, 9.2, smooth(0, 1, (TB - y) / TH) * .55 + (TB - y) / TH * .45); s.fill(TX - 18, TB - TH, TX + 18, TB + 4, (x, y) => { const w = half(y), dx = x + .5 - TX; if (Math.abs(dx) > w) return null; const v = (TB - y) / TH, sp = Math.floor(v * 5 + .02), course = (y & 3) === 0; return [sp & 1 ? M.red : M.white, .86 - (course ? .1 : 0) - .1 * (noise(x / 2, y / 9, 6) > .7), 13 * Math.sqrt(Math.max(0, 1 - (dx / (w + .6)) ** 2)) + (course ? -.5 : 0)]; });
-  s.fill(TX - 6, TB - 17, TX + 6, TB + 4, (x, y) => { const d = Math.hypot(x + .5 - TX, Math.min(0, y - TB + 11)); return d > 5.6 ? null : [d > 4.2 && y < TB - 10 || Math.abs(x + .5 - TX) > 4.2 ? M.white : M.wood, .85 - .12 * ((x & 1)), 3]; }); for (const [k, d] of [[.36, 2], [.6, -2], [.8, 1]]) { const Y = Math.round(TB - TH * k); s.fill(TX + d - 2, Y - 6, TX + d + 3, Y + 2, (x, y) => { if (Math.abs(x - TX - d) === 2 || y === Y + 1 || y === Y - 6) return [M.white, 1, 14]; lit.push(at(x, y)); return [M.glow, 0, 0]; }); }
-  const gy = TB - TH; s.fill(TX - 16, gy - 1, TX + 16, gy + 4, (x, y) => Math.abs(x + .5 - TX) > 15.5 - (y > gy + 1 ? (y - gy) * 1.4 : 0) ? null : [M.iron, .9, 3 * Math.cos((x - TX) / 12)]); for (let x = TX - 15; x <= TX + 15; x += 3) s.fill(x, gy - 8, x + 1, gy, () => [M.iron, .8, 1]); s.fill(TX - 15, gy - 9, TX + 16, gy - 8, () => [M.iron, 1, 1]); s.fill(TX - 15, gy - 5, TX + 16, gy - 4, () => [M.iron, .8, 1]);
-  const lens = []; s.fill(TX - 9, gy - 21, TX + 9, gy - 1, (x, y) => { const dx = x + .5 - TX, bar = [-8.5, -3.5, 2.5, 8.5].some(k => Math.abs(dx - k - .5) < .5) || y === gy - 21 || y === gy - 11 || y > gy - 4; if (bar) return [M.iron, .9, 1]; lens.push(at(x, y)); return [M.glow, 0, 0]; });
-  s.fill(TX - 11, gy - 33, TX + 11, gy - 20, (x, y) => { const v = (gy - 20 - y) / 11, w = v < .1 ? 10.5 : 9.6 * Math.sqrt(Math.max(0, 1 - v * v)), dx = x + .5 - TX; return Math.abs(dx) > w ? null : [M.red, .86, 6 * Math.sqrt(Math.max(0, 1 - (dx / (w + .5)) ** 2))]; }); s.fill(TX, gy - 41, TX + 1, gy - 30, () => [M.iron, .9, 1]); s.fill(TX - 1, gy - 34, TX + 2, gy - 31, () => [M.iron, 1, 1.5]);
+  /* ---- Bekçi evi: badanalı taş duvar, kayrak çatı, bacalar, sundurma lambası ---- */
+  const hx = TX + 36, hw = 78, hy = TB + 2, lit = [], win = [];
+  s.fill(hx, hy - 31, hx + hw, hy + 3, (x, y) => { const r = Math.floor((y - hy) / 5), c = Math.floor((x - hx + (r & 1) * 4 + 3 * hash(r, 2)) / 9), f = ((y - hy) % 5 + 5) % 5; return [M.white, .6 + .1 * hash(c, r, 3) - (f === 0 ? .1 : 0) - .12 * smooth(hy - 6, hy + 3, y) - .08 * (noise(x / 2, y / 8, 5) > .7 ? 1 : 0), f ? .6 : 0]; });
+  s.poly([[hx + hw - 1, hy - 30], [hx + hw + 13, hy - 24], [hx + hw + 13, hy + 3], [hx + hw - 1, hy + 3]], (x, y) => [M.wood, .55 - (x % 4 === 0 ? .16 : 0) + .1 * noise(x, y / 6, 3), x % 4 ? .8 : 0]); s.poly([[hx + hw - 3, hy - 34], [hx + hw + 16, hy - 24], [hx + hw + 16, hy - 21], [hx + hw - 3, hy - 30]], (x, y) => [M.roof, .6 + .1 * (y & 1), 1]);   // yandaki odunluk
+  s.poly([[hx - 5, hy - 29], [hx + 8, hy - 54], [hx + hw - 8, hy - 54], [hx + hw + 5, hy - 29]], (x, y) => { const r = Math.floor((y - hy) / 3), c = Math.floor((x + (r & 1) * 3) / 6); return [M.roof, .54 + .2 * hash(c, r, 4) - (((y - hy) % 3 + 3) % 3 === 0 ? .14 : 0), .35 * (y - hy + 54)]; }); s.fill(hx + 7, hy - 56, hx + hw - 7, hy - 53, () => [M.roof, .85, 1]); s.fill(hx - 5, hy - 30, hx + hw + 5, hy - 28, () => [M.wood, .7, 1]);
+  const chim = [hx + 14, hx + hw - 23]; for (const X of chim) s.fill(X, hy - 65, X + 9, hy - 50, (x, y) => [y < hy - 62 ? M.stone : M.red, (y < hy - 62 ? .75 : .5) + .16 * hash((x + (y >> 1 & 1) * 2) >> 2, y >> 1, 5), 2 * Math.cos((x - X - 4) / 3)]);
+  for (const X of [hx + 9, hx + 51]) { win.push([X + 7, hy - 15]); s.fill(X - 4, hy - 24, X + 18, hy - 5, (x, y) => { if (x < X || x > X + 13) return y < hy - 22 || y > hy - 8 ? null : [M.red, .6 - (y % 3 === 0 ? .15 : 0), 1]; const e = Math.min(x - X, X + 13 - x, y - hy + 24, hy - 7 - y); if (y > hy - 8) return [M.stone, .85, 1]; if (e < 1 || Math.abs(x - X - 6.5) < 1 || y === hy - 16) return [M.wood, .8, 1]; lit.push(at(x, y)); return [M.glow, .8, 0]; }); }   // kepenkli pencereler
+  s.fill(hx + 32, hy - 25, hx + 45, hy + 3, (x, y) => { const e = Math.min(x - hx - 32, hx + 44 - x, y - hy + 25); return e < 1.5 ? [M.wood, .8, 1] : x === hx + 42 && y === hy - 11 ? [M.lens, 1, 0] : y < hy - 19 ? [M.glow, .8, 0] : [M.red, .56 + ((x - hx) % 4 === 0 ? -.14 : 0), 1]; }); s.fill(hx + 29, hy + 1, hx + 48, hy + 5, (x, y) => [M.stone, .8 - .12 * (y - hy - 1), 1]);
+  for (let x = hx + hw + 20; x < W; x += 13) { const y0 = Math.round(topOf(x)), l = Math.round((hash(x, 5) - .5) * 3); s.fill(x - 1, y0 - 13, x + 4, y0 + 2, (X, Y) => { const c = x + l * (y0 - Y) / 13; return X < c || X > c + 1.6 ? null : [M.wood, .75, 1]; }); } for (let x = hx + hw + 20; x < W; x++) for (const k of [10, 6]) { const y = Math.round(mix(topOf(x - (x - hx - hw - 20) % 13), topOf(x - (x - hx - hw - 20) % 13 + 13), ((x - hx - hw - 20) % 13) / 13)) - k; s.fill(x, y, x + 1, y + 1, () => [M.wood, .66, 1]); }
+  // Uçurumdan denize inen taş merdiven ve korkuluğu
+  for (let k = 0; k < 17; k++) { const X = TX - 38 - k * 4, Y = Math.round(TB + 3 + k * 4.4); s.fill(X - 5, Y, X + 5, Y + 4, (x, y) => [M.stone, y === Y ? .95 : .4, y === Y ? 0 : 1]); if (k % 3 === 0) s.fill(X - 5, Y - 9, X - 4, Y, () => [M.iron, .8, 1]); s.fill(X - 7, Y - 9 + (k % 2), X - 1, Y - 8 + (k % 2), () => [M.iron, .85, 1]); }
 
-  const land = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) land[i] = s.mat[i] !== M.none ? 1 : 0; const isLit = new Uint8Array(W * H); for (const i of lit) isLit[i] = 1; for (const i of lens) isLit[i] = 2;
-  const sky0 = s.map((x, y) => { const [sx, sy] = s.slope(x, y); return Math.max(.05, .3 + .09 * sx - .075 * sy) * (y > H - 30 ? .8 : 1); }), home = s.light(hx + 12, hy - 10, 13, 27), home2 = s.light(hx + 42, hy - 10, 13, 27); for (let i = 0; i < home.length; i++) home[i] = Math.max(home[i], home2[i]);
-  const spill = s.light(TX, LY + 2, 26, 40), front = s.map((x, y) => { const [sx, sy] = s.slope(x, y), d = Math.hypot(x - TX + 60, (y - HZ) * 1.3); return y < TB - 4 && Math.abs(x - TX) < 19 ? 0 : Math.max(0, .62 + .22 * sx - .2 * sy) / (1 + (d / 120) ** 2); });   // huzme kameraya dönünce kayaları tarar
+  /* ---- Fener kulesi: taş kaide, boyası yer yer akmış bantlar, konsollu balkon, camlı fener odası, bakır kubbe ---- */
+  const half = y => { const v = (TB - y) / TH; return 13 + 7.5 * Math.pow(1 - v, 1.7); };
+  s.fill(TX - 25, TB - TH, TX + 25, TB + 6, (x, y) => { const v = (TB - y) / TH, base = y > TB - 9, w = half(y) + (base ? 2.4 : 0), dx = x + .5 - TX; if (Math.abs(dx) > w) return null; const an = Math.asin(clamp(dx / w, -1, 1)), r = Math.floor((TB - y) / 5), f = (TB - y) % 5, c = Math.floor(an * 5 + (r & 1) * .5), streak = noise(an * 7, y / 26, 6) > .66 && noise(x / 1.3, y / 14, 7) > .45, band = Math.floor(v * 5 + .001); return [base ? M.stone : band & 1 ? M.red : M.white, (base ? .62 : .66) + .07 * hash(c, r, 5) - (f < 1 ? .1 : 0) - (streak ? .13 : 0) - .06 * smooth(.2, 0, v), 16 * Math.sqrt(Math.max(0, 1 - (dx / (w + .5)) ** 2))]; });
+  s.fill(TX - 9, TB - 27, TX + 10, TB + 6, (x, y) => { const dx = Math.abs(x + .5 - TX), d = Math.hypot(dx, Math.min(0, y - TB + 18)); if (y > TB + 2) return [M.stone, .9 - .15 * (y - TB - 3), 1]; return d > 8.6 ? null : d > 6 ? [M.stone, .85 - (Math.floor(Math.atan2(y - TB + 18, x + .5 - TX) * 4) & 1 ? .12 : 0), 2] : d > 5 ? [M.wood, .35, 0] : [M.wood, .7 - (x % 3 === 0 ? .2 : 0), 1]; }); s.fill(TX + 10, TB - 22, TX + 13, TB - 17, () => [M.lens, .9, 0]);
+  for (const [k, d] of [[.33, 3], [.56, -3], [.78, 2]]) { const Y = Math.round(TB - TH * k); s.fill(TX + d - 4, Y - 10, TX + d + 5, Y + 3, (x, y) => { const X = Math.abs(x - TX - d), top = y < Y - 5 ? Math.hypot(X, y - Y + 5) : X; if (top > 4.2) return null; if (y > Y) return [M.stone, .95 - .25 * (y - Y - 1), 1]; if (top > 2.6 || y === Y - 3) return [M.stone, .8, 1]; lit.push(at(x, y)); return [M.glow, .8, 0]; }); }
+  const gy = TB - TH; s.fill(TX - 21, gy - 2, TX + 21, gy + 9, (x, y) => { const v = y - gy, w = v < 2 ? 20.5 : 13.5 + 6 * (1 - Math.sin(Math.min(1, (v - 2) / 7) * 1.57)), br = v >= 2 && Math.abs(((x - TX + 40) % 6) - 3) > 1.6; return Math.abs(x + .5 - TX) > w ? null : v < 2 ? [M.iron, .95, 3 * Math.cos((x - TX) / 15)] : [br ? M.iron : M.white, br ? .55 : .45, 4 * Math.cos((x - TX) / 11)]; });
+  for (let k = -5; k <= 5; k++) { const x = Math.round(TX + 19.5 * Math.sin(k / 5 * 1.57)); s.fill(x, gy - 13, x + 1, gy - 2, () => [M.iron, .85, 1]); } for (const k of [13, 9, 5]) s.fill(TX - 20, gy - k, TX + 21, gy - k + 1, () => [M.iron, k === 13 ? 1.05 : .8, 1]);
+  s.fill(TX - 12, gy - 28, TX + 12, gy - 1, (x, y) => { const dx = x + .5 - TX; if (y > gy - 7) return [M.white, .72 - (y === gy - 7 ? -.2 : 0), 8 * Math.sqrt(1 - (dx / 12.5) ** 2)]; const bar = [-11.5, -7, 0, 7, 11.5].some(k => Math.abs(dx - k) < .6) || y === gy - 28 || y === gy - 17; return bar ? [M.iron, .9, 1] : [M.lens, .9, 0]; });
+  s.fill(TX - 15, gy - 46, TX + 15, gy - 27, (x, y) => { const v = (gy - 28 - y) / 17, w = v < .1 ? 14.2 : 12.6 * Math.sqrt(Math.max(0, 1 - v * v)), dx = x + .5 - TX; return Math.abs(dx) > w ? null : [M.red, .66 - (Math.abs((Math.asin(clamp(dx / (w + .1), -1, 1)) * 3 + 9) % 1 - .5) > .42 ? .18 : 0), 9 * Math.sqrt(Math.max(0, 1 - (dx / (w + .5)) ** 2)) + 3 * v]; }); s.fill(TX - 3, gy - 49, TX + 4, gy - 43, (x, y) => Math.hypot(x - TX, y - gy + 46) > 3.2 ? null : [M.iron, .95, 3 - Math.hypot(x - TX, y - gy + 46)]); s.fill(TX, gy - 60, TX + 1, gy - 48, () => [M.iron, .9, 1]);
 
-  /* ---- Bulutlar: iki kat, ayın ve şimşeğin ışığıyla ---- */
-  const CW = 1024, CH = HZ + 4, cd = new Float32Array(CW * CH), cl = new Float32Array(CW * CH); { const f = (x, y) => { const g = X => fbm(X / 84 + 1.4 * fbm(X / 60, y / 40, 71, 2), y / 17, 73, 5); return mix(g(x), g(x - CW), smooth(.84, 1, x / CW)); }; for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) { const d = f(x, y); cd[y * CW + x] = smooth(.36, .62, d); cl[y * CW + x] = clamp(.45 + (d - f(x - 2, y + 4)) * 4.2); } }
-  const mx = Math.round(W * .24), my = Math.round(HZ * .3), sky = new Uint32Array(W * (HZ + 2)); let skyT = -9;
+  /* ---- GPU dokuları ---- */
+  const V = PIX.gpu(W, H, S, FRAG, true), B = v => clamp(Math.round(v), 0, 255);
+  const land = new Uint8Array(n0 * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = at(x, y), m = s.mat[i]; if (!m) continue; let nx = RX[i], ny = RY[i]; if (m !== M.rock) { const [sx, sy] = s.slope(i), l = Math.sqrt(sx * sx + sy * sy + 1); nx = -sx / l; ny = -sy / l; } land.set([m, B(s.lum[i] * 220), B((nx + 1) * 127.5 + .5), B((ny + 1) * 127.5 + .5)], i * 4); }
+  V.tex('tLand', W, H, 4, land); V.tex('tPal', 18, PAL.length, 4, Uint8Array.from(PAL.flatMap(p => [...ramp(p, 18)].flatMap(c => [c & 255, c >> 8 & 255, c >> 16 & 255, 255]))));
+  const wrapT = (f, N, M2) => (x, y) => { const u = smooth(.8, 1, x / N), v = M2 ? smooth(.8, 1, y / M2) : 0, a = mix(f(x, y), f(x - N, y), u); return v ? mix(a, mix(f(x, y - M2), f(x - N, y - M2), u), v) : a; };
+  { const N = 256, f = wrapT((x, y) => fbm(x / 9, y / 9, 81, 3), N, N), d = new Uint8Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) d[y * N + x] = B(255 * ((f(x, y) - .5) * 1.7 + .5)); V.tex('tN', N, N, 1, d, { linear: 1, repeat: 1 });
+    const g = wrapT((x, y) => fbm(x / 92 + 1.4 * fbm(x / 66, y / 40, 71, 2), y / 18, 73, 5), 1024), c = new Uint8Array(1024 * 192 * 2); for (let y = 0; y < 192; y++) for (let x = 0; x < 1024; x++) { const v = g(x, y), i = (y * 1024 + x) * 2; c[i] = B(255 * v); c[i + 1] = B(255 * (.45 + (v - g(x - 2, y + 5)) * 4.4)); } V.tex('tCloud', 1024, 192, 2, c, { linear: 1, repeat: 1 }); }
+  { const best = new Float32Array(n0).fill(255), D = 26; for (let y = HZ; y < H; y++) for (let x = 0; x < TX; x++) if (land[at(x, y) * 4] === M.rock && (x && !land[(at(x, y) - 1) * 4] || y < H - 1 && !land[(at(x, y) + W) * 4] || x < W - 1 && !land[(at(x, y) + 1) * 4] && y > H - 70)) { let foot = true; for (let k = 2; k < 14 && y + k < H; k++) if (!land[(at(x, y + k)) * 4]) { foot = k > 0; break; } if (!foot) continue; const st = stacks.find(([X, Y, w, h]) => Math.abs(x - X) < w * 1.4 && y < Y + 8 && y > Y - h); if (st && y < st[1] - 4) continue; for (let b = -13; b <= 13; b++) for (let a = -D; a <= D; a++) { const X = x + a, Y = y + b; if (X >= 0 && X < W && Y > HZ && Y < H) { const d = Math.hypot(a, b * 2); if (d < best[at(X, Y)]) best[at(X, Y)] = d; } } } V.tex('tShore', W, H, 1, Uint8Array.from(best, B)); }
+  const bolt = new Uint8Array(n0); V.tex('tBolt', W, H, 1, bolt);
+  { const c = new Uint8Array(64 * 32 * 4), p = (x, y, h) => { const i = (y * 64 + x) * 4; c.set([parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), 255], i); }, r = (x, y, w, h, k) => { for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) p(x + a, y + b, k); };   // yük gemisi
+    for (let b = 0; b < 6; b++) r(7 + (b >> 1), 22 + b, 49 - b, 1, b < 1 ? '#3a4653' : b > 3 ? '#4a2024' : '#161e29'); r(10, 11, 11, 11, '#5b6670'); r(9, 13, 13, 1, '#7d878c'); r(12, 7, 6, 4, '#4a5560'); r(15, 3, 2, 5, '#3a2430'); for (let i = 0; i < 4; i++) { p(11 + i * 3, 15, '#ffd890'); p(11 + i * 3, 18, '#ffc870'); } r(12, 9, 5, 1, '#ffe7b0'); for (const x of [28, 38, 48]) { r(x, 10, 1, 12, '#2c3743'); r(x - 4, 12, 9, 1, '#2c3743'); } r(25, 19, 28, 3, '#28323e'); p(48, 9, '#fff6e0'); p(28, 9, '#fff6e0'); p(55, 21, '#58f08a'); p(8, 21, '#ff5a50'); for (let i = 0; i < 64 * 32; i++) if (!c[i * 4 + 3]) c[i * 4 + 3] = 0; V.tex('tShip', 64, 32, 4, c, { linear: 1 }); }
 
-  /* ---- Deniz: perspektifli dalga sıraları; her satır kendi uzaklığında, yakınlar uzaktakini örter ---- */
-  const ROWS = H - HZ, SEA = ramp(['#040912', '#081322', '#0d2036', '#14314b', '#1f4a62', '#33687a', '#5b909a', '#9fc4c0', '#e4f0e4', '#ffffff'], 20);
-  const depth = Array.from({ length: 74 }, (_, i) => { const v = (i / 73) ** 1.55; return { y: HZ + v * (ROWS + 14), z: 1 / (v * .93 + .055), a: .5 + 15 * v ** 1.12, v }; });
-  // Birkaç yönden gelen, tepesi sivri kabarma. |sin| tablodan okunur; her nokta karede bir kez hesaplanır, eğim komşu sıradan çıkar
-  const TAB = Float32Array.from({ length: 4096 }, (_, i) => { const q = Math.sin(i / 4096 * Math.PI * 2); return 1 - Math.abs(q) * 1.15 + .15 * q; }), TS = 4096 / (Math.PI * 2), WAVES = [[.021, .62, 1.05, .5, 0], [-.034, .47, .92, .3, 2], [.055, 1.13, 1.55, .2, 4], [.012, .29, .6, .34, 1], [-.09, 1.7, 2.2, .1, 5]];
-  const rowWave = (o, z, t) => { o.fill(0); const k = z * .55 * TS, wz = z * 6.5; for (const [kx, kz, w, a, p] of WAVES) { let q = (wz * kz + t * w + p + 900) * TS - W * .5 * kx * k; const dq = kx * k; for (let x = 0; x < W + 2; x++, q += dq) o[x] += a * TAB[q & 4095]; } };
-  const NT = 512, tile = (f, g, sd, n) => Float32Array.from({ length: NT * NT }, (_, i) => { const x = i % NT, y = i / NT | 0, q = (X, Y) => fbm(X / f, Y / g, sd, n), u = smooth(.8, 1, x / NT), v = smooth(.8, 1, y / NT); return mix(mix(q(x, y), q(x - NT, y), u), mix(q(x, y - NT), q(x - NT, y - NT), u), v); });   // başa sarınca dikiş vermeyen gürültü karosu
-  const ripple = tile(11, 7, 81, 3), froth = tile(5, 4, 83, 3), fogT = tile(26, 13, 96, 3), pick = (T, x, y) => T[(y & 511) << 9 | x & 511];
-  const rowsH = depth.map(() => new Float32Array(W + 2)), sea = new Uint32Array(W * (ROWS + 1));
-
-  // Su çizgisi: karayla denizin buluştuğu yere yakın pikseller [sıra, uzaklık, denizde mi]
-  const shore = []; { const line = [], D = 14, best = new Float32Array(W * H).fill(99); for (const [X, Y, w] of stacks) for (let x = X - w; x <= X + w; x++) line.push([x, Y + 6 * Math.sqrt(Math.max(0, 1 - ((x - X) / w) ** 2))]); for (let y = TB + 16; y < H; y++) for (let x = TX - 118; x < TX; x++) if (land[at(x, y)] && s.mat[at(x, y)] === M.rock && topOf(x) <= y && !(topOf(x - 1) <= y)) line.push([x, y]);
-    for (const [X, Y] of line) for (let b = -9; b <= 9; b++) for (let a = -D; a <= D; a++) { const x = Math.round(X + a), y = Math.round(Y + b); if (x >= 0 && x < W && y > HZ && y < H) { const d = Math.hypot(x - X, (y - Y) * 1.7); if (d < best[at(x, y)]) best[at(x, y)] = d; } } best.forEach((d, i) => { if (d < D) shore.push([i, d, !land[i]]); }); }
-
+  /* ---- Kayaya çarpan su: serpinti ve sis, tuvalde ---- */
   let rs = 5; const rnd = () => { rs = (Math.imul(rs, 1103515245) + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
-  const rain = Array.from({ length: Math.round(W * .7) }, () => ({ x: rnd() * W, y: rnd() * H, z: .25 + rnd() * .75 })), spray = [], room = new Uint32Array(W * H), hits = [...stacks.map(([x, y, w]) => ({ x, y: y + 2, w, n: rnd() * 5 })), { x: TX - 82, y: H - 38, w: 20, n: 1 }, { x: TX - 62, y: H - 16, w: 26, n: 3 }];
-  let flash = 0, fx = W * .4, next = 9, again = 0, bolt = null, tick = 0;
-  const ship = { x: W * .33 }, Q = 24, qz = (v, b) => { const k = v / 255 * Q + b; return k >= Q ? 255 : k <= 0 ? 0 : (k | 0) * 255 / Q | 0; };
+  const spray = [], hits = [...stacks.map(([x, y, w]) => ({ x: x - w * .4, y: y + 1, w, n: rnd() * 5 })), { x: TX - 132, y: H - 34, w: 22, n: 1 }, { x: TX - 122, y: H - 12, w: 28, n: 3 }], DR = [Math.max(0, TX - 300), HZ - 20, 0, 0]; DR[2] = Math.min(W, TX + 10) - DR[0]; DR[3] = H - DR[1];
+  let flash = 0, fx = W * .4, next = 9, again = 0; const ship = { x: W * .2 }, TAU = Math.PI * 2;
 
   return (t, dt, out) => {
-    /* şimşek */
-    next -= dt; if (next < 0) { flash = 1; fx = W * (.08 + .5 * rnd()); again = rnd() < .7 ? .14 : 0; next = 13 + rnd() * 26; if (window.flowersThunder) window.flowersThunder(1); bolt = null; if (rnd() < .75) { bolt = []; const go = (x, y, end, a) => { while (y < end) { bolt.push([x | 0, y | 0]); y++; x += (rnd() - .5) * 2.6 + a; if (rnd() < .035 && end === HZ) go(x, y, y + 12 + rnd() * 26, a + (rnd() - .5) * 2.4); } }; go(fx, 16, HZ, (rnd() - .5) * .5); } }
+    next -= dt; if (next < 0) {                                                  // şimşek
+      flash = 1; fx = W * (.06 + .5 * rnd()); again = rnd() < .7 ? .14 : 0; next = 13 + rnd() * 26; if (window.flowersThunder) window.flowersThunder(1); bolt.fill(0);
+      if (rnd() < .75) { const go = (x, y, end, a, v) => { while (y < end) { const X = x | 0; if (X > 0 && X < W - 1) { bolt[at(X, y)] = v; if (v > 200) bolt[at(X + 1, y)] = Math.max(bolt[at(X + 1, y)], 90); } y++; x += (rnd() - .5) * 3 + a; if (rnd() < .035 && end === HZ) go(x, y, Math.min(HZ - 1, y + 14 + rnd() * 34 | 0), a + (rnd() - .5) * 2.6, 130); } }; go(fx, 20, HZ, (rnd() - .5) * .5, 255); } } V.sub('tBolt', 0, W);
     if (again > 0 && (again -= dt) <= 0) flash = .85; flash = Math.max(0, flash - dt * 2.8);
-    /* fener huzmesi: iki kollu, 12 saniyede bir tur */
-    const an = t * Math.PI * 2 / 12, arms = [an, an + Math.PI].map(a => ({ c: Math.cos(a), s: Math.sin(a) }));   // c: ekranda yatay, s: bize doğru (+)
-    const face = Math.max(0, ...arms.map(a => a.s)) ** 14;
-    /* gök */
-    if (t - skyT > .1 || t < skyT || flash > 0) { skyT = t; const co = wrapN(t * 5, CW); for (let y = 0; y < HZ + 2; y++) { const v = y / HZ; for (let x = 0; x < W; x++) { const k = Math.min(CH - 1, y) * CW + ((x + co) % CW | 0), a = cd[k], l = cl[k], b = BAYER[(y & 7) << 3 | x & 7], dx = x - mx, dy = y - my, md = Math.sqrt(dx * dx + dy * dy), mg = Math.exp(-md / 34), fl = flash * Math.exp(-Math.abs(x - fx) / 120) * (.35 + .65 * l); let r = 9 + 22 * v, g = 15 + 31 * v, bl = 32 + 40 * v; if (md < 8.5) { r = 226; g = 230; bl = 214; } r += (17 + 26 * l + 95 * mg * l + 10 * v - r) * a * .93; g += (24 + 34 * l + 108 * mg * l + 14 * v - g) * a * .93; bl += (40 + 44 * l + 112 * mg * l + 16 * v - bl) * a * .93; sky[y * W + x] = pack(qz(r + 34 * mg + 165 * fl, b), qz(g + 38 * mg + 175 * fl, b), qz(bl + 40 * mg + 215 * fl, b)); } } }
-    out.set(sky); if (bolt && flash > .25) for (const [x, y] of bolt) if (x > 0 && x < W - 1) { out[at(x, y)] = 0xffffffff; if (flash > .6) { out[at(x - 1, y)] = add(out[at(x - 1, y)], 90, 100, 150); out[at(x + 1, y)] = add(out[at(x + 1, y)], 90, 100, 150); } }
-    /* uzaktaki gemi */
-    ship.x += dt * 2.2; if (ship.x > W + 200) ship.x = -60; const sb = Math.round(HZ + 1 + 1.4 * Math.sin(t * .9)), sx0 = Math.round(ship.x), roll = Math.sin(t * .7) * .07; const sp = (a, b, c) => { const x = sx0 + a, y = Math.round(sb - b + a * roll); if (x >= 0 && x < W && y >= 0 && y < H) out[at(x, y)] = c; }; for (let a = 0; a < 27; a++) for (let b = 0; b < 4; b++) if (a > 2 - b && a < 24 + b) sp(a, b, b === 3 ? 0xff3a2c22 : 0xff1c1410); for (let a = 3; a < 10; a++) for (let b = 4; b < 9; b++) sp(a, b, (b === 6 && a % 2) ? 0xff7cd0ff : 0xff4a3c30); for (const m of [14, 20]) for (let b = 4; b < 12; b++) sp(m, b, 0xff2a201a); sp(6, 10, 0xffe8f6ff); sp(25, 5, 0xff4adc6e); sp(1, 5, 0xff4a50ff);
-    /* deniz: uzaktan yakına sıralar, saniyede 15 kez */
-    if (tick % 2 === 0) {
-      depth.forEach((d, j) => rowWave(rowsH[j], d.z, t));
-      for (let j = 0; j < depth.length; j++) {
-        const d = depth[j], nx = depth[j + 1] ? depth[j + 1].y : d.y + 4, R0 = rowsH[j], Rb = rowsH[Math.max(0, j - 1)], arm = arms.map(a => [TX + a.c * 190 * (1.1 - d.v * .5), 26 + 60 * d.v, Math.exp(-(((d.v - (.5 + .5 * a.s) * .6) / .34) ** 2))]), tz = Math.round(d.z * 34 - t * 5), sc = Math.max(.6, d.z * .32);
-        for (let x = 0; x < W; x++) {
-          const h = R0[x], y = d.y - h * d.a, fr = (h - Rb[x]) * 1.1, sl = R0[x + 2] - R0[x], tex = pick(ripple, ((x - W / 2) * sc + t * 9 + 4096) | 0, tz + 4096);
-          const glit = Math.exp(-Math.abs(x - mx - sl * 60) / (16 + 46 * d.v)) * (tex > .54 ? 1 : .22) * (.45 + .3 * h);
-          let L = .15 + .17 * h + .3 * fr + .24 * (tex - .5) + .46 * glit * (1 - .35 * d.v) + (1 - d.v) * .04 + flash * .22;
-          for (const [bx, w, e] of arm) if (e > .03) { const q = (x - bx) / w; if (q * q < 5) L += Math.exp(-q * q) * e * (tex > .5 ? .44 : .16); }   // huzmenin suda gezen izi
-          const fo = smooth(.92, 1.3, h + (tex - .5) * 1.3) * smooth(.05, .5, d.v), y0 = Math.max(HZ, Math.floor(y)), y1 = Math.min(H, Math.ceil(nx + 3));
-          for (let yy = y0; yy < y1; yy++) { const k = (yy - y) / (d.a + 2); let v = L - k * .1 + (pick(ripple, x + (t * 14 | 0), yy * 4 - (t * 9 | 0) + 512) - .5) * .34 * d.v; if (fo > .03) { const n = fo * (.78 - k * .3) - pick(froth, x * 2 + (t * 9 | 0), yy * 3 + 512); if (n > -.1) v = Math.max(v, .52 + n * 1.5); } sea[(yy - HZ) * W + x] = SEA[clamp(v * 19 + BAYER[(yy & 7) << 3 | x & 7] * .95, 0, 19) | 0]; }
-        }
-      }
-    }
-    for (let y = HZ, i = HZ * W, j = 0; y < H; y++) for (let x = 0; x < W; x++, i++, j++) if (sea[j]) out[i] = sea[j];
-    /* kara, ev, kule */
-    if (tick++ % 2 === 0) s.compose(room, [sky0, home, spill, front], [.86 + flash * 3.2, .8 + .06 * noise(t * 4, 1, 5), .22 + .5 * face, 1.05 * face + flash * .5]);
-    for (let i = 0; i < W * H; i++) if (land[i]) out[i] = isLit[i] === 1 ? s.ramps[M.glow][clamp(9.5 + 2.5 * noise(i % W / 3, (i / W | 0) / 3, 7) + noise(t * 4, 2, 5), 8, 13) | 0] : room[i];
-    /* kayaya çarpan su: çizgi, tırmanan köpük, serpinti */
-    for (const p of hits) { p.n -= dt; if (p.n < 0) { p.n = 3.4 + rnd() * 3.2; const n = 70 + 60 * rnd() | 0; for (let k = 0; k < n; k++) { const a = -1.57 + (rnd() - .5) * 1.5, v = 26 + 74 * rnd() ** 1.6; spray.push({ x: p.x + (rnd() - .5) * p.w * 1.7, y: p.y - rnd() * 5, vx: Math.cos(a) * v + 9, vy: Math.sin(a) * v, r: rnd() < .22 ? 2 : 1, a: 0 }); } }
-    }
-    for (const [i, d, sea] of shore) { const x = i % W, y = i / W | 0, up = 4.5 + 4 * Math.sin(t * 1.05 - x * .055) + 2 * Math.sin(t * .63 + y * .1), n = (sea ? 1 - d / (7 + up) : 1 - d / Math.max(1, up)) * .5 + .2 - pick(froth, x * 2 + 90 - (t * 6 | 0), y * 2 + (t * 9 | 0)); if (n > 0) out[i] = SEA[clamp(11 + n * 34, 11, 18) | 0]; }
-    for (let k = spray.length; k--;) { const p = spray[k]; p.a += dt; p.vy += 92 * dt; p.vx *= 1 - dt * .7; p.x += p.vx * dt; p.y += p.vy * dt; if (p.a > 2.4 || p.y > H || p.vy > 0 && p.y > H - 14) { spray.splice(k, 1); continue; } const c = SEA[clamp(18 - p.a * 5, 9, 19) | 0]; for (let b = 0; b < p.r; b++) for (let a = 0; a < p.r; a++) { const x = p.x + a | 0, y = p.y + b | 0; if (x >= 0 && x < W && y >= 0 && y < H) out[at(x, y)] = c; } }
-    /* fener camı ve huzme: yağmurun içinde görünen ışık konisi */
-    for (const i of lens) { const x = i % W, y = i / W | 0, d = Math.hypot((x + .5 - TX) / 8, (y - LY - 1) / 9), v = 1.05 - d * .55 + .7 * face; out[i] = s.ramps[M.glow][clamp(v * 12 + BAYER[(y & 7) << 3 | x & 7], 3, 13) | 0]; }
-    for (const a of arms) { const back = a.s < 0 ? .5 : 1, L = W * 1.05 * Math.abs(a.c) + 10, dir = Math.sign(a.c) || 1, st = Math.pow(Math.abs(a.c), .45) * back; if (Math.abs(a.c) < .05) continue; const droop = a.s * 34; for (let j = 8; j < L; j++) { const x = Math.round(TX + dir * j); if (x < 0 || x >= W) break; const q = j / L, yc = LY + droop * q, w = 2.2 + q * 30 + j * .035; for (let y = Math.max(0, Math.floor(yc - w)); y <= Math.min(H - 1, yc + w); y++) { const e = 1 - Math.abs(y - yc) / w, i = at(x, y); if (land[i] && Math.abs(x - TX) < 18) continue; const mist = .62 + .6 * pick(fogT, x + (t * 24 | 0), y + (t * 6 | 0)), v = st * e ** .8 * (1 - q) ** 1.15 * mist * .62, k = Math.floor(v * 9 + BAYER[(y & 7) << 3 | x & 7]); if (k > 0) out[i] = add(out[i], k * 21, k * 18, k * 11); } } }
-    if (face > .02) for (let y = Math.max(0, LY - 60); y < Math.min(H, LY + 60); y++) for (let x = TX - 90; x < Math.min(W, TX + 90); x++) { const dx = x - TX, dy = y - LY, d = Math.sqrt(dx * dx + dy * dy), ray = Math.exp(-Math.abs(dy) / 1.6) * Math.exp(-Math.abs(dx) / 40) + Math.exp(-Math.abs(dx) / 1.3) * Math.exp(-Math.abs(dy) / 22), k = Math.floor(face * (Math.exp(-d / 13) * 1.5 + ray * .7) * 9 + BAYER[(y & 7) << 3 | x & 7] * .9); if (k > 0) out[at(x, y)] = add(out[at(x, y)], k * 26, k * 23, k * 16); }   // huzme bize dönünce parlama
-    /* yağmur: huzmenin içinden geçerken parlar */
-    for (const p of rain) { p.y += dt * (190 + 230 * p.z); p.x -= dt * (70 + 60 * p.z); if (p.y > H) { p.y -= H; p.x = rnd() * (W + 120); } if (p.x < 0) p.x += W + 60; const n = 2 + Math.round(5 * p.z); for (let k = 0; k < n; k++) { const x = Math.round(p.x + k * .32), y = Math.round(p.y - k); if (x < 0 || x >= W || y < 0 || y >= H) continue; const i = at(x, y), c = out[i], lu = (c & 255) + (c >> 8 & 255); out[i] = blend(c, 0xffe6dccf, .07 + .11 * p.z + (lu > 190 ? .14 : 0)); } }
+    const an = t * TAU / 12 % TAU, face = Math.max(0, Math.abs(Math.sin(an))) ** 14; ship.x += dt * 2.4; if (ship.x > W + 60) ship.x = -90;
+    V.draw({ uT: t % 1800, uHZ: HZ, uFace: face, uFlash: flash, uFx: fx, uRain: .55 + .45 * noise(t / 23, 1, 4), uAn: an, uHome: .8 + .06 * noise(t * 4, 1, 5), uWX: chim[0] + 4, uMoon: [Math.round(W * .23) + .5, Math.round(HZ * .3) + .5], uLamp: [TX, LY - 4], uShip: [ship.x, HZ - 25 + 1.2 * Math.sin(t * .9)], uH1: win[0], uH2: win[1], uTow: [gy - 62, TB, hy - 66, 0] });
+    const [X0, Y0, DW, DH] = DR; for (let y = Y0; y < H; y++) out.fill(0, at(X0, y), at(X0 + DW, y));
+    for (const p of hits) { p.n -= dt; if (p.n < 0) { p.n = 3.2 + rnd() * 3.4; const big = .6 + .7 * rnd(), n = (90 + 80 * rnd()) * big | 0; for (let k = 0; k < n; k++) { const a = -1.5 + (rnd() - .5) * 1.5, v = (24 + 100 * rnd() ** 1.7) * big; spray.push({ x: p.x + (rnd() - .5) * p.w * 1.6, y: p.y - rnd() * 5, vx: Math.cos(a) * v + 10, vy: Math.sin(a) * v, r: rnd() < .12 ? 5 + rnd() * 5 : rnd() < .3 ? 2 : 1, a: 0 }); } } }
+    for (let k = spray.length; k--;) { const p = spray[k], mist = p.r > 3; p.a += dt; p.vy += (mist ? 40 : 105) * dt; p.vx *= 1 - dt * (mist ? 1.6 : .7); p.vy *= mist ? 1 - dt * 1.4 : 1; p.x += (p.vx + (mist ? 12 : 0)) * dt; p.y += p.vy * dt; if (p.a > (mist ? 1.8 : 2.5) || p.vy > 0 && p.y > H - 8 || p.y < Y0 + 9) { spray.splice(k, 1); continue; }
+      const L = clamp(1 - p.a * .32 + face * .3 + flash * .4, .3, 1), col = (Math.round(232 * L) << 16 | Math.round(226 * L) << 8 | Math.round(208 * L)) >>> 0, R = mist ? p.r * (1 + p.a) : p.r, x1 = Math.floor(p.x - (mist ? R : 0)), y1 = Math.floor(p.y - (mist ? R : 0)), n = mist ? Math.ceil(R * 2) : p.r;
+      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const x = x1 + a, y = y1 + b; if (x < X0 || x >= X0 + DW || y < Y0 || y >= H) continue; const i = at(x, y); if (mist) { const d = Math.hypot(x + .5 - p.x, y + .5 - p.y) / R, v = (1 - d) * .34 * (1 - p.a / 1.8); if (v > 0) { const o = out[i] >>> 24; if (o < 200) out[i] = (Math.min(200, o + v * 255) << 24 | col) >>> 0; } } else out[i] = ((p.a > 1.6 ? 150 : 245) << 24 | col) >>> 0; } }
+    return DR;
   };
-  function wrapN(v, n) { return ((v % n) + n) % n; }
 });
 </script>
 </body>

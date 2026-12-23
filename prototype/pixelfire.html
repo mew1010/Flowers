@@ -31,11 +31,32 @@
 <script src="pixel.js"></script>
 <script>
 'use strict';
-const P = { fps: 30 };
-const { clamp, mix, smooth, hash, noise, fbm, BAYER, ramp, blend, add, inside, Scene } = PIX;
+const P = { fps: 30, gpu: true };
+const { clamp, mix, smooth, hash, noise, fbm, ramp, Scene } = PIX;
 
-PIX.run(P, (W, H) => {
-  const s = new Scene(W, H), cx = Math.round(W * (W > 420 ? .53 : .5)), FY = H - 58, HW = 62, ARCH = FY - 62;   // FY: ocağın zemini
+const EMB = ramp(['#200806', '#58100a', '#a02408', '#e2560e', '#ff9628', '#ffd66e']), FLM = ramp(['#3d0c08', '#6e1509', '#a62a0a', '#d94e0c', '#f47a16', '#ffa42c', '#ffc850', '#ffe482', '#fff6c8']);
+const FRAG = `
+uniform float uT, uK, uGlow, uRow; uniform vec4 uL, uKit, uG; uniform sampler2D tMat, tLit, tPal, tFire, tN;
+float nz(vec2 p) { return texture(tN, p / 256.).r; }
+vec3 tone(float row, float v, float b) { return texelFetch(tPal, ivec2(int(clamp(floor(v * 13. + b * .85), 0., 13.)), int(row)), 0).rgb; }
+void main() {
+  ivec2 q = ivec2(pix()); float b = bay(q); vec2 r = (vec2(q) + .5 - uKit.xy) / uKit.zw;
+  if (abs(r.x) < 1. && r.y < 0. && r.y > -1.4) { float k = 1. - r.x * r.x; int s = int(floor(1.5 * uK * k * max(0., sin(uT * 1.5)) + .5)); for (; s > 0; s--) if (int(texelFetch(tMat, q + ivec2(0, s), 0).b * 255.) >= 128) { q.y += s; break; } }   // kedinin soluğu: sırtı ağır ağır kabarır
+  vec4 m = texelFetch(tMat, q, 0), l = texelFetch(tLit, q, 0); vec3 c = tone(floor(m.r * 255. + .5), m.g * dot(l, uL) * 3., b); vec2 p = (vec2(q) + .5) / uK;
+  if (m.a > .05) { float e = m.a * (.62 + .75 * nz(vec2(p.x * 2., p.y * 2. - uT * 4.))) * (.7 + .4 * uGlow); if (e > .24) c = tone(uRow, clamp((e - .24) * 1.5, 0., 1.) * .95, b); }   // korlar, kütük çatlakları
+  vec2 g = p - uG.xy;
+  if (int(m.b * 255.) % 128 >= 64 && g.y > 0. && g.y < uG.w) {                    // alev: sıcaklık → renk; soğuk uçlar taranarak saydamlaşır, arkadaki tuğla görünür
+    vec2 w = vec2(nz(vec2(p.x * 5., p.y * 3. + uT * 260.)) - .5, 0.) * 1.6; float t = texture(tFire, (g + w) / uG.zw).r * 1.3, e = (t - .13) * 1.13;
+    if (t > .13) { vec3 f = tone(uRow + 1., e, b); c = e < .07 && b > .5 ? c + vec3(.16, .03, 0.) : e < .24 ? mix(c, f, .5 + 1.6 * e) : f; }
+    c += vec3(.1, .035, .006) * uGlow * texture(tFire, (g + vec2(0., 5.)) / uG.zw).r;
+  }
+  oC = vec4(c, 1.);
+}`;
+
+PIX.run(P, (RW, RH, _, S) => {
+  const K = Math.min(RH / 270, RW / 380), W = Math.ceil(RW / K), H = Math.round(RH / K), s = new Scene(RW, RH, K), K0 = .5 / K - .5;   // çizim birimi: ekran boyunun 1/270 kadarı; W, H çizim biriminde, RW, RH piksel
+  const ix = (x, y) => Math.round((y - K0) * K) * RW + Math.round((x - K0) * K), each = (x0, y0, x1, y1, fn) => { for (let y = Math.max(0, Math.floor(y0 * K)); y < Math.min(RH, y1 * K); y++) for (let x = Math.max(0, Math.floor(x0 * K)); x < Math.min(RW, x1 * K); x++) fn(x / K + K0, y / K + K0, y * RW + x); };   // çizim biriminden piksele; dikdörtgenin pikselleri
+  const cx = Math.round(W * (W > 420 ? .53 : .5)), FY = H - 58, HW = 62, ARCH = FY - 62;   // FY: ocağın zemini
   const M = {
     wall: s.ramp(['#0b0a12', '#1c1620', '#3a2729', '#6b4334', '#a9704a', '#e0a86c', '#ffe0a4']), wood: s.ramp(['#080609', '#1b0f0f', '#3a1f16', '#63361f', '#94562c', '#cd8542', '#ffc77a']),
     stoneA: s.ramp(['#0b0b12', '#1f1d26', '#3b3638', '#655750', '#97806a', '#cfae86', '#ffe6b8']), stoneB: s.ramp(['#0a0b12', '#1b1f2a', '#343a42', '#59605f', '#878877', '#c4b792', '#fdecc4']), stoneC: s.ramp(['#0c090d', '#261a1d', '#472d28', '#744836', '#a8714d', '#dba673', '#ffe2ad']),
@@ -105,10 +126,10 @@ PIX.run(P, (W, H) => {
   });
 
   /* ---- Pencere: dışarıda kar gecesi (solda) ---- */
-  const wx = cx - BW - 92, wy = FY - 132, WW = 62, WH = 78, panes = [];
+  const wx = cx - BW - 92, wy = FY - 132, WW = 62, WH = 78;
   if (wx > 6) {
     s.fill(wx - 7, wy - 7, wx + WW + 7, wy + WH + 7, (x, y) => { const e = Math.min(x - wx + 7, wx + WW + 6 - x, y - wy + 7, wy + WH + 6 - y); return [M.wood, .72 * plank(y > wy && y < wy + WH ? y : x, y > wy && y < wy + WH ? x : y, 71), Math.min(3, e) - (e > 4 ? (e - 4) : 0)]; });
-    s.fill(wx, wy, wx + WW, wy + WH, (x, y) => { const mx = Math.abs(x + .5 - wx - WW / 2) < 1.6, my = [1 / 3, 2 / 3].some(k => Math.abs(y + .5 - wy - WH * k) < 1.3); if (mx || my) return [M.wood, .7, 1.5]; panes.push(y * W + x); const v = (y - wy) / WH, hill = .62 + .1 * Math.sin(x / 13) + .05 * Math.sin(x / 5 + 2), tree = hill - .16 * Math.max(0, 1 - Math.abs((x * .16) % 1 - .5) * 3.4) * (.6 + .6 * hash(Math.floor(x * .16), 4)); return [M.night, v > hill ? .62 - .16 * (v - hill) : v > tree ? .13 : .2 + .24 * v, 0]; });
+    s.fill(wx, wy, wx + WW, wy + WH, (x, y) => { const mx = Math.abs(x + .5 - wx - WW / 2) < 1.6, my = [1 / 3, 2 / 3].some(k => Math.abs(y + .5 - wy - WH * k) < 1.3); if (mx || my) return [M.wood, .7, 1.5]; const v = (y - wy) / WH, hill = .62 + .1 * Math.sin(x / 13) + .05 * Math.sin(x / 5 + 2), tree = hill - .16 * Math.max(0, 1 - Math.abs((x * .16) % 1 - .5) * 3.4) * (.6 + .6 * hash(Math.floor(x * .16), 4)); return [M.night, v > hill ? .62 - .16 * (v - hill) : v > tree ? .13 : .2 + .24 * v, 0]; });
     s.fill(wx - 12, wy + WH + 5, wx + WW + 12, wy + WH + 11, (x, y) => [M.wood, .9 * plank(x, y, 77), y < wy + WH + 7 ? 2.5 : 1.5]);
     for (const d of [0, 1]) s.fill(d ? wx + WW - 9 : wx - 15, wy - 14, d ? wx + WW + 15 : wx + 9, wy + WH + 34, (x, y) => { const t = (y - wy + 14) / (WH + 48), inner = d ? wx + WW - 9 : wx + 9, k = (d ? x - inner : inner - 1 - x), tie = 1 - .45 * Math.exp(-(((t - .62) / .14) ** 2)); if (k > 24 || k < 24 * (1 - tie) * 1) return null; const fold = Math.sin(k / tie * 1.1 + .5); return [M.cloth, .66 + .1 * fold, 2.2 * fold]; });
     s.fill(wx - 20, wy - 17, wx + WW + 20, wy - 13, (x, y) => [M.brass, .7, 1.6 * Math.sin(Math.PI * (y - wy + 17.5) / 4)]);
@@ -120,7 +141,7 @@ PIX.run(P, (W, H) => {
   /* ---- Kitaplık (sağda) ---- */
   const kx = cx + BW + 17, KW = 72, ky = FY - 150;
   if (kx + 20 < W) {
-    s.fill(kx, ky, kx + KW, FL + 2, (x, y) => { const a = Math.min(x - kx, kx + KW - 1 - x), r = (y - ky - 4) % 30; if (a < 4 || y < ky + 4) return [M.wood, .8 * plank(y, x, 81), Math.min(2, a)]; if (y > ky + 4 + 150) return [M.wood, .62, 0]; return r >= 27 ? [M.wood, .85, r === 27 ? 2 : 1] : [M.wood, .2 - .06 * (r < 5 ? 1 : 0), 0]; });
+    s.fill(kx, ky, kx + KW, FL + 2, (x, y) => { const a = Math.min(x - kx, kx + KW - 1 - x), r = (y - ky - 4) % 30; if (a < 4 || y < ky + 4) return [M.wood, .8 * plank(y, x, 81), Math.min(2, a)]; if (y > ky + 4 + 150) return [M.wood, .62, 0]; return r >= 27 ? [M.wood, .85, r < 28 ? 2 : 1] : [M.wood, .2 - .06 * (r < 5 ? 1 : 0), 0]; });
     for (let r = 0; r < 5; r++) { let x = kx + 5; const base = ky + 4 + r * 30 + 27; const gapAt = 14 + hash(r, 7) * 26; let gapped = false;
       while (x < kx + KW - 7) {
         const i = x * 7 + r, w = 3 + Math.floor(hash(i, 1) * 4), h = 15 + Math.floor(hash(i, 2) * 9), m = books[Math.floor(hash(i, 3) * books.length)], lean = 0, x0 = x;
@@ -129,18 +150,18 @@ PIX.run(P, (W, H) => {
           if (r === 3) { const c = x + 7; s.fill(c - 6, base - 18, c + 6, base, (x, y) => { const v = (y - base + 18) / 18, wv = v < .25 ? 2.2 : 2.2 + 3.6 * Math.sin((v - .25) / .75 * 2.7); return Math.abs(x + .5 - c) > wv ? null : [M.rugD, .95 + (Math.abs(v - .55) < .06 ? .3 : 0), 3 * Math.cos((x + .5 - c) / 4.4)]; }); x += 15; continue; }   // vazo
           for (let q = 0; q < 3; q++) { const qw = 15 - q * 2, qm = books[(r * 3 + q) % 7]; s.fill(x, base - 4 - q * 4, x + qw, base - q * 4, (X, Y) => [qm, .85, 1.4 * Math.sin(Math.PI * (Y - base + 4 + q * 4 + 1) / 5)]); } x += 17; continue; }   // yatık kitaplar
         if (x + w > kx + KW - 5) break;
-        s.fill(x0, base - h, x0 + w, base, (X, Y) => { const f = Y - base + h; return [f === 3 || f === h - 5 ? M.brass : m, f === 3 || f === h - 5 ? .75 : .72 + .25 * hash(i, 5), 1.5 * Math.cos((X - x0 + .5 - w / 2) / w * 2.4)]; });
+        s.fill(x0, base - h, x0 + w, base, (X, Y) => { const f = Y - base + h; const g = Math.floor(f); return [g === 3 || g === h - 5 ? M.brass : m, g === 3 || g === h - 5 ? .75 : .72 + .25 * hash(i, 5), 1.5 * Math.cos((X - x0 + .5 - w / 2) / w * 2.4)]; });
         x += w;
       } }
   }
 
   /* ---- Rafın üstü: tablo, saat, şamdanlar, vazo, kitaplar ---- */
   const px = cx, pyb = MY - 9, PW = 37, PH = 46;
-  s.fill(px - PW, pyb - PH, px + PW, pyb, (x, y) => { const e = Math.min(x - px + PW, px + PW - 1 - x, y - pyb + PH, pyb - 1 - y); if (e < 5) return [M.brass, .74 + .12 * ((x + y) % 3 === 0), e < 2 ? e * 1.4 : 3.4 - e * .7];
+  s.fill(px - PW, pyb - PH, px + PW, pyb, (x, y) => { const e = Math.min(x - px + PW, px + PW - 1 - x, y - pyb + PH, pyb - 1 - y); if (e < 5) return [M.brass, .74 + .12 * ((x + y | 0) % 3 === 0), e < 2 ? e * 1.4 : 3.4 - e * .7];
     const u = (x - px + PW - 5) / (2 * PW - 10), v = (y - pyb + PH - 5) / (PH - 10), m1 = .5 - .2 * Math.exp(-(((u - .34) / .16) ** 2)) - .11 * Math.exp(-(((u - .74) / .14) ** 2)) + .05 * noise(u * 14, 1, 3), sunD = Math.hypot((u - .62) * 1.6, v - .26);
     if (v < m1) return sunD < .09 ? [M.cream, 1.2, 0] : [v > m1 - .08 ? M.stoneC : M.rugL, .72 + .25 * v - .12 * noise(u * 9, v * 16, 5), 0]; if (v < .62) return [M.rugD, .85 - .3 * (v - m1) + .2 * (u - .4), 0]; if (v < .8) return [Math.abs(u - .62) < .05 + .1 * noise(x, y, 2) ? M.rugL : M.rugD, .9, 0]; return [M.leaf, .6 + .3 * noise(x / 2, y, 4), .6 * noise(x, y, 5)]; });
   const candles = [[cx - 86, 15], [cx - 76, 10], [cx + 88, 13]];
-  for (const [x0, h] of candles) { s.fill(x0 - 4, MY - 4, x0 + 5, MY, (x, y) => { const w = y >= MY - 1 ? 4 : y === MY - 2 ? 1.6 : 3; return Math.abs(x + .5 - x0 - .5) > w ? null : [M.brass, .85, 1.8 * Math.cos((x - x0) / 2.6)]; }); s.fill(x0 - 1, MY - 4 - h, x0 + 2, MY - 4, (x, y) => [M.cream, y < MY - 1 - h ? 1.15 : .92, 1.4 * Math.cos((x - x0) / 1.3)]); }
+  for (const [x0, h] of candles) { s.fill(x0 - 4, MY - 4, x0 + 5, MY, (x, y) => { const w = y >= MY - 1 ? 4 : y >= MY - 2 ? 1.6 : 3; return Math.abs(x + .5 - x0 - .5) > w ? null : [M.brass, .85, 1.8 * Math.cos((x - x0) / 2.6)]; }); s.fill(x0 - 1, MY - 4 - h, x0 + 2, MY - 4, (x, y) => [M.cream, y < MY - 1 - h ? 1.15 : .92, 1.4 * Math.cos((x - x0) / 1.3)]); }
   const clk = { x: cx - 54, y: MY - 12, r: 8.6 };
   s.fill(clk.x - 14, MY - 24, clk.x + 15, MY, (x, y) => { const dx = x - clk.x, dy = y - clk.y, d = Math.hypot(dx, dy), body = y > MY - 4 ? 13 : d < 11 ? 99 : 7 + 5 * smooth(MY - 14, MY - 4, y); if (Math.abs(dx) > body) return null; return d < 7.6 ? [M.cream, .98, 0] : d < 9.4 ? [M.brass, .9, 1.6 * Math.sin((d - 7.6) * 1.7)] : [M.wood, .85 * plank(x, y, 90), Math.min(2.5, 11 - Math.min(11, d)) + 1]; });
   for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, X = Math.round(clk.x + Math.sin(a) * 6.3), Y = Math.round(clk.y - Math.cos(a) * 6.3); s.fill(X, Y, X + 1, Y + 1, () => [M.wood, .4, 0]); }
@@ -153,62 +174,60 @@ PIX.run(P, (W, H) => {
   const endGrain = (X, Y, r, seed) => s.fill(X - r, Y - r, X + r + 1, Y + r + 1, (x, y) => { const d = Math.hypot(x + .5 - X, y + .5 - Y); if (d > r) return null; const an = Math.atan2(y - Y, x - X); return d > r - 1.4 ? [M.bark, .7 + .3 * hash(Math.floor(an * 4), seed), 2] : [M.end, .74 + .14 * Math.sin(d * 3.1 + seed) - (Math.abs(Math.sin(an * 1.5 + seed)) < .08 ? .2 : 0), 1.2]; });
   [[8, -26, 6], [21, -27, 6.5], [30, -24, 4.6], [14, -36, 5.6], [25, -36, 5]].forEach(([x, y, r], i) => endGrain(lx0 + x, FL + 3 + y, r, i));
   s.fill(lx0 - 1, FL - 21, lx0 + LW + 1, FL + 4, (x, y) => { const v = (y - FL + 21) / 25, k = (x + .5 - lx0) / LW * 2 - 1, w = 1 - .13 * v; if (Math.abs(k) > w) return null; const r = Math.floor((y - FL + 21) / 3), c = Math.floor((x - lx0) / 4 + (r & 1) * .5); return v < .12 ? [M.end, .8, 2.4] : [M.end, (.46 + .16 * ((c + r) & 1) + .1 * hash(c, r)) * (((x - lx0 + (r & 1) * 2) % 4) < 1 ? .6 : 1), 1.6 * Math.sin(Math.PI * ((y - FL + 21) % 3 + .5) / 3) + 5 * Math.cos(k * 1.3)]; });
-  { const tx = cx + HW + 29, ty = FL + 1; s.fill(tx - 9, ty - 2, tx + 10, ty + 1, (x, y) => Math.abs(x - tx) > (y === ty ? 9 : 7) ? null : [M.iron, .95, 1]); s.fill(tx, ty - 50, tx + 1.5, ty, () => [M.iron, .9, 1]); s.fill(tx - 9, ty - 47, tx + 10, ty - 45, () => [M.iron, .95, 1]); s.fill(tx - 2, ty - 55, tx + 3, ty - 50, (x, y) => Math.hypot(x - tx, y - ty + 52.5) > 2.4 ? null : [M.brass, 1, 2 - Math.hypot(x - tx, y - ty + 52)]);
+  { const tx = cx + HW + 29, ty = FL + 1; s.fill(tx - 9, ty - 2, tx + 10, ty + 1, (x, y) => Math.abs(x - tx) > (y >= ty ? 9 : 7) ? null : [M.iron, .95, 1]); s.fill(tx, ty - 50, tx + 1.5, ty, () => [M.iron, .9, 1]); s.fill(tx - 9, ty - 47, tx + 10, ty - 45, () => [M.iron, .95, 1]); s.fill(tx - 2, ty - 55, tx + 3, ty - 50, (x, y) => Math.hypot(x - tx, y - ty + 52.5) > 2.4 ? null : [M.brass, 1, 2 - Math.hypot(x - tx, y - ty + 52)]);
     [-7, -3, 5, 8].forEach((d, i) => { s.fill(tx + d, ty - 46, tx + d + 1, ty - 9, () => [M.iron, .85, 1]); s.fill(tx + d - 1, ty - 44, tx + d + 2, ty - 39, () => [M.brass, .9, 1]); if (i === 0) s.fill(tx + d - 3, ty - 14, tx + d + 4, ty - 4, (x, y) => [M.iron, .8, 2]); if (i === 1) s.fill(tx + d - 1, ty - 13, tx + d + 3, ty - 3, (x, y) => [M.end, .7 + .3 * hash(x, 1), 1]); }); }
 
   /* ---- Kütükler ve ızgara ---- */
-  const logs = [[cx - 41, FY - 7, cx + 30, FY - 8, 6], [cx - 24, FY - 16, cx + 42, FY - 12, 5.6], [cx - 30, FY - 19, cx + 17, FY - 29, 5]], logMask = new Float32Array(W * H);
+  const logs = [[cx - 41, FY - 7, cx + 30, FY - 8, 6], [cx - 24, FY - 16, cx + 42, FY - 12, 5.6], [cx - 30, FY - 19, cx + 17, FY - 29, 5]], logMask = new Float32Array(RW * RH);
   const drawLog = ([x1, y1, x2, y2, r], n) => { const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L;
-    s.fill(Math.min(x1, x2) - r, Math.min(y1, y2) - r - 1, Math.max(x1, x2) + r, Math.max(y1, y2) + r + 1, (x, y) => { const dx = x + .5 - x1, dy = y + .5 - y1, a = dx * ux + dy * uy, b = -dx * uy + dy * ux, rr = r + .9 * (fbm(a / 6, n, 5) - .5) * 2; if (a < 0 || a > L || Math.abs(b) > rr) return null; const c = Math.abs(noise(a / 7, b / 2.2 + n * 9, 13) - .5) < .035 && b > -rr * .5, h = Math.sqrt(1 - (b / rr) ** 2); logMask[y * W + x] = (c ? 1 : 0) * (.45 + .55 * hash(Math.floor(a / 7), n, 6)) + .34 * smooth(.35, 1, b / rr) * noise(a / 4, b / 2, n); return [M.bark, (c ? .2 : .4 + .36 * fbm(a / 9, b / 1.3, 20 + n)) * (1 - .62 * smooth(.45, 1, b / rr)), h * r * .8 + (c ? -1 : .7 * noise(a / 3, b, 3))]; });
-    const ex = n === 1 ? x2 : x1, ey = n === 1 ? y2 : y1; s.fill(ex - 3.4, ey - r, ex + 3.4, ey + r, (x, y) => { const d = Math.hypot((x + .5 - ex) / (r * .5), (y + .5 - ey) / r); logMask[y * W + x] = d < 1 ? .1 * noise(x, y) : logMask[y * W + x]; return d > .96 ? null : [d > .8 ? M.bark : M.end, .55 + .15 * Math.sin(d * 11), 2]; }); };
+    s.fill(Math.min(x1, x2) - r, Math.min(y1, y2) - r - 1, Math.max(x1, x2) + r, Math.max(y1, y2) + r + 1, (x, y) => { const dx = x + .5 - x1, dy = y + .5 - y1, a = dx * ux + dy * uy, b = -dx * uy + dy * ux, rr = r + .9 * (fbm(a / 6, n, 5) - .5) * 2; if (a < 0 || a > L || Math.abs(b) > rr) return null; const c = Math.abs(noise(a / 7, b / 2.2 + n * 9, 13) - .5) < .035 && b > -rr * .5, h = Math.sqrt(1 - (b / rr) ** 2); logMask[ix(x, y)] = (c ? 1 : 0) * (.45 + .55 * hash(Math.floor(a / 7), n, 6)) + .34 * smooth(.35, 1, b / rr) * noise(a / 4, b / 2, n); return [M.bark, (c ? .2 : .4 + .36 * fbm(a / 9, b / 1.3, 20 + n)) * (1 - .62 * smooth(.45, 1, b / rr)), h * r * .8 + (c ? -1 : .7 * noise(a / 3, b, 3))]; });
+    const ex = n === 1 ? x2 : x1, ey = n === 1 ? y2 : y1; s.fill(ex - 3.4, ey - r, ex + 3.4, ey + r, (x, y) => { const d = Math.hypot((x + .5 - ex) / (r * .5), (y + .5 - ey) / r); if (d < 1) logMask[ix(x, y)] = .1 * noise(x, y); return d > .96 ? null : [d > .8 ? M.bark : M.end, .55 + .15 * Math.sin(d * 11), 2]; }); };
   drawLog(logs[1], 1); drawLog(logs[0], 0); drawLog(logs[2], 2);
   for (const d of [-1, 1]) { const ax = cx + d * 47; s.fill(ax - 1, FY - 27, ax + 2, FY + 1, (x, y) => [M.iron, .9, 1.5]); s.fill(ax - 3, FY - 33, ax + 4, FY - 26, (x, y) => { const q = Math.hypot(x - ax, y - FY + 29.7); return q > 3.3 ? null : [M.brass, .95, Math.sqrt(11 - q * q)]; }); s.fill(ax - 6, FY - 1, ax + 7, FY + 2, (x, y) => Math.abs(x - ax) < 3 && y > FY - 1 ? null : [M.iron, .9, 1]); }
   s.fill(cx - 46, FY - 4, cx + 47, FY - 2, (x, y) => [M.iron, .8, 1]);
-  const bed = [];                                                                // kor yatağı
-  for (let x = cx - 38; x < cx + 39; x++) for (let y = FY - 3 - Math.round(3 * noise(x / 6, 1, 3)); y < FY + 1; y++) { const i = y * W + x; bed.push(i); s.mat[i] = M.soot; s.lum[i] = .5; logMask[i] = .35 + .65 * hash(x >> 1, y, 12); }
+  each(cx - 38, FY - 7, cx + 39, FY + 1, (x, y, i) => { if (y < FY - 3 - 3 * noise(x / 6, 1, 3)) return; s.mat[i] = M.soot; s.lum[i] = .5; logMask[i] = .35 + .65 * hash(x * K / 2, y * K, 12); });   // kor yatağı
 
   /* ---- Tabure, üstünde tüten kupa ve açık kitap ---- */
   const chx = Math.min(W - 30, cx + 142), chy = FL + 40, mug = { x: chx + 9, y: chy - 31 };
   for (const [d, q] of [[-15, 0], [15, 0], [-9, -5], [10, -5]]) s.fill(chx + d - 4, chy - 24, chx + d + 4, chy + q, (x, y) => { const k = (y - chy + 24) / 24, X = chx + d + d * .22 * k; return Math.abs(x + .5 - X) > 1.7 ? null : [M.wood, (q ? .5 : .85) * plank(y, x, 95), 1.6 * Math.cos((x + .5 - X))]; });
   s.fill(chx - 22, chy - 34, chx + 23, chy - 20, (x, y) => { const dx = (x + .5 - chx) / 22, ey = Math.sqrt(Math.max(0, 1 - dx * dx)) * 5; if (Math.abs(dx) > 1) return null; const Y = y + .5 - chy + 29; return Y < -ey || Y > ey + 4 ? null : Y > ey ? [M.wood, .7 * plank(x, y, 96), 2 * Math.cos(dx * 1.4)] : [M.wood, 1.02 * plank(x * 1.3, y * 1.6, 97) + .08, 1]; });
   s.poly([[chx - 17, chy - 29], [chx - 8, chy - 32], [chx - 5, chy - 27], [chx - 13, chy - 25]], (x, y) => [M.cream, ((x + y * 2) % 4 < 1.4 ? .66 : .95), .3]); s.poly([[chx - 8, chy - 32], [chx + 2, chy - 32], [chx + 4, chy - 28], [chx - 5, chy - 27]], (x, y) => [M.cream, ((y + 300) % 2 ? .72 : .98), .3]);
-  s.fill(mug.x - 5, mug.y - 7, mug.x + 9, mug.y + 3, (x, y) => { const dx = x + .5 - mug.x, dy = y - mug.y; if (Math.abs(dx) < 4.6) return dy < -5 ? (Math.abs(dx) < 3.4 && dy === -6 ? [M.stoneC, .5, 0] : dy === -7 && Math.abs(dx) > 3.4 ? null : [M.rug, 1.1, 1]) : dy > 1 && Math.abs(dx) > 3.6 ? null : [dy === -2 || dy === -1 ? M.cream : M.rug, .95, 3.4 * Math.cos(dx / 3.4)]; const q = Math.hypot(dx - 4.4, (dy + 1.8) * 1.05); return q < 3.6 && q > 1.9 ? [M.rug, .9, 1] : null; });
+  s.fill(mug.x - 5, mug.y - 7, mug.x + 9, mug.y + 3, (x, y) => { const dx = x + .5 - mug.x, dy = y - mug.y; if (Math.abs(dx) < 4.6) return dy < -5 ? (Math.abs(dx) < 3.4 && dy >= -6.5 ? [M.stoneC, .5, 0] : dy < -6.5 && Math.abs(dx) > 3.4 ? null : [M.rug, 1.1, 1]) : dy > 1 && Math.abs(dx) > 3.6 ? null : [dy > -2.5 && dy < -.5 ? M.cream : M.rug, .95, 3.4 * Math.cos(dx / 3.4)]; const q = Math.hypot(dx - 4.4, (dy + 1.8) * 1.05); return q < 3.6 && q > 1.9 ? [M.rug, .9, 1] : null; });
 
   /* ---- Halıda uyuyan sarman kedi ---- */
-  const kit = { x: cx + 40, y: RY0 + 17, box: null }, catPix = [];
-  { const { x: X, y: Y } = kit, body = (x, y) => Math.hypot((x - X) / 21, (y - Y) / (y < Y ? 10.5 : 7.5)), before = s.mat.slice(), l0 = s.lum.slice(), o0 = s.obj.slice(), h0 = s.hgt.slice();
+  const kit = { x: cx + 40, y: RY0 + 17 }, catPix = [];
+  { const { x: X, y: Y } = kit, body = (x, y) => Math.hypot((x - X) / 21, (y - Y) / (y < Y ? 10.5 : 7.5)), before = s.mat.slice(), l0 = s.lum.slice();
     const fur = (x, y, k, tone = 1) => { const st = Math.sin(k) > .55; return [st ? M.catD : M.cat, (.72 + .16 * noise(x / 1.5, y / 1.2, 5)) * tone]; };
     s.fill(X - 23, Y - 12, X + 23, Y + 9, (x, y) => { const d = body(x + .5 + .6 * (hash(x, y) - .5), y + .5); if (d > 1) return null; const f = fur(x, y, (x - X) * .62 + (y - Y) * .2); return [f[0], f[1], 9 * Math.sqrt(1 - d * d)]; });
     s.fill(X - 27, Y - 2, X + 14, Y + 10, (x, y) => { const a = (x + .5 - X + 4) / 21, yy = Y + 6.4 - 5.5 * a * a * (a < 0 ? 1.1 : .2), d = Math.abs(y + .5 - yy) / (3.1 - .7 * Math.max(0, a)); if (d > 1 || a < -1 || a > .82) return null; const f = fur(x, y, x * .9); return [a > .62 ? M.catD : f[0], f[1] * 1.03, 3 * Math.sqrt(1 - d * d)]; });   // gövdeyi saran kuyruk
     const hx = X + 15, hy = Y + 1;
     for (const [ex, d] of [[hx - 5, -1], [hx + 4, 1]]) s.poly([[ex - 4, hy - 4], [ex + d * 1.5, hy - 12], [ex + 4, hy - 4]], (x, y) => [Math.abs(x - ex - d * .5) < 1.6 && y > hy - 9 ? M.rug : M.cat, .85, 1.5]);
-    s.fill(hx - 10, hy - 8, hx + 10, hy + 7, (x, y) => { const d = Math.hypot((x + .5 - hx) / 9.2, (y + .5 - hy) / 6.8); if (d > 1) return null; const eye = [-4.4, 3.4].some(q => Math.abs(x - hx - q) < 2 && y === Math.round(hy - .3 + .35 * Math.abs(x - hx - q))), nose = Math.abs(x - hx + .5) < 1 && y === hy + 2, muz = Math.hypot((x + .5 - hx + .5) / 4.6, (y + .5 - hy - 3.4) / 2.7) < 1; if (eye) return [M.catD, .16, 0]; if (nose) return [M.rug, .9, 5]; const st = y < hy - 3 && Math.abs((x - hx + 9) % 3) < 1; return [muz ? M.cream : st ? M.catD : M.cat, muz ? .86 : .82, 6 * Math.sqrt(1 - d * d)]; });
-    s.fill(hx - 12, hy + 5, hx + 3, hy + 10, (x, y) => { const d = Math.hypot((x + .5 - hx + 5) / 6.4, (y + .5 - hy - 7) / 2.3); return d > 1 ? null : [M.cream, .84 - ((x === hx - 9 || x === hx - 7) && y > hy + 6 ? .3 : 0), 2]; });   // patiler
-    for (let y = Y - 14; y < Y + 12; y++) for (let x = X - 28; x < X + 28; x++) { const i = y * W + x; if (y >= 0 && y < H && x >= 0 && x < W && s.mat[i] !== before[i] || s.lum[i] !== l0[i]) catPix.push(i); }
-    kit.under = { mat: before, lum: l0, obj: o0, hgt: h0 }; }
+    s.fill(hx - 10, hy - 8, hx + 10, hy + 7, (x, y) => { const d = Math.hypot((x + .5 - hx) / 9.2, (y + .5 - hy) / 6.8); if (d > 1) return null; const eye = [-4.4, 3.4].some(q => Math.abs(x - hx - q) < 2 && Math.abs(y - hy + .3 - .35 * Math.abs(x - hx - q)) < .55), nose = Math.abs(x - hx + .5) < 1 && Math.abs(y - hy - 2) < .6, muz = Math.hypot((x + .5 - hx + .5) / 4.6, (y + .5 - hy - 3.4) / 2.7) < 1; if (eye) return [M.catD, .16, 0]; if (nose) return [M.rug, .9, 5]; const st = y < hy - 3 && Math.abs((x - hx + 9) % 3) < 1; return [muz ? M.cream : st ? M.catD : M.cat, muz ? .86 : .82, 6 * Math.sqrt(1 - d * d)]; });
+    s.fill(hx - 12, hy + 5, hx + 3, hy + 10, (x, y) => { const d = Math.hypot((x + .5 - hx + 5) / 6.4, (y + .5 - hy - 7) / 2.3); return d > 1 ? null : [M.cream, .84 - ((Math.abs(x - hx + 9) < .45 || Math.abs(x - hx + 7) < .45) && y > hy + 6 ? .3 : 0), 2]; });   // patiler
+    each(X - 28, Y - 14, X + 28, Y + 12, (x, y, i) => { if (s.mat[i] !== before[i] || s.lum[i] !== l0[i]) catPix.push(i); }); }
 
   /* ---- Işık haritaları ---- */
   const floorLit = (x, y, fx) => { const d = y - FY, half = HW - 6 + d * 2.1, in1 = 1 - smooth(half - 14, half + 26, Math.abs(x - cx - (cx - fx) * d / 60)); return (.25 + .75 * in1) / (1 + ((x - fx) / 100) ** 2 + (d / 40) ** 2); };
-  const bump = (x, y, lx, ly, lz) => { const [sx, sy] = s.slope(x, y), dx = lx - x, dy = ly - y, n = Math.sqrt(sx * sx + sy * sy + 1) * Math.sqrt(dx * dx + dy * dy + lz * lz); return (-sx * dx - sy * dy + lz) / n; };
+  const bump = (i, x, y, lx, ly, lz) => { const [sx, sy] = s.slope(i), dx = lx - x, dy = ly - y, n = Math.sqrt(sx * sx + sy * sy + 1) * Math.sqrt(dx * dx + dy * dy + lz * lz); return (-sx * dx - sy * dy + lz) / n; };
   const roomShade = (x, y) => { if (y >= FL + 3) return 0; const inn = arch(x, y, 0) < 0 && y < FY; if (inn) return 0; const over = y < MY && Math.abs(x - cx) < 108 ? smooth(MY - 46, MY, y) * .72 : 0; return 1 - over; };   // rafın üstü ateşin gölgesinde kalır
-  const fireMap = (fx, fy) => { const wall = s.light(fx, fy + 8, 34, 92, roomShade), inn = s.map((x, y) => { if (y >= FY || arch(x, y, 0) >= 0) return 0; const d = Math.hypot(x - fx, (y - fy) * .8); return Math.max(.12, .55 + .6 * bump(x, y, fx, fy, 14)) * 1.5 / (1 + (d / 36) ** 2); });
-    return s.map((x, y, i) => y >= FL + 3 || y >= FY && Math.abs(x - cx) < 100 ? Math.max(0, .62 + .5 * Math.max(-.7, bump(x, y, fx, FY - 12, 26))) * 1.55 * floorLit(x, y, fx) : wall[i] * 1.12 + inn[i]); };
+  const fireMap = (fx, fy) => { const wall = s.light(fx, fy + 8, 34, 92, roomShade), inn = s.map((x, y, i) => { if (y >= FY || arch(x, y, 0) >= 0) return 0; const d = Math.hypot(x - fx, (y - fy) * .8); return Math.max(.12, .55 + .6 * bump(i, x, y, fx, fy, 14)) * 1.5 / (1 + (d / 36) ** 2); });
+    return s.map((x, y, i) => y >= FL + 3 || y >= FY && Math.abs(x - cx) < 100 ? Math.max(0, .62 + .5 * Math.max(-.7, bump(i, x, y, fx, FY - 12, 26))) * 1.55 * floorLit(x, y, fx) : wall[i] * 1.12 + inn[i]); };
   const L1 = fireMap(cx - 19, FY - 32), L2 = fireMap(cx + 19, FY - 30);
   const candle = s.light(cx - 81, MY - 20, 11, 27), candle2 = s.light(cx + 88, MY - 21, 11, 25);
   for (let i = 0; i < candle.length; i++) candle[i] += candle2[i];
-  const moon = s.map((x, y, i) => { if (s.mat[i] === M.night) return 1; const inW = wx > 6 && x >= wx - 2 && x < wx + WW + 2 && y >= wy - 2 && y < wy + WH; const [sx, sy] = s.slope(x, y); let v = .15 - .012 * sx + .02 * -sy + (inW ? .1 : 0); if (wx > 6 && y > FL) { const d = (y - FL) / 40, c = wx + WW * .5 - 26 * d; if (Math.abs(x - c) < WW * .5 && Math.abs(x - c) > 2) v += .05; } return Math.max(.05, v); });
+  const moon = s.map((x, y, i) => { if (s.mat[i] === M.night) return 1; const inW = wx > 6 && x >= wx - 2 && x < wx + WW + 2 && y >= wy - 2 && y < wy + WH; const [sx, sy] = s.slope(i); let v = .15 - .012 * sx + .02 * -sy + (inW ? .1 : 0); if (wx > 6 && y > FL) { const d = (y - FL) / 40, c = wx + WW * .5 - 26 * d; if (Math.abs(x - c) < WW * .5 && Math.abs(x - c) > 2) v += .05; } return Math.max(.05, v); });
   // Kedinin ve taburenin yere düşen gölgesi: ateşten öteye uzar
-  const shade = (x0, y0, w, h, k) => { for (let y = Math.floor(y0); y < Math.min(H, y0 + h); y++) for (let x = Math.floor(x0 - w); x < x0 + w * 1.6 && x < W; x++) { const i = y * W + x, q = (y - y0) / h, d = Math.abs((x - x0 - q * w * .5 * Math.sign(x0 - cx)) / w); if (d > 1 || q < 0 || s.obj[i] === s.catObj || ![M.wood, M.rug, M.rugD, M.rugL].includes(s.mat[i]) || catSet.has(i)) continue; const f = 1 - k * (1 - d * d) * (1 - q); L1[i] *= f; L2[i] *= f; } };
+  const shade = (x0, y0, w, h, k) => each(x0 - w, y0, x0 + w * 1.6, y0 + h, (x, y, i) => { const q = (y - y0) / h, d = Math.abs((x - x0 - q * w * .5 * Math.sign(x0 - cx)) / w); if (d > 1 || q < 0 || ![M.wood, M.rug, M.rugD, M.rugL].includes(s.mat[i]) || catSet.has(i)) return; const f = 1 - k * (1 - d * d) * (1 - q); L1[i] *= f; L2[i] *= f; });
   const catSet = new Set(catPix);
   for (const i of catPix) { L1[i] *= .74; L2[i] *= .74; }
-  for (let y = chy - 42; y < Math.min(H, chy + 2); y++) for (let x = chx - 24; x < chx + 26 && x < W; x++) { const i = y * W + x; if (y > FL + 2 && s.obj[i] !== s.obj[(H - 1) * W]) { L1[i] = Math.max(L1[i] * 2.2, .3 * (x < chx ? 1.25 : .8)); L2[i] = Math.max(L2[i] * 2.2, .3 * (x < chx ? 1.25 : .8)); } }
+  each(chx - 24, chy - 42, chx + 26, chy + 2, (x, y, i) => { if (y > FL + 2 && ![M.rug, M.rugD, M.rugL].includes(s.mat[i]) && s.obj[i] !== s.obj[(RH - 1) * RW]) { L1[i] = Math.max(L1[i] * 2.2, .3 * (x < chx ? 1.25 : .8)); L2[i] = Math.max(L2[i] * 2.2, .3 * (x < chx ? 1.25 : .8)); } });
   shade(kit.x, kit.y + 6, 25, 12, .75); shade(chx, chy - 6, 24, 13, .7);
 
   /* ---- Alev: iki boyutlu akışkan ---- */
   const GW = 96, GH = 92, gx0 = cx - 48, gy0 = FY - GH + 1, N = GW * GH, at = (x, y) => y * GW + x;
   let u = new Float32Array(N), v = new Float32Array(N), T = new Float32Array(N), u2 = new Float32Array(N), v2 = new Float32Array(N), T2 = new Float32Array(N); const pr = new Float32Array(N), dv = new Float32Array(N), wz = new Float32Array(N), solid = new Uint8Array(N);
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) solid[at(x, y)] = arch(gx0 + x, gy0 + y, -1) >= 0 || y >= GH - 2 ? 1 : 0;
-  const src = []; for (let x = 12; x < GW - 12; x++) for (let y = GH - 34; y < GH - 3; y++) { const X = gx0 + x, Y = gy0 + y, i = Y * W + X, up = i - W; if (s.mat[i] === M.bark && s.mat[up] !== M.bark) { src.push([x, y - 1, 1]); src.push([x, y, 1]); } } for (let x = 16; x < GW - 16; x++) src.push([x, GH - 5, .8]);
+  const src = []; for (let x = 12; x < GW - 12; x++) for (let y = GH - 34; y < GH - 3; y++) { const X = gx0 + x, Y = gy0 + y, i = ix(X, Y), up = ix(X, Y - 1); if (s.mat[i] === M.bark && s.mat[up] !== M.bark) { src.push([x, y - 1, 1]); src.push([x, y, 1]); } } for (let x = 16; x < GW - 16; x++) src.push([x, GH - 5, .8]);
   const samp = (f, x, y) => { x = clamp(x, 0, GW - 1.01); y = clamp(y, 0, GH - 1.01); const X = x | 0, Y = y | 0, a = x - X, b = y - Y, i = at(X, Y); return (f[i] * (1 - a) + f[i + 1] * a) * (1 - b) + (f[i + GW] * (1 - a) + f[i + GW + 1] * a) * b; };
   function simulate(t, dt) {
     const h = dt * 72;                                                           // hız: piksel / (1/60 sn)
@@ -223,41 +242,36 @@ PIX.run(P, (W, H) => {
     for (let y = 1; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) { const i = at(x, y); if (solid[i]) { T2[i] = u2[i] = v2[i] = 0; continue; } const X = x - u[i] * h, Y = y - v[i] * h; u2[i] = samp(u, X, Y) * damp; v2[i] = samp(v, X, Y) * damp; const q = samp(T, X, Y); T2[i] = Math.max(0, q - cool * (.55 + .9 * (1 - q)) - .0028 * h * Math.max(0, (GH - 40 - y) / 20)); }
     [u, u2, v, v2, T, T2] = [u2, u, v2, v, T2, T];
   }
-  const flame = ramp(['#3d0c08', '#6e1509', '#a62a0a', '#d94e0c', '#f47a16', '#ffa42c', '#ffc850', '#ffe482', '#fff6c8'], 12), ember = ramp(['#200806', '#58100a', '#a02408', '#e2560e', '#ff9628', '#ffd66e'], 10);
-  const sparks = [], snow = Array.from({ length: 46 }, (_, i) => ({ x: hash(i, 1) * WW, y: hash(i, 2) * WH, z: .4 + .6 * hash(i, 3) }));
-  let k1 = 1, k2 = 1, tick = 0, breath = -1, rx = 7;
-  const rnd = () => { rx = (Math.imul(rx, 1103515245) + 12345) & 0x7fffffff; return rx / 0x7fffffff; };
-  const paneSet = new Uint8Array(W * H); for (const i of panes) paneSet[i] = s.mat[i] === M.night ? 1 : 0;   // perde ve saksı camın önünde kalır
-  const base = new Uint32Array(W * H), maps = [moon, L1, L2, candle];
 
+  /* ---- GPU: malzeme (R), yansıtma (G), bayraklar (B: 128 kedi, 64 ocağın içi), kor (A); dört ışık haritası; alevin sıcaklığı ---- */
+  const V = PIX.gpu(RW, RH, S, FRAG, true), n0 = RW * RH, B8 = v => clamp(Math.round(v * 255), 0, 255), pal = [...s.ramps, EMB, FLM], mat = new Uint8Array(n0 * 4), lit = new Uint8Array(n0 * 4), fire = new Uint8Array(N);
+  s.map((x, y, i) => { mat.set([s.mat[i], B8(s.lum[i] / 1.3), (catSet.has(i) ? 128 : 0) + (arch(x, y, 0) < 0 && y < FY + 1 && s.mat[i] !== M.iron && s.mat[i] !== M.brass ? 64 : 0), B8(logMask[i])], i * 4); lit.set([B8(moon[i] / 3), B8(L1[i] / 3), B8(L2[i] / 3), B8(candle[i] / 3)], i * 4); return 0; });
+  V.tex('tMat', RW, RH, 4, mat); V.tex('tLit', RW, RH, 4, lit); V.tex('tPal', 14, pal.length, 4, new Uint8Array(Uint32Array.from(pal.flatMap(r => [...r])).buffer)); V.tex('tFire', GW, GH, 1, fire, { linear: 1 });
+  { const M2 = 256, d = new Uint8Array(M2 * M2), n = (x, y) => noise((x % M2) / 8, y / 8, 41); for (let y = 0; y < M2; y++) for (let x = 0; x < M2; x++) d[y * M2 + x] = B8(mix(mix(n(x, y), noise(x / 8 - 32, y / 8, 41), smooth(224, 256, x)), mix(noise(x / 8, y / 8 - 32, 41), noise(x / 8 - 32, y / 8 - 32, 41), smooth(224, 256, x)), smooth(224, 256, y))); V.tex('tN', M2, M2, 1, d, { linear: 1, repeat: 1 }); }
+
+  const sparks = [], snow = Array.from({ length: 70 }, (_, i) => ({ x: hash(i, 1) * WW, y: hash(i, 2) * WH, z: .4 + .6 * hash(i, 3) })), uL = new Float32Array(4);
+  let k1 = 1, k2 = 1, rx = 7;
+  const rnd = () => { rx = (Math.imul(rx, 1103515245) + 12345) & 0x7fffffff; return rx / 0x7fffffff; }, al = (c, a) => ((clamp(a) * 255 | 0) << 24 | c & 0xffffff) >>> 0;
+
+  for (let i = 0; i < 45; i++) simulate(i / 30, 1 / 30);                         // ateş oturmuş başlasın
   return (t, dt, out) => {
     const n = dt > .04 ? 2 : 1; for (let i = 0; i < n; i++) simulate(t - dt + dt * (i + 1) / n, dt / n);
-    // oda ışığı saniyede 15 kez yenilenir: titreme alevin ısısından
-    if (tick++ % 2 === 0 || dt === 0) {
-      let a = 0, b = 0; for (let y = 20; y < GH - 6; y += 2) for (let x = 6; x < GW - 6; x += 2) { const q = T[at(x, y)]; if (q > .2) x < GW / 2 ? a += q : b += q; }
-      k1 += (clamp(a / 185, .45, 1.5) - k1) * .3; k2 += (clamp(b / 185, .45, 1.5) - k2) * .3;
-      const br = Math.sin(t * 1.5) > 0 ? 1 : 0;                                  // soluk: sırt bir piksel kabarır
-      s.compose(base, maps, [1 + .28 * (k1 + k2) / 2, k1 * .8, k2 * .8, .72 + .12 * noise(t * 5, 1, 3) + .06 * noise(t * 13, 2, 3)]);
-      if (br !== breath) breath = br;
-      if (br) { const { x: X, y: Y } = kit; for (let y = Y - 12; y < Y - 3; y++) for (let x = X - 21; x < X + 4; x++) { const i = y * W + x, j = i + W; if (s.obj[j] !== kit.under.obj[j] && y < Y - 4) base[i] = base[j]; } }
-      // saat: akrep ve yelkovan
-      const now = new Date(), m = now.getMinutes() / 60, hh = (now.getHours() % 12 + m) / 12; for (const [q, len] of [[m, 5.4], [hh, 3.4]]) for (let r = 0; r <= len; r += .5) base[Math.round(clk.y - Math.cos(q * 6.2832) * r) * W + Math.round(clk.x + Math.sin(q * 6.2832) * r)] = 0xff160d12;
-    }
-    out.set(base);
-    // korlar ve kütük çatlakları
-    const glow = (k1 + k2) / 2;
-    for (let y = FY - 32; y < FY + 1; y++) for (let x = cx - 48; x < cx + 49; x++) { const i = y * W + x, m = logMask[i]; if (m < .06) continue; const q = m * (.62 + .75 * noise(x / 4, y / 4 - t * .5, 41 + (t * .8 | 0) * 0)) * (.7 + .4 * glow); if (q > .24) { const e = clamp((q - .24) * 1.5) * 9 + BAYER[(y & 7) << 3 | x & 7] * .8; out[i] = ember[Math.min(9, e | 0)]; } }
-    // alev: sıcaklık → renk; soğuk uçlar taranarak saydamlaşır, arkadaki tuğla görünür
-    for (let y = 0; y < GH - 1; y++) for (let x = 1; x < GW - 1; x++) { const i = at(x, y); if (solid[i]) continue; const q = T[i], X = gx0 + x, Y = gy0 + y; if (q < .13 || Y < 0) continue; const o = Y * W + X, b = BAYER[(Y & 7) << 3 | X & 7]; const front = s.mat[o] === M.iron || s.mat[o] === M.brass; if (front) continue; const e = (q - .13) * 12.4 + b * .9, k = Math.min(11, e | 0); if (k === 0 && b > .5) { out[o] = add(out[o], 40, 8, 0); continue; } out[o] = k < 3 ? blend(out[o], flame[k], .55 + .15 * k) : flame[k]; }
+    let a = 0, b = 0; for (let y = 20; y < GH - 6; y += 2) for (let x = 6; x < GW - 6; x += 2) { const q = T[at(x, y)]; if (q > .2) x < GW / 2 ? a += q : b += q; }
+    const e = 1 - Math.pow(.004, dt), glow = (k1 + k2) / 2; k1 += (clamp(a / 185, .45, 1.5) - k1) * e; k2 += (clamp(b / 185, .45, 1.5) - k2) * e;   // oda ışığının titremesi alevin ısısından
+    for (let i = 0; i < N; i++) fire[i] = T[i] > 1.3 ? 255 : T[i] * 196; V.sub('tFire', 0, GW);
+    uL.set([1 + .28 * glow, k1 * .8, k2 * .8, .72 + .12 * noise(t * 5, 1, 3) + .06 * noise(t * 13, 2, 3)].map(v => v * 1.3)); V.draw({ uT: t % 1800, uK: K, uGlow: glow, uRow: s.ramps.length, uL, uKit: new Float32Array([(kit.x - 4) * K, (kit.y - 3) * K, 19 * K, 9 * K]), uG: new Float32Array([gx0, gy0, GW, GH]) });
+    out.fill(0);
+    // saat: akrep ve yelkovan
+    const now = new Date(), m = now.getMinutes() / 60, hh = (now.getHours() % 12 + m) / 12; for (const [q, len] of [[m, 5.4], [hh, 3.4]]) for (let r = 0; r <= len; r += .3) out[ix(clk.x + Math.sin(q * 6.2832) * r, clk.y - Math.cos(q * 6.2832) * r)] = 0xff160d12;
     // kıvılcım
     if (rnd() < dt * 3.2 * glow) for (let k = rnd() < .12 ? 7 : 1; k--;) sparks.push({ x: cx + (rnd() - .5) * 60, y: FY - 14 - rnd() * 14, vx: (rnd() - .5) * 26, vy: -24 - rnd() * 44, a: 0, l: .6 + rnd() * 1.4 });
-    for (let k = sparks.length; k--;) { const p = sparks[k]; p.a += dt; const X = clamp(p.x - gx0, 1, GW - 2) | 0, Y = clamp(p.y - gy0, 1, GH - 2) | 0; p.vx += (u[at(X, Y)] * 60 - p.vx) * dt * 3 + (rnd() - .5) * 90 * dt; p.vy += (v[at(X, Y)] * 50 - 12 - p.vy) * dt * 2.4; p.x += p.vx * dt; p.y += p.vy * dt; const ix = p.x | 0, iy = p.y | 0; if (p.a > p.l || iy < 0 || arch(ix, iy, 0) >= 0) { sparks.splice(k, 1); continue; } const c = p.a / p.l; out[iy * W + ix] = ember[Math.max(3, 9 - (c * 7 | 0))]; }
-    // mum alevleri
-    for (const [x0, h] of candles) { const y0 = MY - 5 - h, sw = Math.round((noise(t * 2.3, x0, 5) - .5) * 1.6), tall = 4 + (noise(t * 6, x0, 6) > .5 ? 1 : 0); for (let j = 0; j < tall; j++) { const X = x0 + (j > 2 ? sw : 0), o = (y0 - j) * W + X; if (y0 - j < 0) break; out[o] = flame[j === 0 ? 6 : j < 3 ? 11 : 9 - j + 3]; if (j === 1 || j === 2) { out[o - 1] = flame[7]; out[o + 1] = flame[7]; } } }
+    for (let k = sparks.length; k--;) { const p = sparks[k]; p.a += dt; const X = clamp(p.x - gx0, 1, GW - 2) | 0, Y = clamp(p.y - gy0, 1, GH - 2) | 0; p.vx += (u[at(X, Y)] * 60 - p.vx) * dt * 3 + (rnd() - .5) * 90 * dt; p.vy += (v[at(X, Y)] * 50 - 12 - p.vy) * dt * 2.4; p.x += p.vx * dt; p.y += p.vy * dt; if (p.a > p.l || p.y < 1 || arch(p.x, p.y, 0) >= 0) { sparks.splice(k, 1); continue; } const c = EMB[Math.max(4, 13 - (p.a / p.l * 10 | 0))]; out[ix(p.x, p.y)] = c; if (p.a < p.l * .5) out[ix(p.x - p.vx * .012, p.y - p.vy * .012)] = al(c, .5); }
+    // mum alevleri: damla biçiminde, ucu esintiyle eğilir
+    for (const [x0, h] of candles) { const y0 = MY - 4 - h, sw = (noise(t * 2.3, x0, 5) - .5) * 2.4, tall = 5.2 + 1.3 * noise(t * 6, x0, 6); each(x0 - 5, y0 - tall - 2, x0 + 6, y0 + 1, (x, y, i) => { const q = (y0 + .3 - y) / tall; if (q < -.1 || q > 1) return; const w = 1.75 * Math.pow(Math.max(0, 1 - q), .7) * Math.min(1, .5 + q * 3), d = Math.abs(x - x0 - .5 - sw * q * q) / w; if (d < 1) out[i] = FLM[Math.round(clamp(13 - 6 * d * d - 5 * q * q - (q < .12 ? 4 : 0), 5, 13))]; }); }
     // kupadan buhar
-    for (let j = 0; j < 17; j++) { const a = (1 - j / 17) * .3, X = Math.round(mug.x + Math.sin(j * .42 - t * 1.6) * (.6 + j * .13) + (noise(j / 6 - t * .7, 3, 8) - .5) * 3), o = (mug.y - 8 - j) * W + X; if (noise(j / 4 - t * 1.4, 1, 9) > .34 && X < W - 1) { out[o] = blend(out[o], 0xffd2e2f0, a); if (j > 4) out[o + 1] = blend(out[o + 1], 0xffd2e2f0, a * .5); } }
-    // pencerede kar
-    if (panes.length) for (const p of snow) { p.y += dt * (7 + 9 * p.z); const X = wx + ((p.x + 4 * Math.sin(t * .6 + p.z * 40) + t * 1.2 * p.z) % WW + WW) % WW | 0; if (p.y >= WH) { p.y = 0; p.x = rnd() * WW; } const o = (wy + p.y | 0) * W + X; if (paneSet[o]) out[o] = p.z > .75 ? 0xfff2e6dc : 0xffb49a86; }
+    for (let j = 0; j < 17 * K; j++) { const v2 = j / K, k = (1 - v2 / 17) * .3, X = mug.x + Math.sin(v2 * .42 - t * 1.6) * (.6 + v2 * .13) + (noise(v2 / 6 - t * .7, 3, 8) - .5) * 3; if (noise(v2 / 4 - t * 1.4, 1, 9) > .34 && X < W - 3) { const o = ix(X, mug.y - 8) - j * RW; out[o] = al(0xd2e2f0, k); if (v2 > 4) out[o + 1] = al(0xd2e2f0, k * .5); } }
+    // pencerede kar: yakın taneler iri ve hızlı
+    if (wx > 6) for (const p of snow) { p.y += dt * (6 + 11 * p.z); if (p.y >= WH) { p.y = 0; p.x = rnd() * WW; } const X = wx + ((p.x + 4 * Math.sin(t * .6 + p.z * 40) + t * 1.2 * p.z) % WW + WW) % WW, o = ix(X, wy + p.y); if (s.mat[o] === M.night) { out[o] = p.z > .75 ? 0xfff2e6dc : 0xffb49a86; if (p.z > .82 && s.mat[o + 1] === M.night) out[o + 1] = 0xffd8c8ba; } }
   };
 });
 </script>
