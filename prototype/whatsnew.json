@@ -888,5 +888,19 @@
       "In the Alive settings, mascots have their own section in one long row, so names are no longer cut off",
       "Pixel scenes have their own section in Flowers, Pixel themes, with the ambience videos right below"
     ]
+  },
+  "0.9.2": {
+    "tr": [
+      "Alive ve Aura artık tüm ekranlarda: Ekran ayarından \"Tüm ekranlar\"ı seçince her ekranda bir canlı yaşar, efekt bütün ekranlara yayılır",
+      "Uygulamanın adı artık yalnızca Flowers; sürüm numarası pencere başlığında, sürüm yenilikleri dişli menüsünde",
+      "Piksel temaların ayar önizlemesi hareketsiz: pencere açıkken bilgisayarı yormaz",
+      "İkinci ekranda tam ekran video açıkken canlı ve Aura artık videonun üstüne çıkmıyor"
+    ],
+    "en": [
+      "Alive and Aura now work on all screens: choose \"All screens\" in the Screen setting to get a pet on each one and the effect across them all",
+      "The app is now simply called Flowers; the version number is in the window title and the release notes are in the gear menu",
+      "Pixel themes stay still in the settings preview, so the open window no longer strains your computer",
+      "The pet and Aura no longer appear over a full-screen video on your second screen"
+    ]
   }
 }

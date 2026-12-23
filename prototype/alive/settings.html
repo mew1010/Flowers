@@ -545,9 +545,9 @@ function seg(id, values, key) {
 function showMonitors() {
   const l = state.monitors || [];
   $('monitorRow').hidden = l.length < 2;
-  const cur = l.some(m => m.id === state.monitor) ? state.monitor : '';
-  $('monitor').replaceChildren(...l.map((m, i) => Object.assign(document.createElement('option'),
-    { value: m.id, textContent: `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''), selected: m.id === cur })));
+  const cur = state.monitor === '*' || l.some(m => m.id === state.monitor) ? state.monitor : '';
+  const option = (value, textContent) => Object.assign(document.createElement('option'), { value, textContent, selected: value === cur });
+  $('monitor').replaceChildren(option('*', t('monitorAll')), ...l.map((m, i) => option(m.id, `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''))));
 }
 $('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
 function render() {

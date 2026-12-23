@@ -228,11 +228,14 @@ class PetWindow : Form
     int lastX = int.MinValue, lastY, lastPad;
 
     public Pet Pet { get { return pet; } }
+    public Screen Area;                                 // canlının yaşadığı ekran
+    static readonly Random seeds = new Random();        // aynı anda açılan canlılar birbirinin eşi davranmasın
 
-    public PetWindow(PetDef def)
+    public PetWindow(PetDef def, Screen area)
     {
         this.def = def;
-        pet = new Pet(def.Anims, Environment.TickCount);
+        Area = area;
+        pet = new Pet(def.Anims, seeds.Next());
         pet.SetAnims(def.Anims, def.FeetX, def.FeetY, def.Move);
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -266,17 +269,16 @@ class PetWindow : Form
     public void Configure(string coat, bool kitten, int size)
     {
         lastBmp = IntPtr.Zero;
-        double dpi = Native.DpiAt(PetSettings.Pick().Bounds.Location) / 96.0;
+        double dpi = Native.DpiAt(Area.Bounds.Location) / 96.0;
         var next = new Sprites(def, coat, kitten, size / def.Logical * dpi);
         if (sprites != null) sprites.Dispose();
         sprites = next;
         pet.Scale = sprites.Scale;
     }
 
-    public static World CurrentWorld()
+    World CurrentWorld()
     {
-        Screen scr = PetSettings.Pick();
-        Rectangle r = scr.WorkingArea, b = scr.Bounds;   // görev çubuğu dışında kalan alan: alt kenarı görev çubuğunun üstü
+        Rectangle r = Area.WorkingArea, b = Area.Bounds;   // görev çubuğu dışında kalan alan: alt kenarı görev çubuğunun üstü
         var w = new World(r.Left, r.Top, r.Right, r.Bottom);
         // görev çubuğu alttaysa saat sağ uçta: masaüstünü göster şeridi ve bildirim simgesinin solunda, ortası ≈72 px içeride
         if (r.Bottom < b.Bottom && r.Right == b.Right) w.Clock = b.Right - 72 * Native.DpiAt(b.Location) / 96.0;
@@ -287,7 +289,7 @@ class PetWindow : Form
     {
         base.OnShown(e);
         World w = CurrentWorld();
-        pet.Call(w.Left + (w.Right - w.Left) * (Pet.Home + new Random().NextDouble() * (0.95 - Pet.Home)), w);   // sağda, tepsinin yanında belirir
+        pet.Call(w.Left + (w.Right - w.Left) * (Pet.Home + seeds.NextDouble() * (0.95 - Pet.Home)), w);   // sağda, tepsinin yanında belirir
         last = clock.Elapsed.TotalSeconds;
         timer.Start();
     }
@@ -298,7 +300,7 @@ class PetWindow : Form
     {
         CloseBubble();
         passiveBubble = false;
-        bubble = new BubbleWindow(text, ok, later);
+        bubble = new BubbleWindow(Area.Bounds.Location, text, ok, later);
         bubble.Answer = delegate(bool yes) { CloseBubble(); answer(yes); };
         pet.Wait(true, drink);
     }
@@ -309,7 +311,7 @@ class PetWindow : Form
         if (Asking) return;
         CloseBubble();
         passiveBubble = true;
-        bubble = new BubbleWindow(text, secs);
+        bubble = new BubbleWindow(Area.Bounds.Location, text, secs);
         bubble.Answer = delegate { CloseBubble(); };
     }
 
@@ -374,14 +376,14 @@ class PetWindow : Form
         if (!dragging && ++ledgeTick >= 5)
         {
             ledgeTick = 0;
-            if (!pet.Hushed || !Desktop.FrontSpan(PetSettings.Pick().WorkingArea, pet.Roams ? w.Floor - w.Top : 90 * pet.Scale, out avoidX1, out avoidX2)) avoidX1 = double.NaN;
-            ledges = pet.CanUseWindows ? Desktop.Ledges(PetSettings.Pick().WorkingArea, 120 * pet.Scale, (pet.Roams ? 50 : 110) * pet.Scale) : new List<Ledge>();
+            if (!pet.Hushed || !Desktop.FrontSpan(Area.WorkingArea, pet.Roams ? w.Floor - w.Top : 90 * pet.Scale, out avoidX1, out avoidX2)) avoidX1 = double.NaN;
+            ledges = pet.CanUseWindows ? Desktop.Ledges(Area.WorkingArea, 120 * pet.Scale, (pet.Roams ? 50 : 110) * pet.Scale) : new List<Ledge>();
         }
         w.Ledges = ledges;
         w.AvoidX1 = avoidX1; w.AvoidX2 = avoidX2;
         pet.Update(dt, w);
         Render();
-        if (bubble != null) bubble.Place(pet.X + pet.Dir * 12 * pet.Scale, pet.Y - pet.HeadUp * pet.Scale, PetSettings.Pick().WorkingArea);
+        if (bubble != null) bubble.Place(pet.X + pet.Dir * 12 * pet.Scale, pet.Y - pet.HeadUp * pet.Scale, Area.WorkingArea);
         // görev çubuğuna tıklanınca o öne geçer; kedi ve balon yeniden en üste alınır
         if (++topmostTick >= 60)
         {

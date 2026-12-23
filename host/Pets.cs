@@ -24,7 +24,7 @@ static class PetSettings
     public static bool Windows = true;                  // pencerelerin üstüne çıkma
     public static bool Interact = true;                 // ekranla oynama: çizik, pati izi
     public static bool Quiet = true;                    // yazarken çalışılan pencerenin önünden çekilme
-    public static string Monitor = "";                  // canlının ekranı (Screen.DeviceName); boş = birincil ekran
+    public static string Monitor = "";                  // canlının ekranı (Screen.DeviceName); boş = birincil ekran, "*" = her ekranda bir canlı
     public static bool Hidden;                          // canlı gizli (tepsi menüsü ya da ayar sayfası)
     public static bool Welcomed = true;                 // karşılama penceresi gösterildi (ayar dosyası hiç yoksa false)
     public static string LastGreet = "";                // son selamlama (yyyy-MM-dd:m veya :n)
@@ -33,8 +33,6 @@ static class PetSettings
     public static readonly int[] Sizes = { 94, 125, 158 };
     public static readonly string[] Activities = { "calm", "normal", "playful" };
     public const int NameMax = 24;
-
-    public static Screen Pick() { return Settings.Find(Monitor); }
 
     public static double ActivityFactor { get { return Activity == "calm" ? 1.56 : Activity == "playful" ? 3.84 : 2.4; } }
 
@@ -135,7 +133,9 @@ class PetHost : IDisposable
 {
     readonly List<PetDef> pets = new List<PetDef>();
     PetDef def;
-    readonly PetWindow win;
+    readonly List<PetWindow> wins = new List<PetWindow>();   // seçili her ekranda bir canlı; ilki birincil ya da seçili ekranda
+    Func<bool> night, flakes;
+    ContextMenuStrip menu;
     readonly Action<string> send;                       // ayar penceresine ileti (pencere kapalıysa yutulur)
     readonly Func<bool> hostHidden;                     // oturum kilitli ya da ekran kapalı
     readonly Func<bool> newsOpen;                       // yenilikler penceresi açık: selamlama beklesin
@@ -168,17 +168,52 @@ class PetHost : IDisposable
         PetSettings.Pet = def.Id;
         if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
 
-        win = new PetWindow(def);
-        win.Pet.Activity = PetSettings.ActivityFactor;
-        win.Hidden = delegate { return PetSettings.Hidden || this.hostHidden() || FullscreenFront(PetSettings.Pick()); };
-        win.Pet.CanUseWindows = PetSettings.Windows;
-        win.Pet.CanInteract = PetSettings.Interact;
-        win.Pet.Polite = PetSettings.Quiet;
-        win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
-        win.Show();
+        SyncWindows();
     }
 
-    public void SetMenu(ContextMenuStrip menu) { win.PopupMenu = menu; }
+    // Pencereler seçili ekranlara uydurulur: fazlası kapanır, kalanlar ekranına taşınır, eksikler açılır
+    void SyncWindows()
+    {
+        List<Screen> screens = Settings.PickAll(PetSettings.Monitor);
+        for (int i = wins.Count - 1; i >= screens.Count; i--) { wins[i].Close(); wins[i].Dispose(); wins.RemoveAt(i); }
+        for (int i = 0; i < screens.Count; i++)
+        {
+            if (i < wins.Count)
+            {
+                wins[i].Area = screens[i];
+                Dress(wins[i]);                         // yeni ekranın ölçeği farklı olabilir
+                wins[i].Relocate();
+                continue;
+            }
+            var w = new PetWindow(def, screens[i]) { Night = night, Flakes = flakes, PopupMenu = menu };
+            w.Hidden = delegate { return PetSettings.Hidden || hostHidden() || FullscreenFront(w.Area); };
+            Tune(w);
+            Dress(w);
+            wins.Add(w);
+            w.Show();
+        }
+    }
+
+    static void Tune(PetWindow w)
+    {
+        w.Pet.Activity = PetSettings.ActivityFactor;
+        w.Pet.CanUseWindows = PetSettings.Windows;
+        w.Pet.CanInteract = PetSettings.Interact;
+        w.Pet.Polite = PetSettings.Quiet;
+    }
+
+    static void Dress(PetWindow w) { w.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size); }
+
+    // Balonu söyleyecek canlı: imlecin ekranındaki, o gizliyse görünen ilk canlı; hiçbiri görünmüyorsa null
+    PetWindow Speaker()
+    {
+        List<PetWindow> seen = wins.FindAll(w => !w.Hidden());
+        return seen.Find(w => w.Area.Bounds.Contains(Cursor.Position)) ?? (seen.Count > 0 ? seen[0] : null);
+    }
+
+    bool Asking { get { return wins.Exists(w => w.Asking); } }
+
+    public void SetMenu(ContextMenuStrip menu) { this.menu = menu; foreach (PetWindow w in wins) w.PopupMenu = menu; }
 
     void Post(params object[] kv)
     {
@@ -250,7 +285,7 @@ class PetHost : IDisposable
             string last;
             if (PetSettings.CoatOf.TryGetValue(def.Id, out last) && def.Coats.Contains(last)) PetSettings.Coat = last;
             else if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
-            win.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
+            foreach (PetWindow w in wins) w.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
             Post("t", "coat", "v", PetSettings.Coat);
             Log.Write("Tercih: pet = " + def.Id + ", " + PetSettings.Coat);
             SaveSoon();
@@ -259,15 +294,15 @@ class PetHost : IDisposable
         if (key == "coat" && def.Coats.Contains(v as string)) PetSettings.Coat = (string)v;
         else if (key == "name" && v is string) PetSettings.Name = PetSettings.CleanName((string)v);
         else if (key == "kitten" && v is int) PetSettings.Kitten = (int)v == 1;
-        else if (key == "interact" && v is int) win.Pet.CanInteract = PetSettings.Interact = (int)v == 1;
-        else if (key == "quiet" && v is int) win.Pet.Polite = PetSettings.Quiet = (int)v == 1;
+        else if (key == "interact" && v is int) PetSettings.Interact = (int)v == 1;
+        else if (key == "quiet" && v is int) PetSettings.Quiet = (int)v == 1;
         else if (key == "size" && v is int && Array.IndexOf(PetSettings.Sizes, (int)v) >= 0) PetSettings.Size = (int)v;
-        else if (key == "activity" && Array.IndexOf(PetSettings.Activities, v as string) >= 0) { PetSettings.Activity = (string)v; win.Pet.Activity = PetSettings.ActivityFactor; }
-        else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v, false)) { PetSettings.Monitor = (string)v; win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size); win.Relocate(); }
-        else if (key == "windows" && v is int) win.Pet.CanUseWindows = PetSettings.Windows = (int)v == 1;
+        else if (key == "activity" && Array.IndexOf(PetSettings.Activities, v as string) >= 0) PetSettings.Activity = (string)v;
+        else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v)) { PetSettings.Monitor = (string)v; SyncWindows(); }
+        else if (key == "windows" && v is int) PetSettings.Windows = (int)v == 1;
         else if (key == "show" && v is int) { SetHidden((int)v == 0); Log.Write("Tercih: show = " + v); return; }
         else return;
-        if (key == "coat" || key == "kitten" || key == "size") win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
+        foreach (PetWindow w in wins) { Tune(w); if (key == "coat" || key == "kitten" || key == "size") Dress(w); }
         Log.Write("Tercih: " + key + " = " + v);
         SaveSoon();
     }
@@ -278,8 +313,8 @@ class PetHost : IDisposable
     {
         IntPtr fg = Native.GetForegroundWindow();
         if (fg == IntPtr.Zero || !Native.IsWindowVisible(fg) || Native.IsCloaked(fg)) return false;
-        if (Screen.FromHandle(fg).Bounds != screen.Bounds) return FullscreenBehind(screen.Bounds);
-        if (Native.IsDesktopOrTaskbar(Native.ClassOf(fg))) return false;
+        // masaüstü penceresi bütün ekranlara yayılır, hangi ekranda tıklandığı ondan anlaşılmaz
+        if (Native.IsDesktopOrTaskbar(Native.ClassOf(fg)) || Screen.FromHandle(fg).Bounds != screen.Bounds) return FullscreenBehind(screen.Bounds);
         uint pid;
         Native.GetWindowThreadProcessId(fg, out pid);
         return pid != OwnPid && FillsScreen(fg, screen.Bounds);
@@ -319,9 +354,12 @@ class PetHost : IDisposable
         return full;
     }
 
-    // Aura için: kedi görünüyorsa ayaklarının ekran konumu ve yürüyüp yürümediği (yürürken zemindeki yaprakları dağıtır)
     // Öteki uygulamalarla bağ: duvar kâğıdı gece mi, Aura kar ya da yaprak yağdırıyor mu
-    public void Link(Func<bool> night, Func<bool> flakes) { win.Night = night; win.Flakes = flakes; }
+    public void Link(Func<bool> night, Func<bool> flakes)
+    {
+        this.night = night; this.flakes = flakes;
+        foreach (PetWindow w in wins) { w.Night = night; w.Flakes = flakes; }
+    }
 
     public void ReloadFromSettings(Dictionary<string, object> common)
     {
@@ -330,31 +368,32 @@ class PetHost : IDisposable
         def = next;
         PetSettings.Pet = def.Id;
         if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
-        win.Pet.Activity = PetSettings.ActivityFactor;
-        win.Pet.CanUseWindows = PetSettings.Windows;
-        win.Pet.CanInteract = PetSettings.Interact;
-        win.Pet.Polite = PetSettings.Quiet;
-        win.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
+        foreach (PetWindow w in wins) { Tune(w); w.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size); }
         Handle(Json.Obj("t", "hello"), common);
     }
 
-    public void RaiseTopmost() { if (win != null && win.Visible) win.RaiseTopmost(); }
+    public void RaiseTopmost() { foreach (PetWindow w in wins) w.RaiseTopmost(); }
 
-    public bool CatFeet(out double x, out double y, out bool moving)
+    // Aura için: verilen ekranda görünen canlının ayaklarının konumu ve yürüyüp yürümediği (yürürken zemindeki yaprakları dağıtır)
+    public bool CatFeet(Rectangle screen, out double x, out double y, out bool moving)
     {
-        Pet p = win.Pet;
-        x = p.X; y = p.Y;
-        moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || p.State == PetState.Tumble || Math.Abs(p.Vx) > 20;
-        return win.Visible && !p.Roams;                 // uçan ve yüzen canlı yerdeki yaprağa basmaz
+        x = y = 0; moving = false;
+        foreach (PetWindow w in wins)
+        {
+            Pet p = w.Pet;
+            if (!w.Visible || p.Roams || p.X < screen.Left || p.X >= screen.Right || p.Y < screen.Top || p.Y > screen.Bottom) continue;   // uçan ve yüzen canlı yerdeki yaprağa basmaz
+            x = p.X; y = p.Y;
+            moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || p.State == PetState.Tumble || Math.Abs(p.Vx) > 20;
+            return true;
+        }
+        return false;
     }
 
     // Ekran takıldı / çıkarıldı: sayfaya yeni liste, canlının ekranı yoksa birincile geçer
     public void ScreensChanged()
     {
         Post("t", "monitors", "monitors", Settings.MonitorList(), "monitor", PetSettings.Monitor);
-        if (win == null) return;
-        win.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);   // yeni ekranın ölçeği farklı olabilir
-        win.Relocate();
+        SyncWindows();
     }
 
     // Yarım saniyede bir (HostContext.Watch)
@@ -380,7 +419,7 @@ class PetHost : IDisposable
     string StateName()
     {
         if (PetSettings.Hidden) return "hidden";
-        switch (win.Pet.State)
+        switch (wins[0].Pet.State)
         {
             case PetState.Walk: case PetState.Run: case PetState.Trail: case PetState.Carry: case PetState.Fly: case PetState.Glide: case PetState.Turn: return "walking";
             case PetState.Stand: case PetState.Sit: case PetState.Loaf: case PetState.Watch: case PetState.SlowBlink: case PetState.Dangle: case PetState.Box: case PetState.Cling:
@@ -402,7 +441,9 @@ class PetHost : IDisposable
         lastRemind = now;
         if (dt < 0 || dt > 60) dt = 0;                  // uyku ya da saat değişikliği sayılmaz
         Reminder r = PetSettings.Reminders.Tick(now, dt, Native.IdleMs() / 1000.0);
-        if (r == null || win.Asking || win.Hidden()) return;
+        if (r == null || Asking) return;
+        PetWindow win = Speaker();
+        if (win == null) return;
         string text = r.Kind == "water" ? I18n.T("remindWater") : r.Kind == "stand" ? I18n.T("remindStand") : r.Text;
         Log.Write("Hatırlatma: " + r.Kind);
         win.Ask(text, I18n.T("remindOk"), I18n.T("remindLater"), delegate(bool ok)
@@ -419,7 +460,9 @@ class PetHost : IDisposable
     void Greet()
     {
         DateTime now = DateTime.Now;
-        if ((now - startedAt).TotalSeconds < 6 || win.Asking || win.Hidden() || newsOpen()) return;
+        if ((now - startedAt).TotalSeconds < 6 || Asking || newsOpen()) return;
+        PetWindow win = Speaker();
+        if (win == null) return;
         string today = now.ToString("yyyy-MM-dd");
         int hour = now.Hour;
         if (hour >= 6 && hour < 12 && PetSettings.LastGreet != today + ":m")
@@ -441,6 +484,6 @@ class PetHost : IDisposable
     public void Dispose()
     {
         if (saveDue != DateTime.MaxValue) PetSettings.Save();
-        win.Close();
+        foreach (PetWindow w in wins) w.Close();
     }
 }

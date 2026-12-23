@@ -27,16 +27,16 @@ class BubbleWindow : Form
 
     bool HasButtons { get { return ok != null && later != null; } }
 
-    public BubbleWindow(string text, string ok, string later) : this(text, ok, later, 0) { }
-    public BubbleWindow(string text, double autoCloseSecs) : this(text, null, null, autoCloseSecs) { }
+    public BubbleWindow(Point screen, string text, string ok, string later) : this(screen, text, ok, later, 0) { }
+    public BubbleWindow(Point screen, string text, double autoCloseSecs) : this(screen, text, null, null, autoCloseSecs) { }
 
-    BubbleWindow(string text, string ok, string later, double autoCloseSecs)
+    BubbleWindow(Point screen, string text, string ok, string later, double autoCloseSecs)   // screen: balonun ekranından bir nokta (ölçek için)
     {
         this.text = text; this.ok = ok; this.later = later; autoClose = autoCloseSecs;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        k = Native.DpiAt(PetSettings.Pick().Bounds.Location) / 96f;
+        k = Native.DpiAt(screen) / 96f;
         font = new Font("Segoe UI Semibold", 14.5f * k, GraphicsUnit.Pixel);
         buttonFont = new Font("Segoe UI", 13f * k, GraphicsUnit.Pixel);
         okFont = new Font("Segoe UI Semibold", 13f * k, GraphicsUnit.Pixel);

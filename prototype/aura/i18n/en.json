@@ -45,6 +45,7 @@
     "snowDepth_3": "Deep",
     "monitor": "Screen",
     "monitorPrimary": "Primary",
+    "monitorAll": "All screens",
     "state_off": "Off",
     "state_running": "Running",
     "state_paused": "Paused: something is full screen or the screen is locked",

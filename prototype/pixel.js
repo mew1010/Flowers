@@ -116,7 +116,7 @@ vec2 pix() { return vec2(gl_FragCoord.x, 0.) / uS + vec2(0., uR.y - gl_FragCoord
     const frame = (dt, all) => { t += dt; const r = draw(t, dt, out); if (all || r === undefined) g.putImageData(img, 0, 0); else if (r) g.putImageData(img, 0, 0, ...r); };
     const settle = () => { for (let i = 0; i < (P.gpu && !PREVIEW ? 1 : 40); i++) draw(t += .033, .033, out); };   // ateş ve damlalar oturmuş başlasın
     resize(); settle();
-    let timer = 0; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); frame(.033, true); }, 100); });
+    let timer = 0; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); if (PREVIEW) settle(); frame(.033, true); }, 100); });
     const gap = () => FlowersHost.stepLimit(P.fps, P.fps !== 60);
     const loop = FlowersHost.createLoop(now => { if (now - last < gap()) return; const dt = last ? Math.min(.1, (now - last) / 1000) : .033; last = now; frame(dt); }, null, gap);
     const settings = v => { if (typeof v.fps === 'number') P.fps = v.fps; };
