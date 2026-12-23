@@ -275,6 +275,10 @@
     "pixellight": {
       "name": "Piksel Deniz Feneri",
       "desc": "Fırtınalı gecede deniz feneri, piksel piksel: gerçek gibi kabaran dalgalar, yağmuru, bulutları ve denizi tarayan huzme, kayalarda patlayan köpük ve uzakta bir gemi"
+    },
+    "pixelgate": {
+      "name": "Piksel Kale Kapısı",
+      "desc": "Beyaz taştan bir kalenin girişi, piksellerle: halk, kağnılar, at arabaları ve atlılar girip çıkıyor; muhafızlar bazılarını durdurup yükünü yokluyor, pazar kaynıyor, arada borular çalıyor ve kral maiyetiyle geçiyor; gündüz uzun gölgeler, gece meşaleler ve ışıklı pencereler"
     }
   }
 }
