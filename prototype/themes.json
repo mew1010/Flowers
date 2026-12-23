@@ -598,12 +598,12 @@
       "id": "pixelfire",
       "cat": "cozy",
       "name": "Fireplace",
-      "desc": "A cozy room drawn entirely in pixels by code: the flames follow a real fluid simulation, the clock above the hearth shows your time, snow falls outside and the cat breathes in its sleep",
+      "desc": "A Christmas room drawn entirely in pixels by code: a glowing tree, presents, stockings and a wreath; the flames follow a real fluid simulation, the clock shows your time, snow falls outside, the cat sleeps in a Santa hat and now and then a music box plays a carol",
       "page": "pixelfire.html",
       "bg": "#120a08",
       "accent": "#ff9547",
       "status": "ready",
-      "thumb": "url(thumbs/pixelfire.webp?v=e716225172) center / cover no-repeat, linear-gradient(180deg, #120a08 0%, #05070c 100%)"
+      "thumb": "url(thumbs/pixelfire.webp?v=0642c9d22e) center / cover no-repeat, linear-gradient(180deg, #120a08 0%, #05070c 100%)"
     },
     {
       "id": "pixelrain",

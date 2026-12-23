@@ -6,7 +6,7 @@
     "shade": "Simgeleri gölgelendir",
     "shadeTitle": "Simgelerin ve adlarının arkasına yumuşak bir gölge koyar; okumak kolaylaşır",
     "themes": "Temalar",
-    "collectionTitle": "Bir tema seçin",
+    "collectionTitle": "İnteraktif Temalar",
     "fps": "FPS",
     "fpsTitle": "Duvar kâğıdının en yüksek kare hızı. Yalnızca saniyede kaç kare çizileceğini sınırlar. Pille çalışırken ya da 5 dakika dokunulmayınca duvar kâğıdı 15 fps'e iner",
     "quality": "Kalite",
@@ -71,9 +71,8 @@
     "catSpace": "Uzay ve ateş",
     "pct": "%{n}",
     "loadingPct": "Yükleniyor %{n}",
-    "catCozy": "Bir ambiyans seçin",
+    "catCozy": "Ambiyans Videolar",
     "pixelTitle": "Pixel Temalar",
-    "ambienceTitle": "Ambiyanslar",
     "favAdd": "Favorilere ekle",
     "favRemove": "Favorilerden çıkar",
     "favEmpty": "Henüz favori yok: bir temanın köşesindeki yıldıza tıkla",
@@ -259,7 +258,7 @@
     },
     "pixelfire": {
       "name": "Şömine",
-      "desc": "Bütünüyle kodla çizilen piksel bir oda: alevler gerçek akışkan benzetimiyle yanar, şöminenin üstündeki saat gerçek saati gösterir, dışarıda kar yağar, kedi uykusunda soluk alıp verir"
+      "desc": "Bütünüyle kodla çizilen piksel bir Noel odası: ışıklı ağaç, hediyeler, çoraplar ve çelenk; alevler gerçek akışkan benzetimiyle yanar, saat gerçek saati gösterir, dışarıda kar yağar, Noel şapkalı kedi uyur, arada müzik kutusundan bir Noel ezgisi duyulur"
     },
     "pixelrain": {
       "name": "Yağmur",

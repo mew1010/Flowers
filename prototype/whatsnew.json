@@ -931,11 +931,14 @@
     ]
   },
   "0.9.5": {
+    "major": true,
     "tr": [
+      "Piksel Şömine Noel'e hazır: ışıklı ağaç, hediyeler, çoraplar, çelenk, Noel şapkalı kedi ve ateşin yanında müzik kutusundan Noel ezgileri",
       "FPS ve kalite artık tema başlıklarının hemen yanında",
       "Tema listesi sadeleşti: süzgeçler yalnız \"Tümünü gör\" ekranında, piksel temaların adları kısaldı"
     ],
     "en": [
+      "The pixel Fireplace is ready for Christmas: a glowing tree, presents, stockings, a wreath, a cat in a Santa hat and music-box carols beside the fire",
       "FPS and quality now sit right next to the theme headings",
       "Simpler theme list: filters are only in \"View all\", and pixel theme names are shorter"
     ]

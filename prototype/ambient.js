@@ -101,6 +101,34 @@
       };
     }
 
+    /* Müzik kutusu: telifi dolmuş üç Noel ezgisi, kısık ve arada uzun sessizliklerle. Çelik dişin tek vuruşu bir kez hesaplanır, her nota onun hızlandırılmışıdır.
+       Ezgi: nota ve vuruş sayısı ("G" sol, "C'" bir oktav ince do); bas: her ölçünün akoru (A la minör) */
+    const CAROLS = [
+      { beat: 0.62, bar: 3, tune: 'G1.5 A.5 G1 E3 G1.5 A.5 G1 E3 D\'2 D\'1 B3 C\'2 C\'1 G3 A2 A1 C\'1.5 B.5 A1 G1.5 A.5 G1 E3 A2 A1 C\'1.5 B.5 A1 G1.5 A.5 G1 E3 D\'2 D\'1 F\'1.5 D\'.5 B1 C\'3 E\'3 C\'1.5 G.5 E1 G1.5 F.5 D1 C3',   // Silent Night, F. X. Gruber, 1818
+        bass: 'C C C C G G C C F F C C F F C C G G C C C G C' },
+      { beat: 0.36, bar: 4, tune: 'E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 E1 D1 D1 E1 D2 G2 E1 E1 E2 E1 E1 E2 E1 G1 C1.5 D.5 E4 F1 F1 F1.5 F.5 F1 E1 E1 E.5 E.5 G1 G1 F1 D1 C4',   // Jingle Bells, J. Pierpont, 1857
+        bass: 'C C C C F C G G C C C C F C G C' },
+      { beat: 0.42, bar: 3, pickup: 1, tune: 'G1 C\'1 C\'.5 D\'.5 C\'.5 B.5 A1 A1 A1 D\'1 D\'.5 E\'.5 D\'.5 C\'.5 B1 G1 G1 E\'1 E\'.5 F\'.5 E\'.5 D\'.5 C\'1 A1 G.5 G.5 A1 D\'1 B1 C\'2 G1 C\'1 C\'1 C\'1 B2 B1 C\'1 B1 A1 G2 D\'1 E\'1 D\'1 C\'1 G\'1 G1 G.5 G.5 A1 D\'1 B1 C\'3',   // We Wish You a Merry Christmas, geleneksel
+        bass: 'C F D G A F G C C G D G C G G C' }
+    ];
+    function musicBox(level) {
+      const sr = ac.sampleRate, pin = ac.createBuffer(1, sr * 3, sr), d = pin.getChannelData(0), base = 1046.5;   // C6
+      for (let i = 0; i < d.length; i++) { const t = i / sr, w = 2 * Math.PI * base * t; d[i] = Math.min(1, t * 700) * (Math.sin(w) * Math.exp(-t * 2.6) + 0.22 * Math.sin(2.003 * w) * Math.exp(-t * 5) + 0.1 * Math.sin(6.27 * w) * Math.exp(-t * 22)) * Math.min(1, (3 - t) * 8); }
+      const out = ac.createGain(), echo = ac.createDelay(1), back = ac.createGain(), dull = ac.createBiquadFilter(), wet = ac.createGain();   // odanın hafif yankısı
+      out.gain.value = level; echo.delayTime.value = 0.083; back.gain.value = 0.45; dull.type = 'lowpass'; dull.frequency.value = 2600; wet.gain.value = 0.3;
+      out.connect(master); out.connect(echo).connect(dull).connect(back).connect(echo); dull.connect(wet).connect(master);
+      const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, CHORD = { C: [0, 7, 12], D: [2, 9, 14], A: [-3, 4, 9], F: [-7, 0, 5], G: [-5, 2, 7] };
+      const pluck = (t, semi, k) => { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = pin; src.playbackRate.value = 2 ** (semi / 12); g.gain.value = k * rand(0.85, 1); src.connect(g).connect(out); src.start(t + rand(0, 0.012)); };
+      let last = -1;
+      return t => {
+        let n; do n = Math.floor(Math.random() * CAROLS.length); while (n === last); last = n;
+        const c = CAROLS[n], notes = c.tune.split(' ').map(x => /^([A-G])('?)(.+)$/.exec(x)), total = notes.reduce((s, m) => s + +m[3], 0);
+        const at = b => t + c.beat * (b + 0.9 * Math.max(0, b - total + 6) ** 2 / 36);   // zembereği boşalır gibi sonda ağırlaşır
+        let b = 0; for (const m of notes) { pluck(at(b), STEP[m[1]] + (m[2] ? 12 : 0) - 5, 1); b += +m[3]; }
+        c.bass.split(' ').forEach((k, i) => CHORD[k].forEach((s, j) => pluck(at((c.pickup || 0) + i * c.bar + j * (c.bar === 3 ? 1 : j < 2 ? j + 1 : 1.5)), s - 17, j ? 0.3 : 0.45)));
+      };
+    }
+
     // ---- Sesler ----
     function gull(t, k = 1) {                                     // martı: burunsu, inip çıkan 2-5 çığlık
       const f = ac.createBiquadFilter();
@@ -269,7 +297,8 @@
       every(6, 16, 'any', t => gull(t, 2), 4);                    // martılar gece de öter; dalganın üstünde duyulsun
     } else if (theme === 'aquarium') {                            // akvaryum: hava taşının fokurtusu (motor uğultusu ve vınlama kayıttan ayıklandı)
       ready = recording('sounds/aquarium.mp3', 0.22, 1).catch(err => console.warn('Akvaryum kaydı yüklenemedi', err));
-    } else if (theme === 'fire') {                                // Piksel Şömine: çıtırdayan odun
+    } else if (theme === 'fire') {                                // Piksel Şömine: çıtırdayan odun, arada müzik kutusundan Noel ezgisi
+      every(75, 120, 'any', musicBox(0.022), 5);                    // en uzun ezgi 45 sn: üst üste binmez
       const wood = grains('sounds/crackle.ogg');
       ready = Promise.all([recording('sounds/fire.ogg', 0.5, 1), wood.loaded]).catch(err => console.warn('Ateş kaydı yüklenemedi', err));
       every(1.2, 4.8, 'any', t => {                               // ağır yanan odun: çoğu kısık tek çıtırtı, arada küçük bir küme, seyrek gür bir patlama
