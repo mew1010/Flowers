@@ -9,7 +9,7 @@
   - Ana program (host/bin/Flowers.exe, Aura.cs) WebView2 içinde ../app.html kabuğunun bir iframe'i olarak açar (?embedded=1&relay=1); app.local = prototype klasörü.
     Kabuk iletileri aktarır: bu sayfa parent.postMessage({app:'aura', m}) ile gönderir, ana programdan gelenler {host: metin} olarak alınır;
     ana programa giden her iletiye kabuk "app":"aura" ekler, ana programdan gelen ve "app":"aura" taşıyan iletiler bu sayfaya yönlenir.
-    ?embedded=1: kabuğun ortak üst çubuğu (anahtar, sürüm, kaynak kullanımı, güncelleme) boş .top'un üstünde durur
+    ?embedded=1: kabuğun ortak üst çubuğu (anahtar, kaynak kullanımı, güncelleme) boş .top'un üstünde durur
   - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /aura/settings.html)
   - Ana programla iletiler (JSON metni):
       gönderilen: hello / pref {key,v} (on 0|1, effect, level 1|2|3, snowDrift 0|1, snowDepth 1|2|3, sound 0|1, vol 0..100, monitor) / log {v} (sayfa hatası, günlüğe yazılır)
@@ -198,9 +198,9 @@ function showStatus() {
 function showMonitors() {
   const l = state.monitors || [];
   $('monitorSec').hidden = l.length < 2;
-  const cur = l.some(m => m.id === state.monitor) ? state.monitor : '';
-  $('monitor').replaceChildren(...l.map((m, i) => Object.assign(document.createElement('option'),
-    { value: m.id, textContent: `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''), selected: m.id === cur })));
+  const cur = state.monitor === '*' || l.some(m => m.id === state.monitor) ? state.monitor : '';
+  const option = (value, textContent) => Object.assign(document.createElement('option'), { value, textContent, selected: value === cur });
+  $('monitor').replaceChildren(option('*', t('monitorAll')), ...l.map((m, i) => option(m.id, `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''))));
 }
 $('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
 $('on').onchange = e => { state.on = e.target.checked; send({ t: 'pref', key: 'on', v: state.on ? 1 : 0 }); render(); };

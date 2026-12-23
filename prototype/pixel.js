@@ -114,9 +114,9 @@ vec2 pix() { return vec2(gl_FragCoord.x, 0.) / uS + vec2(0., uR.y - gl_FragCoord
       img = g.createImageData(W, H); out = new Uint32Array(img.data.buffer); draw = build(W, H, out, S);
     }
     const frame = (dt, all) => { t += dt; const r = draw(t, dt, out); if (all || r === undefined) g.putImageData(img, 0, 0); else if (r) g.putImageData(img, 0, 0, ...r); };
-    const settle = () => { for (let i = 0; i < (P.gpu ? 1 : 40); i++) draw(t += .033, .033, out); };   // ateş ve damlalar oturmuş başlasın
+    const settle = () => { for (let i = 0; i < (P.gpu && !PREVIEW ? 1 : 40); i++) draw(t += .033, .033, out); };   // ateş ve damlalar oturmuş başlasın
     resize(); settle();
-    let timer = 0; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); frame(.033, true); }, 100); });
+    let timer = 0; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); if (PREVIEW) settle(); frame(.033, true); }, 100); });
     const gap = () => FlowersHost.stepLimit(P.fps, P.fps !== 60);
     const loop = FlowersHost.createLoop(now => { if (now - last < gap()) return; const dt = last ? Math.min(.1, (now - last) / 1000) : .033; last = now; frame(dt); }, null, gap);
     const settings = v => { if (typeof v.fps === 'number') P.fps = v.fps; };
@@ -127,7 +127,7 @@ vec2 pix() { return vec2(gl_FragCoord.x, 0.) / uS + vec2(0., uR.y - gl_FragCoord
     } });
     flowersDaylight(1);
     if (QS.has('still')) { frame(0, true); window.pixStep = n => { for (let i = 0; i < n; i++) frame(.033); }; return; }   // sınama: ?still, pixStep(n)
-    frame(0, true); loop.start();
+    frame(0, true); if (!PREVIEW) loop.start();   // ayar önizlemesi tek karedir: pencere açıkken işlemci ve ekran kartı harcanmaz
   }
   return { clamp, mix, smooth, hash, noise, fbm, BAYER, rgb, pack, ramp, blend, add, inside, Scene, gpu, run };
 })();

@@ -45,6 +45,7 @@
     "snowDepth_3": "Bol",
     "monitor": "Ekran",
     "monitorPrimary": "Birincil",
+    "monitorAll": "Tüm ekranlar",
     "state_off": "Kapalı",
     "state_running": "Çalışıyor",
     "state_paused": "Duraklatıldı: tam ekran bir uygulama açık ya da ekran kilitli",
