@@ -648,6 +648,17 @@
       "accent": "#b9d06a",
       "status": "ready",
       "thumb": "url(thumbs/pixelviaduct.webp?v=c3732b352c) center / cover no-repeat, linear-gradient(180deg, #26371f 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelgate",
+      "cat": "cozy",
+      "name": "Pixel Castle Gate",
+      "desc": "The gate of a white stone castle, in pixels: townsfolk, ox carts, horse carts and riders come and go, guards stop some of them to check the load, the market bustles, and now and then the horns sound and the king passes with his retinue; long shadows by day, torches and lit windows at night",
+      "page": "pixelgate.html",
+      "bg": "#3a3f55",
+      "accent": "#e2b04a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelgate.webp?v=5122f45ef7) center / cover no-repeat, linear-gradient(180deg, #3a3f55 0%, #05070c 100%)"
     }
   ]
 }

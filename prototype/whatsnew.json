@@ -938,5 +938,18 @@
       "Wheels, rods and steam keep pace with the track; the shadows of the viaduct and the trains follow the sun, mist fills the glen at dawn and carriage windows glow at night",
       "As trains come closer you hear the exhaust beats, the rails and the whistle at the end of the viaduct"
     ]
+  },
+  "0.12.0": {
+    "major": true,
+    "tr": [
+      "Yeni piksel tema: Piksel Kale Kapısı. Beyaz taş kalenin girişinde halk, kağnılar, at arabaları ve atlılar girip çıkıyor; muhafızlar bazılarını durdurup yükünü yokluyor",
+      "Arada borular çalıyor, yol boşalıyor ve kral sancaktarları, muhafızları ve elçileriyle geçiyor; halk kenara çekilip eğiliyor",
+      "Gölgeler güneşi izliyor, akşam meşaleler ve pencereler yanıyor; nal, teker, kağnı gıcırtısı ve pazar uğultusu duyuluyor"
+    ],
+    "en": [
+      "New pixel theme: Pixel Castle Gate. Townsfolk, ox carts, horse carts and riders come and go at a white stone castle; guards stop some of them to check the load",
+      "Now and then the horns sound, the road clears and the king passes with banner bearers, guards and envoys while people step aside and bow",
+      "Shadows follow the sun, torches and windows light up in the evening; you hear hooves, wheels, creaking ox carts and the murmur of the market"
+    ]
   }
 }

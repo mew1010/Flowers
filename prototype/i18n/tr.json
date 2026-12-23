@@ -283,6 +283,10 @@
     "pixelviaduct": {
       "name": "Piksel Viyadük",
       "desc": "Yeşil bir vadide kavisli, kemerli bir viyadük, piksel piksel: çift hatta iki yönden yolcu, ekspres, posta, yük, kömür, tomruk ve tanker çeken buharlı trenler geçer; sabah sisi, bulut gölgeleri, gün batımı ve ışıklı pencereleriyle gece"
+    },
+    "pixelgate": {
+      "name": "Piksel Kale Kapısı",
+      "desc": "Beyaz taştan bir kalenin girişi, piksellerle: halk, kağnılar, at arabaları ve atlılar girip çıkıyor; muhafızlar bazılarını durdurup yükünü yokluyor, pazar kaynıyor, arada borular çalıyor ve kral maiyetiyle geçiyor; gündüz uzun gölgeler, gece meşaleler ve ışıklı pencereler"
     }
   }
 }
