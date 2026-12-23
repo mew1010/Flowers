@@ -912,5 +912,18 @@
       "Pixel Fireplace: new sound from real wood fires; crackles are slower, sparser and irregular",
       "Pixel Rainy Window: heavier, calmer rain with single drops on the glass"
     ]
+  },
+  "0.10.0": {
+    "major": true,
+    "tr": [
+      "Yeni piksel tema: Piksel Lanetli Köprü. Uğursuz bir vadinin üstündeki yıkık köprüden zırhlı kahramanlar, müritler, hortlaklar, iskeletler, goblinler ve devler geçiyor",
+      "Arada kılıçlar çarpışıyor, tüccarlar soyuluyor, kimi uçuruma yuvarlanıyor; kurt sürüsü koşunca yolcular korkuluğa yapışıyor, uzakta bir ejderha süzülüyor",
+      "Gökyüzü alacakaranlıktan ay ışığına ve soluk şafağa dönüyor; rüzgâr, uluma, kılıç sesi ve fısıltılar olaylarla birlikte duyuluyor"
+    ],
+    "en": [
+      "New pixel theme: Pixel Cursed Bridge. Armoured heroes, cultists, wraiths, skeletons, goblins and trolls cross a ruined bridge over an ill-omened valley",
+      "Swords clash, merchants get robbed and some tumble into the abyss; when the wolf pack runs, travellers press against the parapet, and a dragon glides far away",
+      "The sky turns from dusk to moonlight to a pale dawn; wind, howls, clashing steel and whispers follow what happens on the bridge"
+    ]
   }
 }
