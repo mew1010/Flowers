@@ -47,8 +47,6 @@ static class Setup
             Text = T("Flowers Kurulumu", "Flowers Setup");
             using (Stream ico = typeof(Setup).Assembly.GetManifestResourceStream("Flowers.ico"))
                 if (ico != null) { Icon = new Icon(ico); logo = IcoPng(ico, 64); }
-            AutoScaleDimensions = new SizeF(96f, 96f);
-            AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9.5f);
             ClientSize = new Size(520, 330);
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -74,6 +72,9 @@ static class Setup
             button.Click += delegate { if (done) Close(); else Start(); };
             Controls.AddRange(new Control[] { pic, title, sub, status, bar, log, button });
             AcceptButton = button;
+            // En sonda: denetimlerden önce ayarlanırsa onlar ölçeklenmez, %150 ekranda yazılar kesilir.
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
             if (auto) Shown += delegate { Start(); };
         }
 
@@ -139,8 +140,9 @@ static class Setup
                 }
                 try
                 {
+                    // Betik hiç çalışmazsa (engellendi, silindi) $LASTEXITCODE boş kalır; "Kuruldu" denmesin.
                     var psi = new ProcessStartInfo("powershell.exe",
-                        "-NoProfile -ExecutionPolicy Bypass -Command \"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '" + script.Replace("'", "''") + "'; exit $LASTEXITCODE\"");
+                        "-NoProfile -ExecutionPolicy Bypass -Command \"$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; & '" + script.Replace("'", "''") + "'; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE\"");
                     psi.UseShellExecute = false;
                     psi.CreateNoWindow = true;
                     psi.RedirectStandardOutput = true;
