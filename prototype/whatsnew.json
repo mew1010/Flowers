@@ -929,5 +929,15 @@
       "Pixel Castle Gate. Townsfolk, ox carts, horse carts and riders come and go at a white stone castle; guards stop some of them to check the load",
       "Pixel Speedway. From our seat in the grandstand we see the whole track: formation lap, green flag, overtakes, pit stops and the chequered flag; every race runs a different class"
     ]
+  },
+  "0.9.5": {
+    "tr": [
+      "FPS ve kalite artık tema başlıklarının hemen yanında",
+      "Tema listesi sadeleşti: süzgeçler yalnız \"Tümünü gör\" ekranında, piksel temaların adları kısaldı"
+    ],
+    "en": [
+      "FPS and quality now sit right next to the theme headings",
+      "Simpler theme list: filters are only in \"View all\", and pixel theme names are shorter"
+    ]
   }
 }

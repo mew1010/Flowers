@@ -586,7 +586,7 @@
     {
       "id": "pixeltrain",
       "cat": "cozy",
-      "name": "Pixel Train Journey",
+      "name": "Train Journey",
       "desc": "A ten-minute journey past the carriage window, in pixels: villages, lakes, bridges, tunnels, a gorge, snowy mountains, the seaside and the city, in sun, rain, storm, snow and fog, by day and by night",
       "page": "pixeltrain.html",
       "bg": "#141a2c",
@@ -597,7 +597,7 @@
     {
       "id": "pixelfire",
       "cat": "cozy",
-      "name": "Pixel Fireplace",
+      "name": "Fireplace",
       "desc": "A cozy room drawn entirely in pixels by code: the flames follow a real fluid simulation, the clock above the hearth shows your time, snow falls outside and the cat breathes in its sleep",
       "page": "pixelfire.html",
       "bg": "#120a08",
@@ -608,7 +608,7 @@
     {
       "id": "pixelrain",
       "cat": "cozy",
-      "name": "Pixel Rainy Window",
+      "name": "Rainy Window",
       "desc": "A night city behind wet glass, in pixels: drops gather and run down, cars and umbrellas pass, neon shimmers on the wet street; the cat on the sill watches, looks around, scratches and now and then stands up against the glass",
       "page": "pixelrain.html",
       "bg": "#0a0f1c",
@@ -619,7 +619,7 @@
     {
       "id": "pixellight",
       "cat": "cozy",
-      "name": "Pixel Lighthouse",
+      "name": "Lighthouse",
       "desc": "A lighthouse on a stormy night, in pixels: real rolling waves, a turning beam that sweeps the rain, the clouds and the sea, spray bursting on the rocks and a ship far away",
       "page": "pixellight.html",
       "bg": "#0a1220",
@@ -630,7 +630,7 @@
     {
       "id": "pixelbridge",
       "cat": "cozy",
-      "name": "Pixel Cursed Bridge",
+      "name": "Cursed Bridge",
       "desc": "A ruined stone bridge over an ill-omened valley, in pixels: armoured heroes, hooded cultists, wraiths, skeletons, goblins, trolls and a running wolf pack cross it; duels, robberies and falls into the abyss break out between two colossal hooded statues; amber dusk, moonlit night and pale dawn",
       "page": "pixelbridge.html",
       "bg": "#2b3452",
@@ -641,7 +641,7 @@
     {
       "id": "pixelviaduct",
       "cat": "cozy",
-      "name": "Pixel Viaduct",
+      "name": "Viaduct",
       "desc": "A curved, arched viaduct in a green glen, in pixels: steam trains pass both ways on the double track, hauling passengers, expresses, mail, goods, coal, timber and tankers, through morning mist, cloud shadows, sunset and a night of lit windows",
       "page": "pixelviaduct.html",
       "bg": "#26371f",
@@ -652,7 +652,7 @@
     {
       "id": "pixelgate",
       "cat": "cozy",
-      "name": "Pixel Castle Gate",
+      "name": "Castle Gate",
       "desc": "The gate of a white stone castle, in pixels: townsfolk, ox carts, horse carts and riders come and go, guards stop some of them to check the load, the market bustles, and now and then the horns sound and the king passes with his retinue; long shadows by day, torches and lit windows at night",
       "page": "pixelgate.html",
       "bg": "#3a3f55",
@@ -663,7 +663,7 @@
     {
       "id": "pixelrace",
       "cat": "cozy",
-      "name": "Pixel Speedway",
+      "name": "Speedway",
       "desc": "A floodlit oval seen from the grandstand, in pixels: stock cars, formula cars, pickups, GTs and classics race lap after lap, dive into the pits and sometimes spin; green, yellow, white and chequered flags, a safety car, a scoring tower that shows the real order, a crowd that jumps up, fireworks and a podium",
       "page": "pixelrace.html",
       "bg": "#16203a",

@@ -38,18 +38,15 @@
   .top { height: 72px; }
   .pref { display: flex; flex: none; align-items: center; gap: 5px; color: var(--muted); white-space: nowrap; }
   .pref .dd { min-width: 84px; }
-  .side .perf-row { justify-content: space-between; gap: 8px; }
   .side .pref { gap: 6px; font-size: 12.5px; }
   .side .pref .dd { min-width: 74px; }
   .side .menu-row.pref > span:first-child { flex: 1; }
-  .side .fps-note { display: block; margin: 0 2px; }
-  .side-group .info { margin-left: 8px; width: 16px; height: 16px; font-size: 10px; vertical-align: 1px; display: inline-grid; }
+  .collection-head .pref { font-size: 12.5px; }
+  .collection-head .pref .dd-btn { padding: 1px 8px; }
   .pref .dd-btn { padding: 4px 9px; }
   .fps-note { flex: none; color: #f0b04a; font-size: 12px; white-space: nowrap; }
   .fps-note[hidden] { display: none; }
   .pref[hidden] { display: none; }
-  .pref.off { opacity: .45; }
-  .pref.off .dd-btn { pointer-events: none; }   /* imleç etikete düşsün, açıklama görünsün */
   /* Ayar menüsü: dişli düğmesi, açılır pencere (popover) */
   .flags { display: flex; gap: 6px; }
   .flags button { padding: 2px; border: 2px solid transparent; border-radius: 7px; background: transparent; line-height: 0; opacity: .5; cursor: pointer; }
@@ -147,8 +144,6 @@
   .cat-chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
   .cat-chip:hover { border-color: var(--muted); }
   .cat-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-  .head-chips { margin: 0; flex-wrap: nowrap; gap: 6px; }
-  .head-chips .cat-chip { padding: 3px 11px; }
   .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .gal-grid .theme-item { flex: initial; }
   .gal-sec { margin: 18px 0 8px; color: var(--muted); font-size: 12px; font-weight: 650; }
@@ -355,14 +350,7 @@
       <h3 class="side-group" data-i18n="sideDesktop">Desktop</h3>
       <label class="switch-row" data-i18n-title="shadeTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span data-i18n="shade">Shade behind icons</span><input type="checkbox" id="shade" role="switch"><i class="switch" aria-hidden="true"></i></label>
       <label class="switch-row" data-i18n-title="interactTitle"><span class="chip sm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6.2 1.8L11 19z" fill="currentColor"/></svg></span><span data-i18n="interact">Mouse interaction</span><input type="checkbox" id="interact" role="switch"><i class="switch" aria-hidden="true"></i></label>
-      <h3 class="side-group" data-i18n-title="pauseNote">
-        <span data-i18n="sidePerf">Performance</span><span class="info" id="pauseInfo" tabindex="0" role="img" aria-label="Info">i</span></h3>
-      <div class="menu-row perf-row">
-        <div class="pref" id="fpsRow" data-i18n-title="fpsTitle"><span id="fpsLabel" data-i18n="fps">FPS limit</span><div class="dd" id="fpsDD" data-pref="fps"></div></div>
-        <div class="pref" id="resRow" data-i18n-title="qualityTitle"><span id="resLabel" data-i18n="quality">Quality</span><div class="dd" id="resDD" data-pref="res"></div></div>
-      </div>
       <div class="menu-row pref" id="monitorRow" data-i18n-title="monitorTitle" hidden><span id="monitorLabel" data-i18n="monitor">Screen</span><div class="dd" id="monitorDD" data-pref="monitor"></div></div>
-      <span class="fps-note" id="fpsNote" role="status" hidden></span>
     </div></div>
     <button class="side-more" id="sideMore" type="button" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
   </aside>
@@ -379,11 +367,16 @@
   <section class="themes">
     <div class="collection-head">
       <h1 data-i18n="collectionTitle">Choose a theme</h1>
-      <div class="cat-chips head-chips" id="stripChips"></div>
+      <div class="pref" data-i18n-title="fpsTitle"><span data-i18n="fps">FPS</span><div class="dd" id="fpsDD" data-pref="fps"></div></div>
+      <div class="pref" data-i18n-title="qualityTitle"><span data-i18n="quality">Quality</span><div class="dd" id="resDD" data-pref="res"></div></div>
+      <span class="info" id="pauseInfo" data-i18n-title="pauseNote" tabindex="0" role="img" aria-label="Info">i</span>
+      <span class="fps-note" id="fpsNote" role="status" hidden></span>
       <button type="button" class="ghost-btn view-all" id="viewAll"></button>
     </div>
     <div class="theme-list" id="themes"></div>
-    <div class="sub-row" id="pixelRow" hidden><div class="collection-head"><h2 data-i18n="pixelTitle">Pixel themes</h2></div><div class="theme-list" id="pixels"></div></div>
+    <div class="sub-row" id="pixelRow" hidden><div class="collection-head"><h2 data-i18n="pixelTitle">Pixel themes</h2>
+      <div class="pref" data-i18n-title="fpsTitle"><span data-i18n="fps">FPS</span><div class="dd" id="pixelFpsDD" data-pref="fps"></div></div>
+      <span class="fps-note" id="pixelFpsNote" role="status" hidden></span></div><div class="theme-list" id="pixels"></div></div>
     <div class="sub-row" id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Choose an ambience</h2></div><div class="theme-list" id="videos"></div></div>
   </section>
 </main>
@@ -513,18 +506,18 @@ $('interact').addEventListener('change', e => {
   flashSaved();
 });
 
-// Üst çubuk açılır menüleri (fps, kalite, ekran)
-function renderPrefDD(id, items, val, label, disabled) {
+// Açılır menüler: tema başlıklarının yanındaki fps ve kalite, yan karttaki ekran
+function renderPrefDD(id, items, val, label) {
   const dd = $(id), s = String(val ?? ''), cur = items.find(x => String(x.v) === s) || items[0] || { v: '', label: '' };
-  const listId = 'dl-' + dd.dataset.pref;
-  dd.innerHTML = `<button type="button" class="dd-btn" role="combobox" aria-haspopup="listbox" aria-controls="${listId}" aria-expanded="false" aria-label="${esc(label)}"${disabled ? ' disabled' : ''}><span class="dd-val">${esc(cur.label)}</span>${CHEV}</button>` +
+  const listId = 'dl-' + id;
+  dd.innerHTML = `<button type="button" class="dd-btn" role="combobox" aria-haspopup="listbox" aria-controls="${listId}" aria-expanded="false" aria-label="${esc(label)}"><span class="dd-val">${esc(cur.label)}</span>${CHEV}</button>` +
     `<ul class="dd-list" id="${listId}" role="listbox" aria-label="${esc(label)}" tabindex="-1">${items.map((x, i) =>
-      `<li role="option" id="do-${dd.dataset.pref}-${i}" data-val="${esc(x.v)}" aria-selected="${String(x.v) === String(cur.v)}"><span>${esc(x.label)}</span>${TICK}</li>`).join('')}</ul>`;
+      `<li role="option" id="do-${id}-${i}" data-val="${esc(x.v)}" aria-selected="${String(x.v) === String(cur.v)}"><span>${esc(x.label)}</span>${TICK}</li>`).join('')}</ul>`;
 }
 function renderTopPrefs() {
-  const vid = !!themeById(state.theme)?.video;
-  renderPrefDD('fpsDD', [15, 30, 60].map(v => ({ v, label: v + ' fps' })), state.fps, t('fps'), vid);
-  renderPrefDD('resDD', [[100, 'qualityHigh'], [75, 'qualityMid'], [50, 'qualityLow']].map(([v, k]) => ({ v, label: t(k) })), state.res, t('quality'), vid || themeById(state.theme)?.cat === 'cozy');
+  // Kare hızı tek ayardır, iki satırda da aynı değer görünür. Piksel temaların çözünürlüğü sabit, videoların ikisi de kendinden: orada menü yok
+  for (const [id, head] of [['fpsDD', 'collectionTitle'], ['pixelFpsDD', 'pixelTitle']]) renderPrefDD(id, [15, 30, 60].map(v => ({ v, label: v + ' fps' })), state.fps, t(head) + ': ' + t('fps'));
+  renderPrefDD('resDD', [[100, 'qualityHigh'], [75, 'qualityMid'], [50, 'qualityLow']].map(([v, k]) => ({ v, label: t(k) })), state.res, t('quality'));
 }
 // Ekran seçimi: yalnız birden çok ekran takılıysa görünür; birincilin değeri boş, "*" tüm ekranlarda çalışır
 function fillMonitors() {
@@ -533,7 +526,7 @@ function fillMonitors() {
   const items = [{ v: '*', label: t('monitorAll') }].concat(
     l.map((m, i) => ({ v: m.id, label: `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : '') }))
   );
-  renderPrefDD('monitorDD', items, state.monitor || '', t('monitor'), false);
+  renderPrefDD('monitorDD', items, state.monitor || '', t('monitor'));
 }
 function setPrefDD(pref, raw) {
   if (pref === 'fps') {
@@ -603,7 +596,7 @@ const CATS = { all: 'catAll', fav: 'catFav', water: 'catWater', nature: 'catNatu
 state.cat = 'all';
 const inCat = th => state.cat === 'all' || (state.cat === 'fav' ? state.favs.includes(th.id) : th.cat === state.cat);
 const chipsHtml = () => Object.keys(CATS).map(c => `<button type="button" class="cat-chip" data-cat="${c}" aria-pressed="${c === state.cat}">${t(CATS[c])}</button>`).join('');
-// Şerit: kategori çiplerine göre süzülür (Tümü: hepsi, favoriler başta); "Tümünü gör" aynı seçimi ızgarada gösterir
+// Şerit: hepsi, favoriler başta; kategori süzgeci yalnız "Tümünü gör" ızgarasındadır
 function renderThemes() {
   const all = state.registry.themes.filter(th => th.status === 'ready'), ready = all.filter(th => th.cat !== 'cozy'), cozy = all.filter(th => th.cat === 'cozy');
   // Piksel temalar ve ambiyans videoları kendi satırlarında
@@ -611,10 +604,9 @@ function renderThemes() {
     $(row).hidden = !l.length;
     $(list).innerHTML = l.map(th => themeCard(th, true)).join('');
   }
-  const shown = ready.filter(th => state.favs.includes(th.id)).concat(ready.filter(th => !state.favs.includes(th.id))).filter(inCat);   // favoriler başa
+  const shown = ready.filter(th => state.favs.includes(th.id)).concat(ready.filter(th => !state.favs.includes(th.id)));   // favoriler başa
   const list = $('themes');
-  $('stripChips').innerHTML = chipsHtml();
-  list.innerHTML = shown.length ? shown.map(th => themeCard(th, true)).join('') : `<p class="gal-empty">${t('favEmpty')}</p>`;
+  list.innerHTML = shown.map(th => themeCard(th, true)).join('');
   $('viewAll').textContent = t('viewAll', { n: all.length });
   const on = list.querySelector('.theme.on');                  // seçili tema görünür alanda kalsın
   if (on) { const it = on.parentElement; if (it.offsetLeft + it.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = it.offsetLeft + it.offsetWidth - list.clientWidth + 2; }
@@ -653,14 +645,8 @@ function pickTheme(id) {
 }
 function setCat(c) {
   state.cat = c;
-  $('themes').scrollLeft = 0;
-  renderThemes();
-  if (!$('gallery').hidden) renderGallery();
+  renderGallery();
 }
-$('stripChips').addEventListener('click', e => {
-  const chip = e.target.closest('.cat-chip');
-  if (chip) { setCat(chip.dataset.cat); $('stripChips').querySelector(`[data-cat="${state.cat}"]`).focus(); }
-});
 $('viewAll').addEventListener('click', openGallery);
 $('galClose').addEventListener('click', closeGallery);
 $('gallery').addEventListener('click', e => {
@@ -864,9 +850,9 @@ function flashSaved() {}
 
 // Pilde / boşta kare hızı 15'e iner: neden olduğu seçilen sınırın yanında yazılır (sınır zaten 15 ise yazılmaz)
 function showSlow() {
-  const on = !!state.slowWhy && state.fps > 15 && !themeById(state.theme)?.video;
-  $('fpsNote').hidden = !on;
-  if (on) $('fpsNote').textContent = t('fpsSlow', { fps: 15, why: t(state.slowWhy === 'battery' ? 'slowBattery' : 'slowIdle') });
+  const th = themeById(state.theme), on = !!state.slowWhy && state.fps > 15 && !th?.video, px = th?.cat === 'cozy';
+  $('fpsNote').hidden = !on || px; $('pixelFpsNote').hidden = !on || !px;
+  if (on) $(px ? 'pixelFpsNote' : 'fpsNote').textContent = t('fpsSlow', { fps: 15, why: t(state.slowWhy === 'battery' ? 'slowBattery' : 'slowIdle') });
 }
 
 /* ---------- Ses ---------- */
@@ -959,18 +945,7 @@ function renderHead() {
   document.documentElement.style.setProperty('--accent-soft', `color-mix(in srgb, ${accent} 16%, transparent)`);
   const bg = thumbUrl(th.thumb);   // cam görünümünün arka planı: seçili temanın resmi
   document.documentElement.style.setProperty('--glass-bg', bg ? `url("${bg}")` : 'none');
-  // Video kendi kare hızı ve çözünürlüğüyle oynar: bu iki ayar videolarda kullanılmaz. Piksel temaların çözünürlüğü sabittir
-  const vid = !!th.video, px = !vid && th.cat === 'cozy';
-  $('previewBox').classList.toggle('interactive', !!(state.interact && !vid));
-  if ((vid && openDD?.id === 'fpsDD') || ((vid || px) && openDD?.id === 'resDD')) closeDD();
-  renderTopPrefs();
-  for (const [rowId, ddId, title] of [['fpsRow', 'fpsDD', 'fpsTitle'], ['resRow', 'resDD', 'qualityTitle']]) {
-    const off = vid || (px && rowId === 'resRow');
-    $(rowId).classList.toggle('off', off);
-    $(rowId).title = t(vid ? 'videoPrefOff' : off ? 'pixelPrefOff' : title);
-    const btn = $(ddId).querySelector('.dd-btn');
-    if (btn) btn.disabled = off;
-  }
+  $('previewBox').classList.toggle('interactive', !!(state.interact && !th.video));
   showSlow();
 }
 function showTheme() {
