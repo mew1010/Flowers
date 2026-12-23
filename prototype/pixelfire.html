@@ -8,7 +8,8 @@
   Piksel Şömine: bütünüyle kodla üretilen piksel sanatı oda (video yok).
   - Alev: 96x92'lik ızgarada gerçek akışkan benzetimi (kaldırma, girdap, basınç); kıvılcımlar aynı hava akımında sürüklenir
   - Odadaki ışık benzetimin sol ve sağ yarısının ısısından gelir: alev nereye yatarsa taşlar o yandan parlar
-  - Noel odası: ışıklı ağaç, hediyeler, çoraplar, çelenk ve çam girlandı; ampuller ağır ağır parlayıp söner, kar küresinde ve pencerede kar yağar
+  - Noel odası: ışıklı ağaç, hediyeler, çoraplar, çelenk ve çam girlandı; ağacın küçük ışıkları bölge bölge yanıp söner, kar küresinde ve pencerede kar yağar
+  - Koltuk ve hediyeler üç boyutlu hacimlerdir (ışın yürütme, yalnız açılışta): ateşe göre aydınlanır, gölgeleri yere ve birbirinin üstüne düşer
   - Şöminenin üstündeki saat gerçek saati gösterir; Noel şapkalı kedi uyurken soluk alıp verir
   Tuval, ışık ve ana program iletileri: pixel.js. Ses: ambient.js
 -->
@@ -83,7 +84,7 @@ PIX.run(P, (RW, RH, _, S) => {
       s.fill(X - 8 * z, Y - 5 * z, X + 8 * z, Y + 5 * z, (x, y) => { const a = (x + .5 - X) * d / (7.4 * z), b = (y + .5 - Y + 1.2 * a * z) / z, w = 3.9 * Math.sin(Math.min(1, a) * 2.5) + .5; return a < 0 || a > 1 || Math.abs(b) > w ? null : [m, Math.abs(b) < w * .42 && a > .3 && a < .84 ? .5 : 1.02, 2.4 * Math.cos(b / w * 1.4)]; }); }
     s.fill(X - 1.7 * z, Y - 1.9 * z, X + 1.8 * z, Y + 2 * z, (x, y) => [m, 1.12, 3]); };
   // Ampul: rengi ve parıltı evresi; çevresindeki iğneleri de aydınlatır
-  const LAMP = [0x9ad8ff, 0x3a50ff, 0x66e070, 0xff9a50, 0x5cc0ff, 0xb0e4ff], bulb = (x, y, c, r = 1) => { bulbs.push({ x, y, c: LAMP[c % LAMP.length], r, k: hash(bulbs.length, 77) * 40 }); each(x - 11 * r, y - 11 * r, x + 11 * r, y + 11 * r, (X, Y, i) => { const d = Math.hypot(X + .5 - x, Y + .5 - y) / r; if (d < 11) self[i] = Math.min(1.5, self[i] + (s.mat[i] === M.red ? .25 : .62) * (1 - d / 11) ** 2); }); bulbs[bulbs.length - 1].on = s.obj[ix(x, y)]; };
+  const LAMP = [0x9ad8ff, 0x3a50ff, 0x66e070, 0xff9a50, 0x5cc0ff, 0xb0e4ff], bulb = (x, y, c, r = 1, zone = -1) => { bulbs.push({ x, y, c: LAMP[c % LAMP.length], r, zone, k: hash(bulbs.length, 77) * 40 }); each(x - 11 * r, y - 11 * r, x + 11 * r, y + 11 * r, (X, Y, i) => { const d = Math.hypot(X + .5 - x, Y + .5 - y) / r; if (d < 11) self[i] = Math.min(1.5, self[i] + (zone >= 0 ? .1 : s.mat[i] === M.red ? .25 : .62) * (1 - d / 11) ** 2); }); bulbs[bulbs.length - 1].on = s.obj[ix(x, y)]; };
 
   /* ---- Duvar, tavan kirişi, ahşap lambri ---- */
   const DADO = FY - 58, FL = FY + 8;                                             // lambri üstü, duvar-zemin çizgisi
@@ -190,7 +191,7 @@ PIX.run(P, (RW, RH, _, S) => {
   }
 
   /* ---- Rafın üstü: çelenk, saat, mumlar, Atatürk çiçeği, kar küresi ---- */
-  const wr = { x: cx, y: MY - 41, r: 21 };
+  const wall0 = s.obj.slice(); const wr = { x: cx, y: MY - 41, r: 21 };
   for (let k = 0; k < 150; k++) { const a = k * 2.4 + hash(k, 1), q = wr.r + (hash(k, 2) - .5) * 9, x = wr.x + Math.cos(a) * q, y = wr.y + Math.sin(a) * q, b = a + 1.35 + (hash(k, 3) - .5) * 1.3; fir(x, y, x + Math.cos(b) * 7, y + Math.sin(b) * 7, 3.6, .72 + .34 * hash(k, 4), k); }
   for (let k = 0; k < 13; k++) { const a = k * .483 + .3, q = wr.r + (hash(k, 5) - .5) * 7; if (Math.abs(a - 4.71) > .4) ball(wr.x + Math.cos(a) * q, wr.y + Math.sin(a) * q, k % 3 ? 1.5 : 2.3, k % 3 ? M.red : M.brass, 1.15); }
   for (let k = 0; k < 14; k++) { const a = k * .449 + .1, q = wr.r + (k & 1 ? 4 : -4); if (Math.abs(a - 4.71) > .42) bulb(wr.x + Math.cos(a) * q, wr.y + Math.sin(a) * q, 0, .8); }
@@ -223,6 +224,8 @@ PIX.run(P, (RW, RH, _, S) => {
       return [tip || fig ? M.fur : m, .92, 3.2 * Math.cos((leg ? a : fd) / 4.4)]; }); };
   sock(cx - 77, MY + 9, M.red, 1, 0); sock(cx - 53, MY + 9, M.grn, 1, 1); sock(cx + 52, MY + 9, M.red, 1, 3); sock(cx + 76, MY + 9, M.grn, 1, 2);
 
+  const decor = s.obj.map((o, i) => o !== wall0[i] ? 1 : 0);
+
   /* ---- Tavan kirişinden sarkan renkli ampul dizisi ---- */
   for (let k = -5; k < 5; k++) { const x0 = cx + k * 78 + 39; for (let q = 0; q <= 1; q += .004) spot(x0 + q * 78, 15 + 40 * q * (1 - q), M.iron, .7, 0); for (let j = 0; j < 6; j++) { const q = (j + .5) / 6, x = x0 + q * 78, y = 15 + 40 * q * (1 - q); s.fill(x - .8, y, x + 1, y + 2, () => [M.iron, 1, 1]); bulb(x, y + 3.6, 1 + (j + k * 6 + 60) % 4, 1.15); } }
 
@@ -244,10 +247,41 @@ PIX.run(P, (RW, RH, _, S) => {
   s.fill(cx - 46, FY - 4, cx + 47, FY - 2, (x, y) => [M.iron, .8, 1]);
   each(cx - 38, FY - 7, cx + 39, FY + 1, (x, y, i) => { if (y < FY - 3 - 3 * noise(x / 6, 1, 3)) return; s.mat[i] = M.soot; s.lum[i] = .5; logMask[i] = .35 + .65 * hash(x * K / 2, y * K, 12); });   // kor yatağı
 
-  /* ---- Tabure, üstünde tüten kupa ve kurabiye tabağı ---- */
+  /* ---- Üç boyutlu eşya ----
+     Oda ölçüsü: X sağa, Y yukarı, Z bize doğru (duvar dibi 0). Bakış eğik ve paralel: ekran y = FL + Z·VS − Y·VC.
+     Her eşya bir uzaklık işlevidir; görünen noktası, yüzey yönü ve gölgesi ondan hesaplanır. proxy yalnız gölge düşürür (çizimi elle yapılmıştır), model ayrıca çizilir */
   const S0 = s.obj.slice(), M0 = s.mat.slice(), stands = (x0, y0, x1, y1) => each(x0, y0, x1, y1, (x, y, i) => { if (s.obj[i] !== S0[i] || s.mat[i] !== M0[i]) { stand[i] = 1; S0[i] = s.obj[i]; M0[i] = s.mat[i]; } });   // o ana dek eklenenleri ayakta duran eşya sayar
-  s.id = 251;
-  const chx = Math.max(26, cx - 138), chy = FL + 42, mug = { x: chx + 9, y: chy - 31 };
+  const VS = .34, VC = .94, things = [], hits = new Map(), hyp = Math.hypot, FIRE = [[-19, 24, -6], [19, 24, -6]];
+  const box = (x, y, z, a, b, c, r) => { const X = Math.abs(x) - a + r, Y = Math.abs(y) - b + r, Z = Math.abs(z) - c + r; return hyp(Math.max(X, 0), Math.max(Y, 0), Math.max(Z, 0)) + Math.min(Math.max(X, Y, Z), 0) - r; };
+  // (X, Z) yerdeki yeri, Y tabanının yüksekliği, R çevreleyen kürenin yarıçapı (merkezi Y + R·.8); yaw: önü ne yana bakıyor
+  const proxy = (X, Y, Z, R, f, yaw = 0) => { const c = Math.cos(yaw), n = Math.sin(yaw), q = { X: X - cx, Y: Y + R * .8, Z, R, loc: (x, y, z) => { const a = x - X + cx, b = z - Z; return [a * c - b * n, y - Y, a * n + b * c]; } }; q.d = (x, y, z) => { const a = x - X + cx, b = z - Z; return f(a * c - b * n, y - Y, a * n + b * c); }; things.push(q); return q; };
+  const normal = (o, x, y, z) => { const e = .25, a = o.d(x + e, y, z) - o.d(x - e, y, z), b = o.d(x, y + e, z) - o.d(x, y - e, z), c = o.d(x, y, z + e) - o.d(x, y, z - e), l = hyp(a, b, c) || 1; return [a / l, b / l, c / l]; };
+  const model = (X, Y, Z, R, f, yaw, paint) => { const o = proxy(X, Y, Z, R, f, yaw), sy = FL + Z * VS - o.Y * VC; s.id = s.id % 250 + 1; const id = s.id;
+    each(X - R - 1, sy - R - 1, X + R + 1, Math.min(H, sy + R + 1), (x, y, i) => { const a = x + .5 - cx, v = y + .5 - FL, t0 = -(o.Z * VC + o.Y * VS) - R; if (hyp(a - o.X, y + .5 - sy) > R) return;
+      for (let t = t0, n = 0; n < 60 && t < t0 + 2 * R; n++) { const py = -v * VC - t * VS, pz = v * VS - t * VC, d = o.d(a, py, pz); if (d < .12) { const h = hits.get(i); if (h && h.t <= t) return; const [m, l] = paint(...o.loc(a, py, pz)); s.mat[i] = m; s.lum[i] = l; s.hgt[i] = 0; s.obj[i] = id; hits.set(i, { t, a, py, pz, o, id, N: normal(o, a, py, pz) }); return; } t += d * .8; } }); return o; };
+  // Noktadan ışığa yürür: 0 tam gölge, 1 açık. Işık geniş bir alev olduğundan gölge, eşyadan uzaklaştıkça yumuşar
+  const lit3 = (x, y, z, [lx, ly, lz]) => { const L = hyp(lx - x, ly - y, lz - z), dx = (lx - x) / L, dy = (ly - y) / L, dz = (lz - z) / L; let k = 1;
+    for (const o of things) { const a = o.X - x, b = o.Y - y, c = o.Z - z, m = a * dx + b * dy + c * dz, far = Math.sqrt(Math.max(0, a * a + b * b + c * c - m * m)); if (m < -o.R || far > o.R + 4) continue; const end = Math.min(L - 8, m + o.R); for (let t = Math.max(1.2, m - o.R - 4), n = 0; t < end && n < 26; n++) { const d = o.d(x + dx * t, y + dy * t, z + dz * t); k = Math.min(k, .5 + 4.2 * d / t); if (k <= 0) return 0; t += Math.max(.9, Math.abs(d) * .8); } }
+    return k * k * (3 - 2 * k); };
+  // Köşe ve temas gölgesi: yakındaki eşya oda ışığını keser
+  const open3 = (x, y, z, r) => { let d = r; for (const o of things) if (hyp(x - o.X, y - o.Y, z - o.Z) < o.R + r) d = Math.min(d, o.d(x, y, z)); return clamp(d / r); };
+
+  /* ---- Ateşe dönük berjer koltuk, sırtından örgü battaniye sarkar ---- */
+  const ax = cx - 200;
+  if (ax > 34) {
+    const back = (x, y, z) => [x, y - 47, z + 19 + (y - 24) * .2], drape = (x, y, z) => { const [a, b, c] = back(x, y, z); return Math.max(box(a, b, c, 25, 30.4, 7.4, 6) - .5 - .35 * Math.sin(a * .9), Math.abs(a + 3) - 11 - .5 * Math.sin(y / 5), 24 - y - (c > 0 ? -22 : 0)); };
+    const frame = (x, y, z) => { const X = Math.abs(x), [a, b, c] = back(x, y, z); return Math.min(box(a, b, c, 24 - 3 * smooth(20, 32, b), 30, 6.5, 6), box(X - 24, y - 56, z + 15 + (y - 24) * .12, 3, 16 - .3 * z, 10, 3), box(x, y - 15, z, 25, 8, 23, 3), box(X - 26, y - 22, z - 1, 5, 14, 22, 3), Math.max(hyp(X - 27, y - 37) - 6.4, Math.abs(z - 1) - 23)); };
+    const cushion = (x, y, z) => box(x, y - 27, z - 3, 20.5, 5, 21, 4), leg = (x, y, z) => Math.max(hyp(Math.abs(x) - 24, Math.abs(z) - 18) - 2 - y * .2, y - 9);
+    const knit = (u, v) => { const r = Math.floor(v / 1.7) % 24, c = Math.floor(u / 1.4 + 400); return r < 3 ? M.red : r < 5 ? M.fur : r < 10 ? (Math.abs(c % 8 - 4) < r - 4 ? M.fur : M.grn) : r < 12 ? M.fur : r < 18 ? ((c + r) % 6 === 0 || (c - r + 60) % 6 === 0 ? M.red : M.cream) : r < 20 ? M.red : c % 3 ? M.fur : M.grn; };
+    model(ax, 0, 82, 50, (x, y, z) => Math.min(frame(x, y, z), cushion(x, y, z), leg(x, y, z), drape(x, y, z)), 2.3, (x, y, z) => {
+      if (drape(x, y, z) < .4) return y < 27.5 && Math.floor(x / 1.3 + 90) & 1 ? [M.fur, .5] : [knit(x, 80 - y), .86 + .1 * Math.sin(x * .9)];
+      if (leg(x, y, z) < .3) return [M.wood, .85]; const X = Math.abs(x), pipe = X > 20 && Math.abs(hyp(X - 27, y - 37) - 5.4) < .7 && Math.abs(z - 1) > 22;
+      const seam = Math.abs(y - 21.5) < .5 && cushion(x, y, z) > .3, roll = X > 20 && Math.abs(y - 31) < .5; return [M.red, (pipe ? 1.1 : seam || roll ? .4 : .84) + .1 * (noise(x / 1.6, y / 1.6 + z, 5) - .5)]; });
+    stands(ax - 60, 0, ax + 60, H);
+  }
+
+  /* ---- Tabure, üstünde tüten kupa ve kurabiye tabağı ---- */
+  const chx = Math.max(26, cx - 140), chy = FL + 45, mug = { x: chx + 9, y: chy - 31 };
   for (const [d, q] of [[-15, 0], [15, 0], [-9, -5], [10, -5]]) s.fill(chx + d - 4, chy - 24, chx + d + 4, chy + q, (x, y) => { const k = (y - chy + 24) / 24, X = chx + d + d * .22 * k; return Math.abs(x + .5 - X) > 1.7 ? null : [M.wood, (q ? .5 : .85) * plank(y, x, 95), 1.6 * Math.cos((x + .5 - X))]; });
   s.fill(chx - 22, chy - 34, chx + 23, chy - 20, (x, y) => { const dx = (x + .5 - chx) / 22, ey = Math.sqrt(Math.max(0, 1 - dx * dx)) * 5; if (Math.abs(dx) > 1) return null; const Y = y + .5 - chy + 29; return Y < -ey || Y > ey + 4 ? null : Y > ey ? [M.wood, .7 * plank(x, y, 96), 2 * Math.cos(dx * 1.4)] : [M.wood, 1.02 * plank(x * 1.3, y * 1.6, 97) + .08, 1]; });
   s.fill(chx - 19, chy - 36, chx + 3, chy - 24, (x, y) => { const d = Math.hypot((x + .5 - chx + 8) / 10, (y + .5 - chy + 29) / 3.2); return d > 1 ? null : [M.fur, d > .8 ? 1.05 : .8, .5]; });
@@ -255,39 +289,33 @@ PIX.run(P, (RW, RH, _, S) => {
   s.fill(mug.x - 5, mug.y - 7, mug.x + 9, mug.y + 3, (x, y) => { const dx = x + .5 - mug.x, dy = y - mug.y; if (Math.abs(dx) < 4.6) return dy < -5 ? (Math.abs(dx) < 3.4 && dy >= -6.5 ? [M.stoneC, .5, 0] : dy < -6.5 && Math.abs(dx) > 3.4 ? null : [M.rug, 1.1, 1]) : dy > 1 && Math.abs(dx) > 3.6 ? null : [dy > -2.5 && dy < -.5 ? M.cream : M.rug, .95, 3.4 * Math.cos(dx / 3.4)]; const q = Math.hypot(dx - 4.4, (dy + 1.8) * 1.05); return q < 3.6 && q > 1.9 ? [M.rug, .9, 1] : null; });
 
   stands(chx - 26, chy - 40, chx + 28, chy + 2);
-
-  /* ---- Pencere önünde koltuk, sırtında örgü battaniye ---- */
-  const ax = cx - 203, ay = FL + 40;
-  if (ax > 34) {
-    const cush = (x0, y0, x1, y1, r, l, h = 3) => s.fill(x0, y0, x1, y1, (x, y) => { const dx = Math.max(0, x0 + r - x - .5, x + .5 - x1 + r), dy = Math.max(0, y0 + r - y - .5, y + .5 - y1 + r), d = Math.hypot(dx, dy) / r; return d > 1 ? null : [M.red, (d > .9 || y + 1 > y1 - .5 ? .45 : 1) * l + .07 * (noise(x / 2, y / 2, 5) - .5), h * Math.sqrt(1 - d * d * .9)]; });
-    for (const d of [-32, 30]) s.fill(ax + d - 2, ay - 8, ax + d + 3, ay + 1, (x, y) => [M.wood, .8, 1]);
-    cush(ax - 31, ay - 86, ax + 31, ay - 26, 15, .66, 5);
-    for (let r = 0; r < 3; r++) for (let c = -2; c <= 2; c++) { const X = ax + c * 11 + (r & 1) * 5.5, Y = ay - 74 + r * 11; if (Math.abs(X - ax) < 26) s.fill(X - .8, Y - .8, X + 1, Y + 1, () => [M.red, .25, -1]); }
-    cush(ax - 27, ay - 44, ax + 27, ay - 27, 6, .84, 5); cush(ax - 32, ay - 29, ax + 32, ay - 5, 4, .6, 2);
-    for (const d of [-1, 1]) { cush(ax + d * 34 - 8, ay - 45, ax + d * 34 + 8, ay - 5, 4, .7, 4); s.fill(ax + d * 34 - 10, ay - 57, ax + d * 34 + 10, ay - 38, (x, y) => { const q = Math.hypot(x + .5 - ax - d * 34, y + .5 - ay + 47.5) / 9; return q > 1 ? null : [M.red, q > .84 ? .95 : .74 - .16 * Math.sin(q * 9), 5 * Math.sqrt(1 - q * q)]; }); }
-    const kn = (x, y) => { const r = Math.floor((y - ay + 90) / 2) % 24, c = Math.floor(x / 1.5 + 400); return r < 3 ? M.red : r < 5 ? M.fur : r < 10 ? (Math.abs(c % 8 - 4) < r - 4 ? M.fur : M.grn) : r < 12 ? M.fur : r < 18 ? ((c + r) % 6 === 0 || (c - r + 60) % 6 === 0 ? M.red : M.cream) : r < 20 ? M.red : (c % 3 ? M.fur : M.grn); };
-    s.fill(ax - 6, ay - 88, ax + 24, ay - 30, (x, y) => { const v = (y - ay + 88) / 58, lo = ax - 4 - 2 * v + 1.4 * Math.sin(y / 7), hi = ax + 20 + 3 * v + 1.2 * Math.sin(y / 6 + 1); if (x < lo || x > hi || y < ay - 87 + .012 * (x - ax - 8) ** 2) return null; if (v > .92) return Math.floor(x / 1.5) & 1 ? null : [M.fur, .7, 1]; return [kn(x, y), .8 + .12 * ((Math.floor(x * K) ^ Math.floor(y * K)) & 1), 3 + 1.2 * Math.sin(x / 3.4 + y / 16)]; });
-    stands(ax - 46, ay - 90, ax + 46, ay + 2);
-  }
+  proxy(chx, 0, 132, 34, (x, y, z) => Math.min(Math.max(Math.hypot(x, z) - 21, Math.abs(y - 29) - 2), ...[[-15, -9], [15, -9], [-11, 9], [11, 9]].map(([a, b]) => Math.max(Math.hypot(x - a, z - b) - 1.7, y - 29))));
 
   /* ---- Noel ağacı (kitaplığın önünde), altında hediyeler ---- */
-  const tx = Math.min(W - 40, cx + 176), tb = FL + 14, tt = tb - 168, wide = y => 3 + 43 * Math.pow((y - tt) / (tb - tt), .92);
-  s.fill(tx - 44, tb - 6, tx + 44, tb + 16, (x, y) => { const d = Math.hypot((x + .5 - tx) / 42, (y + .5 - tb - 3) / 10); return d > 1 ? null : d > .87 ? [M.fur, .8 + .2 * noise(x, y, 3), 1] : [M.red, .6 + .1 * Math.sin((x - tx) / 4), Math.sin((x - tx) / 4)]; });   // ağaç eteği
+  const tx = Math.min(W - 40, cx + 176), tz = 41, tb = FL + tz * VS, tt = tb - 168, wide = y => 3 + 43 * Math.pow(Math.max(0, y - tt) / (tb - tt), .92);
+  s.fill(tx - 44, tb - 16, tx + 44, tb + 18, (x, y) => { const X = x + .5 - tx, Y = (y + .5 - tb) / VS, d = hyp(X, Y) / (42 + 1.2 * Math.sin(Math.atan2(Y, X) * 9)); return d > 1 ? null : [d > .88 ? M.fur : M.red, d > .88 ? .8 + .2 * noise(x, y, 3) : .7 + .12 * Math.sin(Math.atan2(Y, X) * 18), 0]; });   // yere serili ağaç eteği: gölge alır
+  each(tx - 46, tb - 18, tx + 46, tb + 20, (x, y, i) => { S0[i] = s.obj[i]; M0[i] = s.mat[i]; });
+  const tree = proxy(tx, 8, tz, 100, (x, y, z) => (hyp(x, z) - 42 * (1 - y / 160)) * .9 + (y < 0 ? -y : 0)); tree.Y = 88;
+  // Hediye: kendi yönünde duran kutu (w, h, d) ya da yuvarlak kutu; kurdelesi ve fiyongu da hacimdir. pat 1 çizgili, 2 benekli
+  const treePix = new Set(), gift = (X, Z, w, h, d, yaw, m, r, pat = 0, Y = 0, round) => { const rib = 1.3 + w * .045, z = .55 + w * .017, W2 = w / 2, D2 = d / 2;
+    const bow = (x, y, q) => { const b = y - h; let e = hyp(x, b - 1.3 * z, q) - 1.5 * z; for (const k of [-1, 1]) { const a = k * x - 3.4 * z, u = a * .9 - (b - 2.7 * z) * .35, v = (b - 2.7 * z) * .95 + a * .35; e = Math.min(e, Math.max(Math.abs(hyp(u * .62, v) - 1.9 * z) - .42 * z, Math.abs(q) - 1.7 * z)); e = Math.min(e, box(x * .8 + k * q * .6 - k * 3.5 * z, b - .3, q * .8 - k * x * .6, 4 * z, .5, 1.1 * z, .2)); } return e; };
+    const body = (x, y, q) => Math.min(round ? Math.max(hyp(x, q) - W2, Math.abs(y - h / 2) - h / 2) : box(x, y - h / 2, q, W2, h / 2, D2, .5), round ? Math.max(hyp(x, q) - W2 - .8, Math.abs(y - h + 2) - 2) : 99);
+    return model(X, Y, Z, hyp(W2, h * .6, D2) + 4, (x, y, q) => Math.min(body(x, y, q), bow(x, y, q)), yaw, (x, y, q) => { if (bow(x, y, q) < .25 && y > h - .3 || Math.abs(x) < rib || !round && Math.abs(q) < rib) return [r, .98]; const top = y > h - .4, a = top ? x : x + q, b = top ? q : y, on = pat === 1 ? (a + b + 200) % 6 < 2.2 : pat === 2 && hyp((a + 100) % 5.4 - 2.7, (b + 100 + (Math.floor((a + 100) / 5.4) & 1) * 2.7) % 5.4 - 2.7) < .95; return [on ? r : m, round && Math.abs(y - h + 4.3) < .4 ? .4 : .9 + .06 * noise(x, y + q, 4)]; }); };
+  gift(tx - 50, 34, 19, 30, 14, .35, M.red, M.brass); stands(tx - 70, tb - 50, tx - 25, tb + 10);
   s.fill(tx - 3, tb - 14, tx + 4, tb + 3, (x, y) => [M.bark, .6, 2 * Math.cos((x - tx) / 2.5)]);
   s.fill(tx - 46, tt, tx + 46, tb, (x, y) => Math.abs(x + .5 - tx) < wide(y) * (.72 + .22 * noise(x / 4, y / 4, 8)) ? [M.pine, .16 + .12 * noise(x / 2, y / 2, 9), 0] : null);
   for (let k = 0; k < 15; k++) { const y = tb - 9 - k * (tb - tt - 12) / 14.5, w = wide(y + 7), m = 7 + Math.round(w / 2.6), br = Array.from({ length: m }, (_, j) => (j + .5) / m * 2 - 1 + (hash(k, j, 1) - .5) * .16).sort((a, b) => Math.abs(b) - Math.abs(a));
     br.forEach((o, j) => { const len = w * (.9 + .2 * hash(k, j, 2)), ex = tx + o * len, ey = y + 9 * (1 - Math.abs(o) * .55) + 3 * hash(k, j, 3); fir(tx + o * w * .42, y - 5 - 3 * (1 - Math.abs(o)), ex, ey, 3 + w / 13, .66 + .36 * hash(k, j, 4), k * 40 + j); }); }
-  for (let y = tb - 13, k = 0; y > tt + 14; y -= 19, k++) { const w = wide(y) * .9, slant = (k & 1 ? -1 : 1) * 4; s.id = s.id % 250 + 1; for (let q = -1; q <= 1; q += .008) { const X = tx + q * w, Y = y + 7 * (1 - q * q) + slant * q; for (let j = 0; j < 3; j++) spot(X + (hash(q * 999, k, j) - .5) * 2.6, Y + (hash(q * 999, k, j + 4) - .5) * 3, M.fur, .55 + .55 * hash(q * 999, k, j + 8), 2); } }   // gümüş sim
+  for (let y = tb - 13, k = 0; y > tt + 14; y -= 19, k++) { const w = wide(y) * .9, slant = 6; s.id = s.id % 250 + 1; for (let q = -1; q <= 1; q += .008) { const X = tx + q * w, Y = y + 7 * (1 - q * q) + slant * q; for (let j = 0; j < 3; j++) spot(X + (hash(q * 999, k, j) - .5) * 2.6, Y + (hash(q * 999, k, j + 4) - .5) * 3, M.fur, .55 + .55 * hash(q * 999, k, j + 8), 2); } }   // gümüş sim ağacı tek yöne dolanır
   for (let k = 0; k < 34; k++) { const y = tb - 6 - (tb - tt - 20) * (k + .5) / 34, o = Math.sin(k * 2.4) * .84, w = wide(y); ball(tx + o * w, y + 4 * (1 - Math.abs(o)), 1.9 + 1.1 * (y - tt) / (tb - tt), [M.red, M.brass, M.blue, M.red, M.brass][k % 5], 1.12); }
-  for (let k = 0; k < 76; k++) { const y = tb - 3 - (tb - tt - 10) * (k + .5) / 76, o = Math.sin(k * 1.9 + .8) * .92; bulb(tx + o * wide(y), y + 5 * (1 - Math.abs(o)), [0, 2, 0, 1, 5, 3, 0, 4][k % 8], .8); }
-  { const sy = tt - 2, p = Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 5, r = k & 1 ? 4.3 : 10; return [tx + Math.cos(a) * r, sy + Math.sin(a) * r]; }); s.poly(p, (x, y) => { const a = Math.atan2(y + .5 - sy, x + .5 - tx) + Math.PI / 2, f = ((a / (Math.PI / 5)) % 2 + 2) % 2; self[ix(x, y)] = 1.5; return [M.brass, f < 1 ? 1.15 : .8, 0]; }); bulbs.push({ x: tx, y: sy, c: 0x8adcff, r: 2.6, k: 3, star: 1 }); }   // tepe yıldızı
+  // Küçük ampuller: sekiz bölge (dört kat, iki yan), her bölge kendi sırasında birlikte yanıp söner; sınırlar birbirine karışır
+  for (let k = 0; k < 230; k++) { const y = tb - 1 - (tb - tt - 7) * (1 - Math.sqrt(1 - (k + .5) / 230)), o = Math.sin(k * 2.39996 + .8) * (.82 + .16 * hash(k, 61)), j = k => (hash(k, 62) - .5) * .3; bulb(tx + o * wide(y), y + 6 * (1 - Math.abs(o)), [0, 1, 0, 2, 5, 3, 0, 4][k % 8], .62, clamp(Math.floor((y - tt) / (tb - tt) * 4 + j(k)), 0, 3) * 2 + (o + j(k + 500) > 0 ? 1 : 0)); }
+  { const sy = tt - 2, p = Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 5, r = k & 1 ? 4.3 : 10; return [tx + Math.cos(a) * r * .74, sy + Math.sin(a) * r + Math.cos(a) * r * .1]; }); s.poly(p, (x, y) => { const a = Math.atan2(y + .5 - sy, x + .5 - tx) + Math.PI / 2, f = ((a / (Math.PI / 5)) % 2 + 2) % 2; self[ix(x, y)] = .5; return [M.brass, f < 1 ? 1.15 : .8, 0]; }); bulbs.push({ x: tx, y: sy, c: 0x8adcff, r: 2.6, k: 3, star: 1 }); }   // tepe yıldızı
+  each(tx - 64, tt - 14, tx + 54, H, (x, y, i) => { if (s.obj[i] !== S0[i] || s.mat[i] !== M0[i]) { treePix.add(i); hits.delete(i); } });
   stands(tx - 64, tt - 14, tx + 54, H);
-  // Hediye: ön yüz, üst yüz, kurdele, fiyonk
-  const gift = (X, Y, w, h, m, r, pat) => { const g = 4 + w * .1, rib = 2 + w * .045; s.fill(X - w / 2, Y - h, X + w / 2, Y, (x, y) => { const a = x + .5 - X, b = y - Y + h; if (Math.abs(a) < rib) return [r, .95, 1.4]; if (b < 2.2) return [m, .62, 1]; const on = pat === 1 ? (a + b + 200) % 7 < 2.4 : pat === 2 ? Math.hypot((a + 100) % 6 - 3, (b + (Math.floor((a + 100) / 6) & 1) * 3) % 6 - 3) < 1 : 0; return [on ? r : m, .84 + .05 * noise(x, y, 4), 0]; });
-    s.poly([[X - w / 2, Y - h], [X - w / 2 + g * .7, Y - h - g], [X + w / 2 - g * .7, Y - h - g], [X + w / 2, Y - h]], (x, y) => Math.abs(x + .5 - X) < rib * (1 - .1 * (Y - h - y) / g) || Math.abs(y - Y + h + g / 2) < .9 ? [r, 1.15, 1] : [m, 1.12, 0]); bow(X, Y - h - g * .6, .5 + w * .016, r); };
-  gift(tx - 34, tb + 8, 24, 19, M.grn, M.brass, 0); gift(tx + 24, tb + 8, 28, 24, M.blue, M.fur, 2); gift(tx - 4, tb + 11, 24, 15, M.brass, M.red, 0); gift(tx - 47, tb + 25, 26, 17, M.red, M.fur, 1); gift(tx + 34, tb + 27, 24, 16, M.red, M.brass, 0); gift(tx - 13, tb + 29, 30, 19, M.fur, M.red, 2); gift(tx + 13, tb + 31, 17, 12, M.grn, M.red, 0);
-  each(tx - 64, tb - 30, tx + 54, H, (x, y, i) => { if (s.obj[i] !== S0[i] || s.mat[i] !== M0[i]) self[i] = .16 + .2 * clamp((tb + 22 - y) / 30); });   // ağacın ışığı hediyelerin üstüne düşer
-  stands(tx - 64, tt - 14, tx + 54, H);
+  gift(tx - 36, 74, 27, 19, 21, .55, M.grn, M.brass); gift(tx + 22, 80, 30, 25, 22, -.4, M.blue, M.fur, 2); gift(tx - 9, 92, 24, 12, 24, .3, M.brass, M.red, 0, 0, 1);
+  gift(tx - 55, 104, 30, 9, 21, .95, M.red, M.fur, 1); gift(tx - 53, 103, 14, 9, 12, .2, M.fur, M.red, 2, 9); gift(tx + 9, 122, 24, 16, 19, -.75, M.fur, M.red, 2); gift(tx - 22, 128, 13, 8, 10, .5, M.grn, M.red);
+  stands(tx - 80, tt - 14, W, H);
 
   /* ---- Halıda uyuyan Noel şapkalı sarman kedi ---- */
   const kit = { x: cx + 40, y: RY0 + 17 }, catPix = [];
@@ -305,8 +333,11 @@ PIX.run(P, (RW, RH, _, S) => {
     s.fill(hx + 10, hy - 12, hx + 17, hy - 5, (x, y) => { const d = Math.hypot(x + .5 - hx - 13, y + .5 - hy + 8.6) / 2.7; return d > 1 ? null : [M.fur, .9, 2.6 * Math.sqrt(1 - d * d)]; });
     each(X - 28, Y - 20, X + 32, Y + 12, (x, y, i) => { if (s.mat[i] !== before[i] || s.lum[i] !== l0[i]) catPix.push(i); }); }
 
+  proxy(kit.x, 0, (kit.y + 6 - FL) / VS, 24, (x, y, z) => (hyp(x / 22, (y - 6) / 9, z / 12) - 1) * 9);
+  proxy(cx - 104, 0, 12, 24, (x, y, z) => Math.max(hyp(x, z) - 16, Math.abs(y - 14) - 14));   // odun sepeti
+
   /* ---- Işık haritaları ---- */
-  const floorLit = (x, y, fx) => { const d = y - FY, half = HW - 6 + d * 2.1, in1 = 1 - smooth(half - 14, half + 26, Math.abs(x - cx - (cx - fx) * d / 60)); return (.25 + .75 * in1) / (1 + ((x - fx) / 100) ** 2 + (d / 40) ** 2); };
+  const floorLit = (x, y, fx) => { const d = y - FY, half = HW - 6 + d * 2.1, in1 = 1 - smooth(half - 14, half + 26, Math.abs(x - cx - (cx - fx) * d / 60)); return Math.max((.25 + .75 * in1) / (1 + ((x - fx) / 100) ** 2 + (d / 40) ** 2), .62 / (1 + ((x - fx) / 170) ** 2 + (d / 80) ** 2)); };
   const bump = (i, x, y, lx, ly, lz) => { const [sx, sy] = s.slope(i), dx = lx - x, dy = ly - y, n = Math.sqrt(sx * sx + sy * sy + 1) * Math.sqrt(dx * dx + dy * dy + lz * lz); return (-sx * dx - sy * dy + lz) / n; };
   const roomShade = (x, y) => { if (y >= FL + 3) return 0; const inn = arch(x, y, 0) < 0 && y < FY; if (inn) return 0; const over = y < MY && Math.abs(x - cx) < 108 ? smooth(MY - 46, MY, y) * .72 : 0; return 1 - over; };   // rafın üstü ateşin gölgesinde kalır
   const fireMap = (fx, fy) => { const wall = s.light(fx, fy + 8, 34, 92, roomShade), inn = s.map((x, y, i) => { if (y >= FY || arch(x, y, 0) >= 0) return 0; const d = Math.hypot(x - fx, (y - fy) * .8); return Math.max(.12, .55 + .6 * bump(i, x, y, fx, fy, 14)) * 1.5 / (1 + (d / 36) ** 2); });
@@ -315,12 +346,21 @@ PIX.run(P, (RW, RH, _, S) => {
   const candle = s.light(cx - 81, MY - 20, 11, 27), candle2 = s.light(cx + 88, MY - 21, 11, 25);
   for (let i = 0; i < candle.length; i++) candle[i] += candle2[i];
   const moon = s.map((x, y, i) => { if (glass[i]) return self[i] || 1; const inW = wx > 6 && x >= wx - 2 && x < wx + WW + 2 && y >= wy - 2 && y < wy + WH; const [sx, sy] = s.slope(i); let v = .15 - .012 * sx + .02 * -sy + (inW ? .1 : 0); if (wx > 6 && y > FL) { const d = (y - FL) / 40, c = wx + WW * .5 - 26 * d; if (Math.abs(x - c) < WW * .5 && Math.abs(x - c) > 2) v += .05; } return Math.max(.05, v) + self[i]; });
-  // Kedinin ve taburenin yere düşen gölgesi: ateşten öteye uzar
-  const shade = (x0, y0, w, h, k) => each(x0 - w, y0, x0 + w * 1.6, y0 + h, (x, y, i) => { const q = (y - y0) / h, d = Math.abs((x - x0 - q * w * .5 * Math.sign(x0 - cx)) / w); if (d > 1 || q < 0 || ![M.wood, M.red, M.grn, M.cream, M.rugL].includes(s.mat[i]) || stand[i] || catSet.has(i)) return; const f = 1 - k * (1 - d * d) * (1 - q); L1[i] *= f; L2[i] *= f; });
   const catSet = new Set(catPix);
   for (const i of catPix) { L1[i] *= .74; L2[i] *= .74; }
-  s.map((x, y, i) => { if (stand[i]) for (const [L, fx] of [[L1, cx - 19], [L2, cx + 19]]) L[i] = Math.max(.1, .3 + .75 * bump(i, x, y, fx, FY - 26, 46)) * 1.15 / (1 + ((x - fx) / 92) ** 2); return 0; });   // zeminde duran eşya ateşe bakan yanından aydınlanır
-  shade(kit.x, kit.y + 6, 25, 12, .75); shade(chx, chy - 6, 24, 13, .7); if (ax > 34) shade(ax, ay - 6, 42, 14, .7); shade(tx - 6, tb + 24, 56, 12, .7);
+  s.map((x, y, i) => {
+    const hit = hits.get(i), v = y + .5 - FL, a = x + .5 - cx;
+    if (hit && s.obj[i] === hit.id) {                                            // hacimli eşya: ateşe bakan yüzü parlar, öteki yüzünü ağacın ve odanın ışığı seçtirir
+      const { py, pz, N } = hit, ao = .35 + .65 * Math.min(open3(a + N[0] * 5, py + N[1] * 5, pz + N[2] * 5, 5), clamp((py + 5 * N[1] + 2) / 6)), gx = tx - cx - a, gy = 60 - py, gz = tz - pz, g = hyp(gx, gy, gz);
+      [L1, L2].forEach((L, k) => { const f = FIRE[k], dx = f[0] - a, dy = f[1] - py, dz = f[2] - pz, l = hyp(dx, dy, dz), n = (dx * N[0] + dy * N[1] + dz * N[2]) / l; L[i] = .07 * ao + (n > 0 ? 1.9 * n * lit3(a + N[0], py + N[1], pz + N[2], f) / (1 + (l / 150) ** 2) : 0); });
+      moon[i] = (.13 + .1 * Math.max(0, N[1]) + .05 * N[0] + .34 * Math.max(0, .35 + .65 * (gx * N[0] + gy * N[1] + gz * N[2]) / g) / (1 + (g / 75) ** 2)) * ao;
+    } else if (treePix.has(i)) {                                                 // ağaç koni gibi: ateş yanı sıcak, öteki yanı koyu
+      const n = clamp((x - tx) / wide(y), -1, 1), q = .16 + .95 * clamp(-n * .85 + .12) / (1 + ((x - cx) / 210) ** 2); L1[i] = L2[i] = q * (.55 + .6 * bump(i, x, y, cx, FY - 26, 46)); moon[i] *= 1 - .25 * n;
+    } else if (stand[i]) for (const [L, fx] of [[L1, cx - 19], [L2, cx + 19]]) L[i] = Math.max(.1, .3 + .75 * bump(i, x, y, fx, FY - 26, 46)) * 1.15 / (1 + ((x - fx) / 92) ** 2);
+    else if (v > 3 && !catSet.has(i)) { const z = v / VS, ao = .3 + .7 * open3(a, 3, z, 9); L1[i] *= ao * (.1 + .9 * lit3(a, .3, z, FIRE[0])); L2[i] *= ao * (.1 + .9 * lit3(a, .3, z, FIRE[1])); moon[i] *= ao; }   // yere düşen gölge
+    return 0; });
+  // Duvardaki süslerin (çelenk, çorap, raf üstü) taşa düşen ince gölgesi
+  { const f = new Float32Array(n0).fill(1), n = Math.round(3.4 * K); s.map((x, y, i) => { if (decor[i] || y > FL || arch(x, y, 0) < 0) return 0; const sx = x < cx ? 1 : -1; for (let j = 1; j <= n; j++) { const o = i - j * RW + sx * (j >> 1); if (o >= 0 && decor[o]) { f[i] = .42 + .5 * j / n; break; } } return 0; }); for (const L of [L1, L2, moon, candle]) for (let i = 0; i < n0; i++) L[i] *= f[i]; }
 
   /* ---- Alev: iki boyutlu akışkan ---- */
   const GW = 96, GH = 92, gx0 = cx - 48, gy0 = FY - GH + 1, N = GW * GH, at = (x, y) => y * GW + x;
@@ -348,9 +388,9 @@ PIX.run(P, (RW, RH, _, S) => {
   V.tex('tMat', RW, RH, 4, mat); V.tex('tLit', RW, RH, 4, lit); V.tex('tPal', 14, pal.length, 4, new Uint8Array(Uint32Array.from(pal.flatMap(r => [...r])).buffer)); V.tex('tFire', GW, GH, 1, fire, { linear: 1 });
   { const M2 = 256, d = new Uint8Array(M2 * M2), n = (x, y) => noise((x % M2) / 8, y / 8, 41); for (let y = 0; y < M2; y++) for (let x = 0; x < M2; x++) d[y * M2 + x] = B8(mix(mix(n(x, y), noise(x / 8 - 32, y / 8, 41), smooth(224, 256, x)), mix(noise(x / 8, y / 8 - 32, 41), noise(x / 8 - 32, y / 8 - 32, 41), smooth(224, 256, x)), smooth(224, 256, y))); V.tex('tN', M2, M2, 1, d, { linear: 1, repeat: 1 }); }
 
-  const sparks = [], snow = Array.from({ length: 70 }, (_, i) => ({ x: hash(i, 1) * WW, y: hash(i, 2) * WH, z: .4 + .6 * hash(i, 3) })), uL = new Float32Array(4), flakes = Array.from({ length: 16 }, (_, i) => [hash(i, 51) * 12 - 6, hash(i, 52) * 12, 1.6 + 2 * hash(i, 53)]);
+  const sparks = [], snow = Array.from({ length: 70 }, (_, i) => ({ x: hash(i, 1) * WW, y: hash(i, 2) * WH, z: .4 + .6 * hash(i, 3) })), uL = new Float32Array(4), zones = new Float32Array(8), flakes = Array.from({ length: 16 }, (_, i) => [hash(i, 51) * 12 - 6, hash(i, 52) * 12, 1.6 + 2 * hash(i, 53)]);
   // Ampul ışığı: çekirdeği ve taranarak seyrelen halesi; önünde başka eşya duran ampul görünmez
-  for (const b of bulbs) { if (b.on !== undefined && s.obj[ix(b.x, b.y)] !== b.on) { b.px = []; continue; } b.px = []; const R = 5.2 * b.r; each(b.x - R, b.y - R, b.x + R, b.y + R, (x, y, i) => { const d = Math.hypot(x + .5 - b.x, y + .5 - b.y) / b.r; const a = d < 1.15 ? 1 : .5 * (1 - d / 5.2) ** 1.6; if (d < 5.2 && a > .02) b.px.push(i, a * 255, d < .75 ? 1 : 0); }); b.px = Int32Array.from(b.px); }
+  for (const b of bulbs) { if (b.on !== undefined && s.obj[ix(b.x, b.y)] !== b.on) { b.px = []; continue; } b.px = []; const R = 5.2 * b.r, core = Math.max(1.15, .72 / K / b.r); each(b.x - R, b.y - R, b.x + R, b.y + R, (x, y, i) => { const d = Math.hypot(x + .5 - b.x, y + .5 - b.y) / b.r; const a = d < core ? 1 : .5 * (1 - d / 5.2) ** 1.6; if (d < 5.2 && a > .02) b.px.push(i, a * 255, d < .75 ? 1 : 0); }); b.px = Int32Array.from(b.px); }
   let k1 = 1, k2 = 1, rx = 7;
   const rnd = () => { rx = (Math.imul(rx, 1103515245) + 12345) & 0x7fffffff; return rx / 0x7fffffff; }, al = (c, a) => ((clamp(a) * 255 | 0) << 24 | c & 0xffffff) >>> 0;
 
@@ -369,8 +409,9 @@ PIX.run(P, (RW, RH, _, S) => {
     for (let k = sparks.length; k--;) { const p = sparks[k]; p.a += dt; const X = clamp(p.x - gx0, 1, GW - 2) | 0, Y = clamp(p.y - gy0, 1, GH - 2) | 0; p.vx += (u[at(X, Y)] * 60 - p.vx) * dt * 3 + (rnd() - .5) * 90 * dt; p.vy += (v[at(X, Y)] * 50 - 12 - p.vy) * dt * 2.4; p.x += p.vx * dt; p.y += p.vy * dt; if (p.a > p.l || p.y < 1 || arch(p.x, p.y, 0) >= 0) { sparks.splice(k, 1); continue; } const c = EMB[Math.max(4, 13 - (p.a / p.l * 10 | 0))]; out[ix(p.x, p.y)] = c; if (p.a < p.l * .5) out[ix(p.x - p.vx * .012, p.y - p.vy * .012)] = al(c, .5); }
     // mum alevleri: damla biçiminde, ucu esintiyle eğilir
     for (const [x0, h] of candles) { const y0 = MY - 4 - h, sw = (noise(t * 2.3, x0, 5) - .5) * 2.4, tall = 5.2 + 1.3 * noise(t * 6, x0, 6); each(x0 - 5, y0 - tall - 2, x0 + 6, y0 + 1, (x, y, i) => { const q = (y0 + .3 - y) / tall; if (q < -.1 || q > 1) return; const w = 1.75 * Math.pow(Math.max(0, 1 - q), .7) * Math.min(1, .5 + q * 3), d = Math.abs(x - x0 - .5 - sw * q * q) / w; if (d < 1) out[i] = FLM[Math.round(clamp(13 - 6 * d * d - 5 * q * q - (q < .12 ? 4 : 0), 5, 13))]; }); }
-    // ampuller: hepsi yanar, her biri kendi evresinde ağır ağır parlayıp kısılır
-    for (const b of bulbs) { const q = b.star ? .8 + .2 * Math.sin(t * .9) : .42 + .58 * smooth(-.7, .5, Math.sin(t * .75 + b.k)); const P = b.px, white = !b.star && q > .6; for (let j = 0; j < P.length; j += 3) { const i = P[j], v = P[j + 1] * q | 0; if (v > out[i] >>> 24) out[i] = P[j + 2] && white ? 0xfff0faff : (v << 24 | b.c) >>> 0; } }
+    // ampuller: ağaçtakiler bölge bölge yanıp söner, ötekiler ağır ağır parlayıp kısılır
+    for (let z = 0; z < 8; z++) zones[z] = .1 + .9 * smooth(-.25, .3, Math.sin(t * (1.15 + .13 * (z % 3)) + z * 2.4));
+    for (const b of bulbs) { const q = b.zone >= 0 ? zones[b.zone] : b.star ? .8 + .2 * Math.sin(t * .9) : .42 + .58 * smooth(-.7, .5, Math.sin(t * .75 + b.k)); const P = b.px, white = !b.star && q > .6; for (let j = 0; j < P.length; j += 3) { const i = P[j], v = P[j + 1] * q | 0; if (v > out[i] >>> 24) out[i] = P[j + 2] && white ? 0xfff0faff : (v << 24 | b.c) >>> 0; } }
     // kar küresinin içindeki kar
     for (const f of flakes) { const y = (f[1] + t * f[2]) % 12 - 7, x = f[0] + Math.sin(t * .8 + f[1] * 3) * 1.2; if (Math.hypot(x, y) < globe.r - 1.4) out[ix(globe.x + x, globe.y + y)] = 0xe0fff4ea; }
     // kupadan buhar

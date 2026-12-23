@@ -603,7 +603,7 @@
       "bg": "#120a08",
       "accent": "#ff9547",
       "status": "ready",
-      "thumb": "url(thumbs/pixelfire.webp?v=0642c9d22e) center / cover no-repeat, linear-gradient(180deg, #120a08 0%, #05070c 100%)"
+      "thumb": "url(thumbs/pixelfire.webp?v=874fa6d30c) center / cover no-repeat, linear-gradient(180deg, #120a08 0%, #05070c 100%)"
     },
     {
       "id": "pixelrain",

@@ -942,5 +942,15 @@
       "FPS and quality now sit right next to the theme headings",
       "Simpler theme list: filters are only in \"View all\", and pixel theme names are shorter"
     ]
+  },
+  "0.9.6": {
+    "tr": [
+      "Piksel Şömine odası daha gerçek: koltuk ateşe dönük, hediyeler ağacın çevresine dağılmış, eşyaların gölgesi ateşin yönüne göre yere düşüyor",
+      "Noel ağacında bölge bölge yanıp sönen yüzlerce küçük ışık var"
+    ],
+    "en": [
+      "The pixel Fireplace room looks more real: the armchair faces the fire, presents are scattered around the tree, and everything casts its shadow away from the flames",
+      "The Christmas tree now has hundreds of tiny lights that twinkle section by section"
+    ]
   }
 }
