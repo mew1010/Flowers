@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowers · Pixel Viaduct</title>
+<!--
+  Piksel Viyadük: İskoç vadisinde kavisli, kemerli viyadükten geçen buharlı trenler (video yok, hepsi kod).
+  - Sahne metre ölçüsüyle kurulur: çift hatlı viyadük, vadi, dere, yamaçlar ve ağaçlar bir kez malzeme + yüzey yönü + uzaklık olarak çizilir
+  - Her hatta kendi yönünde trenler geçer: yolcu, ekspres, posta, banliyö, karışık yük, kömür, tomruk, tanker. Tekerlek, biyel ve egzoz vuruşları yolla orantılıdır
+  - Gün 15 dakikada döner (sabah sisi, gündüz, gün batımı, gece); bulut gölgeleri yamaçta gezer, viyadüğün ve trenlerin gölgesi güneşi izler
+  Işık, gölge, gök, sis ve buhar GPU'da (#gl katmanı), kuşlar tuvalde çizilir. Tuval ve ana program iletileri: pixel.js. Ses: ambient.js
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #26371f; }
+  #art { position: fixed; left: 0; top: 0; display: block; image-rendering: pixelated; }
+  #ghosts { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.preview #ghosts { display: block; }
+  .ghost { position: absolute; }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px; background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(0,0,0,.4); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+</style>
+<script src="transition.js"></script>
+</head>
+<body>
+<canvas id="art"></canvas>
+<script src="daylight.js"></script>
+<script src="ambient.js"></script>
+<script src="icon-shade.js"></script>
+<script src="theme-host.js"></script>
+<script src="pixel.js"></script>
+<script>
+'use strict';
+const P = { fps: 30, gpu: true, starts: [60, 200, 330, 470, 640] };              // starts: her açılış günün başka bir ışığında başlar
+const { clamp, mix, smooth, hash, noise, fbm, rgb } = PIX;
+
+/* ================= Ölçüler (metre): x sağa, d ileri, z yukarı; z = 0 rayın üstü, göz (0, 0, EYE) =================
+   Hat, merkezi (CX, CD) olan R yarıçaplı çemberdir; açı A0..A1 arası viyadük, gerisi yamaçta. Çift hat çemberin iki yanında (±GAUGE) */
+const TAU = Math.PI * 2, EYE = 27, CX = 100, CD = 190, R = 140, A0 = .94, A1 = 3.27, BAY = 14, OPEN = 5.65, SPRING = -7.9, HALF = 4.3, GAUGE = 1.75, DAY = 900;
+const angOf = (x, d) => { const a = Math.atan2(d - CD, x - CX); return a < -.7 ? a + TAU : a; };
+
+/* ================= Malzemeler: renk ve ışık türü (1 yaprak, 2 su, 3 pencere, 4 parlak metal, 5 lamba) ================= */
+const MAT = { grass: ['#7a9243'], grass2: ['#9c9d50'], moss: ['#5c783a'], heather: ['#86627a'], bracken: ['#94713a'], rock: ['#85827f'], path: ['#b39f7c'], water: ['#3d5a5e', 2], leafA: ['#597a37', 1], leafB: ['#76893c', 1], leafC: ['#466438', 1], pine: ['#33573a', 1], trunk: ['#5e4a38'],
+  conc: ['#a7a298'], conc2: ['#8f8a7e'], ballast: ['#8a8078'], sleeper: ['#54443a'], rail: ['#b9b4ae', 4], wall: ['#e4dfd0'], slate: ['#5d626e'], wool: ['#ece6d8'],
+  black: ['#34353c', 4], dark: ['#26262c'], soot: ['#1c1c21'], green: ['#2f6b44', 4], blue: ['#2c5587', 4], maroon: ['#8c2a2e', 4], crimson: ['#a8332f', 4], umber: ['#5b3a2a', 4], cream: ['#e9d9b0', 4], brass: ['#d8a848', 4], red: ['#c2352b'], steel: ['#8f959c', 4], rust: ['#8d4a33'], bauxite: ['#7f4130'], grey: ['#7b7f84'], wood: ['#a57a4e'], bark: ['#7a5a40'], cut: ['#e0bd84'], coal: ['#2d2d33', 4], tarp: ['#4b5648'], silver: ['#c4c8ca', 4], roofc: ['#6a6a6e'], win: ['#4d5f6b', 3], lamp: ['#fff0c0', 5], tail: ['#ff4636', 5] };
+const MK = Object.keys(MAT), M = Object.fromEntries(MK.map((k, i) => [k, i + 1]));
+
+const FRAG = `
+uniform float uT, uHZ, uF, uCX, uNight, uCloud, uMist, uK; uniform vec3 uL, uSunC, uAmb, uTop, uMid, uLow; uniform vec4 uTr[2], uLamp[4], uFire[2], uWin;
+uniform sampler2D tA, tB, tTrain, tSteam, tMat, tN, tCloud;
+const vec2 C = vec2(${CX}., ${CD}.); const float R = ${R}.;
+float nz(vec2 p) { return texture(tN, p / 256.).r; }
+// Viyadüğün düşey kesiti: kemer boşlukları dışında dolu; üstünde tren varsa o da ışığı keser
+float solid(vec2 p, float z) {
+  float a = atan(p.y, p.x); if (a < -.7) a += 6.2831853; float s = a * R;
+  if (z > .7) { float o = length(p) - R; for (int i = 0; i < 2; i++) if (abs(o - uTr[i].w) < 1.35 && s > uTr[i].x && s < uTr[i].y) return 1.; return 0.; }
+  if (a < ${A0} || a > ${A1}) return 0.; if (z > -.4) return abs(length(p) - R) > ${HALF - .5} ? 1. : 0.; float u = mod(s - ${(A0 * R).toFixed(3)}, ${BAY}.) - ${BAY / 2}.; return abs(u) > ${OPEN} || z > ${SPRING} + sqrt(${(OPEN * OPEN).toFixed(4)} - u * u) ? 1. : 0.;
+}
+float span(vec3 w, float t0, float t1) {                                         // ışının halka içinde kalan parçası adım adım yoklanır
+  if (t1 <= t0) return 0.; float n = clamp(ceil((t1 - t0) / 1.3), 2., 18.), dt = (t1 - t0) / n; for (float i = .5; i < n; i++) { float t = t0 + dt * i; if (solid(w.xy + t * uL.xy, w.z + t * uL.z) > .5) return 1.; } return 0.;
+}
+float shadow(vec3 w) {                                                           // güneşe giden ışın viyadüğün halkasına nerede girip çıkar
+  w.xy -= C; float tm = (3.9 - w.z) / uL.z; if (tm < .5) return 0.; float a = dot(uL.xy, uL.xy), b = dot(w.xy, uL.xy), p = dot(w.xy, w.xy), ko = b * b - a * (p - ${((R + HALF) ** 2).toFixed(2)}), ki = b * b - a * (p - ${((R - HALF) ** 2).toFixed(2)}); if (ko < 0.) return 0.;
+  ko = sqrt(ko); float o0 = max(.5, (-b - ko) / a), o1 = min(tm, (-b + ko) / a); if (o1 <= o0) return 0.; if (ki < 0.) return span(w, o0, o1); ki = sqrt(ki); return max(span(w, o0, min(o1, (-b - ki) / a)), span(w, max(o0, (-b + ki) / a), o1));
+}
+float cloudShade(vec2 p) { vec2 q = p * .16 + vec2(uT * 1.5, uT * .5); return .24 + .76 * smoothstep(.3 + .16 * uCloud, .47 + .16 * uCloud, nz(q) * .75 + nz(q * 2.7 + 40.) * .25); }
+vec3 sky(vec2 q) {
+  float v = clamp(q.y / (uHZ * .72), 0., 1.); vec3 c = v < .55 ? mix(uTop, uMid, v / .55) : mix(uMid, uLow, (v - .55) / .45);
+  if (uNight > .05) { float h = hash(ivec2(q), 5); if (h > .9965) c += uNight * (1. - uCloud) * (h - .9965) * 250. * (.7 + .3 * sin(uT * 2. + h * 9e4)) * vec3(.85, .92, 1.); }
+  vec2 a = texture(tCloud, vec2((q.x + uT * 1.7) / 1024., v)).rg; float k = smoothstep(.52 - .2 * uCloud, .7 - .14 * uCloud, a.x) * (1. - .55 * uNight); return mix(c, uAmb * (1.1 - .4 * a.y) + uSunC * a.y * uK * .95, k * .92);
+}
+void main() {
+  vec2 q = floor(pix()); ivec2 iq = ivec2(q); float b = bay(iq); vec4 A = texelFetch(tA, iq, 0), B = texelFetch(tB, iq, 0), T = texelFetch(tTrain, iq, 0);
+  vec2 sw = vec2(nz(q * .7 + vec2(uT * 9., uT * 2.)) - .5, nz(q * .7 + vec2(uT * 7., 90.)) - .5) * vec2(7., 3.); ivec2 j = clamp(iq + ivec2(floor(sw + .5)), ivec2(0), ivec2(uR) - 1);
+  if (j != iq) { vec4 B2 = texelFetch(tB, j, 0); if (B2.a > .5 || B.a > .5) { if (B2.a > .5) T = vec4(0.); A = texelFetch(tA, j, 0); B = B2; } }   // öndeki ağaçlar rüzgârda sallanır
+  bool tr = T.r > 0.; if (tr) A = T; int m = int(A.r * 255. + .5); vec3 c;
+  float D = 8. * exp((B.r * 255. * 256. + B.g * 255.) / 65535. * 6.4378); if (tr) D = clamp((${EYE}. - 2.2) * uF / max(1., q.y + .5 - uHZ), 20., 340.);   // trenin uzaklığı: göz ışınının vagon hizasındaki düzlemi kestiği yer
+  vec3 w = vec3((q.x + .5 - uCX) * D / uF, D, ${EYE}. - (q.y + .5 - uHZ) * D / uF);
+  vec3 haze = mix(uLow, uMid, .5);
+  if (m == 0) c = sky(q);
+  else {
+    vec4 k = texelFetch(tMat, ivec2(m - 1, 0), 0); int kind = int(k.a * 255. / 40. + .5); vec3 n = vec3(A.b * 2. - 1.004, 0., A.a * 2. - 1.004); n.y = -sqrt(max(0., 1. - dot(n.xz, n.xz))); n = normalize(n);
+    float ao = tr ? 1. : B.b, cs = cloudShade(w.xy), sh = (tr || D > 620. ? 1. : 1. - shadow(w)) * cs, nl = dot(n, uL), lum = A.g * 1.25; vec3 al = k.rgb * lum;
+    float gust = nz(w.xy * 1.7 - vec2(uT * 13., uT * 5.)); if (kind == 1) { nl = nl * .72 + .28; al *= .84 + .34 * nz(q * 5. + vec2(uT * 26., uT * 11.)) ; } else if (!tr && m <= 5) al *= .86 + .28 * gust;   // yaprak ışığı geçirir; otlarda rüzgâr dalgası gezer
+    c = al * (uAmb * (.8 + .45 * n.z) * (.35 + .65 * ao) * (.8 + .2 * cs) + uSunC * uK * 1.12 * max(0., nl) * sh * (.55 + .45 * ao));
+    if (kind == 4) c += uSunC * uK * sh * .34 * pow(max(0., dot(n, normalize(uL + vec3(0., -1., .12)))), 18.) + uTop * .06 * max(0., n.z);
+    if (kind == 2) { float r = nz(vec2(q.x * 3., q.y * 13. - uT * 26.)), r2 = nz(vec2(q.x * 6. + 40., q.y * 21. - uT * 41.)); c = mix(al * (uAmb + uSunC * uK * .5 * sh), mix(uMid, uTop, .4), .34 + .3 * (r - .5)); if (r * .5 + r2 * .5 > .68) c += (uSunC * uK * sh * .32 + uAmb * .2); }
+    if (kind == 3) { vec3 day = mix(al, uMid, .3 + .4 * A.g) * (uAmb + uSunC * uK * .35); float on = smoothstep(.25, .6, uNight + .5 * step(uK, .55)); c = mix(day, vec3(1., .78, .46) * (.55 + .55 * A.g), on); }
+    if (kind == 5) c = mix(k.rgb * .8, k.rgb * 1.1, uNight);
+    if (uNight > .05 && !tr) { float a = atan(w.y - C.y, w.x - C.x); if (a < -.7) a += 6.2831853; float s = a * R, off = abs(length(w.xy - C) - R); for (int i = 0; i < 2; i++) if (uTr[i].z > 0. && off < 14. && w.z > -1.2) c += smoothstep(uTr[i].x - 2., uTr[i].x + 9., s) * smoothstep(uTr[i].y - 8., uTr[i].y - 24., s) * k.rgb * vec3(1., .7, .36) * uNight * uTr[i].z * .5 * exp(-off * .24) * (w.z < 1. ? 1. : .3); }   // pencerelerden korkuluğa vuran ışık
+    if (uNight > .05 && !tr) { float l = length((q - uWin.xy) / vec2(1.6, 1.)); c += k.rgb * vec3(1., .66, .3) * uNight * uWin.z * .55 * exp(-l / uWin.w) * step(.5, A.a + .1); }
+    float hz = 1. - exp(-max(0., D - 170.) / (1100. + 1000. * uK)), mi = uMist * clamp(exp(-(w.z + 21.) / 7.5), 0., 1.3) * smoothstep(60., 210., D) * (.35 + 1.1 * nz(vec2(w.x * .9 - uT * 1.6, w.y * .5 + w.z * 2.2))); if (tr) mi *= .2;
+    c = mix(c, haze, hz); c = mix(c, haze * .82 + uSunC * uK * .16, clamp(mi, 0., .82));
+  }
+  vec4 S = texture(tSteam, (q + .5) / uR); if (S.r > .01) {                      // buhar: yoğunluk, aydınlık, is
+    float n = nz(q * 4.1 + vec2(uT * 8., uT * 17.)) - .5, a = smoothstep(.02, .8, S.r + n * .2 * (1. - S.r)), l = clamp(S.g + n * .16, 0., 1.); vec3 s = (uAmb * (.62 + .42 * l) + uSunC * uK * (.1 + .78 * l)) * mix(vec3(1.), vec3(.42, .4, .4), S.b);
+    for (int i = 0; i < 2; i++) { float d = length(q - uFire[i].xy) / uFire[i].w; s += vec3(1., .46, .14) * uFire[i].z * exp(-d * d) * (1. - .5 * l); } c = mix(c, s, a * .96);
+  }
+  for (int i = 0; i < 4; i++) if (uLamp[i].z > 0.) { float d = length(q + .5 - uLamp[i].xy); vec3 k = i < 2 ? vec3(1., .86, .56) : vec3(1., .2, .14); c += k * uLamp[i].z * (.95 * exp(-d / uLamp[i].w) + (i < 2 ? .16 * exp(-d / (uLamp[i].w * 6.)) : 0.)); }
+  c = floor(clamp(c, 0., 1.) * 30. + b) / 30.; oC = vec4(c, 1.);
+}`;
+
+PIX.run(P, (W, H, _, S) => {
+  const cx = W * .5, F = H * 2.13, HZ = Math.round(H * .17), N = W * H, at = (x, y) => y * W + x, B255 = v => v <= 0 ? 0 : v >= 1 ? 255 : v * 255 + .5 | 0;   // F: odak (piksel), HZ: göz hizası
+  // Durağan sahne: A = [malzeme, aydınlık, yön x, yön z], B = [uzaklık (2 bayt), kapanma, sallanma]; inv: 1/uzaklık
+  const A = new Uint8Array(N * 4), B = new Uint8Array(N * 4), inv = new Float32Array(N);
+  let FM = 0, FL = 0, ppm = 1;                                                   // boya işlevlerinin yazdığı malzeme ve aydınlık; ppm: metre başına piksel
+  const put = (i, w, m, l, nx, nz, ao, sway) => { inv[i] = w; const o = i * 4; A[o] = m; A[o + 1] = B255(l * .8); A[o + 2] = B255(nx * .5 + .502); A[o + 3] = B255(nz * .5 + .502); B[o + 2] = B255(ao); B[o + 3] = sway ? 255 : 0; };
+
+  /* ================= Arazi: vadi, hat yatağı, iki yamaç ve aralarındaki dere yatağı, arkada dağlar ================= */
+  const riverX = d => d < 330 ? 26 + 17 * Math.sin(d / 31) + 7 * Math.sin(d / 13) + (d > 270 ? -(d - 270) * .95 : 0) : mix(26 + 17 * Math.sin(330 / 31) + 7 * Math.sin(330 / 13) - 57, -.12 * d, smooth(330, 460, d)), riverW = d => 2.5 + .9 * Math.sin(d / 17);
+  const land = (x, d) => {
+    const dx = x - CX, dd = d - CD, r = Math.sqrt(dx * dx + dd * dd), q = R - r, a = angOf(x, d), bank = Math.max(smooth(A1 - .2, A1 + .015, a), smooth(A0 + .2, A0 - .015, a)), u = x / d;   // q > 0: kavisin içi
+    let z = -23.5 + 5 * (fbm(x / 46, d / 46, 3, 3) - .5);
+    if (d < 420) z -= 1.9 * Math.exp(-(((x - riverX(d)) / (riverW(d) * 1.5)) ** 2)) * smooth(0, 40, q + 60);
+    if (bank > 0) { const n = 6 * (fbm(x / 21, d / 21, 5, 4) - .5), shelf = q > 0 ? mix(-.4, z, smooth(5.5, 60, q + n * .8)) : -.4 + (2.2 * smooth(5, 26, -q) + 17 * smooth(8, 130, -q) * smooth(-10, -80, x)) * (1 + n * .14); z = mix(z, shelf + n * .35 * smooth(6, 20, Math.abs(q)), bank); }
+    const dist = d - 318 + 95 * smooth(-.13, -.36, u) - 14 * Math.sin(x / 40);
+    if (dist > 0) { const g = Math.abs(u + .12 + .012 * Math.sin(d / 70)), sl = .05 + .27 * smooth(.015, .3, g), top = (56 + 44 * noise(x / 230, 1, 9) + 26 * smooth(.05, .45, u)) * (.35 + .65 * smooth(.02, .26, g)), k = 1 - Math.exp(-dist * sl / top); z += top * k * (1 + .5 * (fbm(x / 120, d / 190, 7, 5) - .5)) - 13 * k * Math.abs(fbm(x / 34 + d / 160, d / 210, 8, 3) - .5) * 4 + 2.2 * smooth(0, 60, dist) * (fbm(x / 13, d / 13, 11, 3) - .5); }
+    if (d > 1200) z += smooth(1200, 2700, d) * 190 * Math.pow(1 - Math.abs(fbm(x / 620, d / 900, 13, 5) * 2 - 1), 2.2);
+    return z;
+  };
+  // Hattın üstü: balast, traversler, raylar. off: eksene uzaklık, s: hat boyunca metre
+  const track = (off, s, h) => { const e = Math.abs(Math.abs(off) - GAUGE), rw = Math.max(.05, .36 / ppm); if (Math.abs(e - .72) < rw) { FM = M.rail; FL = ppm > 7 ? 1 : .85; } else if (e < 1.28 && ppm > 5 && (s % .7 + .7) % .7 < .3) { FM = M.sleeper; FL = .7 + .3 * h; } else { FM = M.ballast; FL = .62 + .38 * h - (e < .7 ? .1 : 0); } };
+  {                                                                              // sütun sütun, önden arkaya: her adımda arazinin yükselen kısmı boyanır
+    const D0 = 26, G = 1.0062, NS = Math.ceil(Math.log(4200 / D0) / Math.log(G)), ds = Float64Array.from({ length: NS + 1 }, (_, i) => D0 * G ** i), cols = [];
+    const col = X => { const u = (X + .5 - cx) / F, z = new Float32Array(NS + 1); for (let i = 0; i <= NS; i++) z[i] = land(u * ds[i], ds[i]); return z; };
+    cols[0] = col(-2); cols[1] = col(-1); cols[2] = col(0); cols[3] = col(1);
+    for (let X = 0; X < W; X++) {
+      cols[4] = col(X + 2); const Z = cols[2], ZL = cols[0], ZR = cols[4], u = (X + .5 - cx) / F; let y1 = H;   // y1: boyanmış en üst satır
+      for (let i = 1; i <= NS && y1 > 0; i++) {
+        const y = HZ + (EYE - Z[i]) * F / ds[i], top = Math.max(0, Math.ceil(y - .5)); if (top >= y1) continue; const py = HZ + (EYE - Z[i - 1]) * F / ds[i - 1];
+        for (let Y = y1 - 1; Y >= top; Y--) {
+          const f = py - y > .01 ? clamp((py - Y - .5) / (py - y)) : 1, d = mix(ds[i - 1], ds[i], f), x = u * d, z = mix(Z[i - 1], Z[i], f), p = ppm = F / d, h = hash(X, Y, 3), h2 = hash(X >> 1, Y >> 1, 4);
+          let gx = (ZR[i] - ZL[i]) / (4 / p), gy = (Z[Math.min(NS, i + 2)] - Z[Math.max(0, i - 2)]) / (ds[Math.min(NS, i + 2)] - ds[Math.max(0, i - 2)]), ao = 1;
+          const r = Math.hypot(x - CX, d - CD), q = R - r, a = angOf(x, d), onLand = a > A1 - .01 || a < A0 + .01, wild = noise(x / 23, d / 23, 21), fine = fbm(x / 3.1, d / 3.1, 22, 3), steep = Math.hypot(gx, gy), up = smooth(40, 190, z + 24);
+          if (onLand && Math.abs(q) < 4.6 + .5 * (h2 - .5)) { track(q, a * R, h); gx = gy = 0; }
+          else if (d < 440 && Math.abs(x - riverX(d)) < riverW(d) * (.8 + .5 * noise(d / 6, x < riverX(d) ? 1 : 2, 23)) && (q > 34 || q < -8) && !(onLand && q < 34)) { FM = M.water; FL = .6 + .4 * h; gx = gy = 0; }
+          else if (d < 440 && Math.abs(x - riverX(d)) < riverW(d) * 1.45 && q > 34 && h2 < .72) { FM = M.rock; FL = .55 + .45 * h2; }
+          else {
+            const hv = fbm(x / 38, d / 60, 24, 4) + (fine - .5) * .5 + (h2 - .5) * .16, rk = steep * .5 + (fbm(x / 17, d / 26, 25, 4) - .5) * 1.5 + up * .34 + (h2 - .5) * .1;
+            FM = d > 1150 ? (hv > .5 ? M.moss : M.rock) : rk > .69 && d > 300 ? M.rock : hv > .62 - .1 * up ? (wild > .45 ? M.heather : M.bracken) : hv < .4 + (h2 - .5) * .1 ? M.moss : wild + (h - .5) * .3 > .56 ? M.grass2 : M.grass;
+            FL = .6 + .34 * fine + .2 * (h - .5) + .16 * (h2 - .5); const lane = Math.abs(x - (56 + 26 * Math.sin(d / 37))) ; if (d < 262 && q > 48 && lane < .9 + .5 * h2) { FM = M.path; FL = .75 + .25 * h; }   // çiftliğe giden patika
+            gx += (fine - .5) * 1.1; gy += (noise(x / 1.7, d / 1.7, 26) - .5) * .8; if (FM === M.rock) { gx += (noise(x / 4, d / 9, 27) - .5) * 1.7; FL *= .92; }
+          }
+          const l = Math.sqrt(gx * gx + gy * gy + 1); put(at(X, Y), 1 / d, FM, FL, -gx / l, 1 / l, ao, 0);
+        }
+        y1 = top;
+      }
+      cols.shift();
+    }
+  }
+
+  /* ================= Üçgen çizici: viyadük ve ev bir kez, trenler her karede aynı yoldan çizilir ================= */
+  const SX = new Float64Array(8), SY = new Float64Array(8), SW = new Float64Array(8), U0 = new Float64Array(8), V0 = new Float64Array(8), NX = new Float64Array(8), NZ = new Float64Array(8);
+  const TD = new Uint8Array(N * 4), TW = new Float32Array(N), BB = [W, H, 0, 0];  // trenlerin tamponu ve kapladığı yer
+  let live = false, AO = 1;
+  const vert = (i, x, d, z, u, v, nx, nz) => { const w = 1 / d; SX[i] = cx + x * F * w; SY[i] = HZ + (EYE - z) * F * w; SW[i] = w; U0[i] = u * w; V0[i] = v * w; NX[i] = nx * w; NZ[i] = nz * w; };
+  const tri = (i, j, k, fn) => {
+    const x0 = SX[i], y0 = SY[i], x1 = SX[j], y1 = SY[j], x2 = SX[k], y2 = SY[k], ar = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0); if (ar > -1e-5 && ar < 1e-5) return;
+    const X0 = Math.max(0, Math.ceil(Math.min(x0, x1, x2) - .5)), X1 = Math.min(W - 1, Math.floor(Math.max(x0, x1, x2) - .5)), Y0 = Math.max(0, Math.ceil(Math.min(y0, y1, y2) - .5)), Y1 = Math.min(H - 1, Math.floor(Math.max(y0, y1, y2) - .5)); if (X0 > X1 || Y0 > Y1) return;
+    const q = 1 / ar, Z = live ? TW : inv; if (live) { if (X0 < BB[0]) BB[0] = X0; if (Y0 < BB[1]) BB[1] = Y0; if (X1 > BB[2]) BB[2] = X1; if (Y1 > BB[3]) BB[3] = Y1; }
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+      const px = x + .5, py = y + .5, b = ((px - x0) * (y2 - y0) - (x2 - x0) * (py - y0)) * q, c = ((x1 - x0) * (py - y0) - (px - x0) * (y1 - y0)) * q, a = 1 - b - c; if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
+      const w = a * SW[i] + b * SW[j] + c * SW[k], o = y * W + x; if (w <= Z[o]) continue; const d = 1 / w; fn((a * U0[i] + b * U0[j] + c * U0[k]) * d, (a * V0[i] + b * V0[j] + c * V0[k]) * d, x, y); if (!FM) continue;
+      const nx = (a * NX[i] + b * NX[j] + c * NX[k]) * d, nz = (a * NZ[i] + b * NZ[j] + c * NZ[k]) * d;
+      if (live) { TW[o] = w; const e = o * 4; TD[e] = FM; TD[e + 1] = B255(FL * .8); TD[e + 2] = B255(nx * .5 + .502); TD[e + 3] = B255(nz * .5 + .502); } else put(o, w, FM, FL, nx, nz, AO, 0);
+    }
+  };
+  const quad = fn => { tri(0, 1, 2, fn); tri(0, 2, 3, fn); };
+
+  /* ================= Viyadük: dökme beton, gövdede kalıp izleri ve yağmur akıntıları ================= */
+  {
+    const s0 = A0 * R, n = Math.round((A1 - A0) * R / BAY), CO = 10, arch = u => SPRING + Math.sqrt(Math.max(0, OPEN * OPEN - u * u));
+    const conc = dk => (s, z, X, Y) => { const f = ((z % .8) + .8) % .8, st = noise(s * 1.7, z * .07, 31), bl = fbm(s / 2.3, z / 2.3, 32, 3); FM = z < -17 + 5 * bl || st > .74 ? M.conc2 : M.conc; FL = (.8 + .3 * (bl - .5) - .22 * smooth(.6, .85, st) * smooth(-16, -1, z) - (f < 1.1 / ppm * .5 && ppm > 3 ? .07 : 0) - .16 * smooth(-1.2, -2.2, z) * smooth(-4.5, -2.2, z) + .08 * (hash(X, Y, 33) - .5)) * dk; if (z < -19 && bl > .52) { FM = M.moss; FL *= .75; } };
+    const wallAt = (r, s, z0, z1, s2, z2, z3, sg, fn) => { const a = s / R, b = s2 / R, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b); ppm = F / (CD + r * sa); vert(0, CX + r * ca, CD + r * sa, z0, s, z0, sg * ca, 0); vert(1, CX + r * cb, CD + r * sb, z2, s2, z2, sg * cb, 0); vert(2, CX + r * cb, CD + r * sb, z3, s2, z3, sg * cb, 0); vert(3, CX + r * ca, CD + r * sa, z1, s, z1, sg * ca, 0); quad(fn); };   // yarıçapı r olan düşey yüz: üst z0/z2, alt z1/z3
+    const flat = (r0, r1, s, s2, z, fn) => { const a = s / R, b = s2 / R; ppm = F / (CD + r0 * Math.sin(a)); [[r0, a, s], [r0, b, s2], [r1, b, s2], [r1, a, s]].forEach(([r, k, u], i) => vert(i, CX + r * Math.cos(k), CD + r * Math.sin(k), z, u, r, 0, 1)); quad(fn); };
+    const thick = s => F * .4 * EYE / (CD + R * Math.sin(s / R)) ** 2 > .5;   // korkuluğun üstü pikselden inceyse çizilmez, yoksa kesik kesik parlar
+    const face = conc(1), dim = conc(.86), cap = (s, r, X, Y) => { FM = M.conc; FL = .95 + .1 * (hash(X, Y, 34) - .5); }, inner = R - HALF, outer = R + HALF;
+    for (let i = 0; i < n; i++) {
+      const sm = s0 + (i + .5) * BAY, w = OPEN, big = i % 5 === 0;               // her beşinci ayak kalın ve sığınaklı
+      for (let k = 0; k < CO; k++) { const u0 = -BAY / 2 + BAY * k / CO, u1 = u0 + BAY / CO; for (const [r, sg] of [[inner, -1], [outer, 1]]) { AO = 1; wallAt(r, sm + u0, .7, -.9, sm + u1, .7, -.9, sg, face); } flat(R - HALF + .4, R + HALF - .4, sm + u0, sm + u1, -.35, (s, r, X, Y) => track(r - R, s, hash(X, Y, 35))); for (const r of [inner, outer - .4]) if (thick(sm)) flat(r, r + .4, sm + u0, sm + u1, .7, cap); for (const [r, sg] of [[inner + .4, 1], [outer - .4, -1]]) { AO = .7; wallAt(r, sm + u0, .7, -.35, sm + u1, .7, -.35, sg, dim); } AO = 1; for (const [r, sg] of [[inner - .22, -1], [outer + .22, 1]]) wallAt(r, sm + u0, -.25, -.75, sm + u1, -.25, -.75, sg, cap); }
+      for (const [r, sg] of [[inner, -1], [outer, 1]]) for (const u of [-BAY / 2, OPEN]) wallAt(r, sm + u, -.75, SPRING - .1, sm + u + BAY / 2 - OPEN, -.75, SPRING - .1, sg, face);
+      const st = 14; for (let k = 0; k < st; k++) {                              // kemer: alın yüzü ve karın
+        const t0 = Math.PI * k / st, t1 = Math.PI * (k + 1) / st, u0 = -w * Math.cos(t0), u1 = -w * Math.cos(t1), z0 = arch(u0), z1 = arch(u1); AO = 1; for (const [r, sg] of [[inner, -1], [outer, 1]]) wallAt(r, sm + u0, -.75, z0, sm + u1, -.75, z1, sg, face);
+        AO = .42; const a = (sm + u0) / R, b = (sm + u1) / R, tn = (t0 + t1) / 2, nu = Math.cos(tn), nzv = -Math.sin(tn), ta = -Math.sin((a + b) / 2) * nu; ppm = F / (CD + inner * Math.sin(a)); [[inner, a, z0], [inner, b, z1], [outer, b, z1], [outer, a, z0]].forEach(([r, k2, z], j) => vert(j, CX + r * Math.cos(k2), CD + r * Math.sin(k2), z, r, z - 5, ta, nzv)); quad(dim);
+      }
+      const pw = BAY / 2 - OPEN; for (const e of [-1, 1]) {                      // ayaklar: aşağı doğru hafifçe genişler
+        const sp = sm + e * BAY / 2, sk = z => pw + (SPRING - z) * .018 + (big ? .55 : 0), bt = z => HALF + (SPRING - z) * .022 + (big ? .35 : 0), zt = big ? .7 : SPRING, zb = -29;
+        for (let k = 0; k < 6; k++) { const z0 = mix(zt, zb, k / 6), z1 = mix(zt, zb, (k + 1) / 6), h0 = Math.max(pw, sk(Math.min(z0, SPRING))), h1 = Math.max(pw, sk(Math.min(z1, SPRING)));
+          for (const sg of [-1, 1]) { AO = 1; const r0 = R + sg * bt(Math.min(z0, SPRING)), r1 = R + sg * bt(Math.min(z1, SPRING)), a = sp / R, hs = (h, r) => h / r; ppm = F / (CD + r0 * Math.sin(a)); const P4 = [[r0, a - hs(h0, r0), z0, sp - h0], [r0, a + hs(h0, r0), z0, sp + h0], [r1, a + hs(h1, r1), z1, sp + h1], [r1, a - hs(h1, r1), z1, sp - h1]]; P4.forEach(([r, k2, z, uu], j) => vert(j, CX + r * Math.cos(k2), CD + r * Math.sin(k2), z, uu, z, sg * Math.cos(a), .02)); quad(face); }
+          if (z0 <= SPRING + .01 || big) for (const sd of [-1, 1]) { AO = .72; const P4 = [[R - bt(Math.min(z0, SPRING)), h0, z0], [R + bt(Math.min(z0, SPRING)), h0, z0], [R + bt(Math.min(z1, SPRING)), h1, z1], [R - bt(Math.min(z1, SPRING)), h1, z1]]; if (z0 > SPRING + .01) continue; P4.forEach(([r, h, z], j) => { const a = (sp + sd * h) / R; vert(j, CX + r * Math.cos(a), CD + r * Math.sin(a), z, r, z, -Math.sin(sp / R) * sd, 0); }); quad(dim); } }
+      }
+    }
+    AO = 1;
+  }
+
+  /* ================= Yerel eksenli parçalar: l ileri, r sağa, z yukarı; yalnız göze bakan yüzler çizilir ================= */
+  let ox = 0, od = 0, oz = 0, tx = 0, td = 1, el = 0, er = 0, ez = 0;
+  const frame = (x, d, z, a) => { ox = x; od = d; oz = z; tx = Math.cos(a); td = Math.sin(a); el = -x * tx - d * td; er = -x * td + d * tx; ez = EYE - z; ppm = F / d; };   // sağ yön: (td, -tx)
+  const lv = (i, l, r, z, u, v, nl, nr, nz) => vert(i, ox + l * tx + r * td, od + l * td - r * tx, oz + z, u, v, nl * tx + nr * td, nz);
+  const box = (l0, l1, r0, r1, z0, z1, side, top, end) => {
+    if (er > r1) { lv(0, l0, r1, z1, l0, z1, 0, 1, 0); lv(1, l1, r1, z1, l1, z1, 0, 1, 0); lv(2, l1, r1, z0, l1, z0, 0, 1, 0); lv(3, l0, r1, z0, l0, z0, 0, 1, 0); quad(side); }
+    if (er < r0) { lv(0, l0, r0, z1, l0, z1, 0, -1, 0); lv(1, l1, r0, z1, l1, z1, 0, -1, 0); lv(2, l1, r0, z0, l1, z0, 0, -1, 0); lv(3, l0, r0, z0, l0, z0, 0, -1, 0); quad(side); }
+    const e = end || side; if (el > l1) { lv(0, l1, r0, z1, r0, z1, 1, 0, 0); lv(1, l1, r1, z1, r1, z1, 1, 0, 0); lv(2, l1, r1, z0, r1, z0, 1, 0, 0); lv(3, l1, r0, z0, r0, z0, 1, 0, 0); quad(e); }
+    if (el < l0) { lv(0, l0, r0, z1, r0, z1, -1, 0, 0); lv(1, l0, r1, z1, r1, z1, -1, 0, 0); lv(2, l0, r1, z0, r1, z0, -1, 0, 0); lv(3, l0, r0, z0, r0, z0, -1, 0, 0); quad(e); }
+    if (top && ez > z1) { lv(0, l0, r0, z1, l0, r0, 0, 0, 1); lv(1, l1, r0, z1, l1, r0, 0, 0, 1); lv(2, l1, r1, z1, l1, r1, 0, 0, 1); lv(3, l0, r1, z1, l0, r1, 0, 0, 1); quad(top); }
+  };
+  const SEG = 14, CS = Array.from({ length: SEG + 1 }, (_, i) => [Math.cos(i / SEG * TAU), Math.sin(i / SEG * TAU)]);
+  const tube = (l0, l1, rc, zc, rad, fn, cap) => {                               // yatık silindir (kazan, tank, tomruk) ve göze bakan ucu
+    for (let i = 0; i < SEG; i++) { const [c0, s0] = CS[i], [c1, s1] = CS[i + 1]; if ((er - rc) * (c0 + c1) + (ez - zc) * (s0 + s1) < rad * 1.9) continue; lv(0, l0, rc + c0 * rad, zc + s0 * rad, l0, i, 0, c0, s0); lv(1, l1, rc + c0 * rad, zc + s0 * rad, l1, i, 0, c0, s0); lv(2, l1, rc + c1 * rad, zc + s1 * rad, l1, i + 1, 0, c1, s1); lv(3, l0, rc + c1 * rad, zc + s1 * rad, l0, i + 1, 0, c1, s1); quad(fn); }
+    const f = el > l1 ? 1 : el < l0 ? -1 : 0; if (f && cap) { const l = f > 0 ? l1 : l0; for (const [i, a, b] of [[0, -1, 1], [1, 1, 1], [2, 1, -1], [3, -1, -1]]) lv(i, l, rc + a * rad, zc + b * rad, a, b, f, 0, 0); quad((u, v, x, y) => { if (u * u + v * v > 1) FM = 0; else cap(u, v, x, y); }); }
+  };
+  const post = (l, r, z0, z1, a, b, fn, top) => {                                // dik koni (baca, dom); a alt, b üst yarıçap
+    for (let i = 0; i < 10; i++) { const p = i / 10 * TAU, q = (i + 1) / 10 * TAU, c0 = Math.cos(p), s0 = Math.sin(p), c1 = Math.cos(q), s1 = Math.sin(q); if ((el - l) * (c0 + c1) + (er - r) * (s0 + s1) < 0) continue; lv(0, l + c0 * b, r + s0 * b, z1, i, z1, c0, s0, 0); lv(1, l + c1 * b, r + s1 * b, z1, i + 1, z1, c1, s1, 0); lv(2, l + c1 * a, r + s1 * a, z0, i + 1, z0, c1, s1, 0); lv(3, l + c0 * a, r + s0 * a, z0, i, z0, c0, s0, 0); quad(fn); }
+    for (const [i, x, y] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]]) lv(i, l + x * b, r + y * b, z1, x, y, 0, 0, 1); quad((u, v, x, y) => { if (u * u + v * v > 1) FM = 0; else (top || fn)(u, v, x, y); });
+  };
+  const vault = (l0, l1, hw, z0, rise, fn, end) => {                             // kavisli vagon çatısı
+    const n = 6, zr = r => z0 + rise * (1 - (r / hw) ** 2); for (let i = 0; i < n; i++) { const r0 = -hw + 2 * hw * i / n, r1 = -hw + 2 * hw * (i + 1) / n, g0 = 2 * rise * r0 / hw / hw, g1 = 2 * rise * r1 / hw / hw, q0 = Math.hypot(1, g0), q1 = Math.hypot(1, g1); if ((er - r0) * (g0 + g1) / 2 + ez - zr((r0 + r1) / 2) < 0) continue; lv(0, l0, r0, zr(r0), l0, r0, 0, g0 / q0, 1 / q0); lv(1, l1, r0, zr(r0), l1, r0, 0, g0 / q0, 1 / q0); lv(2, l1, r1, zr(r1), l1, r1, 0, g1 / q1, 1 / q1); lv(3, l0, r1, zr(r1), l0, r1, 0, g1 / q1, 1 / q1); quad(fn); }
+    const f = el > l1 ? 1 : el < l0 ? -1 : 0; if (f) { const l = f > 0 ? l1 : l0; lv(0, l, -hw, z0 + rise, -hw, rise, f, 0, 0); lv(1, l, hw, z0 + rise, hw, rise, f, 0, 0); lv(2, l, hw, z0, hw, 0, f, 0, 0); lv(3, l, -hw, z0, -hw, 0, f, 0, 0); quad((u, v, x, y) => { if (v > rise * (1 - (u / hw) ** 2)) FM = 0; else end(u, v, x, y); }); }
+  };
+  const paint = (m, l = .8, g = .06) => (u, v, x, y) => { FM = M[m]; FL = l + g * (hash(u * 4 | 0, v * 4 | 0, 41) - .5) * 2; };
+
+  /* ================= Çiftlik evi, çit, koyunlar, telgraf direkleri ================= */
+  const HX = 47, HD = 196, hz0 = land(HX, HD) + .2, croft = { x: 0, y: 0, s: 0 };
+  frame(HX, HD, hz0, -.22); {
+    const wall = (u, v, x, y) => { FM = M.wall; FL = .9 + .1 * (noise(u * 2, v * 2, 51) - .5) - .16 * smooth(.6, 0, v); const w = Math.abs(((u + 6) % 4) - 2); if (v > .9 && v < 2.1 && w < .55 && Math.abs(u) > 1) { FM = M.win; FL = .8; } else if (v > .75 && v < 2.25 && w < .72 && Math.abs(u) > 1) { FM = M.slate; FL = .8; } else if (Math.abs(u) < .55 && v < 2.1) { FM = M.crimson; FL = .7; } }, gab = paint('wall', .84), sl = (u, v, x, y) => { FM = M.slate; FL = .72 + .22 * hash(u * 2 | 0, v * 3 | 0, 52); };
+    box(-5.5, 5.5, -2.7, 2.7, -1, 2.7, wall, null, gab); for (const sd of [-1, 1]) { lv(0, -5.8, sd * 3, 2.5, -5.8, 0, 0, sd * .7, .7); lv(1, 5.8, sd * 3, 2.5, 5.8, 0, 0, sd * .7, .7); lv(2, 5.8, 0, 5, 5.8, 4, 0, sd * .7, .7); lv(3, -5.8, 0, 5, -5.8, 4, 0, sd * .7, .7); quad(sl); }
+    for (const l of [-5.5, 5.5]) { lv(0, l, 0, 4.9, 0, 5, Math.sign(l), 0, 0); lv(1, l, 2.7, 2.6, 0, 0, Math.sign(l), 0, 0); lv(2, l, -2.7, 2.6, 0, 0, Math.sign(l), 0, 0); tri(0, 1, 2, gab); } for (const l of [-4.9, 4.9]) box(l - .45, l + .45, -.45, .45, 4.2, 6, paint('conc2', .8), paint('dark', .5));
+    box(7, 11, -1.8, 1.8, -1, 1.9, paint('conc2', .72, .16), paint('rust', .8, .1)); croft.x = cx + HX * F / HD; croft.y = HZ + (EYE - hz0 - 1.5) * F / HD; croft.s = F / HD;
+  }
+  const wallLine = (pts, h, w) => { for (let k = 0; k < pts.length - 1; k++) { const [x0, d0] = pts[k], [x1, d1] = pts[k + 1], len = Math.hypot(x1 - x0, d1 - d0), n = Math.ceil(len / 3); for (let i = 0; i < n; i++) { const f = (i + .5) / n, x = mix(x0, x1, f), d = mix(d0, d1, f); frame(x, d, land(x, d), Math.atan2(d1 - d0, x1 - x0)); box(-len / n / 2 - .1, len / n / 2 + .1, -w, w, -.8, h, (u, v, X, Y) => { FM = M.rock; FL = .55 + .45 * hash(X >> 1, Y, 53); }, (u, v, X, Y) => { FM = M.rock; FL = .8 + .3 * hash(X, Y, 54); }); } } };   // kuru taş duvar
+  wallLine([[33, 180], [31, 205], [40, 214], [64, 212], [70, 196], [66, 178]], 1, .3); wallLine([[-52, 420], [-30, 372], [28, 352], [78, 348], [140, 372], [230, 440]], 1.2, .4);
+  const flockAt = []; for (let i = 0; i < 26; i++) { const g = i < 12, x = g ? 58 + 30 * hash(i, 1, 55) : 20 + 110 * hash(i, 3, 55), d = g ? 214 + 34 * hash(i, 2, 55) : 350 + 60 * hash(i, 4, 55); if (d < 330 && Math.abs(x - riverX(d)) < 6) continue; frame(x, d, land(x, d), hash(i, 5, 55) * 6.28); flockAt.push([x, d, land(x, d)]); box(.55, .95, -.15, .15, .75, 1.15, paint('dark', .8), paint('dark', .9)); for (const l of [-.45, .4]) box(l - .08, l + .08, -.2, .2, 0, .5, paint('dark', .7)); }
+  const trackPos = (s, off) => { const a = s / R, r = R + off; return [CX + r * Math.cos(a), CD + r * Math.sin(a), a]; };
+  for (let k = 0; k < 9; k++) { const [x, d, a] = trackPos((A1 + .06) * R + k * 24, 7.2); if (d < 20) continue; frame(x, d, land(x, d) - .3, a + Math.PI / 2); const w = Math.max(.12, .5 / ppm); box(-w, w, -w, w, 0, 7.6, paint('trunk', .7), paint('trunk', .9)); for (const z of [6.6, 7.1]) box(-w * .8, w * .8, -1.1, 1.1, z, z + .16, paint('trunk', .85), paint('trunk', 1)); }
+
+  /* ================= Ağaçlar: her taç üst üste binen yaprak kümeleri; çamlar sarkan dallı koniler ================= */
+  const trees = [], clear = (x, d) => { const q = R - Math.hypot(x - CX, d - CD), a = angOf(x, d), v = a > A0 - .02 && a < A1 + .02; return Math.abs(q) < (v ? 8.5 : 7.5) || d < 335 && Math.abs(x - riverX(d)) < riverW(d) + 1.6 || Math.hypot(x - HX - 2, d - HD) < 15 || d < HD && d > 130 && Math.abs(x / d - HX / HD) < .05 || Math.abs(x - (56 + 26 * Math.sin(d / 37))) < 2.4 && q > 48 && d < 262; };
+  // Ön plandaki ağaç hattın önünü kapatmasın: tepesi arkasındaki rayın hizasını aşan ağaç kısaltılır. railD: u yönünde hattın ilk kesildiği uzaklık
+  const railD = u => { const k = u * CX + CD, n = 1 + u * u, q = k * k - n * (CX * CX + CD * CD - R * R); return q < 0 ? 0 : (k - Math.sqrt(q)) / n; };
+  for (let gy = 0; gy < 120; gy++) for (let gx = 0; gx < 150; gx++) {
+    const d = 44 * Math.pow(1.027, gy) * (1 + .02 * (hash(gx, gy, 61) - .5)), x = d * (-1.05 + 2.1 * (gx + hash(gx, gy, 62)) / 150) * Math.max(.46, W / H / 4.26 + .03); if (d > 760 || Math.abs(x / d) > W / H / 4.1 || clear(x, d)) continue;
+    const q = R - Math.hypot(x - CX, d - CD), a = angOf(x, d), wood = fbm(x / 27, d / 27, 63, 3), near = q < 0 && d < 200 && a > A1 - .1, slope = q > 0 && q < 62 && a > A1 - .12, hill = d > 300 && q < 0, left = q < 0 && x < -34 && d > 130 && d < 330;
+    const dens = near ? .36 : left ? .62 * smooth(.38, .55, wood + .12) : slope ? .62 * smooth(.4, .56, wood) : hill ? .85 * smooth(.565, .66, wood - .0001 * d + .03) : q > 0 ? .4 * smooth(.56, .64, wood) : .5 * smooth(.5, .62, wood);
+    if (hash(gx, gy, 64) > dens * d * .0795 / (near || left ? 30 : slope || hill ? 26 : 22)) continue;
+    let h = (4.6 + 5.4 * hash(gx, gy, 65)) * (near ? .95 : 1), kind = hash(gx, gy, 66) < (hill ? .62 : left ? .4 : .16) ? 3 : hash(gx, gy, 67) * 3 | 0; const z = land(x, d); if (z > 96) continue; if (kind === 3) { if (near) kind = 2; else h *= 1.15; } if (slope) h *= .8;
+    if (near) { const dr = railD(x / d); if (dr > d) { const keep = x / d > -.2 && x / d < .3, lim = EYE - (EYE - (keep ? -.6 : 1.6 + 4 * hash(gx, gy, 68))) * d / dr - z; if (h * 1.22 > lim) h = lim / 1.22; if (h < 1.1) continue; } }
+    if (d < 230 && trees.some(o => o[1] < 240 && Math.hypot(o[0] - x, o[1] - d) < (near ? 2.4 : 4.6))) continue;   // gövdeler iç içe girmesin
+    trees.push([x, d, z, h, kind, gx * 131 + gy * 17, near && !(railD(x / d) < d && railD(x / d) > 0)]);
+  }
+  trees.sort((a, b) => b[1] - a[1]);
+  for (const [x, d, z, h] of trees) {                                            // ağacın yere düşen koyuluğu
+    const p = F / d, X = cx + x * p, Y = HZ + (EYE - z) * p, rw = h * .42 * p, rh = Math.max(1.5, rw * (EYE - z) / d * 1.3); for (let y = Math.max(0, Math.floor(Y - rh)); y < Math.min(H, Y + rh); y++) for (let q = Math.max(0, Math.floor(X - rw)); q < Math.min(W, X + rw); q++) { const e = ((q + .5 - X) / rw) ** 2 + ((y + .5 - Y) / rh) ** 2, i = at(q, y); if (e < 1 && A[i * 4 + 3] > 170 && Math.abs(inv[i] * d - 1) < .12) { const o = i * 4; B[o + 2] = Math.max(60, B[o + 2] * (1 - .6 * (1 - e))); A[o + 1] *= 1 - .32 * (1 - e); } }
+  }
+  const blob = (x, d, z, r, m, sd, ax, az, cr, sw) => {                          // ax, az, cr: tacın ortası ve yarıçapı
+    const p = F / d, X = cx + x * p, Y = HZ + (EYE - z) * p, rp = r * p, cell = Math.max(1, Math.round(p * .11)), k0 = rp < 3 ? .3 : .75;
+    for (let y = Math.max(0, Math.floor(Y - rp * 1.15)); y <= Math.min(H - 1, Y + rp * 1.15); y++) for (let q = Math.max(0, Math.floor(X - rp * 1.15)); q <= Math.min(W - 1, X + rp * 1.15); q++) {
+      const a = (q + .5 - X) / rp, b = (y + .5 - Y) / rp, c = a * a + b * b, lf = hash(q / cell | 0, y / cell | 0, sd), e = c + (noise(q / cell / 1.9, y / cell / 1.9, sd) - .5) * k0 + (lf - .5) * .35; if (e > 1) continue;
+      const k = Math.sqrt(Math.max(0, 1 - c)), w = 1 / (d - r * k), i = at(q, y); if (w <= inv[i]) continue; const wx = (x + a * r - ax) / cr, wz = (z - b * r - az) / cr, lf2 = hash(q / cell | 0, y / cell | 0, sd + 7);
+      let nx = a * .5 + wx * .55 + (lf - .5) * .75, nz = -b * .5 + wz * .6 + .16 + (lf2 - .5) * .6, l = Math.hypot(nx, nz); if (l > .97) { nx *= .97 / l; nz *= .97 / l; } put(i, w, m, .6 + .36 * lf2 + .1 * wz, nx, nz, clamp(.42 + .4 * (wz + .6) + .25 * (1 - b) * .5, .2, 1), sw);
+    }
+  };
+  for (const [x, d, z, h, kind, sd, sw] of trees) {
+    const p = F / d, hp = h * p; if (kind === 3) {
+      const X = cx + x * p, Y = HZ + (EYE - z) * p; for (let b = 0; b < hp; b++) { const y = Math.round(Y - hp + b); if (y < 0 || y >= H) continue; const v = b / hp, tier = (v * (hp > 26 ? 8 : 4)) % 1, wd = (.5 + tier * .5) * v * hp * .24 + .5; if (v > .94) { const q = Math.round(X); if (q >= 0 && q < W && 1 / d > inv[at(q, y)]) put(at(q, y), 1 / d, M.trunk, .5, 0, .2, .5, 0); continue; }
+        for (let a = -Math.ceil(wd); a <= wd; a++) { const e = a / wd, r = hash(a, b, sd), q = Math.round(X + a); if (q < 0 || q >= W || Math.abs(e) > .72 && r < .42) continue; const i = at(q, y), w = 1 / (d - h * .2 * v * Math.sqrt(Math.max(0, 1 - e * e))); if (w <= inv[i]) continue; put(i, w, M.pine, .62 + .36 * r - .22 * (1 - tier), clamp(e * .75 + (r - .5) * .4, -.9, .9), .34 + .2 * tier, .45 + .5 * tier, 0); } } continue; }
+    const m = [M.leafA, M.leafB, M.leafC][kind], cr = h * .36, zc = z + h * .62; if (hp < 9) { blob(x, d, zc, cr * .95, m, sd, x, zc, cr, 0); continue; }
+    const tw = Math.max(.7, h * .028 * p), X = cx + x * p; for (let y = Math.max(0, Math.round(HZ + (EYE - z - h * .5) * p)); y < Math.min(H, HZ + (EYE - z) * p); y++) for (let q = Math.max(0, Math.round(X - tw)); q < Math.min(W, X + tw); q++) { const i = at(q, y); if (1 / d > inv[i]) put(i, 1 / d, M.trunk, .5 + .3 * hash(q, y >> 1, sd), (q - X) / tw * .8, .1, .5, 0); }
+    const n = hp > 60 ? 40 : hp > 24 ? 17 : 7, ln = (hash(sd, 5) - .5) * .5; for (let k = 0; k < n; k++) { const a = hash(k, 1, sd) * TAU, v = hash(k, 2, sd) * 2 - 1, lobe = .75 + .5 * noise(a * 1.1 + 9, v * 1.7 + 9, sd), g = Math.sqrt(1 - v * v) * (.6 + .4 * hash(k, 3, sd)) * lobe; blob(x + (Math.cos(a) * g + ln * v) * cr, d + Math.sin(a) * g * cr, zc + v * cr * (v > 0 ? 1.05 : .75) * lobe, cr * (n > 20 ? .33 : n > 10 ? .45 : .6) * (.65 + .6 * hash(k, 4, sd)), m, sd + k, x, zc, cr * 1.25, sw); }
+  }
+
+  for (const [x, d, z] of flockAt) for (const [a, r] of [[-.3, .42], [.1, .46], [.4, .36]]) blob(x + a, d, z + .85, r, M.wool, x * 9 | 0, x, z + .7, .8, 0);
+
+  /* ================= GPU dokuları ================= */
+  for (let i = 0; i < N; i++) if (inv[i] > 0) { const v = clamp(Math.log(1 / inv[i] / 8) / 6.4378) * 65535 | 0; B[i * 4] = v >> 8; B[i * 4 + 1] = v & 255; }
+  const V = PIX.gpu(W, H, S, FRAG, true), QW = Math.ceil(W / 2), QH = Math.ceil(H / 2), SD = new Uint8Array(QW * QH * 4), sA = new Float32Array(QW * QH), sL = new Float32Array(QW * QH), sK = new Float32Array(QW * QH);
+  V.tex('tA', W, H, 4, A); V.tex('tB', W, H, 4, B); V.tex('tTrain', W, H, 4, TD); V.tex('tSteam', QW, QH, 4, SD, { linear: 1 });
+  V.tex('tMat', MK.length, 1, 4, Uint8Array.from(MK.flatMap(k => [...rgb(MAT[k][0]), (MAT[k][1] || 0) * 40])));
+  const wrapT = (f, n) => (x, y) => { const u = smooth(.8, 1, x / n), v = smooth(.8, 1, y / n), a = mix(f(x, y), f(x - n, y), u); return v ? mix(a, mix(f(x, y - n), f(x - n, y - n), u), v) : a; };
+  const TN = new Uint8Array(65536); { const f = wrapT((x, y) => fbm(x / 9, y / 9, 81, 3), 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) TN[y * 256 + x] = B255((f(x, y) - .5) * 1.7 + .5); V.tex('tN', 256, 256, 1, TN, { linear: 1, repeat: 1 }); }
+  { const g = (x, y) => mix(fbm(x / 70 + fbm(x / 50, y / 24, 71, 2), y / 15, 73, 5), fbm((x - 1024) / 70 + fbm((x - 1024) / 50, y / 24, 71, 2), y / 15, 73, 5), smooth(.8, 1, x / 1024)), c = new Uint8Array(1024 * 96 * 2); for (let y = 0; y < 96; y++) for (let x = 0; x < 1024; x++) { const v = g(x, y), i = (y * 1024 + x) * 2; c[i] = B255(v); c[i + 1] = B255(.55 + (v - g(x - 2, y + 4)) * 4); } V.tex('tCloud', 1024, 96, 2, c, { linear: 1, repeat: 1 }); }
+
+  /* ================= Taşıtlar ================= */
+  const C = {}; for (const k of MK) C[k] = paint(k); const under = paint('dark', .75), roofP = (u, v) => { FM = M.roofc; FL = .72 + .08 * (((u + 90) % 3) < .16 ? -1 : 1) + .05 * v; };
+  const wheel = (l, r, rad, ph, spokes, m) => { const f = er > r ? 1 : -1, R0 = r * 1; if (f * r < 0) return; for (const [i, a, b] of [[0, -1, 1], [1, 1, 1], [2, 1, -1], [3, -1, -1]]) lv(i, l + a * rad, R0, rad + b * rad, a, b, 0, f, 0); quad((u, v) => { const d = u * u + v * v; if (d > 1) { FM = 0; return; } if (d > .74) { FM = M.steel; FL = .8; return; } if (d < .06) { FM = M.steel; FL = .7; return; } if (!spokes || ppm * rad < 5) { FM = m; FL = spokes ? .6 : .45; return; } const a = (Math.atan2(v, u) - ph) / TAU * spokes; if (a - Math.floor(a) < .36) { FM = m; FL = .85; } else { FM = M.soot; FL = .5; } }); };
+  const axles = (ls, rad, s, sp = 0, m = M.black) => { for (const l of ls) for (const r of [-.8, .8]) wheel(l, r, rad, s / rad, sp, m); };
+  const heap = (l0, l1, hw, z0, rise, sd) => vault(l0, l1, hw, z0, rise, (u, v, x, y) => { FM = M.coal; FL = .5 + .9 * hash(u * 5 | 0, v * 5 + 40 | 0, sd) ** 2; }, C.coal);
+  const chassis = (L, s, ax, rad) => { box(-L / 2, L / 2, -.95, .95, .72, 1.08, under, under); axles(ax, rad, s); if (ppm > 5) for (const e of [-1, 1]) for (const r of [-.85, .85]) box(e > 0 ? L / 2 : -L / 2 - .45, e > 0 ? L / 2 + .45 : -L / 2, r - .16, r + .16, .85, 1.12, under, under); };
+  // Yolcu vagonu: pencere dizisi, kapılar, çizgiler. st: { lo, up, line } renkleri; mail: penceresiz posta vagonu
+  const coach = (L, st, sd, s) => {
+    const p = st.pitch || 1.62, n = Math.floor((L - 1.4) / p), x0 = -n * p / 2; box(-L / 2 + .3, L / 2 - .3, -1.05, 1.05, .6, 1.05, under); axles([-L / 2 + 2, -L / 2 + 4.3, L / 2 - 4.3, L / 2 - 2], .46, s);
+    const side = (u, v) => { const w = (u - x0) / p, k = Math.floor(w), f = (w - k) * p, door = (k + 1) % 4 === 0; FM = v > 1.98 ? st.up : st.lo; FL = .82;
+      if (k >= 0 && k < n && !(st.mail && (k * 7 + sd) % 5 > 0) && v > 2.08 && v < 3 && f > .28 && f < 1.36) { FM = M.win; FL = .5 + .5 * hash(k, sd, 71); if (ppm > 8 && hash(k, sd, 72) < .6 && (((f - .8) / .14) ** 2 + ((v - 2.52) / .17) ** 2 < 1 || ((f - .8) / .27) ** 2 + ((v - 2.06) / .3) ** 2 < 1)) { FM = M.umber; FL = .8; } if (ppm > 9 && (f < .36 || f > 1.28 || v > 2.92)) { FM = st.line; FL = .8; } return; }
+      if (Math.abs(v - 1.98) < Math.max(.045, .3 / ppm) || ppm > 4 && Math.abs(v - 3.12) < .05) { FM = st.line; FL = .9; } else if (ppm > 5 && door && (f < .12 || f > p - .12)) FL = .5; else if (v < 1.2) FL = .6; };
+    box(-L / 2, L / 2, -1.36, 1.36, 1.05, 3.25, side, null, (u, v) => { FM = st.lo; FL = .6; if (Math.abs(u) < .45 && v < 2.9) { FM = M.dark; FL = .7; } }); vault(-L / 2, L / 2, 1.4, 3.22, .62, roofP, (u, v) => { FM = st.lo; FL = .55; }); box(-L / 2 - .45, -L / 2, -.5, .5, 1.1, 3, under);
+    if (ppm > 4) for (let k = 0; k < 5; k++) { const l = -L / 2 + L * (k + .5) / 5; box(l - .2, l + .2, -.16, .16, 3.78, 4, under, under); }
+  };
+  const planks = (m, l = .78) => (u, v) => { FM = M[m]; FL = l + .12 * (hash(v * 4.5 | 0, u / 3 | 0, 73) - .5) - (ppm > 5 && (v * 4.5) % 1 < .16 ? .16 : 0); if (ppm > 5 && Math.abs(((u + 30) % 2) - 1) < .07) { FM = M.dark; FL = .8; } }, pk = { grey: planks('grey'), bauxite: planks('bauxite'), wood: planks('wood'), rust: planks('rust') };
+  const CARS = {
+    van: { L: 7.4, d(s, k) { chassis(7.4, s, [-2.3, 2.3], .5); const c = k % 3 ? pk.bauxite : pk.grey; box(-3.6, 3.6, -1.25, 1.25, 1.08, 3.05, c); vault(-3.7, 3.7, 1.3, 3.03, .45, roofP, c); if (ppm > 5) for (const r of [-1.27, 1.27]) box(-.9, .9, Math.min(r, r * .99), Math.max(r, r * .99), 1.2, 2.95, planks('wood', .55)); } },
+    open: { L: 6.6, d(s, k) { chassis(6.6, s, [-1.9, 1.9], .5); const c = k % 2 ? pk.wood : pk.grey; box(-3.2, 3.2, -1.25, 1.25, 1.08, 2.25, c, under); if (k % 3 === 0) vault(-3.1, 3.1, 1.2, 2.24, .75, (u, v) => { FM = M.tarp; FL = .75 + .12 * Math.sin(u * 3 + v * 2); }, C.tarp); else if (k % 3 === 1) for (const l of [-2, -.1, 1.8]) box(l - .75, l + .75, -.85, .85, 2.2, 2.95 + .3 * hash(k, l * 10 | 0, 74), pk.wood, C.cut); else heap(-3.1, 3.1, 1.15, 2.2, .5, k); } },
+    coal: { L: 7.2, d(s, k) { chassis(7.2, s, [-2.1, 2.1], .5); box(-3.5, 3.5, -1.3, 1.3, 1.08, 2.7, hash(k, 3, 75) < .3 ? pk.rust : pk.grey, under); heap(-3.4, 3.4, 1.2, 2.62, .62 + .2 * hash(k, 4, 75), k); } },
+    tank: { L: 7.6, d(s, k) { chassis(7.6, s, [-2.3, 2.3], .5); const m = [M.silver, M.black, M.crimson, M.cream][(k * 7) % 4]; tube(-3.4, 3.4, 0, 2.28, 1.14, (u, v) => { const b = ppm > 4 && Math.min(Math.abs(u - 1.9), Math.abs(u + 1.9)) < .1; FM = b ? M.dark : m; FL = .86 - (m === M.black ? 0 : .16 * noise(u * 1.6, v, k)); if (m !== M.black && !b && Math.abs(u) < 1.1 && v > 11.6 && v < 13 && ppm > 5) { FM = M.dark; FL = .6; } }, (u, v) => { FM = m; FL = .78; }); post(0, 0, 3.3, 3.75, .42, .4, C.steel); } },
+    logs: { L: 9.4, d(s, k) { chassis(9.4, s, [-3.6, -2.2, 2.2, 3.6], .46); box(-4.5, 4.5, -1.2, 1.2, 1.05, 1.22, under, pk.wood); const bk = (u, v) => { FM = M.bark; FL = .6 + .35 * hash(u * 1.5 | 0, v * 3 | 0, k); }, en = (u, v) => { const d = Math.hypot(u, v); FM = d > .82 ? M.bark : M.cut; FL = .9 - (ppm > 9 && (d * 5) % 1 < .3 ? .18 : 0); }; for (const [r, z] of [[-.84, 1.62], [0, 1.6], [.84, 1.63], [-.43, 2.3], [.43, 2.32], [0, 2.98]]) { const e = .3 * hash(k, r * 9 + 20 | 0, z * 3 | 0); tube(-4.2 + e, 4 + e, r, z, .41, bk, en); } if (ppm > 3) for (const l of [-3.3, -1, 1, 3.3]) for (const r of [-1.27, 1.27]) box(l - .07, l + .07, r - .06, r + .06, 1.1, 2.9, under, under); } },
+    brake: { L: 7.4, d(s) { chassis(7.4, s, [-2.2, 2.2], .5); box(-2.4, 2.4, -1.25, 1.25, 1.08, 3.05, (u, v) => { pk.bauxite(u, v); if (Math.abs(Math.abs(u) - 1.2) < .4 && v > 2.1 && v < 2.8) { FM = M.win; FL = .8; } }); for (const e of [-1, 1]) box(e > 0 ? 2.4 : -3.6, e > 0 ? 3.6 : -2.4, -1.2, 1.2, 1.08, 2, pk.bauxite, under); vault(-3.7, 3.7, 1.3, 3.03, .42, roofP, C.bauxite); post(.9, .4, 3.3, 4, .1, .1, C.dark); } }
+  };
+  const LIV = { maroon: { lo: M.maroon, up: M.maroon, line: M.brass }, pullman: { lo: M.umber, up: M.cream, line: M.brass, pitch: 2.1 }, mail: { lo: M.crimson, up: M.crimson, line: M.cream, mail: 1 }, local: { lo: M.green, up: M.cream, line: M.brass } };
+  for (const k in LIV) CARS[k] = { L: k === 'local' ? 14 : 18, lit: 1, d(s, i) { coach(this.L, LIV[k], i, s); } };
+
+  /* Lokomotif: tekerlek düzeni, renk ve boy değişir. drive: işler tekerleklerin yeri, rad yarıçapı; front, rear: taşıyıcı tekerlekler */
+  const LOCO = {
+    five: { col: 'black', drive: [-2.5, -.4, 1.7], rad: .92, front: [3.35, 4.75], len: 5.6 },
+    pacific: { col: 'green', drive: [-1.7, .4, 2.5], rad: 1, front: [4.1, 5.5], rear: [-3.9], len: 6.4, defl: 1 },
+    eight: { col: 'black', drive: [-3.1, -1.4, .3, 2], rad: .72, front: [3.9], len: 5.4 },
+    goods: { col: 'black', drive: [-2, .2, 2.4], rad: .78, front: [], len: 4.7, small: 1 },
+    blue: { col: 'blue', drive: [-2.5, -.4, 1.7], rad: .98, front: [3.35, 4.75], len: 5.6, defl: 1 },
+    tankE: { col: 'green', drive: [-1.6, .3, 2.2], rad: .78, front: [], rear: [-3.7], len: 4.9, small: 1, tank: 1 }
+  };
+  const loco = (T, s) => {
+    const q = T.loco, L = q.len, m = M[q.col], big = q.small ? .9 : 1, br = .86 * big, bz = 2.42 * (q.small ? .96 : 1), body = (u, v) => { FM = m; FL = .85; }, lined = (z0, z1, l0, l1) => (u, v) => { FM = m; FL = .85; if (m !== M.black && ppm > 5 && (Math.min(v - z0, z1 - v) < .16 && Math.min(v - z0, z1 - v) > .07 || Math.min(u - l0, l1 - u) < .16 && Math.min(u - l0, l1 - u) > .07)) FM = M.brass; }, ph = s / q.rad, sb = L - 1.65, cab = -L + .6;
+    box(-L + .3, L - .35, -.62, .62, .62, 1.4, under, under); axles(q.front, .47, s, 9); if (q.rear) axles(q.rear, .52, s, 9); for (const l of q.drive) for (const r of [-.8, .8]) wheel(l, r, q.rad, ph, 14, m);
+    box(-L + .2, L - .2, -1.24, 1.24, 1.42, 1.54, (u, v) => { FM = m === M.black ? M.steel : M.red; FL = .7; }, body); box(L - .35, L - .15, -1.24, 1.24, .82, 1.42, C.red, under); for (const r of [-.86, .86]) tube(L - .15, L + .35, r, 1.1, .2, C.steel, C.steel);
+    for (const r of [-1.12, 1.12]) { const c = sb + .55; box(c - .7, c + .5, r - .26, r + .26, .68, 1.4, body, body); if (ppm > 3 && er * r > 0) { const z = q.rad + .34 * Math.sin(-ph + (r > 0 ? 1.57 : 0)), dl = .34 * Math.cos(-ph + (r > 0 ? 1.57 : 0)), rr = Math.sign(r) * .95, w = Math.max(.07, .6 / ppm); box(q.drive[0] + dl - .1, q.drive[q.drive.length - 1] + dl + .1, rr - .04, rr + .04, z - w, z + w, C.steel, C.steel); const l0 = q.drive[1] + dl, l1 = c - .7, n = 5; for (let k = 0; k < n; k++) { const a = k / n, b = (k + 1) / n, zz = mix(z, 1.02, (a + b) / 2); box(mix(l0, l1, a), mix(l0, l1, b) + .05, rr * 1.06 - .04, rr * 1.06 + .04, zz - w, zz + w, C.steel, C.steel); } } }   // bağlantı ve hareket kolları
+    if (!q.tank) for (const l of q.drive) for (const r of [-1.02, 1.02]) if (q.rad > .85) box(l - q.rad * .72, l + q.rad * .72, r - .2, r + .2, 1.5, 1.5 + q.rad * .34, body, body);
+    const bands = (u, v) => { FM = m; FL = .85; if (ppm > 4 && ((u + 20) % 1.35) < .11) { FM = m === M.black ? M.steel : M.brass; FL = .8; } }; tube(cab + 1.4, sb, 0, bz, br, bands); tube(sb, L - .45, 0, bz, br * 1.03, C.black, (u, v) => { const d = Math.hypot(u, v); FM = d > .8 ? M.black : M.dark; FL = d < .13 || Math.abs(v - .1) < .05 && d < .7 ? 1.2 : .9; if (d < .13) FM = M.steel; }); box(sb + .1, L - .6, -.6, .6, 1.5, 1.9, C.black);
+    box(cab + 1.2, cab + 2.9, -br * 1.06, br * 1.06, 1.5, bz + br * .82, body, body);
+    const cl = L - 1.1; post(cl, 0, bz + br * .9, bz + br + .62, .3, .27, C.black); post(cl, 0, bz + br + .6, bz + br + .74, .35, .35, m === M.black ? C.black : C.brass, C.soot); post(.6, 0, bz + br * .9, bz + br + .42, .4, .24, m === M.black ? C.black : C.brass); post(cab + 2.4, 0, bz + br * .8, bz + br + .3, .16, .12, C.brass);
+    if (q.tank) for (const r of [-1.03, 1.03]) box(cab + 1.3, 2.7, r - .25, r + .25, 1.5, 2.85, lined(1.5, 2.85, cab + 1.3, 2.7), body); if (q.defl) for (const r of [-1.16, 1.16]) box(L - 2, L - .5, r - .03, r + .03, 1.55, 3.1, body, body);
+    const top = bz + br + .12, w0 = cab - (q.tank ? 0 : .5); box(w0, cab + 1.45, -1.28, 1.28, 1.42, top, (u, v) => { lined(1.42, top, w0, cab + 1.45)(u, v); if (v > 2.35 && v < 3 && u > w0 + .35 && u < cab + 1.05) { FM = M.win; FL = .55; } }, null, (u, v) => { FM = m; FL = .75; if (v > 2.4 && v < 3 && Math.abs(Math.abs(u) - .95) < .24) { FM = M.win; FL = .6; } if (!q.tank && el < w0 && Math.abs(u) < 1) { FM = M.soot; FL = .7; } }); vault(w0 - .25, cab + 1.6, 1.34, top - .02, .38, C.black, C.black);
+    if (q.tank) { box(-L, cab, -1.25, 1.25, 1.42, 2.5, lined(1.42, 2.5, -L, cab), under); heap(-L + .1, cab, 1.1, 2.45, .5, 5); } if (ppm > 3) for (const r of [-.8, .8]) box(L - .4, L - .15, r - .14, r + .14, 1.55, 1.9, C.lamp, C.steel);
+  };
+  const tender = (T, s) => { const m = M[T.loco.col]; box(-3.3, 3.3, -.95, .95, .7, 1.15, under, under); axles([-2.2, 0, 2.2], .58, s, 9); box(-3.4, 3.2, -1.24, 1.24, 1.12, 2.75, (u, v) => { FM = m; FL = .85; if (m !== M.black && ppm > 5 && (Math.abs(v - 1.3) < .05 || Math.abs(v - 2.55) < .05)) FM = M.brass; }, under, (u, v) => { FM = m; FL = .7; }); heap(-1.6, 3, 1.1, 2.7, .7, 9); box(-3.4, -1.6, -1.1, 1.1, 2.7, 2.82, C[T.loco.col], C[T.loco.col]); };
+
+  /* ================= Sefer düzeni: her hatta tek yön; türler karışık sırayla gelir ================= */
+  let rs = location.search.includes('still') ? 11 : Math.random() * 1e6 | 0; const rnd = () => { rs = (Math.imul(rs, 1103515245) + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+  const rep = (k, n) => Array(n).fill(k), some = (l, n) => Array.from({ length: n }, () => l[rnd() * l.length | 0]);
+  const KINDS = [
+    { loco: 'five', v: 12.5, cars: () => rep('maroon', 5 + rnd() * 2 | 0) },                                      // yolcu
+    { loco: 'eight', v: 9, soot: .5, cars: () => [...rep('coal', 13 + rnd() * 4 | 0), 'brake'] },                  // kömür
+    { loco: 'pacific', v: 15, cars: () => rep('pullman', 6 + rnd() * 2 | 0) },                                    // ekspres
+    { loco: 'goods', v: 9.5, soot: .35, cars: () => [...some(['van', 'open', 'van', 'open', 'tank', 'coal'], 11 + rnd() * 4 | 0), 'brake'] },   // karışık yük
+    { loco: 'tankE', v: 11, cars: () => rep('local', 3) },                                                        // banliyö
+    { loco: 'eight', v: 9.5, soot: .4, cars: () => [...rep('logs', 8 + rnd() * 3 | 0), 'brake'] },                 // tomruk
+    { loco: 'blue', v: 14, cars: () => ['mail', 'mail', ...rep('maroon', 2 + rnd() * 2 | 0), 'mail'] },            // posta
+    { loco: 'five', v: 10, soot: .25, cars: () => [...rep('tank', 10 + rnd() * 4 | 0), 'brake'] }                  // tanker
+  ];
+  const scr = (s, off = 0) => { const [x, d] = trackPos(s, off); return [cx + x * F / d, d]; }; let SA = 0, SB = 0; { const mid = 2.4 * R; let s = mid; while (s > .1 * R && scr(s)[0] < W + 50) s -= 2; SA = s; s = mid; while (s < 5.4 * R && !(s > 4 * R && scr(s)[0] > W + 90)) s += 2; SB = s; }   // hattın ekranda görünen aralığı
+  let bag = []; const nextKind = () => { if (!bag.length) { bag = KINDS.map((_, i) => i); for (let i = bag.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [bag[i], bag[j]] = [bag[j], bag[i]]; } } return KINDS[bag.pop()]; };
+  const spawn = (T, frac) => { const k = nextKind(), q = LOCO[k.loco], names = k.cars(); T.loco = q; T.v = k.v * (.93 + .14 * rnd()); T.soot = k.soot || .08; T.go = 0; T.run = 0; T.beat = 0; T.cars = []; let p = q.len; if (!q.tank) { T.cars.push({ p: -(p + 3.7), tender: 1, k: 0 }); p += 7.3; } names.forEach((n, i) => { const c = CARS[n]; p += .9; T.cars.push({ p: -(p + c.L / 2), c, k: i + (rnd() * 40 | 0) }); p += c.L; }); T.len = p + q.len; T.lit = CARS[names[0]].lit ? 1 : 0; const span = SB - SA; T.s = T.dir > 0 ? SA - q.len + frac * span : SB + q.len - frac * span; T.puffs = T.puffs || []; };
+  // Britanya düzeni, soldan işler: dıştaki hat A1'e doğru (+), içteki hat geriye (-)
+  const TR = [{ dir: 1, off: GAUGE, wait: 0 }, { dir: -1, off: -GAUGE, wait: 0 }]; spawn(TR[0], .5); spawn(TR[1], .3); for (const T of TR) T.fresh = true;
+
+  /* ================= Buhar: her egzoz vuruşu bir küme atar; küme yükselir, rüzgârla sürüklenir, genişleyip dağılır ================= */
+  const WIND = [2.1, 1.3]; let SBX = [0, 0, 0, 0];
+  const puff = (T, x, d, z, vx, vd, vz, r, op, life, soot) => { if (T.puffs.length < 130) T.puffs.push({ x, d, z, vx, vd, vz, r, op, life, a: 0, k: rnd() * 65536 | 0, soot }); };
+  const smoke = { puffs: [], n: 0 };                                             // çiftliğin bacası
+  const drift = (L, dt) => { for (let i = L.length; i--;) { const p = L[i]; p.a += dt; if (p.a > p.life) { L.splice(i, 1); continue; } const e = Math.exp(-dt * 1.5); p.vx = WIND[0] + (p.vx - WIND[0]) * e; p.vd = WIND[1] + (p.vd - WIND[1]) * e; p.vz = .75 + (p.vz - .75) * Math.exp(-dt * 1.15); p.x += p.vx * dt; p.d += p.vd * dt; p.z += p.vz * dt; p.r += dt * (.32 + 1.5 * Math.exp(-p.a * 1.3)); } };
+  const splat = (L, lx, lz) => { for (const p of L) {
+    const f = F / p.d / 2, X = (cx + p.x * F / p.d) / 2, Y = (HZ + (EYE - p.z) * F / p.d) / 2, r = Math.max(.8, p.r * f), rr = r * 1.25, w = 1 / p.d * 1.02, v = p.a / p.life, op = p.op * Math.min(1, p.a * 12 + .3) * (1 - v) ** 1.35, y0 = Math.max(0, Math.floor(Y - rr)), y1 = Math.min(QH - 1, Math.ceil(Y + rr)), x0 = Math.max(0, Math.floor(X - rr)), x1 = Math.min(QW - 1, Math.ceil(X + rr)), sc = 15 / r, kx = p.k & 255, ky = p.k >> 8; if (x0 > x1 || y0 > y1) continue;
+    if (x0 < SBX[0]) SBX[0] = x0; if (y0 < SBX[1]) SBX[1] = y0; if (x1 > SBX[2]) SBX[2] = x1; if (y1 > SBX[3]) SBX[3] = y1;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const a = (x + .5 - X) / r, b = (y + .5 - Y) / r, c = a * a + b * b; if (c > 1.5) continue; const n = TN[(((b * r * sc + ky) & 255) << 8) | ((a * r * sc + kx) & 255)] / 255 - .5, e = 1 - c - n * 1.05; if (e <= 0) continue; if (inv[Math.min(N - 1, y * 2 * W + x * 2)] > w) continue;
+      const i = y * QW + x, k = op * Math.min(1, e * 1.9), l = clamp(.52 + .42 * (a * lx - b * lz) + n * .55); sL[i] = sL[i] * (1 - k) + l * k; sK[i] = sK[i] * (1 - k) + p.soot * k; sA[i] += (1 - sA[i]) * k; } } };
+
+  /* ================= Gün: [an, gök üst, orta, ufuk, güneş/ay ışığı, gölge ışığı, güç, gece, sis] ================= */
+  const DAYS = [[0, '#5d7fae', '#b9a9b4', '#ffc79a', '#ffb98a', '#5a6a86', .62, .12, .8], [.07, '#5f93c8', '#a8c8dc', '#f7e3c4', '#ffdcae', '#647c94', .95, 0, .62], [.17, '#4b8fd2', '#94c4e4', '#dcebee', '#fff0d2', '#6b8aa4', 1.08, 0, .12], [.42, '#4a8ccf', '#92c0e0', '#e2ebe6', '#fff2d6', '#6b88a2', 1.1, 0, .04], [.54, '#4f7fb8', '#b0b8c0', '#ffdc9c', '#ffd08a', '#64748c', 1, 0, .1], [.62, '#3d4f86', '#b06f7e', '#ff9d5c', '#ff9a58', '#525478', .72, .16, .24], [.68, '#141d42', '#39396a', '#8a5a74', '#8a7aa8', '#2c3560', .4, .72, .3], [.74, '#070d22', '#0f1b3a', '#22345a', '#9dbcec', '#22315a', .58, 1, .4], [.92, '#0a1230', '#182850', '#34486e', '#9dbcec', '#25345e', .58, 1, .62], [1, '#5d7fae', '#b9a9b4', '#ffc79a', '#ffb98a', '#5a6a86', .62, .12, .8]].map(k => [k[0], ...k.slice(1, 6).map(h => rgb(h).map(v => v / 255)), ...k.slice(6)]);
+  const dayAt = q => { let i = 0; while (i < DAYS.length - 2 && DAYS[i + 1][0] <= q) i++; const a = DAYS[i], b = DAYS[i + 1], t = smooth(a[0], b[0], q); return a.map((v, j) => Array.isArray(v) ? v.map((c, n) => mix(c, b[j][n], t)) : mix(v, b[j], t)); };
+  const lightAt = q => { const n = q > .68, p = n ? .3 + .4 * (q - .68) / .32 : clamp(q / .66, .045, .955), e = n ? .75 : .1 + .86 * Math.sin(p * Math.PI), a = -.12 - 2.8 * p; return [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)]; };   // güneş sağdan doğar, gözün arkasından geçer, solda batar
+
+  /* ---- Kuşlar: seyrek geçen küçük sürü, tuvalde ---- */
+  const birds = []; let birdT = 6, BR = null;
+  const uTr = new Float32Array(8), uLamp = new Float32Array(16), uFire = new Float32Array(8), dirty = [W, 0]; let railT = 0;
+
+  return (t, dt, out) => {
+    const q = (t / DAY) % 1, K = dayAt(q), L = lightAt(q), night = K[7], cloud = .1 + .55 * noise(t / 95, 3, 91);
+    /* trenler */
+    for (let y = BB[1]; y <= BB[3]; y++) { const a = at(BB[0], y), b = at(BB[2], y) + 1; TW.set(inv.subarray(a, b), a); TD.fill(0, a * 4, b * 4); }
+    if (TR[0].fresh) { TW.set(inv); TR[0].fresh = false; } let px0 = BB[0], px1 = BB[2]; BB[0] = W; BB[1] = H; BB[2] = 0; BB[3] = 0; live = true; uLamp.fill(0); uFire.fill(0); let loud = 0;
+    TR.forEach((T, ti) => {
+      uTr[ti * 4] = uTr[ti * 4 + 1] = -999; uTr[ti * 4 + 2] = 0; uTr[ti * 4 + 3] = T.off; drift(T.puffs, dt); if (T.wait > 0) { T.wait -= dt; if (T.wait <= 0) spawn(T, 0); return; }
+      T.s += T.dir * T.v * dt; T.run += T.v * dt; const rear = T.s - T.dir * T.len; if (T.dir > 0 ? rear > SB + 20 : rear < SA - 20) { T.wait = 4 + 16 * rnd(); return; }
+      uTr[ti * 4] = Math.min(T.s, rear); uTr[ti * 4 + 1] = Math.max(T.s, rear); uTr[ti * 4 + 2] = T.lit;
+      const place = p => { const s = T.s + T.dir * p, [x, d, a] = trackPos(s, T.off); if (s < SA - 24 || s > SB + 24 || d < 12) return false; frame(x, d, 0, a + (T.dir > 0 ? Math.PI / 2 : -Math.PI / 2)); return true; }, on = (l, r, z) => { const x = ox + l * tx + r * td, d = od + l * td - r * tx; return [x, d, z, cx + x * F / d, HZ + (EYE - z) * F / d]; }, seen = (x, y, d) => x > 0 && y > 0 && x < W && y < H && inv[at(x | 0, y | 0)] < 1.03 / d;
+      for (let i = T.cars.length; i--;) { const c = T.cars[i]; if (place(c.p)) { if (c.tender) tender(T, T.run); else c.c.d(T.run, c.k); if (i === T.cars.length - 1) { const [, d, , sx, sy] = on(-(c.c ? c.c.L / 2 : 3.4), .9, 1.7); if (el < 0 && seen(sx, sy, d)) uLamp.set([sx, sy, .25 + .75 * night, Math.max(.8, ppm * .13)], (2 + ti) * 4); } } }
+      if (place(0)) {
+        loco(T, T.run); const [hx, hd, , sx, sy] = on(T.loco.len - .15, 0, 1.75), g = el > 0 ? el / Math.hypot(el, er) : 0; if (g > 0 && seen(sx, sy, hd)) uLamp.set([sx, sy, night * (.35 + g) * 1.1, Math.max(1.2, ppm * .3)], ti * 4);
+        const [cx0, cd0, cz0, fx, fy] = on(T.loco.len - 1.1, 0, 4.1), vx = tx * T.v, vd = td * T.v, near = clamp((95 / od) ** 1.3, 0, 1.3); loud = Math.max(loud, near); uFire.set([fx, fy - ppm * .8, night * (.35 + .5 * noise(t * 3, ti, 92)), ppm * 3.4], ti * 4);
+        const beat = Math.floor(T.run / (TAU * T.loco.rad) * 4); if (beat !== T.beat) { T.beat = beat; const f = .8 + .35 * noise(t / 6, ti, 93); puff(T, cx0, cd0, cz0, vx * .35, vd * .35, 6.4 * f, .42, .95 * f, 6 + 3.5 * rnd(), T.soot * (.6 + .8 * rnd())); if (window.flowersSteam) window.flowersSteam.chuff(near * f, clamp((fx / W - .5) * 1.6, -.9, .9)); }
+        if (noise(t / 2.4, ti, 94) > .66) { const [a, b, c] = on(-T.loco.len + 3, 0, 3.7); puff(T, a, b, c, vx * .5, vd * .5, 5, .16, .5, 1.4, 0); }   // emniyet supabı
+        const mark = T.s / R; if (!T.go && (T.dir > 0 ? mark > A1 - .35 : mark < A1 + .3)) { T.go = 1; if (T.run > 20) { T.toot = 1.5; if (window.flowersSteam) window.flowersSteam.whistle(near, clamp((fx / W - .5) * 1.6, -.9, .9)); } }   // viyadük başında düdük
+        if (T.toot > 0) { T.toot -= dt; const [a, b, c] = on(-T.loco.len + 3.2, .3, 3.8); puff(T, a, b, c, vx * .6, vd * .6, 8, .14, .85, 1, 0); }
+      }
+    });
+    live = false; railT -= dt; if (railT < 0) { railT = .25; if (window.flowersSteam) window.flowersSteam.rails(loud); }
+    dirty[0] = Math.min(px0, BB[0]); dirty[1] = Math.max(px1, BB[2]); if (dirty[0] <= dirty[1]) V.sub('tTrain', dirty[0], dirty[1] - dirty[0] + 1);
+    /* buhar */
+    smoke.n -= dt; if (smoke.n < 0) { smoke.n = .45 + .3 * rnd(); puff(smoke, HX - 4.8, HD + 1.1, hz0 + 6.2, .3, .1, 1.3, .22, .42, 9, .45); } drift(smoke.puffs, dt);
+    const [ax, ay, bx, by] = SBX; for (let y = ay; y <= by; y++) { const a = y * QW + ax, b = y * QW + bx + 1; sA.fill(0, a, b); sL.fill(0, a, b); sK.fill(0, a, b); SD.fill(0, a * 4, b * 4); } SBX = [QW, QH, 0, 0];
+    splat(smoke.puffs, L[0], L[2]); for (const T of TR) splat(T.puffs, L[0], L[2]);
+    for (let y = SBX[1]; y <= SBX[3]; y++) for (let x = SBX[0], i = y * QW + x; x <= SBX[2]; x++, i++) if (sA[i] > 0) { const o = i * 4, a = sA[i]; SD[o] = a * 255; SD[o + 1] = Math.min(255, sL[i] / a * 255); SD[o + 2] = Math.min(255, sK[i] / a * 255); }
+    const s0 = Math.min(ax, SBX[0]), s1 = Math.max(bx, SBX[2]); if (s1 >= s0) V.sub('tSteam', s0, Math.min(QW, s1 + 1) - s0);
+
+    V.draw({ uT: t % 3600, uHZ: HZ, uF: F, uCX: cx, uNight: night, uCloud: cloud, uMist: K[8] * (.7 + .5 * noise(t / 60, 5, 95)), uK: K[6] * (1 - .25 * smooth(.4, .65, cloud)), uL: L, uSunC: K[4], uAmb: K[5], uTop: K[1], uMid: K[2], uLow: K[3], uTr, uLamp, uFire, uWin: [croft.x, croft.y, 1, croft.s * 5] });
+
+    /* kuşlar */
+    if (BR) for (let y = BR[1]; y < BR[1] + BR[3]; y++) out.fill(0, at(BR[0], y), at(BR[0] + BR[2], y)); birdT -= dt; if (birdT < 0 && night < .3) { birdT = 35 + 40 * rnd(); const dir = rnd() < .5 ? 1 : -1, y = H * (.2 + .22 * rnd()), v = 15 + 8 * rnd(); for (let k = 0, n = 4 + rnd() * 6 | 0; k < n; k++) birds.push({ x: dir > 0 ? -12 - k * 9 - rnd() * 8 : W + 12 + k * 9 + rnd() * 8, y: y + (k & 1 ? 1 : -1) * k * 3 + rnd() * 5, v: dir * v, f: rnd() * 6, s: rnd() }); }
+    let b0 = W, b1 = H, b2 = 0, b3 = 0; const ink = (0xff << 24 | (K[5][2] * 105 | 0) << 16 | (K[5][1] * 90 | 0) << 8 | (K[5][0] * 85 | 0)) >>> 0;
+    for (let k = birds.length; k--;) { const p = birds[k]; p.x += p.v * dt; p.y += Math.sin(t * .7 + p.s * 9) * dt * 2; if (p.v > 0 ? p.x > W + 20 : p.x < -100 || p.x < -20) { birds.splice(k, 1); continue; } const glide = noise(t * .5, p.s * 99, 96) > .55, w = glide ? .25 : Math.sin(t * 9 + p.f), X = Math.round(p.x), Y = Math.round(p.y); for (let a = -3; a <= 3; a++) { const x = X + a, y = Y - Math.round(Math.abs(a) * .62 * w) + (Math.abs(a) === 3 && w > .3 ? 1 : 0); if (x < 0 || x >= W || y < 0 || y >= H) continue; out[at(x, y)] = ink; if (!a && x + 1 < W) out[at(x + 1, y)] = ink; } b0 = Math.min(b0, X - 4); b1 = Math.min(b1, Y - 4); b2 = Math.max(b2, X + 5); b3 = Math.max(b3, Y + 5); }
+    const old = BR; BR = b2 > b0 ? [Math.max(0, b0), Math.max(0, b1), 0, 0] : null; if (BR) { BR[2] = Math.max(0, Math.min(W, b2) - BR[0]); BR[3] = Math.max(0, Math.min(H, b3) - BR[1]); if (!BR[2] || !BR[3]) BR = null; } if (!old && !BR) return false; if (!old || !BR) return BR || old;
+    const x0 = Math.min(old[0], BR[0]), y0 = Math.min(old[1], BR[1]); return [x0, y0, Math.max(old[0] + old[2], BR[0] + BR[2]) - x0, Math.max(old[1] + old[3], BR[1] + BR[3]) - y0];
+  };
+}, 500, 640);
+</script>
+</body>
+</html>

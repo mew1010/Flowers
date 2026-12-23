@@ -279,6 +279,10 @@
     "pixelbridge": {
       "name": "Piksel Lanetli Köprü",
       "desc": "Uğursuz bir vadinin üstünde yıkık bir taş köprü, piksellerle: zırhlı kahramanlar, kukuletalı müritler, hortlaklar, iskeletler, goblinler, devler ve koşan kurt sürüsü geçiyor; dev heykellerin önünde düellolar, soygunlar ve uçuruma düşenler; kehribar alacakaranlık, ay ışığı ve soluk şafak"
+    },
+    "pixelviaduct": {
+      "name": "Piksel Viyadük",
+      "desc": "Yeşil bir vadide kavisli, kemerli bir viyadük, piksel piksel: çift hatta iki yönden yolcu, ekspres, posta, yük, kömür, tomruk ve tanker çeken buharlı trenler geçer; sabah sisi, bulut gölgeleri, gün batımı ve ışıklı pencereleriyle gece"
     }
   }
 }

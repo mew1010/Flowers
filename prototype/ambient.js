@@ -1,18 +1,18 @@
-/* Tema sesleri: internet yok; sahil, Maldivler ve İzlanda kıyısının dalgası sounds/sea.mp3, akvaryum fokurtusu sounds/aquarium.mp3, piksel temaların ateşi, yağmuru, treni ve fırtınası sounds/*.ogg kaydıdır, diğer sesler WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
+/* Tema sesleri: internet yok; sahil, Maldivler ve İzlanda kıyısının dalgası sounds/sea.mp3, akvaryum fokurtusu sounds/aquarium.mp3, piksel temaların ateşi, yağmuru, ray sesi ve fırtınası sounds/*.ogg kaydıdır, diğer sesler (viyadükteki egzoz ve düdük de) WebAudio ile üretilir. Yalnız duvar kâğıdı sayfası çalar (önizleme susar).
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
+    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
     master.connect(hp).connect(trim).connect(ac.destination);
 
     // 5 sn'lik döngülü gürültü; sonu başına karıştırılır, döngü yerinde tık duyulmaz
@@ -201,6 +201,29 @@
       thunder(0.4);
     } else if (theme === 'bridge') {                              // Piksel Lanetli Köprü
       bridge();
+    } else if (theme === 'steam') {                               // Piksel Viyadük: vadide kuşlar, gece cırcır böcekleri; buharlı trenler yaklaştıkça duyulur
+      let bed = null;
+      ready = recording('sounds/train.ogg', 0, 1, true).then(g => { bed = g.gain; }).catch(err => console.warn('Tren kaydı yüklenemedi', err));
+      const live = () => ac.state === 'running';                  // ses kapalıyken birikip sonra çalmasın
+      window.flowersSteam = {                                     // k: trenin yakınlığı, pan: ekrandaki yeri
+        // Sayfa saniyede dört kez çağırır; duvar kâğıdı duraklatılıp çağrı kesilince ray sesi kendiliğinden söner
+        rails: k => { if (!bed) return; const t = ac.currentTime; bed.cancelScheduledValues(t); bed.setTargetAtTime(0.5 * k, t, 0.4); bed.setTargetAtTime(0, t + 1.5, 0.8); },
+        chuff: (k, pan) => {                                      // egzoz vuruşu; tiz kısmı uzakta duyulmaz
+          if (!live() || k < 0.02) return;
+          const t = ac.currentTime + 0.02, out = panned(master, pan);
+          hit(t, 0.17, rand(260, 340), 0.7, 0.34 * k, out); hit(t, 0.1, rand(1300, 1800), 0.6, 0.07 * k * k, out);
+        },
+        whistle: (k, pan) => {                                    // üç sesli düdük: bir kısa, bir uzun
+          if (!live()) return;
+          const t = ac.currentTime + 0.05, out = panned(master, pan), v = 0.012 + 0.03 * k;
+          for (const [at, d] of [[0, 0.45], [0.65, 1.3]]) {
+            for (const [f, a] of [[622, 1], [784, 0.8], [932, 0.55]]) tone(t + at, d, [f * 0.96, f, f, f * 0.97], v * a, out, 'triangle', 0.07);
+            hit(t + at, d, 2400, 0.8, v * 0.5, out);
+          }
+        }
+      };
+      every(1.6, 7, 'day', t => songbird(t, master), 3);
+      crickets();
     } else if (theme === 'meadow') {
       every(1.2, 5, 'day', t => songbird(t, master), 2);
       crickets();
