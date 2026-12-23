@@ -276,7 +276,7 @@ class HostContext : ApplicationContext
 
         tray = new NotifyIcon();
         tray.Icon = AppIcon.Create();
-        tray.Text = "Alive in Flowers";
+        tray.Text = "Flowers";
         var menu = new ContextMenuStrip();
         menu.Items.AddRange(new ToolStripItem[] { updateItem, settingsItem, panicItem, autoStartItem, new ToolStripSeparator(), exitItem });
         if (pet != null) pet.SetMenu(menu);             // kediye sağ tık aynı menüyü açar
@@ -491,7 +491,7 @@ class HostContext : ApplicationContext
         }
     }
 
-    static string CurrentVersion()
+    public static string CurrentVersion()
     {
         Version v = new Version(Application.ProductVersion);
         return v.Major + "." + v.Minor + "." + Math.Max(v.Build, 0);
@@ -1064,7 +1064,7 @@ class HostContext : ApplicationContext
             return;
         }
         Color bg = Themes.BgFor(pageDir, Settings.Theme);
-        List<Screen> screens = Settings.PickAll();
+        List<Screen> screens = Settings.PickAll(Settings.Monitor);
         for (int i = 0; i < screens.Count; i++)
         {
             bool silent = i > 0;
@@ -1092,7 +1092,7 @@ class HostContext : ApplicationContext
 
     void SetMonitor(string id)
     {
-        if (!Settings.KnownMonitor(id, true) || id == Settings.Monitor) return;
+        if (!Settings.KnownMonitor(id) || id == Settings.Monitor) return;
         Settings.Monitor = id;
         SaveSoon();
         Rectangle scr = Settings.Pick().Bounds;

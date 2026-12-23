@@ -21,7 +21,7 @@ static class AuraSettings
     public static int SnowDepth = 2;                    // kar birikme yoğunluğu: 1 az, 2 orta, 3 bol
     public static bool Sound;                           // efektin sesi; varsayılan kapalı: güncelleme kendiliğinden ses çıkarmasın
     public static int Vol = 50;                         // 0..100
-    public static string Monitor = "";                  // efektin ekranı (Screen.DeviceName); boş = birincil ekran
+    public static string Monitor = "";                  // efektin ekranı (Screen.DeviceName); boş = birincil ekran, "*" = tüm ekranlar
 
     public static void Load()
     {
@@ -73,15 +73,13 @@ static class AuraSettings
         if (root.TryGetValue("sound", out v) && v is bool) Sound = (bool)v;
         if (root.TryGetValue("vol", out v) && v is int && (int)v >= 0 && (int)v <= 100) Vol = (int)v;
     }
-
-    public static Screen Pick() { return Settings.Find(Monitor); }
 }
 
 class AuraHost : IDisposable
 {
     readonly Func<bool> hostHidden;                     // oturum kilitli ya da ekran kapalı
     readonly Action<string> send;                       // ayar penceresine ileti (pencere kapalıysa yutulur)
-    AuraWindow win;
+    readonly List<AuraWindow> wins = new List<AuraWindow>();   // seçili her ekranda bir pencere; Aura kapalıyken boş
     readonly AuraSound sound;
     DateTime saveDue = DateTime.MaxValue, nextCheck = DateTime.MinValue;
     string lastState = "";
@@ -113,21 +111,31 @@ class AuraHost : IDisposable
     {
         if (!AuraSettings.On)
         {
-            if (win != null) { win.Close(); win.Dispose(); win = null; Log.Write("Aura kapatıldı"); }
+            if (wins.Count > 0) { Trim(0); Log.Write("Aura kapatıldı"); }
             ApplySound();
             return;
         }
-        if (win == null) win = new AuraWindow { Cat = cat, Raised = onRaised, Popped = sound.Pop };
-        win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());   // açılırken tam ekran uygulama öndeyse hiç gösterilmez
-        win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level, AuraSettings.SnowDrift, AuraSettings.SnowDepth);
+        List<Screen> screens = Settings.PickAll(AuraSettings.Monitor);
+        Trim(screens.Count);
+        for (int i = 0; i < screens.Count; i++)
+        {
+            if (i == wins.Count) wins.Add(new AuraWindow { Cat = cat, Raised = onRaised, Popped = sound.Pop, Phase = i * 23.7 });
+            wins[i].Paused = hostHidden() || PetHost.FullscreenFront(screens[i]);   // açılırken tam ekran uygulama öndeyse hiç gösterilmez
+            wins[i].Configure(screens[i], AuraSettings.Effect, AuraSettings.Level, AuraSettings.SnowDrift, AuraSettings.SnowDepth);
+        }
         ApplySound();
         nextCheck = DateTime.MinValue;
     }
 
-    // Efekt görünürken çalar; tam ekran uygulamada, kilitte ve (ayar açıksa) başka bir uygulama ses çalarken yumuşakça susar
+    void Trim(int count)
+    {
+        for (int i = wins.Count - 1; i >= count; i--) { wins[i].Close(); wins[i].Dispose(); wins.RemoveAt(i); }
+    }
+
+    // Efekt en az bir ekranda görünürken çalar; tam ekran uygulamada, kilitte ve (ayar açıksa) başka bir uygulama ses çalarken yumuşakça susar
     void ApplySound()
     {
-        bool play = AuraSettings.On && AuraSettings.Sound && win != null && !win.Paused && !Settings.Ducked;
+        bool play = AuraSettings.On && AuraSettings.Sound && wins.Exists(w => !w.Paused) && !Settings.Ducked;
         sound.Set(play ? AuraSettings.Effect : null, Math.Pow(AuraSettings.Vol / 100.0, 1.5) * 1.6);   // kulağa eşit adımlı gelsin
     }
 
@@ -142,7 +150,7 @@ class AuraHost : IDisposable
     public void ScreensChanged()
     {
         Post("t", "monitors", "monitors", Settings.MonitorList(), "monitor", AuraSettings.Monitor);
-        if (win != null) win.Configure(AuraSettings.Pick(), AuraSettings.Effect, AuraSettings.Level, AuraSettings.SnowDrift, AuraSettings.SnowDepth);
+        Apply();
     }
 
     public void Handle(Dictionary<string, object> m, Dictionary<string, object> common)
@@ -183,7 +191,7 @@ class AuraHost : IDisposable
         else if (key == "snowDepth" && v is int && (int)v >= 1 && (int)v <= 3) AuraSettings.SnowDepth = (int)v;
         else if (key == "sound" && v is int) AuraSettings.Sound = (int)v == 1;
         else if (key == "vol" && v is int && (int)v >= 0 && (int)v <= 100) { AuraSettings.Vol = (int)v; ApplySound(); saveDue = DateTime.Now.AddMilliseconds(600); return; }   // kaydırırken pencere yeniden kurulmasın
-        else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v, false)) AuraSettings.Monitor = (string)v;
+        else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v)) AuraSettings.Monitor = (string)v;
         else return;
         Log.Write("Tercih: aura " + key + " = " + v);
         Apply();
@@ -194,16 +202,19 @@ class AuraHost : IDisposable
     public void Tick(bool settingsOpen)
     {
         if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; AuraSettings.Save(); }
-        if (win != null && DateTime.Now >= nextCheck)
+        if (DateTime.Now >= nextCheck)
         {
             nextCheck = DateTime.Now.AddMilliseconds(450);
-            win.Paused = hostHidden() || PetHost.FullscreenFront(AuraSettings.Pick());
-            win.SetFloor(AuraSettings.Pick());          // görev çubuğu taşındı ya da gizlenme ayarı değişti
+            foreach (AuraWindow w in wins)
+            {
+                w.Paused = hostHidden() || PetHost.FullscreenFront(w.Area);
+                w.SetFloor();                           // görev çubuğu taşındı ya da gizlenme ayarı değişti
+            }
         }
         ApplySound();
         if (settingsOpen)                               // ayar sayfasında "şu an ne yapıyor" yazısı
         {
-            string st = !AuraSettings.On ? "off" : win == null ? "off" : win.Paused ? "paused" : "running";
+            string st = wins.Count == 0 ? "off" : wins.Exists(w => !w.Paused) ? "running" : "paused";
             if (st != lastState) { lastState = st; Post("t", "state", "v", st); }
         }
     }
@@ -212,7 +223,7 @@ class AuraHost : IDisposable
     {
         if (saveDue != DateTime.MaxValue) AuraSettings.Save();
         sound.Dispose();
-        if (win != null) { win.Close(); win.Dispose(); win = null; }
+        Trim(0);
     }
 }
 
@@ -233,9 +244,11 @@ sealed class AuraWindow : Form
     int[] pix;                                          // düşük çözünürlüklü efektlerde büyütülmüş kare (bw x bh)
     readonly AuraUpscaler up = new AuraUpscaler();
     bool paused;
-    public delegate bool CatProbe(out double x, out double y, out bool moving);
+    public delegate bool CatProbe(Rectangle screen, out double x, out double y, out bool moving);
     public CatProbe Cat;
     public Action Raised;
+    public double Phase;                                // zaman kayması: ekranlarda aynı kar tanesi aynı yerde olmasın
+    public Screen Area { get; private set; }
     public Action<int, double> Popped;                  // patlayan köpük sayısı ve yeri
 
     public AuraWindow()
@@ -282,6 +295,7 @@ sealed class AuraWindow : Form
     // Ekran, efekt ya da seviye değişti
     public void Configure(Screen screen, string id, int lv, bool drift, int depth)
     {
+        Area = screen;
         level = lv;
         snowDrift = drift;
         snowDepth = depth;
@@ -308,15 +322,15 @@ sealed class AuraWindow : Form
             oldBmp = Native.SelectObject(dc, bmp);
             SetBounds(b.Left, b.Top, bw, bh);
         }
-        SetFloor(screen);
+        SetFloor();
         if (!Visible && !paused) Show();
         if (!paused) { clock.Start(); timer.Start(); Step(); }
     }
 
     // Zemin görev çubuğunun üst kenarıdır (çalışma alanının altı); çubuk gizliyse ya da altta değilse ekranın dibi
-    public void SetFloor(Screen screen)
+    public void SetFloor()
     {
-        workArea = screen.WorkingArea;
+        workArea = Area.WorkingArea;
         if (canvas != null) canvas.Floor = Math.Max(0, Math.Min(canvas.H - 1, Math.Floor((workArea.Bottom - bounds.Top) / (double)scale) - 1));
     }
 
@@ -326,8 +340,7 @@ sealed class AuraWindow : Form
         canvas.CatMoving = false;
         canvas.CatY = double.NaN;
         double x, y; bool mv;
-        if (Cat == null || !Cat(out x, out y, out mv)) return;
-        if (x < bounds.Left || x >= bounds.Right || y < bounds.Top || y > bounds.Bottom) return;
+        if (Cat == null || !Cat(bounds, out x, out y, out mv)) return;
         double dpi = Native.DpiAt(bounds.Location) / 96.0;
         canvas.CatX = (x - bounds.Left) / scale;
         canvas.CatY = (y - bounds.Top) / scale;
@@ -392,7 +405,7 @@ sealed class AuraWindow : Form
         ProbeCat();
         ProbeLedges();
         ProbeMouse(tNow);
-        fx.Draw(canvas, tNow, level, frame++);
+        fx.Draw(canvas, tNow + Phase, level, frame++);
         if (fx.Pops > 0) { if (Popped != null) Popped(fx.Pops, fx.PopPan); fx.Pops = 0; }
         int[] frameBuf = canvas.Buf;
         if (canvas.K == 1) { up.Run(canvas, scale, pix); frameBuf = pix; }

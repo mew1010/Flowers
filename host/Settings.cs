@@ -229,19 +229,19 @@ static class Settings
         return l;
     }
 
-    // Sayfadan gelen ekran kimliği geçerli mi (birincil: boş, ya da takılı bir ekran)
-    public static bool KnownMonitor(string id, bool allowAll)
+    // Sayfadan gelen ekran kimliği geçerli mi (birincil: boş, tümü: "*", ya da takılı bir ekran)
+    public static bool KnownMonitor(string id)
     {
-        if (id == "" || (allowAll && id == "*")) return true;
+        if (id == "" || id == "*") return true;
         if (id != null) foreach (Screen s in Screen.AllScreens) if (s.DeviceName == id && !s.Primary) return true;
         return false;
     }
 
-    // Kurulacak ekran listesi ("*" iken birincil başta, ek ekranlar sessiz kurulur)
-    public static List<Screen> PickAll()
+    // Pencere kurulacak ekranlar ("*" iken hepsi, birincil başta). Duvar kâğıdı, canlı ve Aura ortak kullanır
+    public static List<Screen> PickAll(string id)
     {
         var list = new List<Screen>();
-        if (Monitor == "*")
+        if (id == "*")
         {
             Screen primary = Screen.PrimaryScreen;
             list.Add(primary);
@@ -249,7 +249,7 @@ static class Settings
                 if (s.DeviceName != primary.DeviceName) list.Add(s);
             return list;
         }
-        list.Add(Pick());
+        list.Add(Find(id));
         return list;
     }
 

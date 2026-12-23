@@ -103,7 +103,6 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 3px 8px rg
 .stats b.mid { color: #f0b04a; }
 .stats b.high { color: #ff6b6b; }
 .stats i { width: 1px; height: 12px; background: var(--line); }
-.beta { padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; color: #ff9a3c; font-size: 10px; font-weight: 700; letter-spacing: .3px; }
 .ghost-btn { font: inherit; font-weight: 600; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
 .ghost-btn:disabled { opacity: .6; cursor: default; }
 .ghost-btn.hot { animation: lgPulse 2.4s ease-in-out infinite; }
