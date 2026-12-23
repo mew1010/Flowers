@@ -626,6 +626,17 @@
       "accent": "#ffcf6a",
       "status": "ready",
       "thumb": "url(thumbs/pixellight.webp?v=7453854708) center / cover no-repeat, linear-gradient(180deg, #0a1220 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelbridge",
+      "cat": "cozy",
+      "name": "Pixel Cursed Bridge",
+      "desc": "A ruined stone bridge over an ill-omened valley, in pixels: armoured heroes, hooded cultists, wraiths, skeletons, goblins, trolls and a running wolf pack cross it; duels, robberies and falls into the abyss break out between two colossal hooded statues; amber dusk, moonlit night and pale dawn",
+      "page": "pixelbridge.html",
+      "bg": "#2b3452",
+      "accent": "#ff9a5c",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelbridge.webp?v=6d75716ba7) center / cover no-repeat, linear-gradient(180deg, #2b3452 0%, #05070c 100%)"
     }
   ]
 }

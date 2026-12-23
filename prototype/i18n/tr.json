@@ -275,6 +275,10 @@
     "pixellight": {
       "name": "Piksel Deniz Feneri",
       "desc": "Fırtınalı gecede deniz feneri, piksel piksel: gerçek gibi kabaran dalgalar, yağmuru, bulutları ve denizi tarayan huzme, kayalarda patlayan köpük ve uzakta bir gemi"
+    },
+    "pixelbridge": {
+      "name": "Piksel Lanetli Köprü",
+      "desc": "Uğursuz bir vadinin üstünde yıkık bir taş köprü, piksellerle: zırhlı kahramanlar, kukuletalı müritler, hortlaklar, iskeletler, goblinler, devler ve koşan kurt sürüsü geçiyor; dev heykellerin önünde düellolar, soygunlar ve uçuruma düşenler; kehribar alacakaranlık, ay ışığı ve soluk şafak"
     }
   }
 }
