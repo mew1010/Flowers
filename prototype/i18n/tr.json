@@ -287,6 +287,10 @@
     "pixelgate": {
       "name": "Piksel Kale Kapısı",
       "desc": "Beyaz taştan bir kalenin girişi, piksellerle: halk, kağnılar, at arabaları ve atlılar girip çıkıyor; muhafızlar bazılarını durdurup yükünü yokluyor, pazar kaynıyor, arada borular çalıyor ve kral maiyetiyle geçiyor; gündüz uzun gölgeler, gece meşaleler ve ışıklı pencereler"
+    },
+    "pixelrace": {
+      "name": "Piksel Yarış Stadyumu",
+      "desc": "Işıklar altında oval bir pist, tribündeki yerimizden, piksellerle: stok arabalar, formula, kamyonetler, GT ve klasikler tur tur yarışıyor, pite giriyor, bazen savruluyor; yeşil, sarı, beyaz ve damalı bayrak, güvenlik aracı, gerçek sıralamayı gösteren kule, ayağa fırlayan seyirciler, havai fişek ve podyum"
     }
   }
 }

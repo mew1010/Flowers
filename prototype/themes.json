@@ -659,6 +659,17 @@
       "accent": "#e2b04a",
       "status": "ready",
       "thumb": "url(thumbs/pixelgate.webp?v=5122f45ef7) center / cover no-repeat, linear-gradient(180deg, #3a3f55 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelrace",
+      "cat": "cozy",
+      "name": "Pixel Speedway",
+      "desc": "A floodlit oval seen from the grandstand, in pixels: stock cars, formula cars, pickups, GTs and classics race lap after lap, dive into the pits and sometimes spin; green, yellow, white and chequered flags, a safety car, a scoring tower that shows the real order, a crowd that jumps up, fireworks and a podium",
+      "page": "pixelrace.html",
+      "bg": "#16203a",
+      "accent": "#ffcf4a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelrace.webp?v=313b7cd45d) center / cover no-repeat, linear-gradient(180deg, #16203a 0%, #05070c 100%)"
     }
   ]
 }
