@@ -913,56 +913,21 @@
       "Pixel Rainy Window: heavier, calmer rain with single drops on the glass"
     ]
   },
-  "0.10.0": {
+  "0.9.4": {
     "major": true,
     "tr": [
-      "Yeni piksel tema: Piksel Lanetli Köprü. Uğursuz bir vadinin üstündeki yıkık köprüden zırhlı kahramanlar, müritler, hortlaklar, iskeletler, goblinler ve devler geçiyor",
-      "Arada kılıçlar çarpışıyor, tüccarlar soyuluyor, kimi uçuruma yuvarlanıyor; kurt sürüsü koşunca yolcular korkuluğa yapışıyor, uzakta bir ejderha süzülüyor",
-      "Gökyüzü alacakaranlıktan ay ışığına ve soluk şafağa dönüyor; rüzgâr, uluma, kılıç sesi ve fısıltılar olaylarla birlikte duyuluyor"
+      "Dört yeni piksel tema: Lanetli Köprü, Viyadük, Kale Kapısı ve Yarış Stadyumu",
+      "Piksel Lanetli Köprü. Uğursuz bir vadinin üstündeki yıkık köprüden zırhlı kahramanlar, müritler, hortlaklar, iskeletler, goblinler ve devler geçiyor",
+      "Piksel Viyadük. Yeşil bir vadideki kavisli viyadükte çift hattan iki yönde buharlı trenler geçiyor: yolcu, ekspres, posta, banliyö, karışık yük, kömür, tomruk ve tanker",
+      "Piksel Kale Kapısı. Beyaz taş kalenin girişinde halk, kağnılar, at arabaları ve atlılar girip çıkıyor; muhafızlar bazılarını durdurup yükünü yokluyor",
+      "Piksel Yarış Stadyumu. Tribündeki yerimizden bütün pisti görüyoruz: ısınma turu, yeşil bayrak, geçişler, pit stop ve damalı bayrak; her yarış başka bir sınıfla koşuluyor"
     ],
     "en": [
-      "New pixel theme: Pixel Cursed Bridge. Armoured heroes, cultists, wraiths, skeletons, goblins and trolls cross a ruined bridge over an ill-omened valley",
-      "Swords clash, merchants get robbed and some tumble into the abyss; when the wolf pack runs, travellers press against the parapet, and a dragon glides far away",
-      "The sky turns from dusk to moonlight to a pale dawn; wind, howls, clashing steel and whispers follow what happens on the bridge"
-    ]
-  },
-  "0.11.0": {
-    "major": true,
-    "tr": [
-      "Yeni piksel tema: Piksel Viyadük. Yeşil bir vadideki kavisli viyadükte çift hattan iki yönde buharlı trenler geçiyor: yolcu, ekspres, posta, banliyö, karışık yük, kömür, tomruk ve tanker",
-      "Tekerlekler, biyel kolları ve buhar yolla birlikte işliyor; viyadüğün ve trenlerin gölgesi güneşi izliyor, sabah vadiye sis çöküyor, gece vagon pencereleri yanıyor",
-      "Trenler yaklaştıkça egzoz vuruşları, ray sesi ve viyadük başındaki düdük duyuluyor"
-    ],
-    "en": [
-      "New pixel theme: Pixel Viaduct. Steam trains cross a curved viaduct in a green glen, both ways on a double track: passenger, express, mail, local, mixed goods, coal, timber and tankers",
-      "Wheels, rods and steam keep pace with the track; the shadows of the viaduct and the trains follow the sun, mist fills the glen at dawn and carriage windows glow at night",
-      "As trains come closer you hear the exhaust beats, the rails and the whistle at the end of the viaduct"
-    ]
-  },
-  "0.12.0": {
-    "major": true,
-    "tr": [
-      "Yeni piksel tema: Piksel Kale Kapısı. Beyaz taş kalenin girişinde halk, kağnılar, at arabaları ve atlılar girip çıkıyor; muhafızlar bazılarını durdurup yükünü yokluyor",
-      "Arada borular çalıyor, yol boşalıyor ve kral sancaktarları, muhafızları ve elçileriyle geçiyor; halk kenara çekilip eğiliyor",
-      "Gölgeler güneşi izliyor, akşam meşaleler ve pencereler yanıyor; nal, teker, kağnı gıcırtısı ve pazar uğultusu duyuluyor"
-    ],
-    "en": [
-      "New pixel theme: Pixel Castle Gate. Townsfolk, ox carts, horse carts and riders come and go at a white stone castle; guards stop some of them to check the load",
-      "Now and then the horns sound, the road clears and the king passes with banner bearers, guards and envoys while people step aside and bow",
-      "Shadows follow the sun, torches and windows light up in the evening; you hear hooves, wheels, creaking ox carts and the murmur of the market"
-    ]
-  },
-  "0.13.0": {
-    "major": true,
-    "tr": [
-      "Yeni piksel tema: Piksel Yarış Stadyumu. Tribündeki yerimizden bütün pisti görüyoruz: ısınma turu, yeşil bayrak, geçişler, pit stop ve damalı bayrak; her yarış başka bir sınıfla koşuluyor",
-      "Bazen bir araba savruluyor: sarı bayrak çıkıyor, güvenlik aracı öne geçiyor, gerekirse çekici geliyor; kule ve dev ekran gerçek sıralamayı gösteriyor",
-      "Seyirciler olanlara tepki veriyor, kazanan patinaj atıp podyuma çıkıyor; motorlar, tribün, anons ve havai fişekler olaylarla birlikte duyuluyor"
-    ],
-    "en": [
-      "New pixel theme: Pixel Speedway. From our seat in the grandstand we see the whole track: formation lap, green flag, overtakes, pit stops and the chequered flag; every race runs a different class",
-      "Sometimes a car spins: the yellow flag comes out, the safety car leads the field and a tow truck helps if needed; the tower and the big screen show the real order",
-      "The crowd reacts to what happens, the winner does donuts and steps on the podium; engines, crowd, announcer and fireworks follow the race"
+      "Four new pixel themes: Cursed Bridge, Viaduct, Castle Gate and Speedway",
+      "Pixel Cursed Bridge. Armoured heroes, cultists, wraiths, skeletons, goblins and trolls cross a ruined bridge over an ill-omened valley",
+      "Pixel Viaduct. Steam trains cross a curved viaduct in a green glen, both ways on a double track: passenger, express, mail, local, mixed goods, coal, timber and tankers",
+      "Pixel Castle Gate. Townsfolk, ox carts, horse carts and riders come and go at a white stone castle; guards stop some of them to check the load",
+      "Pixel Speedway. From our seat in the grandstand we see the whole track: formation lap, green flag, overtakes, pit stops and the chequered flag; every race runs a different class"
     ]
   }
 }
