@@ -278,14 +278,45 @@ class PetHost : IDisposable
     {
         IntPtr fg = Native.GetForegroundWindow();
         if (fg == IntPtr.Zero || !Native.IsWindowVisible(fg) || Native.IsCloaked(fg)) return false;
+        if (Screen.FromHandle(fg).Bounds != screen.Bounds) return FullscreenBehind(screen.Bounds);
         if (Native.IsDesktopOrTaskbar(Native.ClassOf(fg))) return false;
         uint pid;
         Native.GetWindowThreadProcessId(fg, out pid);
-        if (pid == OwnPid) return false;
+        return pid != OwnPid && FillsScreen(fg, screen.Bounds);
+    }
+
+    // Büyütülmüş pencere kenarlığıyla ekrandan taşar: görev çubuğu olmayan ikinci ekranda tam ekran sayılmaz
+    static bool FillsScreen(IntPtr h, Rectangle s)
+    {
         Native.RECT r;
-        Native.GetWindowRect(fg, out r);
-        Rectangle s = Screen.FromHandle(fg).Bounds;
-        return s.Equals(screen.Bounds) && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom;
+        Native.GetWindowRect(h, out r);
+        return Screen.FromHandle(h).Bounds == s && r.Left <= s.Left && r.Top <= s.Top && r.Right >= s.Right && r.Bottom >= s.Bottom && !(Native.IsZoomed(h) && r.Left < s.Left);
+    }
+
+    // Kullanıcı başka ekranda çalışırken bu ekranda tam ekran bir uygulama açık mı: ekranın en üstteki olağan penceresine bakılır.
+    // Canlı her karede sorar; pencereler ekran başına en çok 400 ms'de bir taranır
+    static readonly Dictionary<Rectangle, KeyValuePair<int, bool>> behind = new Dictionary<Rectangle, KeyValuePair<int, bool>>();
+    static bool FullscreenBehind(Rectangle s)
+    {
+        KeyValuePair<int, bool> old;
+        int now = Environment.TickCount;
+        if (behind.TryGetValue(s, out old) && unchecked(now - old.Key) < 400) return old.Value;
+        bool full = false;
+        Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            string c = Native.ClassOf(h);
+            if ((c == "Progman" || c == "WorkerW") && Native.FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) return false;   // altı görünmez
+            if (!Native.IsWindowVisible(h) || Native.IsIconic(h) || Native.IsDesktopOrTaskbar(c)) return true;
+            int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
+            if ((ex & (Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE)) != 0) return true;
+            uint pid;
+            Native.GetWindowThreadProcessId(h, out pid);
+            if (pid == OwnPid || Native.IsCloaked(h) || Screen.FromHandle(h).Bounds != s) return true;
+            full = FillsScreen(h, s);
+            return !full && (ex & Native.WS_EX_TOPMOST) != 0;   // her zaman üstte duran küçük pencere kararı vermez
+        }, IntPtr.Zero);
+        behind[s] = new KeyValuePair<int, bool>(now, full);
+        return full;
     }
 
     // Aura için: kedi görünüyorsa ayaklarının ekran konumu ve yürüyüp yürümediği (yürürken zemindeki yaprakları dağıtır)

@@ -491,7 +491,7 @@ class HostContext : ApplicationContext
         }
     }
 
-    static string CurrentVersion()
+    public static string CurrentVersion()
     {
         Version v = new Version(Application.ProductVersion);
         return v.Major + "." + v.Minor + "." + Math.Max(v.Build, 0);

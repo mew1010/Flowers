@@ -6,7 +6,7 @@
 <title>Alive in Flowers</title>
 <!--
   Ayar penceresinin kabuğu: Flowers (settings.html), Alive (alive/settings.html) ve Aura (aura/settings.html) ayar sayfaları üç iframe'dir; başlıktaki cam anahtar birini gösterir.
-  Ortak olanlar burada, tek yerde durur: üst çubuk (anahtar, sürüm ve yenilikler geçmişi, kaynak kullanımı, güncelleme düğmesi, ortak genel ayarlar, güncelleme ve yenilikler pencereleri, bildirim).
+  Ortak olanlar burada, tek yerde durur: üst çubuk (anahtar, kaynak kullanımı, güncelleme düğmesi, ortak genel ayarlar ve yenilikler geçmişi, güncelleme ve yenilikler pencereleri, bildirim).
   Sayfalar üst çubuğun yerini 72 px'lik boş bir .top ile ayırır. Kabuk açılışta {"t":"shellHello"} gönderir ve ana programdan ortak durumu alır: shellInit (sürüm, dil, otomatik başlatma, acil durdurma, yenilikler), lang, autostart, panic, stats, updateState.
   - Ana program (host/Flowers.exe) bu sayfayı WebView2 içinde açar. İframe'ler ?embedded=1&relay=1 ile yüklenir ve ana programla bu sayfa üzerinden konuşur;
     tarayıcıda (node prototype/serve.mjs, /app.html) yalnız ?embedded=1 verilir, sayfalar kendi sahte verileriyle çalışır
@@ -61,10 +61,6 @@
   #bar { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: 72px; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 18px; pointer-events: none;
     font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); }
   #bar > * { pointer-events: auto; flex: none; }
-  #bar .beta { margin-left: 0; }
-  #ver { padding: 0; border: 0; background: transparent; color: var(--muted); font: 500 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; cursor: pointer; transition: color .15s; }
-  #ver:hover { color: var(--text); }
-  #ver:empty { display: none; }
   #bar .spacer { flex: 1; min-width: 2px; pointer-events: none; }
   #bar .stats { gap: 4px; padding: 4px 5px; font-size: 11.5px; }
   #bar .stats b { margin-left: 3px; }
@@ -79,7 +75,6 @@
   .cfg-btn svg { width: 16px; height: 16px; transition: transform .35s var(--lg-spring); }
   .cfg-btn[aria-expanded="true"] svg { transform: rotate(45deg); }
   @media (max-width: 980px) {
-    #bar .beta { display: none; }
     #sw { width: 310px; }
     #sw button { font-size: 13.5px; gap: 4px; }
     #sw svg { width: 20px; height: 20px; }
@@ -138,7 +133,6 @@
   <button type="button" id="bAlive" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gCt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbe6b"/><stop offset="1" stop-color="#f58a2a"/></linearGradient></defs><g fill="url(#gCt)" stroke="#b85a10" stroke-width=".7" stroke-linejoin="round"><path d="M3.6 2.8 10 7.4 4 12.6Z"/><path d="M20.4 2.8 14 7.4 20 12.6Z"/><ellipse cx="12" cy="14" rx="9" ry="7.9"/></g><path d="M5.3 5.6 8.4 7.9 5.4 10.4ZM18.7 5.6 15.6 7.9 18.6 10.4Z" fill="#ffb3c4"/><path d="M12 7.6v2.4M9.6 8.2l.5 1.8M14.4 8.2l-.5 1.8" stroke="#c4601a" stroke-width=".9" stroke-linecap="round"/><ellipse cx="12" cy="17.4" rx="3.9" ry="2.8" fill="#fff0d6"/><g fill="#2b1708"><ellipse cx="8.3" cy="13.2" rx="1.35" ry="1.8"/><ellipse cx="15.7" cy="13.2" rx="1.35" ry="1.8"/></g><g fill="#fff"><circle cx="8.8" cy="12.5" r=".5"/><circle cx="16.2" cy="12.5" r=".5"/></g><path d="M10.9 15.9h2.2l-1.1 1.3Z" fill="#ff6f8d"/><path d="M12 17.2v.9M12 18.1c-.6.7-1.4.7-2 .2M12 18.1c.6.7 1.4.7 2 .2" fill="none" stroke="#7a3d12" stroke-width=".6" stroke-linecap="round"/></svg>Alive<i class="pw" id="pwAlive" aria-hidden="true"></i></button>
   <button type="button" id="bAura" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="gAu" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" stop-color="#d6f5ff"/><stop offset="1" stop-color="#4fb4ec"/></linearGradient></defs><g fill="none" stroke="url(#gAu)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="M9.4 4.6 12 7l2.6-2.4M9.4 19.4 12 17l2.6 2.4M4.1 11.2l3.4-.4-.9-3.3M19.9 12.8l-3.4.4.9 3.3M4.1 12.8l3.4.4-.9 3.3M19.9 11.2l-3.4-.4.9-3.3"/></g></svg>Aura<i class="pw" id="pwAura" aria-hidden="true"></i></button>
 </div>
-  <span class="beta">beta</span><button type="button" id="ver"></button>
   <span class="spacer"></span>
   <button type="button" class="ghost-btn panic" id="panic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3.2 22 20.3H2z"/><path d="M12 9.5v5.2"/><circle cx="12" cy="17.4" r=".6" fill="currentColor"/></svg><span id="panicText"></span></button>
   <div class="stats" id="stats" title="">
@@ -154,6 +148,7 @@
     <button type="button" data-lang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" preserveAspectRatio="none" aria-hidden="true"><path fill="#012169" d="M0 0h60v30H0z"/><path stroke="#fff" stroke-width="6" d="m0 0 60 30m0-30L0 30"/><path stroke="#c8102e" stroke-width="2.4" d="m0 0 60 30m0-30L0 30"/><path stroke="#fff" stroke-width="10" d="M30 0v30M0 15h60"/><path stroke="#c8102e" stroke-width="6" d="M30 0v30M0 15h60"/></svg></button>
   </span></div>
   <label class="switch-row" id="cfgAutoRow"><span id="cfgAutoLabel"></span><input type="checkbox" id="cfgAuto" role="switch"><i class="switch" aria-hidden="true"></i></label>
+  <button type="button" class="ghost-btn" id="ver"></button>
   <div class="cfg-sep"></div>
   <h3 id="syncTitle"></h3>
   <div class="sync-box" id="syncOut">
@@ -288,8 +283,7 @@ async function setLang(code) {
   showTexts();
 }
 function showTexts() {
-  $('ver').textContent = appVersion ? 'v' + appVersion : '';
-  $('ver').title = t('whatsNewHistoryTitle');
+  $('ver').textContent = t('whatsNewHistoryTitle');
   $('cfgBtn').title = $('cfgBtn').ariaLabel = $('cfgTitle').textContent = t('sideTitle');
   $('cfgLangLabel').textContent = t('language');
   $('cfgAutoLabel').textContent = t('autostart');
