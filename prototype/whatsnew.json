@@ -872,10 +872,12 @@
   },
   "0.9.1": {
     "tr": [
-      "Alive ayarlarında maskotlar kendi bölümünde, tek uzun satırda: adlar artık kesilmiyor"
+      "Alive ayarlarında maskotlar kendi bölümünde, tek uzun satırda: adlar artık kesilmiyor",
+      "Piksel sahneler Flowers'ta kendi bölümünde: Pixel Temalar. Ambiyans videoları hemen altında"
     ],
     "en": [
-      "In the Alive settings, mascots have their own section in one long row, so names are no longer cut off"
+      "In the Alive settings, mascots have their own section in one long row, so names are no longer cut off",
+      "Pixel scenes have their own section in Flowers, Pixel themes, with the ambience videos right below"
     ]
   }
 }

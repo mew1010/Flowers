@@ -92,18 +92,18 @@
   .themes { grid-area: strip; min-width: 0; margin-top: 14px; }
   .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; padding: 3px; margin: -3px; }   /* odak halkası kırpılmasın */
   .collection-head h1, .collection-head h2 { font-size: 15px; font-weight: 650; }
-  #videoRow { margin-top: 4px; }
+  .sub-row { margin-top: 4px; }
   /* Video satırı: tema kartıyla aynı en, yarı boy; ad resmin üstünde */
-  #videoRow .theme .thumb { height: 52px; }
-  #videoRow .theme-copy { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 14px 10px 5px; border-radius: 0 0 13px 13px;
+  .sub-row .theme .thumb { height: 52px; }
+  .sub-row .theme-copy { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 14px 10px 5px; border-radius: 0 0 13px 13px;
     background: linear-gradient(transparent, rgba(0, 0, 0, .7)); pointer-events: none; }
-  #videoRow .theme .name { color: #fff; }
-  #videoRow .theme.on .name { color: var(--accent); }
+  .sub-row .theme .name { color: #fff; }
+  .sub-row .theme.on .name { color: var(--accent); }
   .theme .mb { flex: none; font-size: 10.5px; font-weight: 500; opacity: .7; }
-  #videoRow .theme-copy { display: flex; align-items: baseline; gap: 5px; }   /* uzun adda boyut değil ad kısalır */
-  #videoRow .theme-meta { display: none; }   /* küçük kartta etiket resmi kapatır; seçili olan çerçevesinden belli */
-  #videoRow .fav { width: 22px; height: 22px; top: 4px; right: 4px; }
-  #videoRow .fav svg { width: 13px; height: 13px; }
+  .sub-row .theme-copy { display: flex; align-items: baseline; gap: 5px; }   /* uzun adda boyut değil ad kısalır */
+  .sub-row .theme-meta { display: none; }   /* küçük kartta etiket resmi kapatır; seçili olan çerçevesinden belli */
+  .sub-row .fav { width: 22px; height: 22px; top: 4px; right: 4px; }
+  .sub-row .fav svg { width: 13px; height: 13px; }
   .theme-list { position: relative; display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
@@ -290,7 +290,7 @@
     .themes { margin-top: 8px; }
     .theme-list { padding-top: 6px; }
     .theme .thumb { height: 54px; }
-    #videoRow .theme .thumb { height: 40px; }
+    .sub-row .theme .thumb { height: 40px; }
     .preview-card { padding: 8px; }
     .controls { margin-top: 6px; padding: 3px 10px; }
   }
@@ -383,7 +383,8 @@
       <button type="button" class="ghost-btn view-all" id="viewAll"></button>
     </div>
     <div class="theme-list" id="themes"></div>
-    <div id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Choose an ambience</h2></div><div class="theme-list" id="videos"></div></div>
+    <div class="sub-row" id="pixelRow" hidden><div class="collection-head"><h2 data-i18n="pixelTitle">Pixel themes</h2></div><div class="theme-list" id="pixels"></div></div>
+    <div class="sub-row" id="videoRow" hidden><div class="collection-head"><h2 data-i18n="catCozy">Choose an ambience</h2></div><div class="theme-list" id="videos"></div></div>
   </section>
 </main>
 
@@ -604,9 +605,12 @@ const inCat = th => state.cat === 'all' || (state.cat === 'fav' ? state.favs.inc
 const chipsHtml = () => Object.keys(CATS).map(c => `<button type="button" class="cat-chip" data-cat="${c}" aria-pressed="${c === state.cat}">${t(CATS[c])}</button>`).join('');
 // Şerit: kategori çiplerine göre süzülür (Tümü: hepsi, favoriler başta); "Tümünü gör" aynı seçimi ızgarada gösterir
 function renderThemes() {
-  const all = state.registry.themes.filter(th => th.status === 'ready'), ready = all.filter(th => th.cat !== 'cozy'), cozy = all.filter(th => th.cat === 'cozy');   // ambiyanslar (video ve piksel) alttaki kendi satırında
-  $('videoRow').hidden = !cozy.length;
-  $('videos').innerHTML = cozy.map(th => themeCard(th, true)).join('');
+  const all = state.registry.themes.filter(th => th.status === 'ready'), ready = all.filter(th => th.cat !== 'cozy'), cozy = all.filter(th => th.cat === 'cozy');
+  // Piksel temalar ve ambiyans videoları kendi satırlarında
+  for (const [row, list, l] of [['pixelRow', 'pixels', cozy.filter(th => !th.video)], ['videoRow', 'videos', cozy.filter(th => th.video)]]) {
+    $(row).hidden = !l.length;
+    $(list).innerHTML = l.map(th => themeCard(th, true)).join('');
+  }
   const shown = ready.filter(th => state.favs.includes(th.id)).concat(ready.filter(th => !state.favs.includes(th.id))).filter(inCat);   // favoriler başa
   const list = $('themes');
   $('stripChips').innerHTML = chipsHtml();
@@ -622,9 +626,9 @@ function renderGallery() {
   const match = inCat;
   const all = state.registry.themes, ready = all.filter(th => th.status === 'ready' && match(th)), soon = all.filter(th => th.status !== 'ready' && match(th));
   const grid = l => `<div class="gal-grid">${l.map(th => themeCard(th, true)).join('')}</div>`;
-  const main = ready.filter(th => th.cat !== 'cozy'), cozy = ready.filter(th => th.cat === 'cozy');   // ambiyanslar en altta kendi bölümünde
-  $('galBody').innerHTML = (main.length ? grid(main) : cozy.length ? '' : `<p class="gal-empty">${t(state.cat === 'fav' ? 'favEmpty' : 'catAll')}</p>`) +
-    (cozy.length ? (main.length ? `<h3 class="gal-sec">${t('ambienceTitle')}</h3>` : '') + grid(cozy) : '') +
+  // Piksel temalar ve ambiyans videoları en altta kendi bölümlerinde
+  const secs = [['', ready.filter(th => th.cat !== 'cozy')], ['pixelTitle', ready.filter(th => th.cat === 'cozy' && !th.video)], ['ambienceTitle', ready.filter(th => th.cat === 'cozy' && th.video)]].filter(s => s[1].length);
+  $('galBody').innerHTML = (secs.map(([k, l]) => (k ? `<h3 class="gal-sec">${t(k)}</h3>` : '') + grid(l)).join('') || `<p class="gal-empty">${t(state.cat === 'fav' ? 'favEmpty' : 'catAll')}</p>`) +
     (soon.length ? `<h3 class="gal-sec">${t('badgeSoon')}</h3><div class="gal-grid">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
 }
 let galFocus = null;
@@ -675,7 +679,7 @@ const fadeSide = () => { const s = $('menu'); s.classList.toggle('more', s.scrol
 $('menu').addEventListener('scroll', fadeSide);
 new ResizeObserver(fadeSide).observe($('menu')); new ResizeObserver(fadeSide).observe($('menu').querySelector('.side-cols'));
 $('sideMore').onclick = () => $('menu').scrollTo({ top: $('menu').scrollHeight, behavior: 'smooth' });
-for (const list of [$('themes'), $('videos')]) {
+for (const list of [$('themes'), $('pixels'), $('videos')]) {
   list.addEventListener('wheel', e => { list.scrollLeft += e.deltaY; }, { passive: true });
   list.addEventListener('click', e => {
     const f = e.target.closest('.fav');

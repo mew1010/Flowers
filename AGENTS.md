@@ -19,4 +19,4 @@
 - Aura küçük resimleri (`prototype/aura/thumbs/*.png`) `mono aura-test.exe dump <klasör>` çıktısındaki `*-3-dark` dosyasından (1920x1080) `ffmpeg -vf scale=320:180:flags=area` ile alınır.
   Küçük nesneli efektlerde (göçmen kuşlar, kelebekler, köpükler, yıldız kayması, cam damlaları, balonlar, denizanaları) önce `crop=960:540:x:y` ile ekranın bir çeyreği alınır, yoksa nesneler görünmez.
 - Aura sesleri (`prototype/aura/sounds/*.wav`) `studio/aura-sounds.py` ile gerçek kayıtlardan üretilir; ses varsayılan kapalıdır.
-- Piksel temalar (`prototype/pixel*.html`) ortak `prototype/pixel.js`'le çizilir; `?still&t=<sn>` ile açılıp `pixStep(n)` ile kare kare ilerletilir. Ambiyans satırında çıkmaları için `themes.json`'da `"cat": "cozy"` yazılır.
+- Piksel temalar (`prototype/pixel*.html`) ortak `prototype/pixel.js`'le çizilir; `?still&t=<sn>` ile açılıp `pixStep(n)` ile kare kare ilerletilir. `themes.json`'da `"cat": "cozy"` yazılır: videosuz olan "Pixel Temalar", videolu olan ambiyans satırında çıkar.
