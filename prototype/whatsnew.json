@@ -902,5 +902,15 @@
       "Pixel themes stay still in the settings preview, so the open window no longer strains your computer",
       "The pet and Aura no longer appear over a full-screen video on your second screen"
     ]
+  },
+  "0.9.3": {
+    "tr": [
+      "Piksel Şömine: gerçek odun ateşinden yeni ses; çıtırtılar daha yavaş, seyrek ve düzensiz",
+      "Piksel Yağmurlu Pencere: daha ağır ve sakin yağmur, cama tek tek düşen damlalar"
+    ],
+    "en": [
+      "Pixel Fireplace: new sound from real wood fires; crackles are slower, sparser and irregular",
+      "Pixel Rainy Window: heavier, calmer rain with single drops on the glass"
+    ]
   }
 }
