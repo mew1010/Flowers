@@ -33,8 +33,8 @@ def speed(x, k):
     t = np.arange(0, len(x) - 1, k)
     return np.stack([np.interp(t, np.arange(len(x)), x[:, c]) for c in range(2)], 1)
 # Uzun kayıttan döngü: son kısım eşit güçle başa karışır
-def loop(x, start, fade=3.0):
-    n, f, s = DUR * SR, int(fade * SR), int(start * SR)
+def loop(x, start, fade=3.0, dur=DUR):
+    n, f, s = dur * SR, int(fade * SR), int(start * SR)
     y = x[s:s + n + f]; assert len(y) == n + f, 'kayıt kısa'
     u = np.linspace(0, np.pi / 2, f)[:, None]; out = y[:n].copy()
     out[:f] = y[:f] * np.sin(u) + y[n:] * np.cos(u)
@@ -48,63 +48,59 @@ def texture(clips, piece=3.2, lo=.92, hi=1.08):
             w = np.sin(np.linspace(0, np.pi, m)); idx = (int((i + ch * .5) * hop * SR) + np.arange(m)) % n
             out[idx, ch] += c[a:a + m, ch] * w
     return out
-# Ağır dalgalanma (esintinin gücü): çember üstünde, 0..1
-def swell(parts, lo=0.0, seed=1):
-    r = np.random.default_rng(seed); t = np.arange(DUR * SR) / (DUR * SR); y = sum(np.sin(2 * np.pi * (k * t + r.random())) / k ** .5 for k in parts)
-    y = (y - y.min()) / (y.max() - y.min()); return (lo + (1 - lo) * y)[:, None]
 # Tek seferlik sesi döngünün içine koyar (sonu başa sarar)
 def put(out, x, at, gain=1, pan=0.0):
     idx = (int(at * SR) + np.arange(len(x))) % len(out); out[idx, 0] += x[:, 0] * gain * min(1, 1 - pan); out[idx, 1] += x[:, 1] * gain * min(1, 1 + pan)
 def shaped(x, a, r):
     e = np.minimum(1, np.arange(len(x)) / (a * SR)) * np.minimum(1, np.arange(len(x))[::-1] / (r * SR)); return x * e[:, None]
 
-winter = [load('3-117504-A-16'), load('3-117504-B-16')]
-breezeSrc = [load('wind'), load('5-117773-A-16'), load('1-29532-A-16')]
-def wind(lo, hi, seed, depth=.35): return unit(band(texture(breezeSrc), lo, hi) * swell([1, 2, 3, 5], depth, seed))
+# Esinti: tek ve temiz rüzgâr kaydından 9 sn'lik parçalar. Yerleri, hızları ve güçleri değişir ki aynı kabarma tekrarlamasın;
+# yalnız uçları karışır (çok katman üst üste binince trafik gibi duyuluyor), basları kesilir (motor gibi uğulduyor).
+gust = load('wind')
+def wind(lo, seed, hi=None):
+    r = np.random.default_rng(seed); out = np.zeros((DUR * SR, 2)); m = 9 * SR; f = 3 * SR; u = np.sin(np.linspace(0, np.pi / 2, f))[:, None]
+    for k, a in enumerate(r.permutation(4)):
+        x = speed(gust, r.uniform(.86, 1.14)); one = x[int(a / 3 * (len(x) - m)):][:m].copy(); one[:f] *= u; one[-f:] *= u[::-1]
+        put(out, one[:, ::-1] if k % 2 else one, k * 6, r.uniform(.6, 1.1))
+    return unit(band(out, lo, hi))
 
-def snow():        # karda dünya boğuk: yumuşak, alçak rüzgâr
-    return wind(60, 900, 3, .45) + .28 * unit(band(texture(winter), 250, 1600) * swell([1, 3, 4], .1, 5))
+def snow(): return wind(300, 21, 5000)        # karda dünya boğuk: yumuşak, alçak rüzgâr
 def rain(): return loop(load('rain'), 20)
-def leaves():      # ağaçlarda esinti, yerde sürüklenen kuru yaprak hışırtısı
-    out = wind(120, 3800, 11, .3); crunch = band(np.concatenate([load('4-117630-A-25'), load('3-94342-A-25')]), 1400, None); g = np.zeros_like(out); gust = swell([1, 2, 3, 5], 0, 11)[:, 0]
-    crunch = unit(crunch)
-    for _ in range(900):
-        at = rng.uniform(0, DUR); 
-        if rng.random() > gust[int(at * SR) % len(gust)] ** 1.5: continue
-        m = int(rng.uniform(.05, .22) * SR); a = rng.integers(0, len(crunch) - m); put(g, shaped(speed(crunch[a:a + m], rng.uniform(.85, 1.3)), .02, .03), at, rng.uniform(.05, .3), rng.uniform(-.8, .8))
-    return out + 1.1 * g
+def leaves():      # ağaçlarda esinti, yerde sürüklenen kuru yaprakların ince çıtırtısı
+    air, hiss = wind(320, 3), wind(1500, 11, 9000); t = np.arange(len(air)) / SR; flutter = np.abs(band(rng.normal(size=air.shape), 3, 14)); flutter /= flutter.mean()
+    puff = sum(np.exp(-((t - c) / w) ** 2) for c, w in [(3, 1.1), (6.2, .8), (9.6, 1.4), (14.4, 1.2), (17.6, .7), (21.2, 1.1)])[:, None]     # yapraklar esinti geldikçe titreşir, arada susar
+    out = .5 * air + unit(hiss * (.1 + puff) * (.45 + .55 * flutter)); dry = unit(band(np.concatenate([load('4-218304-A-25'), load('4-218304-B-25')]), 900, 4200)); g = np.zeros_like(out)
+    for at in (2.2, 5.6, 8.8, 13.6, 17, 20.4):                     # esinti yaprakları öbek öbek kımıldatır
+        long, side = rng.uniform(1.2, 2.4), rng.uniform(-.7, .7)
+        for _ in range(int(long * 45)):
+            m = int(rng.uniform(.03, .11) * SR); a = rng.integers(0, len(dry) - m); t = rng.beta(2, 2.6)
+            put(g, shaped(dry[a:a + m], .015, .03), at + t * long, rng.uniform(.04, .3), np.clip(side + (t - .5) * .5, -.8, .8))
+    return out + .4 * g
 birds = load('birds')
-def blossom(): return unit(band(loop(birds, 12), 300, None)) + .45 * wind(150, 2200, 21)
-def butterflies(): return unit(band(loop(birds, 66), 300, None)) + .3 * wind(200, 2600, 22)
-def dandelion(): return wind(140, 3000, 23, .25) + .32 * unit(band(loop(birds, 96), 500, 7000))
-def far_birds():   # yüksekte açık gök: esinti, uzakta kuşlar
-    return wind(90, 1500, 24, .3) + .22 * unit(band(loop(birds, 40), 700, 3800))
-def aurora():      # kutup gecesi: ince, soğuk rüzgâr
-    return wind(50, 420, 31, .5) + .5 * unit(band(texture(winter, lo=.8, hi=.95), 350, 2600) * swell([1, 2, 5], .05, 33))
+def blossom(): return unit(band(loop(birds, 12, dur=48), 200, None))      # ötüşlerin tekrarı sezilmesin diye 48 sn
+def butterflies(): return unit(band(loop(birds, 72, dur=48), 200, None))
+def dandelion(): return wind(250, 6) + .6 * unit(band(loop(birds, 66), 400, None))
+def far_birds(): return unit(band(loop(birds, 2, dur=48), 450, 6000))      # yüksekte açık gök, uzakta kuşlar
+def aurora(): return wind(160, 4)       # kutup gecesi: açıkta esen rüzgâr
 def night(): return band(loop(load('summer-night'), 6), 160, None)      # kayıttaki uğultu süzülür
-def meteors(): return .75 * unit(band(loop(load('summer-night'), 20), 160, 6500)) + .5 * wind(80, 700, 41)
-def bubbles(): return wind(200, 3200, 51, .4) + .2 * unit(band(loop(birds, 5), 900, 6000))
+def meteors(): return .5 * unit(band(loop(load('summer-night'), 20), 160, 6500)) + .5 * wind(250, 7)
+def bubbles(): return unit(band(loop(birds, 98), 250, None))
 def jellyfish():   # su altı: tizi suyun yuttuğu akıntı ve arada yükselen kabarcıklar
-    out = unit(band(loop(load('waves'), 30), 40, 300)) + .55 * unit(band(loop(load('stream'), 40), 90, 520, 3)); drops = [load('4-212604-A-15'), load('2-139748-A-15')]
+    out = .6 * unit(band(loop(load('waves'), 30), 70, 500)) + unit(band(loop(load('stream'), 40), 120, 1100)); drops = [load('4-212604-A-15'), load('2-139748-A-15')]
     for _ in range(9):
         c = drops[rng.integers(2)]; peak = np.argmax(np.abs(c[:, 0])); a = max(0, peak - 200); one = speed(shaped(c[a:a + int(.16 * SR)], .004, .1), .55)
         at, pan = rng.uniform(0, DUR), rng.uniform(-.7, .7)
         for k in range(rng.integers(2, 6)): put(out, band(speed(one, 1 + k * .09), 120, 1100), at + k * rng.uniform(.07, .13), .35 / (np.abs(one).max() + 1e-6), pan)
     return out
-def raindrops():   # içeriden cama vuran yağmur, uzakta gök gürültüsü
-    out = .9 * unit(band(texture([load('2-73027-A-10'), load('2-72970-A-10')]), 80, 5200)) + .55 * unit(band(loop(load('rain'), 70), 60, 1300)); th = load('4-161519-A-19')
-    put(out, shaped(band(th, 30, 380), .25, 2.2), 9.5, 1.5 / (rms(th) * 3 + 1e-6) * .9, -.35); return out
-def balloons():    # yüksekte hafif rüzgâr, uzaktaki balonun brülörü ara ara kükrer
-    out = wind(70, 1000, 61, .4); roar = np.concatenate([load('5-117773-A-16')] * 2)
-    for at, d, g, pan in [(4, 2.6, 1.0, -.45), (15.5, 1.7, .6, .5)]: put(out, shaped(band(unit(roar[:int(d * SR)]), 160, 1500), .12, .5), at, g * 1.1, pan)
-    return out
+def raindrops(): return .9 * unit(band(texture([load('2-73027-A-10'), load('2-72970-A-10')]), 150, 5200)) + .55 * unit(band(loop(load('rain'), 70), 150, 1300))      # içeriden cama vuran yağmur
+def balloons(): return unit(band(loop(birds, 18), 350, 3800))      # yüksekten duyulan kırlar: kuşlar uzak, tizleri havada yitmiş
 
 def loud(x):       # K ağırlıklı ortalama düzey (LUFS)
     y = sosfilt(butter(2, 60, 'highpass', fs=SR, output='sos'), x, axis=0); hi = sosfilt(butter(1, 1700, 'highpass', fs=SR, output='sos'), x, axis=0); y = y + .58 * hi
     return -.691 + 10 * np.log10(np.sum(np.mean(y ** 2, 0)))
 def pop():         # sabun köpüğü: zarın yırtılışı (çok kısa tıslama) ve içindeki havanın minik "pıt"ı
-    n = int(.09 * SR); t = np.arange(n) / SR; tear = band(rng.normal(size=(n, 2)), 3000, 12000) * np.exp(-t / .0035)[:, None]; body = (np.sin(2 * np.pi * (620 * t + 2200 * t ** 2)) * np.exp(-t / .011))[:, None]
-    return shaped(tear * .5 + body * .5, .0004, .02)
+    n = int(.09 * SR); t = np.arange(n) / SR; tear = band(rng.normal(size=(n, 2)), 3000, 12000) * np.exp(-t / .005)[:, None]; body = (np.sin(2 * np.pi * (620 * t + 2200 * t ** 2)) * np.exp(-t / .008))[:, None]
+    return shaped(tear * .5 + body * .45, .0004, .02)
 
 TARGET = -27
 def save(name, x):

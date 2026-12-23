@@ -23,8 +23,9 @@ static class AuraTest
             Check(c.Rate == AuraMixer.Rate && c.Frames >= 20 * c.Rate, id + ": ses hızı ya da uzunluğu yanlış");
             var mix = new AuraMixer(); mix.Play(id, c);
             var buf = new short[AuraMixer.Rate * 2 * 2];
-            for (int n = 0; n < c.Frames / (AuraMixer.Rate * 2) - 1; n++) mix.Fill(buf, 1);
-            int usual = Jump(buf); double level = Level(buf);
+            int parts = c.Frames / (AuraMixer.Rate * 2) - 1; double level = 0;      // düzey bütün döngüde ölçülür: kuş ötüşlerinin arası sessizdir
+            for (int n = 0; n < parts; n++) { mix.Fill(buf, 1); level += Level(buf) / parts; }
+            int usual = Jump(buf);
             Check(level > 300 && level < 6000, id + ": ses düzeyi aykırı (" + level + ")");
             var seam = new short[AuraMixer.Rate * 2 * 4]; mix.Fill(seam, 1);     // döngünün sonu ve başı
             Check(Jump(seam) < Math.Max(usual * 6, 9000), id + ": döngü dikişi duyuluyor (" + usual + " / " + Jump(seam) + ")");
