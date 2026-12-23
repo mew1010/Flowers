@@ -888,5 +888,18 @@
       "In the Alive settings, mascots have their own section in one long row, so names are no longer cut off",
       "Pixel scenes have their own section in Flowers, Pixel themes, with the ambience videos right below"
     ]
+  },
+  "0.10.0": {
+    "major": true,
+    "tr": [
+      "Yeni piksel tema: Piksel Viyadük. Yeşil bir vadideki kavisli viyadükte çift hattan iki yönde buharlı trenler geçiyor: yolcu, ekspres, posta, banliyö, karışık yük, kömür, tomruk ve tanker",
+      "Tekerlekler, biyel kolları ve buhar yolla birlikte işliyor; viyadüğün ve trenlerin gölgesi güneşi izliyor, sabah vadiye sis çöküyor, gece vagon pencereleri yanıyor",
+      "Trenler yaklaştıkça egzoz vuruşları, ray sesi ve viyadük başındaki düdük duyuluyor"
+    ],
+    "en": [
+      "New pixel theme: Pixel Viaduct. Steam trains cross a curved viaduct in a green glen, both ways on a double track: passenger, express, mail, local, mixed goods, coal, timber and tankers",
+      "Wheels, rods and steam keep pace with the track; the shadows of the viaduct and the trains follow the sun, mist fills the glen at dawn and carriage windows glow at night",
+      "As trains come closer you hear the exhaust beats, the rails and the whistle at the end of the viaduct"
+    ]
   }
 }

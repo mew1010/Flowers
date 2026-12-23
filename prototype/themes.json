@@ -626,6 +626,17 @@
       "accent": "#ffcf6a",
       "status": "ready",
       "thumb": "url(thumbs/pixellight.webp?v=7453854708) center / cover no-repeat, linear-gradient(180deg, #0a1220 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelviaduct",
+      "cat": "cozy",
+      "name": "Pixel Viaduct",
+      "desc": "A curved, arched viaduct in a green glen, in pixels: steam trains pass both ways on the double track, hauling passengers, expresses, mail, goods, coal, timber and tankers, through morning mist, cloud shadows, sunset and a night of lit windows",
+      "page": "pixelviaduct.html",
+      "bg": "#26371f",
+      "accent": "#b9d06a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelviaduct.webp?v=c3732b352c) center / cover no-repeat, linear-gradient(180deg, #26371f 0%, #05070c 100%)"
     }
   ]
 }

@@ -275,6 +275,10 @@
     "pixellight": {
       "name": "Piksel Deniz Feneri",
       "desc": "Fırtınalı gecede deniz feneri, piksel piksel: gerçek gibi kabaran dalgalar, yağmuru, bulutları ve denizi tarayan huzme, kayalarda patlayan köpük ve uzakta bir gemi"
+    },
+    "pixelviaduct": {
+      "name": "Piksel Viyadük",
+      "desc": "Yeşil bir vadide kavisli, kemerli bir viyadük, piksel piksel: çift hatta iki yönden yolcu, ekspres, posta, yük, kömür, tomruk ve tanker çeken buharlı trenler geçer; sabah sisi, bulut gölgeleri, gün batımı ve ışıklı pencereleriyle gece"
     }
   }
 }
