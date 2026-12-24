@@ -295,6 +295,10 @@
     "pixelramen": {
       "name": "Ramen Dükkânı",
       "desc": "Yağmurlu gecede dar bir ara sokakta küçücük bir ramen tezgâhı, piksellerle: usta her kâse için erişteyi haşlıyor, süzüyor, çorbasını döküp tezgâha koyuyor; müşteriler şemsiyesini silkeleyip perdeyi aralıyor ve yemeğini yiyor; tüten buhar, sallanan fenerler, balığını bekleyen kedi, sokağın ucundan geçen tren ve bir bastırıp bir dinen yağmur"
+    },
+    "pixelcove": {
+      "name": "Korsan Koyu",
+      "desc": "Kayalıklarla çevrili gizli bir korsan koyu, yüksekten, piksellerle: gemiler geçitten girip yelken topluyor, iskeleye yanaşıyor ya da demir atıyor; kayıklar ve vinç sandıkları karaya taşıyor, kumsalda define çıkıyor, gözcü çanı çalınca kıyı topu uyarı atışı yapıyor, yunuslar ve bir balina geçiyor; gece kamp ateşi, meyhane ışıkları ve ışıldayan deniz"
     }
   }
 }

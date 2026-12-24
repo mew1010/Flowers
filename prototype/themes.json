@@ -692,6 +692,17 @@
       "accent": "#ff9a4a",
       "status": "ready",
       "thumb": "url(thumbs/pixelramen.webp?v=c13d70436c) center / cover no-repeat, linear-gradient(180deg, #141a2c 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelcove",
+      "cat": "cozy",
+      "name": "Pirate Cove",
+      "desc": "A hidden pirate cove ringed by cliffs, seen from above in pixels: ships sail in through the passage, furl and tie up or drop anchor, rowboats and a harbour crane bring chests ashore, treasure is dug up on the beach, a lookout rings the bell and the shore gun fires a warning shot, dolphins and a whale pass by, and at night the campfire, the tavern lights and a glowing sea",
+      "page": "pixelcove.html",
+      "bg": "#17465a",
+      "accent": "#ffc65c",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelcove.webp?v=c51678fd11) center / cover no-repeat, linear-gradient(180deg, #1f6f86 0%, #0b2436 100%)"
     }
   ]
 }

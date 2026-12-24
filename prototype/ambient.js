@@ -2,17 +2,17 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race', pixelroad: 'road', pixelramen: 'ramen' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race', pixelroad: 'road', pixelramen: 'ramen', pixelcove: 'cove' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3, ramen: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3, ramen: 1, cove: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
+    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road', 'cove'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
     master.connect(hp).connect(trim).connect(ac.destination);
 
     // 5 sn'lik döngülü gürültü; sonu başına karıştırılır, döngü yerinde tık duyulmaz
@@ -357,6 +357,56 @@
       window.flowersRamen.rain = v => { if (!bed || !live()) return; const t = ac.currentTime; bed.cancelScheduledValues(t); bed.setTargetAtTime(0.075 * v ** 0.8, t, 1.2); bed.setTargetAtTime(0, t + 3, 1.5); };
       return Promise.all([recording('sounds/rain.ogg', 0, 1).then(g => { const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 3000; soft.Q.value = 0.3; g.disconnect(); g.connect(soft).connect(master); bed = g.gain; }), drop.loaded]).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));
     }
+    // Piksel Korsan Koyu: sürekli bir yatak yoktur, aralar sessizdir; kumsala vuran dalga, kürek, vinç, gıcırtı, kazma, çan ve top sayfadaki olaylarla (window.flowersCove) çalar
+    function cove() {
+      let rain = null;
+      ready = recording('sounds/rain.ogg', 0, 1).then(g => { rain = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));
+      every(9, 26, 'day', t => songbird(t, soft), 6);
+      every(50, 130, 'night', t => { const o = panned(soft, rand(-0.7, 0.7)), f = rand(4200, 4700); for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++, t += rand(0.7, 0.95)) for (let j = 0; j < 3; j++) tone(t + j * 0.045, 0.032, [f, f], 0.012, o, 'sine', 0.006); }, 25);   // tek bir cırcır böceği, bir iki dakikada bir
+      const soft = ac.createGain(); soft.gain.value = 0.35; soft.connect(master);
+      const live = () => ac.state === 'running' || ac instanceof OfflineAudioContext, now = () => ac.currentTime + 0.02, out = x => panned(master, x);
+      const ring = (t, f, parts, level, to) => { for (const [m, l, d] of parts) tone(t, d, [f * m, f * m * 0.985], level * l, to, 'sine', 0.004); };   // vurulan cisim: uyumsuz üst sesler, her biri kendi süresinde söner
+      const WOOD = [[1, 1, 0.13], [2.42, 0.45, 0.07], [4.6, 0.16, 0.035]], IRON = [[1, 1, 0.09], [2.76, 0.6, 0.06], [5.4, 0.3, 0.04]], BELL = [[0.5, 0.35, 2.4], [1, 1, 1.7], [1.19, 0.4, 1.3], [2, 0.5, 0.9], [2.74, 0.25, 0.5], [4.1, 0.12, 0.25]];
+      const splat = (t, ...a) => hit((Math.floor(t * ac.sampleRate) + 0.5) / ac.sampleRate, ...a);   // başlangıç iki örneğin ortasına düşer: kazanç sıfırlanmadan tık sızmaz
+      const drops = (t, n, span, level, to) => { for (let i = 0; i < n; i++) { const f = rand(500, 1500); tone(t + rand(0, span), rand(0.03, 0.08), [f, f * rand(1.3, 1.9)], level * rand(0.3, 1), to, 'sine', 0.004); } };   // su damlası: hızla incelen kısa çınlama
+      const squeak = (t, f, d, level, to) => { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f * 2.6; b.Q.value = 1.8; b.connect(to); tone(t, d, [f, f * 1.18, f * 1.06, f * 1.24], level, b, 'triangle', d * 0.35); };
+      const H = {
+        wave(t, x, k) {                                           // kumsala vuran dalga: kabarır, 1,6. saniyede kırılır, köpüğü kumdan çekilirken söner
+          const src = ac.createBufferSource(), low = ac.createBiquadFilter(), high = ac.createBiquadFilter(), g = ac.createGain(), end = t + rand(3.4, 4);
+          src.buffer = white; src.loop = true; low.type = 'lowpass'; low.Q.value = 0.3; high.type = 'highpass'; high.frequency.value = 240; high.Q.value = 0.3;
+          low.frequency.setValueAtTime(420, t); low.frequency.exponentialRampToValueAtTime(rand(1300, 1800), t + 1.7); low.frequency.exponentialRampToValueAtTime(700, end);
+          g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.008 * k, t + 0.8); g.gain.linearRampToValueAtTime(0.03 * k, t + 1.7); g.gain.setTargetAtTime(0, t + 1.8, 0.55); g.gain.linearRampToValueAtTime(0, end + 0.6);
+          src.connect(low).connect(high).connect(g).connect(out(x)); src.start(t, rand(0, 4)); src.stop(end + 0.7);
+          drops(t + 1.8, 5, 1.2, 0.0025 * k, out(x));
+        },
+        step(t, x, k) { ring(t, rand(170, 230), WOOD, 0.012 * k, out(x)); },
+        peg(t, x, k) { ring(t, rand(420, 480), WOOD, 0.016 * k, out(x)); },
+        thud(t, x, k) { ring(t, rand(105, 135), WOOD, 0.05 * k, out(x)); ring(t + 0.03, rand(250, 300), WOOD, 0.014 * k, out(x)); },
+        ratchet(t, x, k) { ring(t, rand(700, 760), IRON, 0.007 * k, out(x)); ring(t, rand(300, 330), WOOD, 0.006 * k, out(x)); },
+        creak(t, x, k) { squeak(t, rand(150, 210), rand(0.7, 1.2), 0.022 * k, out(x)); },                                       // geminin gövdesi
+        creakRope(t, x, k) { squeak(t, rand(300, 380), rand(0.35, 0.6), 0.012 * k, out(x)); },
+        oar(t, x, k) { const o = out(x); splat(t, 0.34, 620, 0.8, 0.03 * k, o); drops(t + 0.05, 6, 0.4, 0.007 * k, o); ring(t + 0.02, 260, WOOD, 0.008 * k, o); },   // kürek suya girer, ıskarmoz tıklar
+        plunge(t, x, k) { const o = out(x); splat(t, 0.4, 700, 0.7, 0.045 * k, o); drops(t + 0.04, 8, 0.5, 0.01 * k, o); },
+        splash(t, x, k) { const o = out(x); splat(t, 0.9, 420, 0.6, 0.09 * k, o); drops(t + 0.1, 14, 0.9, 0.012 * k, o); for (let i = 0; i < 9; i++) ring(t + 0.25 + i * 0.085, rand(560, 640), IRON, 0.007 * k, o); },   // demir atılır, zincir boşalır
+        column(t, x, k) { const o = out(x); splat(t, 1.5, 330, 0.6, 0.085 * k, o); splat(t + 0.5, 1.6, 900, 0.6, 0.03 * k, o); drops(t + 0.7, 22, 1.3, 0.009 * k, o); },
+        dig(t, x, k) { const o = out(x); splat(t, 0.22, 1500, 0.9, 0.024 * k, o); splat(t + 0.62, 0.3, 900, 0.8, 0.013 * k, o); },   // kürek kuma girer, kum dökülür
+        sand(t, x, k) { splat(t, 0.8, 800, 0.7, 0.03 * k, out(x)); ring(t + 0.1, 140, WOOD, 0.02 * k, out(x)); },
+        chest(t, x, k) { ring(t, 190, WOOD, 0.05 * k, out(x)); ring(t + 0.16, 175, WOOD, 0.035 * k, out(x)); },
+        coins(t, x, k) { for (let i = 0; i < 11; i++) ring(t + 0.3 + i * rand(0.05, 0.09), rand(1900, 3100), IRON, 0.008 * k, out(x)); },
+        bell(t, x, k) { ring(t, 740, BELL, 0.026 * k, out(x)); },
+        cannon(t, x, k) {                                         // kıyı topu: ışıktan sonra gelen boğuk, yumuşak patlama ve kayalıktan dönen yankısı
+          t += 0.35; const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = 420; b.Q.value = 0.5; b.connect(out(x * 0.7));
+          for (const [s, l] of [[0, 1], [0.55, 0.3], [1.15, 0.14]]) { tone(t + s, 0.9, [92, 58, 46], 0.08 * k * l, b, 'sine', 0.012); splat(t + s, 1.1 + s, 170, 0.5, 0.13 * k * l, b); }
+        },
+        ember(t, x, k) { const o = out(x); for (let i = 0, n = 1 + Math.floor(rand(0, 3)); i < n; i++, t += rand(0.06, 0.3)) ring(t, rand(900, 1900), WOOD, 0.013 * k * rand(0.4, 1), o); },
+        gull(t, x, k) { gull(t, 0.3 * k); },
+        blow(t, x, k) { const o = out(x); splat(t, 1.3, 760, 0.6, 0.05 * k, o); splat(t + 0.2, 1.5, 1900, 0.6, 0.012 * k, o); }          // balinanın soluğu
+      };
+      const C = Object.fromEntries(Object.entries(H).map(([n, f]) => [n, (x = 0, k = 1) => { if (live()) f(now(), x, k); }]));   // ses kapalıyken birikip sonra çalmasın
+      // Sayfa saniyede iki kez çağırır; duvar kâğıdı duraklatılıp çağrı kesilince yağmur kendiliğinden diner
+      C.bed = wet => { if (!rain || !live()) return; const t = ac.currentTime; rain.cancelScheduledValues(t); rain.setTargetAtTime(0.03 * wet, t, 0.8); rain.setTargetAtTime(0, t + 2, 0.8); };
+      window.flowersCove = C;
+    }
     let ready;                                                    // kayıt yüklenince çözülür (çevrimdışı ölçüm bekler)
     if (theme === 'sea') {                                        // sahil ve Maldivler
       ready = recording('sounds/sea.mp3', 0.15, 0.87).catch(err => console.warn('Dalga kaydı yüklenemedi', err));
@@ -417,6 +467,8 @@
       race();
     } else if (theme === 'ramen') {                               // Piksel Ramen Dükkânı
       ready = ramen();
+    } else if (theme === 'cove') {                                // Piksel Korsan Koyu
+      cove();
     } else if (theme === 'meadow') {
       every(1.2, 5, 'day', t => songbird(t, master), 2);
       crickets();
