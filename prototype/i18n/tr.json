@@ -291,6 +291,10 @@
     "pixelroad": {
       "name": "Orman Yolu",
       "desc": "Ormanın içinden kıvrılan bir yol, yukarıdan, piksellerle: otomobil, kamyonet, minibüs, otobüs, tanker, tomruk tırı, traktör ve motosikletler iki yönde akıyor, virajda yavaşlıyor, geyik geçerken duruyor; hep gündüz, güneş, bulut gölgesi, sis ve yağmur ağır ağır değişiyor"
+    },
+    "pixelcove": {
+      "name": "Korsan Koyu",
+      "desc": "Kayalıklarla çevrili gizli bir korsan koyu, yüksekten, piksellerle: gemiler geçitten girip yelken topluyor, iskeleye yanaşıyor ya da demir atıyor; kayıklar ve vinç sandıkları karaya taşıyor, kumsalda define çıkıyor, gözcü çanı çalınca kıyı topu uyarı atışı yapıyor, yunuslar ve bir balina geçiyor; gece kamp ateşi, meyhane ışıkları ve ışıldayan deniz"
     }
   }
 }
