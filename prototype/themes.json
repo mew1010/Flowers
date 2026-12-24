@@ -680,7 +680,7 @@
       "bg": "#33452a",
       "accent": "#b7c46a",
       "status": "ready",
-      "thumb": "url(thumbs/pixelroad.webp?v=780fb1f08e) center / cover no-repeat, linear-gradient(180deg, #33452a 0%, #05070c 100%)"
+      "thumb": "url(thumbs/pixelroad.webp?v=63886b1904) center / cover no-repeat, linear-gradient(180deg, #33452a 0%, #05070c 100%)"
     }
   ]
 }

@@ -9,7 +9,7 @@
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 0.55 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 0.8 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
@@ -59,9 +59,9 @@
     const every = (min, max, when, play, first = max) => events.push({ min, max, when, play, next: ac.currentTime + rand(0.2, first) });
 
     // Gerçek kayıt döngüsü: son 3 sn başa eşit güçte karıştırılır, döngü yeri duyulmaz. seamless: kayıt zaten dikişsiz döngü (rayların ritmi bozulmasın)
-    async function recording(url, level, night, seamless) {
+    async function recording(url, level, night, seamless, dest = master) {
       const g = ac.createGain(), mix = ac.createGain();
-      g.gain.value = 0; g.connect(mix).connect(master);
+      g.gain.value = 0; g.connect(mix).connect(dest);
       beds.push({ mix, night });
       const buf = await ac.decodeAudioData(await (await fetch(url)).arrayBuffer());
       const sr = buf.sampleRate, s = seamless ? 0 : Math.round(sr * 0.2), e = buf.length - s, F = seamless ? 0 : sr * 3;   // 0,2 sn: MP3 kenar boşluğu atlanır
@@ -243,32 +243,39 @@
         }
       };
     }
-    // Piksel Orman Yolu: yolun tok uğultusu ve geçen araçlar (sayfadan gelen konumla), üstüne kuşlar; yağmurda kayıt açılır. Düzeyler örnek videonun frekans dağılımına göre
-    function road() {
-      const loop = (type, f, q, to) => { const src = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = white; src.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; src.connect(b).connect(g).connect(to); src.start(0, rand(0, 4)); return { f: b.frequency, g: g.gain, src }; };
-      const air = loop('lowpass', 95, 0.4, master), leaves = loop('bandpass', 5200, 0.5, panned(master, 0.3)), far = loop('bandpass', 420, 0.5, panned(master, -0.2));   // yolun uzaktan gelen uğultusu, yaprak hışırtısı
-      air.g.value = 0.15; leaves.g.value = 0.003; far.g.value = 0.03;
-      // Her araç bir ses: gövdenin tok uğultusu, lastiğin asfalttaki hışırtısı ve motor; en yakın sekizi duyulur
-      const voices = Array.from({ length: 8 }, () => {
-        const p = panned(master, 0), soft = ac.createBiquadFilter(), low = loop('lowpass', 120, 0.9, p), hiss = loop('bandpass', 1300, 0.65, soft), o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-        soft.type = 'lowpass'; soft.frequency.value = 3600; soft.connect(p); o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(p); o.start(); return { id: 0, d: 0, p: p.pan, low, hiss, o: o.frequency, g: g.gain };
+    // Piksel Orman Yolu: araçların yeri ve hızı ile yağmur sayfadan gelir (window.flowersRoad); kuşlar ve damlalar gerçek kayıttır
+    function road() {                                             // önde orman: kuşlar yankısıyla; arabalar uzaktan gelen yumuşak bir uğultu, hışırtı katmanı yok
+      const loop = (f, to) => { const src = ac.createBufferSource(), b = ac.createBiquadFilter(), c = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = white; src.loop = true; b.type = c.type = 'lowpass'; b.frequency.value = c.frequency.value = f; b.Q.value = c.Q.value = 0.5; g.gain.value = 0; src.connect(b).connect(c).connect(g).connect(to); src.start(0, rand(0, 4)); return { f: b.frequency, f2: c.frequency, g: g.gain }; };
+      // En yakın altı araç duyulur: gövdenin tok uğultusu ve kısık motor
+      const voices = Array.from({ length: 6 }, () => {
+        const p = panned(master, 0), low = loop(170, p), o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+        o.type = 'triangle'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 220; g.gain.value = 0; o.connect(f).connect(g).connect(p); o.start(); return { id: 0, p: p.pan, low, o: o.frequency, g: g.gain };
       });
-      const TYPE = { car: [0.8, 0.13, 0.04, 34, 5], truck: [1.7, 0.17, 0.12, 24, 3], tractor: [0.8, 0.06, 0.2, 21, 2.5], moto: [0.2, 0.08, 0.1, 62, 13] };   // uğultu, hışırtı, motor, boştaki devir, hızla artışı
-      let wash = null; recording('sounds/rain.ogg', 0, 1).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));
-      const to = (a, v, tc = 0.09) => { const t = ac.currentTime; a.cancelScheduledValues(t); a.setTargetAtTime(v, t, tc); }, fade = (a, v, tc) => { to(a, v, tc); a.setTargetAtTime(0, ac.currentTime + 1.5, 0.8); };   // duvar kâğıdı durunca araç sesi kendiliğinden söner
+      const TYPE = { car: [0.13, 0.004, 34, 4], truck: [0.18, 0.01, 24, 2.5], tractor: [0.1, 0.014, 21, 2.5], moto: [0.08, 0.012, 55, 8] };   // uğultu, motor, boştaki devir, hızla artışı
+      let wash = null, choir = null;
+      const mild = ac.createBiquadFilter(); mild.type = 'peaking'; mild.frequency.value = 4300; mild.Q.value = 0.9; mild.gain.value = -5; mild.connect(master); recording('sounds/birds.ogg', 0.42, 1, false, mild).then(g => { choir = g.gain; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err));
+      const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 800; soft.connect(master); recording('sounds/rain.ogg', 0, 1, false, soft).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));   // yağmurun zemini kısık ve boğuktur (tizi yol hışırtısı gibi duyulur); yağmuru yaprağa düşen gerçek damlalar anlatır
+      const drop = grains('sounds/drops.ogg'); drop.loaded.catch(err => console.warn('Damla kaydı yüklenemedi', err));
+      every(0.012, 0.055, 'any', t => { if (Math.random() < shower) { const k = Math.random() ** 2; drop.play(t, 0.004 + 0.014 * k, 900 + 1800 * k, rand(-0.85, 0.85)); } }, 0.2);
+      const to = (a, v, tc = 0.35) => { const t = ac.currentTime; a.cancelScheduledValues(t); a.setTargetAtTime(v, t, tc); }, fade = (a, v) => { to(a, v); a.setTargetAtTime(0, ac.currentTime + 1.5, 0.8); };   // duvar kâğıdı durunca araç sesi kendiliğinden söner
+      let shower = 0;
       window.flowersRoad = (cars, rain) => {                      // sayfa saniyede sekiz kez çağırır: x ekrandaki yer (-1..1), d göze uzaklık, v hız, kind tür
         if (ac.state !== 'running' && !(ac instanceof OfflineAudioContext)) return;
-        const near = cars.slice().sort((a, b) => a.d - b.d).slice(0, voices.length);
-        for (const c of near) if (!voices.some(v => v.id === c.id)) { const v = voices.find(v => !near.some(q => q.id === v.id)); v.id = c.id; v.d = c.d; v.p.setValueAtTime(clampPan(c.x), ac.currentTime); }
+        shower = rain; const near = cars.slice().sort((a, b) => a.d - b.d).slice(0, voices.length);
+        for (const c of near) if (!voices.some(v => v.id === c.id)) { const v = voices.find(v => !near.some(q => q.id === v.id)); v.id = c.id; v.p.setValueAtTime(clampPan(c.x), ac.currentTime); }
         for (const v of voices) {
-          const c = near.find(q => q.id === v.id); if (!c) { v.id = 0; for (const a of [v.low.g, v.hiss.g, v.g]) to(a, 0, 0.3); continue; }
-          const T = TYPE[c.kind], own = (c.id * 0.618) % 1, k = 1 / (1 + (c.d / 8) ** 2), s = Math.min(1, c.v / 10), dop = 1 - Math.max(-1, Math.min(1, (c.d - v.d) / 1.2)) * 0.1; v.d = c.d; to(v.p, clampPan(c.x));
-          fade(v.low.g, T[0] * k * (0.25 + 0.75 * s) * (0.65 + 0.7 * own)); fade(v.hiss.g, T[1] * k * s * (0.55 + 0.95 * own + 0.6 * rain)); to(v.hiss.f, (550 + 1500 * k + 400 * rain) * (0.85 + 0.3 * own) * dop); fade(v.g, T[2] * k); to(v.o, (T[3] + T[4] * c.v) * (0.75 + 0.5 * own) * dop, 0.15);   // dop: yaklaşırken tiz, uzaklaşırken pes
+          const c = near.find(q => q.id === v.id); if (!c) { v.id = 0; for (const a of [v.low.g, v.g]) to(a, 0); continue; }
+          const T = TYPE[c.kind], own = (c.id * 0.618) % 1, k = 1 / (1 + (c.d / 13) ** 2), s = Math.min(1, c.v / 10), f = (150 + 170 * k) * (0.85 + 0.3 * own); to(v.p, clampPan(c.x));
+          fade(v.low.g, T[0] * k * (0.3 + 0.7 * s) * (0.75 + 0.5 * own) * (1 - 0.65 * rain)); to(v.low.f, f); to(v.low.f2, f); fade(v.g, T[1] * k); to(v.o, (T[2] + T[3] * c.v) * (0.8 + 0.4 * own));
         }
-        if (wash) to(wash, 0.26 * rain, 1.5);
+        if (wash) to(wash, 0.06 * rain, 1.5); if (choir) to(choir, 0.42 * (1 - 0.55 * rain), 1.5);
       };
-      const woods = ac.createBiquadFilter(), hush = ac.createGain(); woods.type = 'lowpass'; woods.frequency.value = 3500; hush.gain.value = 0.3; woods.connect(hush).connect(master);   // kuşlar ormanın içinde, uzakta
-      every(4, 14, 'day', t => songbird(t, woods), 6);
+      // Arada öten tek kuş: gözlerdeki kayıtlardan biri, her seferinde başka uzaklık, yön ve hızda; yağmurda seyrekleşir
+      let songs, last = -1; fetch('sounds/songs.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { songs = b; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err));
+      every(9, 26, 'any', t => {
+        if (!songs || shower > 0.3 && Math.random() < 0.7) return; const n = Math.round(songs.duration / 5); let i; do i = Math.floor(Math.random() * n); while (n > 1 && i === last); last = i;
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), k = rand(0.3, 1); src.buffer = songs; src.playbackRate.value = rand(0.88, 1.04); f.type = 'lowpass'; f.frequency.value = 2600 + 4000 * k; g.gain.value = 0.11 * k; src.connect(f).connect(g).connect(panned(master, rand(-0.8, 0.8))); src.start(t, i * 5, 4.9);
+      }, 6);
     }
     const clampPan = x => Math.max(-0.8, Math.min(0.8, x));
     // Piksel Yarış Stadyumu: her arabanın motoru ve tribün uğultusu sayfadan gelen konumla sürer; havalı anahtar, korna, savrulma, anons ve havai fişek olaylarla (window.flowersRace) çalar

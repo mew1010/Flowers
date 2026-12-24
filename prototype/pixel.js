@@ -65,7 +65,7 @@ const PIX = (() => {
 
   /* GPU katmanı: #art tuvalinin arkasında ekran boyunda bir WebGL2 tuvali. Kayan manzara burada büyük piksellerle, ama ekranın kendi
      pikselleri kadar ince adımlarla kayar: yavaş hareket takılmaz, işlemci boş kalır. lowRes: tuval düşük çözünürlükte kalır.
-     g.tex(ad, w, h, bayt kanalları, veri, { linear, repeat }) doku; g.sub(ad, x, w) dokunun o sütunlarını yeniler; g.draw({ ad: sayı | dizi | Float32Array (vec4 dizisi) }) */
+     g.tex(ad, w, h, bayt kanalları (5: RGBA yarım kayan nokta), veri, { linear, repeat }) doku; g.sub(ad, x, w) dokunun o sütunlarını yeniler; g.draw({ ad: sayı | dizi | Float32Array (vec4 dizisi) }) */
   const GLSL = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 uniform vec2 uR; uniform float uS; out vec4 oC;
@@ -88,16 +88,17 @@ vec2 pix() { return vec2(gl_FragCoord.x, 0.) / uS + vec2(0., uR.y - gl_FragCoord
     gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr)); gl.useProgram(pr); gl.viewport(0, 0, gc.width, gc.height); made.push(() => gl.deleteProgram(pr));
     const loc = {}, at = n => n in loc ? loc[n] : loc[n] = gl.getUniformLocation(pr, n), T = {}; let units = 0;
     gl.uniform2f(at('uR'), W, H); gl.uniform1f(at('uS'), q); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    const F = [0, [gl.R8, gl.RED], [gl.RG8, gl.RG], 0, [gl.RGBA8, gl.RGBA]];
+    const F = [0, [gl.R8, gl.RED], [gl.RG8, gl.RG], 0, [gl.RGBA8, gl.RGBA], [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT]];
     return {
+      gl, T, made,                                                 // sayfanın kendi ara geçişi (pixelroad-cars.js): çizdiği doku T[ad].t'dir
       tex(n, w, h, ch, data, o = {}) {
         const t = gl.createTexture(), u = units++, f = o.linear ? gl.LINEAR : gl.NEAREST, r = o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; T[n] = { t, u, w, h, ch, data }; made.push(() => gl.deleteTexture(t));
-        gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, F[ch][0], w, h, 0, F[ch][1], gl.UNSIGNED_BYTE, data);
+        gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, F[ch][0], w, h, 0, F[ch][1], F[ch][2] || gl.UNSIGNED_BYTE, data);
         for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, f], [gl.TEXTURE_MAG_FILTER, f], [gl.TEXTURE_WRAP_S, r], [gl.TEXTURE_WRAP_T, r]]) gl.texParameteri(gl.TEXTURE_2D, p, v);
         gl.uniform1i(at(n), u);
       },
       sub(n, x, w) { const t = T[n]; gl.activeTexture(gl.TEXTURE0 + t.u); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, t.w); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, 0, w, t.h, F[t.ch][1], gl.UNSIGNED_BYTE, t.data); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); },
-      draw(us) { for (const n in us) { const v = us[n]; typeof v === 'number' ? gl.uniform1f(at(n), v) : v instanceof Float32Array ? gl.uniform4fv(at(n), v) : gl['uniform' + v.length + 'fv'](at(n), v); } gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      draw(us) { gl.useProgram(pr); gl.viewport(0, 0, gc.width, gc.height); for (const n in us) { const v = us[n]; typeof v === 'number' ? gl.uniform1f(at(n), v) : v instanceof Float32Array ? gl.uniform4fv(at(n), v) : gl['uniform' + v.length + 'fv'](at(n), v); } gl.drawArrays(gl.TRIANGLES, 0, 3); }
     };
   }
 

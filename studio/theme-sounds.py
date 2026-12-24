@@ -1,10 +1,10 @@
-# Piksel Şömine ve Piksel Yağmur'un sesleri: python3 studio/theme-sounds.py → prototype/sounds/{fire,crackle,rain,drops}.ogg (numpy, scipy ve ffmpeg ister)
+# Piksel Şömine, Piksel Yağmur ve Piksel Orman Yolu'nun sesleri: python3 studio/theme-sounds.py → prototype/sounds/{fire,crackle,rain,drops,birds,songs}.ogg (numpy, scipy ve ffmpeg ister)
 # Zemin (fire, rain) sakin bir döngüdür; çıtırtılar ve damlalar gerçek kayıtlardan tek tek ayıklanır, ambient.js onları düzensiz aralıkla çalar: ses hiç tekrarlamaz.
 # crackle ve drops eşit gözlere (SLOT sn) dizilir; kayıtların lisansları THIRD-PARTY.md'de.
 import os, subprocess, tempfile, urllib.request
 import numpy as np
 from scipy.ndimage import minimum_filter1d, percentile_filter, uniform_filter1d
-from scipy.signal import butter, sosfiltfilt
+from scipy.signal import butter, istft, sosfiltfilt, stft
 
 SR, SLOT = 44100, 0.8
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'prototype', 'sounds')
@@ -70,3 +70,13 @@ r = load('rain', 2)[:60 * SR]; n = int(len(r) / .72); r = np.stack([np.interp(np
 r = level(filt(r, 'highpass', 110), .6); r = .7 * r + .3 * filt(r, 'lowpass', 5000, 1)
 save('rain', r / np.sqrt((r ** 2).mean()) * .05, 4)
 sheet('drops', ['2-73260-A-10', '2-81731-A-10', '2-87781-A-10', '2-101676-A-10', '2-72970-A-10', '2-82367-A-10'], 350, 3.2, 8)
+
+# Orman Yolu'nun kuşları: gerçek kayıtlardan zemin hışırtısı frekans frekans ayıklanır, geriye yalnız ötüş kalır. birds uzun bir döngüdür; songs 5 sn'lik gözlerde tek tek ötüşler, arada çalınır
+def birds_only(x, lo=700, k=2.6):
+    f, t, S = stft(filt(x, 'highpass', lo, 3), SR, nperseg=2048, noverlap=1536, axis=0); M = np.abs(S).max(1, keepdims=True); floor = np.percentile(M, 25, axis=2, keepdims=True)
+    g = np.clip((M / (floor * k + 1e-12) - 1) / 2, 0, 1); g = uniform_filter1d(uniform_filter1d(g, 5, axis=0), 7, axis=2)
+    return istft(S * (.008 + .992 * g), SR, nperseg=2048, noverlap=1536, time_axis=2, freq_axis=0)[1].T
+b = level(birds_only(load('birds', 2)[:105 * SR]), .45); save('birds', np.clip(b / np.sqrt((b ** 2).mean()) * .05, -.9, .9), 3)
+calls = [birds_only(load(c))[:5 * SR] for c in ('2-122616-A-14', '3-181132-A-14', '4-182795-A-14', '4-223127-A-14')]; s = np.zeros((5 * SR * len(calls), 1))
+for i, c in enumerate(calls): n = len(c); c = c / np.abs(c).max() * .6; c[-SR // 3:] *= np.linspace(1, 0, SR // 3)[:, None]; s[i * 5 * SR:i * 5 * SR + n] = c
+save('songs', s, 4)
