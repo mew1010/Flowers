@@ -2,14 +2,14 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race', pixelroad: 'road' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race', pixelroad: 'road', pixelramen: 'ramen' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3, ramen: 1 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
@@ -329,6 +329,34 @@
       };
       window.flowersRace = R;
     }
+    // Piksel Ramen Dükkânı: yağmur görüntüdeki şiddetiyle sürer; mutfağın, saçağın ve sokağın sesleri olayla aynı karede sayfadan (window.flowersRamen) gelir
+    function ramen() {
+      const live = () => ac.state === 'running' || ac instanceof OfflineAudioContext, out = x => panned(master, Math.max(-0.8, Math.min(0.8, x)));   // ses kapalıyken birikip sonra çalmasın
+      const drop = grains('sounds/drops.ogg'); let bed = null, lastDrip = 0;
+      const tap = (t, ...a) => hit((Math.floor(t * ac.sampleRate) + 0.5) / ac.sampleRate, ...a);   // iki örneğin ortasında başlar: kazanç sıfırlanmadan sızan tık olmaz
+      const ring = (t, x, level, parts) => { const to = out(x); for (const [f, l, d] of parts) tone(t, d, [f, f], level * l, to, 'sine', 0.002); };   // çınlayan cisim: [frekans, pay, sönüm]
+      const clay = (t, x, k) => { const f = rand(0.94, 1.07); tap(t, 0.03, 1900 * f, 1.2, 0.05 * k, out(x)); ring(t, x, 0.022 * k, [[540 * f, 1, 0.09], [1330 * f, 0.7, 0.13], [2480 * f, 0.3, 0.08]]); };   // kâsenin tahtaya konması
+      const blub = (t, x, k) => { const f = rand(260, 520); tone(t, rand(0.05, 0.09), [f, f * 1.7], 0.012 * k, out(x), 'sine', 0.008); };
+      const H = {
+        bowl: clay, drop: (t, x, k) => tap(t, 0.06, 420, 1.5, 0.05 * k, out(x)),
+        chop: (t, x, k) => { tap(t, 0.035, 1100, 1.6, 0.05 * k, out(x)); tone(t, 0.06, [330, 210], 0.028 * k, out(x), 'triangle', 0.002); },
+        plop: (t, x) => { tap(t, 0.22, 620, 1, 0.07, out(x)); for (let i = 0; i < 7; i++) blub(t + 0.05 + rand(0, 0.7), x, 1.1); }, bubble: (t, x) => blub(t, x, 0.5),
+        shake: (t, x, k) => { tap(t, 0.1, 2600, 1.1, 0.045 * k, out(x)); ring(t, x, 0.006 * k, [[1720, 1, 0.12], [2950, 0.6, 0.09]]); for (let i = 0; i < 4; i++) tap(t + rand(0.05, 0.26), 0.025, rand(1800, 3600), 5, 0.02 * k, out(x)); },
+        slop: (t, x) => { tap(t, 0.2, 760, 1.2, 0.075, out(x)); tap(t + 0.13, 0.16, 520, 1.5, 0.05, out(x)); },
+        ladle: (t, x, k) => { tap(t, 0.02, 3000, 2, 0.02 * k, out(x)); ring(t, x, 0.013 * k, [[1180, 1, 0.5], [2710, 0.6, 0.35], [4350, 0.25, 0.2]]); },
+        pour: (t, x) => { for (let i = 0; i < 6; i++) tap(t + i * 0.14, 0.24, 600 + i * 90, 1.4, 0.034, out(x)); for (let i = 0; i < 8; i++) blub(t + rand(0, 0.9), x, 0.8); },
+        wipe: (t, x, k) => tap(t, 0.34, 1500, 0.8, 0.02 * k, out(x)), flick: (t, x, k) => { tap(t, 0.12, 850, 0.8, 0.045 * k, out(x)); tap(t + 0.07, 0.1, 1700, 0.8, 0.02 * k, out(x)); },
+        sink: (t, x, n) => { for (let s = 0; s < n; s += 0.4) tap(t + s, 0.75, rand(1700, 2200), 0.8, 0.012, out(x)); for (let s = 0.6; s < n; s += rand(0.5, 1.6)) blub(t + s, x, 0.5); },   // evyede kâse yıkanır
+        stand: (t, x, k) => { tap(t, 0.03, 1500, 2, 0.03 * k, out(x)); ring(t, x, 0.012 * k, [[760, 1, 0.22], [1890, 0.5, 0.16]]); },
+        chime: (t, x, k) => ring(t, x, 0.016 * k, [[2350, 1, 1.9], [2368, 0.5, 1.6], [5480, 0.22, 0.6]]), bell: (t, x) => { for (const d of [0, 0.17, 0.62, 0.79]) ring(t + d, x, 0.006, [[2150, 1, 0.55], [3420, 0.5, 0.35]]); },
+        drip(t, x, k, run) { if (t - lastDrip < 0.16) return; lastDrip = t; drop.play(t, (0.05 + 0.06 * k) * (1 - 0.55 * run), rand(1700, 3400), x); },   // sağanakta yağmurun içinde erir
+        train(t, x, n) { const to = ac.createBiquadFilter(); to.type = 'lowpass'; to.frequency.value = 480; to.connect(out(x)); for (let s = 0.2; s < n; s += 0.92) { const k = Math.sin(Math.PI * s / n); for (const [d, l] of [[0, 1], [0.13, 0.75]]) { tap(t + s + d, 0.13, 300, 1.3, 0.13 * k * l, to); tone(t + s + d, 0.12, [230, 185], 0.028 * k * l, to, 'triangle', 0.006); } } }   // köprüden geçen uzak tren: çift vuruşlu tekerler
+      };
+      window.flowersRamen = Object.fromEntries(Object.entries(H).map(([n, f]) => [n, (x = 0, k = 1, m = 0) => { if (live()) f(ac.currentTime + 0.02, x, k, m); }]));
+      // Sayfa saniyede bir çağırır; duvar kâğıdı duraklatılıp çağrı kesilince yağmur kendiliğinden diner
+      window.flowersRamen.rain = v => { if (!bed || !live()) return; const t = ac.currentTime; bed.cancelScheduledValues(t); bed.setTargetAtTime(0.075 * v ** 0.8, t, 1.2); bed.setTargetAtTime(0, t + 3, 1.5); };
+      return Promise.all([recording('sounds/rain.ogg', 0, 1).then(g => { const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 3000; soft.Q.value = 0.3; g.disconnect(); g.connect(soft).connect(master); bed = g.gain; }), drop.loaded]).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));
+    }
     let ready;                                                    // kayıt yüklenince çözülür (çevrimdışı ölçüm bekler)
     if (theme === 'sea') {                                        // sahil ve Maldivler
       ready = recording('sounds/sea.mp3', 0.15, 0.87).catch(err => console.warn('Dalga kaydı yüklenemedi', err));
@@ -387,6 +415,8 @@
       castle();
     } else if (theme === 'race') {                                // Piksel Yarış Stadyumu
       race();
+    } else if (theme === 'ramen') {                               // Piksel Ramen Dükkânı
+      ready = ramen();
     } else if (theme === 'meadow') {
       every(1.2, 5, 'day', t => songbird(t, master), 2);
       crickets();

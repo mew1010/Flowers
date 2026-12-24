@@ -681,6 +681,17 @@
       "accent": "#b7c46a",
       "status": "ready",
       "thumb": "url(thumbs/pixelroad.webp?v=63886b1904) center / cover no-repeat, linear-gradient(180deg, #33452a 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelramen",
+      "cat": "cozy",
+      "name": "Ramen Shop",
+      "desc": "A tiny ramen counter in a back alley on a rainy night, in pixels: the cook boils, shakes, ladles and serves every bowl, customers shake off their umbrellas, slip under the curtain and eat; steam, swaying lanterns, a cat waiting for its fish, a train passing at the end of the alley, and rain that swells, thins and sometimes stops",
+      "page": "pixelramen.html",
+      "bg": "#141a2c",
+      "accent": "#ff9a4a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelramen.webp?v=c13d70436c) center / cover no-repeat, linear-gradient(180deg, #141a2c 0%, #05070c 100%)"
     }
   ]
 }
