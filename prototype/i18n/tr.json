@@ -299,6 +299,10 @@
     "pixelcove": {
       "name": "Korsan Koyu",
       "desc": "Kayalıklarla çevrili gizli bir korsan koyu, yüksekten, piksellerle: gemiler geçitten girip yelken topluyor, iskeleye yanaşıyor ya da demir atıyor; kayıklar ve vinç sandıkları karaya taşıyor, kumsalda define çıkıyor, gözcü çanı çalınca kıyı topu uyarı atışı yapıyor, yunuslar ve bir balina geçiyor; gece kamp ateşi, meyhane ışıkları ve ışıldayan deniz"
+    },
+    "pixelmine": {
+      "name": "Cüce Madeni",
+      "desc": "Ortadan kesilmiş bir dağ, piksellerle: karlı çam ormanının altında cüceler kazmayla damar kırıyor, rayda araba itiyor, halatlı asansöre biniyor, cevheri eritip dövüyor ve kızağa yüklüyor; kimi çorbasını içiyor, kimi uyuyor; en altta kristal mağarası, yeraltı gölü ve altınlarının üstünde uyuyan bir ejderha var"
     }
   }
 }

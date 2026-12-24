@@ -703,6 +703,17 @@
       "accent": "#ffc65c",
       "status": "ready",
       "thumb": "url(thumbs/pixelcove.webp?v=c51678fd11) center / cover no-repeat, linear-gradient(180deg, #1f6f86 0%, #0b2436 100%)"
+    },
+    {
+      "id": "pixelmine",
+      "cat": "cozy",
+      "name": "Dwarf Mine",
+      "desc": "A mountain cut open, in pixels: under a snowy pine forest dwarves break veins with pickaxes, push carts along the rails, ride the rope lift, smelt and hammer the ore and load it on a sled, while others eat soup or sleep; below them lie a crystal cave, an underground lake and a dragon asleep on its gold",
+      "page": "pixelmine.html",
+      "bg": "#2a2233",
+      "accent": "#ffb14a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelmine.webp?v=8c5a64c037) center / cover no-repeat, linear-gradient(180deg, #2a2233 0%, #05070c 100%)"
     }
   ]
 }
