@@ -184,7 +184,7 @@ const ROAD = (() => {
       let live = 0; for (const b of birds) { b.a += (noise(t * .25, 3, 98) - .5) * .25 * dt; b.x += Math.cos(b.a) * b.v * dt; b.y += Math.sin(b.a) * b.v * dt; b.f += b.r * dt; const glide = noise(t * .5, b.r, 99) > .58; b.g += clamp((glide ? 1 : 0) - b.g, -4 * dt, 4 * dt); if (Math.abs(b.x) < W / 2 / p + 18) live++; if (onScreen(b.x, b.y, 20)) blit(sprite(wing(mix(Math.sin(b.f), .25, b.g), b.c), b.a, false), b.x, b.y, 14); } if (!live) { birds = []; birdT = rand(25, 110); }
     };
 
-    const tail = new Float32Array(NL * 4), head = new Float32Array(NL * 4), sound = [];
+    const ear = RX.reduce((m, x, i) => Math.hypot(x, RY[i]) < Math.hypot(RX[m], RY[m]) ? i : m, 0), tail = new Float32Array(NL * 4), head = new Float32Array(NL * 4), sound = [];
     return (t, dt, env) => {
       dt = Math.min(dt, .1); wipe(); const px0 = bx0, px1 = bx1; bx0 = W; bx1 = 0; const stopAt = blocked() ? DEER.s : -1;
       for (const ln of lanes) {
@@ -200,7 +200,7 @@ const ROAD = (() => {
       let k = 0; tail.fill(0); head.fill(0); sound.length = 0;
       for (const ln of lanes) for (const v of ln.cars) {
         let seen = false; for (const b of v.bodies) if (onScreen(b.x, b.y, b.f + 4)) { body(b, v.br); seen = true; } if (!seen) continue; const h = v.bodies[0], e = v.bodies[v.bodies.length - 1];
-        sound.push({ id: v.id, x: h.x * p / W * 2, d: Math.hypot(h.x * .5, h.y + 14), v: v.v, kind: v.name === 'moto' ? 'moto' : v.name === 'tractor' ? 'tractor' : v.len > 6.9 && v.name !== 'caravan' ? 'truck' : 'car' });
+        sound.push({ id: v.id, x: h.x * p / W * 2, d: Math.hypot(h.x - RX[ear], h.y - RY[ear], 4), v: v.v, kind: v.name === 'moto' ? 'moto' : v.name === 'tractor' ? 'tractor' : v.len > 6.9 && v.name !== 'caravan' ? 'truck' : 'car' });
         if (k < NL) { const c = Math.cos(e.a), s = Math.sin(e.a); tail.set([e.x - c * (e.b + .35), e.y - s * (e.b + .35), v.br ? .34 : .1 * env.dim, 0], k * 4); head.set([h.x + Math.cos(h.a) * h.f, h.y + Math.sin(h.a) * h.f, h.a, clamp(.35 + v.v / 9)], k * 4); k++; }
       }
       deer(t, dt); flock(t, dt, env.rain);

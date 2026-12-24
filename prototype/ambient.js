@@ -247,27 +247,28 @@
     function road() {
       const loop = (type, f, q, to) => { const src = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = white; src.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; src.connect(b).connect(g).connect(to); src.start(0, rand(0, 4)); return { f: b.frequency, g: g.gain, src }; };
       const air = loop('lowpass', 95, 0.4, master), leaves = loop('bandpass', 5200, 0.5, panned(master, 0.3)), far = loop('bandpass', 420, 0.5, panned(master, -0.2));   // yolun uzaktan gelen uğultusu, yaprak hışırtısı
-      air.g.value = 0.34; leaves.g.value = 0.004; far.g.value = 0.05;
+      air.g.value = 0.15; leaves.g.value = 0.003; far.g.value = 0.03;
       // Her araç bir ses: gövdenin tok uğultusu, lastiğin asfalttaki hışırtısı ve motor; en yakın sekizi duyulur
       const voices = Array.from({ length: 8 }, () => {
-        const p = panned(master, 0), low = loop('lowpass', 120, 0.9, p), hiss = loop('bandpass', 1300, 1.1, p), o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-        o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(p); o.start(); return { id: 0, p: p.pan, low, hiss, o: o.frequency, g: g.gain };
+        const p = panned(master, 0), soft = ac.createBiquadFilter(), low = loop('lowpass', 120, 0.9, p), hiss = loop('bandpass', 1300, 0.65, soft), o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+        soft.type = 'lowpass'; soft.frequency.value = 3600; soft.connect(p); o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(p); o.start(); return { id: 0, d: 0, p: p.pan, low, hiss, o: o.frequency, g: g.gain };
       });
-      const TYPE = { car: [0.42, 0.075, 0.012, 34, 5, 300], truck: [1, 0.11, 0.05, 24, 3, 240], tractor: [0.5, 0.03, 0.1, 21, 2.5, 420], moto: [0.12, 0.035, 0.05, 62, 13, 900] };   // uğultu, hışırtı, motor, boştaki devir, hızla artışı
+      const TYPE = { car: [0.8, 0.13, 0.04, 34, 5], truck: [1.7, 0.17, 0.12, 24, 3], tractor: [0.8, 0.06, 0.2, 21, 2.5], moto: [0.2, 0.08, 0.1, 62, 13] };   // uğultu, hışırtı, motor, boştaki devir, hızla artışı
       let wash = null; recording('sounds/rain.ogg', 0, 1).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));
-      const to = (a, v, tc = 0.16) => { const t = ac.currentTime; a.cancelScheduledValues(t); a.setTargetAtTime(v, t, tc); }, fade = (a, v, tc) => { to(a, v, tc); a.setTargetAtTime(0, ac.currentTime + 1.5, 0.8); };   // duvar kâğıdı durunca araç sesi kendiliğinden söner
+      const to = (a, v, tc = 0.09) => { const t = ac.currentTime; a.cancelScheduledValues(t); a.setTargetAtTime(v, t, tc); }, fade = (a, v, tc) => { to(a, v, tc); a.setTargetAtTime(0, ac.currentTime + 1.5, 0.8); };   // duvar kâğıdı durunca araç sesi kendiliğinden söner
       window.flowersRoad = (cars, rain) => {                      // sayfa saniyede sekiz kez çağırır: x ekrandaki yer (-1..1), d göze uzaklık, v hız, kind tür
         if (ac.state !== 'running' && !(ac instanceof OfflineAudioContext)) return;
         const near = cars.slice().sort((a, b) => a.d - b.d).slice(0, voices.length);
-        for (const c of near) if (!voices.some(v => v.id === c.id)) { const v = voices.find(v => !near.some(q => q.id === v.id)); v.id = c.id; v.p.setValueAtTime(clampPan(c.x), ac.currentTime); }
+        for (const c of near) if (!voices.some(v => v.id === c.id)) { const v = voices.find(v => !near.some(q => q.id === v.id)); v.id = c.id; v.d = c.d; v.p.setValueAtTime(clampPan(c.x), ac.currentTime); }
         for (const v of voices) {
           const c = near.find(q => q.id === v.id); if (!c) { v.id = 0; for (const a of [v.low.g, v.hiss.g, v.g]) to(a, 0, 0.3); continue; }
-          const T = TYPE[c.kind], k = 1 / (1 + (c.d / 15) ** 2), s = Math.min(1, c.v / 10); to(v.p, clampPan(c.x));
-          fade(v.low.g, T[0] * k * (0.25 + 0.75 * s)); fade(v.hiss.g, T[1] * k * s * s * (1 + 1.2 * rain)); to(v.hiss.f, 850 + 900 * k + 500 * rain); fade(v.g, T[2] * k); to(v.o, T[3] + T[4] * c.v, 0.25);
+          const T = TYPE[c.kind], own = (c.id * 0.618) % 1, k = 1 / (1 + (c.d / 8) ** 2), s = Math.min(1, c.v / 10), dop = 1 - Math.max(-1, Math.min(1, (c.d - v.d) / 1.2)) * 0.1; v.d = c.d; to(v.p, clampPan(c.x));
+          fade(v.low.g, T[0] * k * (0.25 + 0.75 * s) * (0.65 + 0.7 * own)); fade(v.hiss.g, T[1] * k * s * (0.55 + 0.95 * own + 0.6 * rain)); to(v.hiss.f, (550 + 1500 * k + 400 * rain) * (0.85 + 0.3 * own) * dop); fade(v.g, T[2] * k); to(v.o, (T[3] + T[4] * c.v) * (0.75 + 0.5 * own) * dop, 0.15);   // dop: yaklaşırken tiz, uzaklaşırken pes
         }
-        if (wash) to(wash, 0.36 * rain, 1.5);
+        if (wash) to(wash, 0.26 * rain, 1.5);
       };
-      every(1.4, 6, 'day', t => songbird(t, master), 3);
+      const woods = ac.createBiquadFilter(), hush = ac.createGain(); woods.type = 'lowpass'; woods.frequency.value = 3500; hush.gain.value = 0.3; woods.connect(hush).connect(master);   // kuşlar ormanın içinde, uzakta
+      every(4, 14, 'day', t => songbird(t, woods), 6);
     }
     const clampPan = x => Math.max(-0.8, Math.min(0.8, x));
     // Piksel Yarış Stadyumu: her arabanın motoru ve tribün uğultusu sayfadan gelen konumla sürer; havalı anahtar, korna, savrulma, anons ve havai fişek olaylarla (window.flowersRace) çalar
