@@ -291,6 +291,10 @@
     "pixelroad": {
       "name": "Orman Yolu",
       "desc": "Ormanın içinden kıvrılan bir yol, yukarıdan, piksellerle: otomobil, kamyonet, minibüs, otobüs, tanker, tomruk tırı, traktör ve motosikletler iki yönde akıyor, virajda yavaşlıyor, geyik geçerken duruyor; hep gündüz, güneş, bulut gölgesi, sis ve yağmur ağır ağır değişiyor"
+    },
+    "pixelgreenhouse": {
+      "name": "Sera",
+      "desc": "Eski, demir çatkılı bir kış bahçesinin içi, piksellerle: devetabanı, orkideler, limon ağacı ve gerçek saate göre açılıp kapanan çiçekleriyle sarmaşıklar, nilüferli havuzda balıklar ve bir kurbağa, kedi, kelebekler, soba; bahçıvan gelip sular, budar, saksı değiştirir, çayını içer, camın ardındaki bahçeden güneş, kar, yağmur ve sis geçer"
     }
   }
 }
