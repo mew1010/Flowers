@@ -76,7 +76,7 @@ float fallen(vec3 w, float bias) {                                              
 float wav(vec2 p) { return nz(p * 2.1 + vec2(uT * 2., uT * 1.1)) * .5 + nz(p * 5.3 + vec2(-uT * 3.1, uT * 2.4)) * .32 + nz(p * 12.7 + vec2(uT * 4.4, -uT * 3.2)) * .18; }
 vec3 lamps(vec3 w, vec3 n, float ao) {
   vec3 c = vec3(0.); if (uNight < .03 && uFlash < .01) return c;
-  for (int i = 0; i < ${LN}; i++) if (uLamp[i].w > 0.) { vec3 d = uLamp[i].xyz - w; float r2 = dot(d, d), a = (uLamp[i].w > 10. ? (uLamp[i].w - 10.) * (1. + 2. * uNight) : uLamp[i].w * uNight) / (1. + r2 * .17) * smoothstep(190., 50., r2); if (a > .004) c += vec3(1., .6, .26) * a * (.25 + .75 * max(0., dot(n, d) / sqrt(r2 + .05))) * (.5 + .5 * ao); }
+  for (int i = 0; i < ${LN}; i++) { if (uLamp[i].w <= 0.) break; vec3 d = uLamp[i].xyz - w; float r2 = dot(d, d), a = (uLamp[i].w > 10. ? (uLamp[i].w - 10.) * (1. + 2. * uNight) : uLamp[i].w * uNight) / (1. + r2 * .17) * smoothstep(190., 50., r2); if (a > .004) c += vec3(1., .6, .26) * a * (.25 + .75 * max(0., dot(n, d) / sqrt(r2 + .05))) * (.5 + .5 * ao); }
   return c;
 }
 void main() {
@@ -93,8 +93,8 @@ void main() {
     vec3 bed = mix(vec3(.93, .82, .60), vec3(.30, .40, .27), reef), tw = mix(vec3(.24, .74, .70), vec3(.075, .47, .58), smoothstep(.7, 2.8, dd)); tw = mix(tw, vec3(.05, .245, .43), smoothstep(2.4, 6.4, dd));
     vec3 al = mix(bed, tw, 1. - exp(-dd * 1.15)); float ua = texelFetch(tE, clamp(iq + ivec2(floor(sl * vec2(3., 2.) + .5)), ivec2(0), ivec2(uR) - 1), 0).a * 2.; al = ua > 1.004 ? mix(al, vec3(.52, .76, .78), (ua - 1.) * .75) : mix(al, vec3(.05, .13, .22), ua * .85);   // su altındaki gövde: suyun rengine karışır
     float ca = 1. - abs(nz(w.xy * 7. + sl * 3. + vec2(uT * 2.6, -uT * 1.7)) * 2. - 1.); al += vec3(.24, .23, .15) * pow(ca, 7.) * exp(-dd * .75) * sh * uK * smoothstep(.05, .4, D);
-    float fa = dot(sl, normalize(uL.xy)) * -1., cr = smoothstep(.57, .64, h0); al *= 1. + .16 * clamp(fa, -1., 1.) + (.07 + .06 * open) * cr;
-    c = al * (uAmb * .86 + uSunC * uK * (.2 + .72 * sh)); vec3 up = vec3(0., 0., 1.); c += al * lamps(w, up, 1.) * .55;
+    float fa = dot(sl, normalize(uL.xy)) * -1., cr = smoothstep(.57, .64, h0); al *= 1. + .16 * clamp(fa, -1., 1.) * min(1., uK * 7.) + (.07 + .06 * open) * cr;
+    c = al * (uAmb * .86 + uSunC * uK * (.2 + .72 * sh)); vec3 up = vec3(0., 0., 1.), lw = lamps(w, up, 1.); c += al * lw * .55;
     // Yansıma: bakış ışını sudan seker, ekranda yukarı doğru yürüyüp rastladığı yüzeyi alır
     vec3 rf = mix(uFog, uAmb, .45) * (.5 + .6 * uK); float ra = .13 + .1 * clamp(sl.y * 1.5 + .3, 0., 1.);
     for (int i = 0; i < 20; i++) {
@@ -104,14 +104,14 @@ void main() {
     }
     c = mix(c, rf, ra);
     // Kule ve han gibi yüksek fenerlerin yansıması açıkta sahipsiz bir leke gibi durur: yalnız suya yakın ışıklar yansır
-    if (uNight > .03) for (int i = 0; i < ${LN}; i++) if (uLamp[i].w > 0. && uLamp[i].w < 10.) { vec2 d = vec2(dot(w.xy - uLamp[i].xy, RV), dot(w.xy - uLamp[i].xy, FV) + uLamp[i].z * CP / SP); float g = exp(-d.x * d.x / (.16 + .04 * uLamp[i].z) - d.y * d.y / 5.) * smoothstep(5.2, 4.4, uLamp[i].z) * smoothstep(.47, .6, nz(vec2(dot(w.xy, RV) * 1.7 + sl.x, dot(w.xy, FV) * 10. - uT * 1.6))); c += vec3(1., .62, .28) * g * uNight * min(1., uLamp[i].w) * .8; }
+    if (uNight > .03) for (int i = 0; i < ${LN}; i++) if (uLamp[i].w <= 0.) break; else if (uLamp[i].w < 10.) { vec2 d = vec2(dot(w.xy - uLamp[i].xy, RV), dot(w.xy - uLamp[i].xy, FV) + uLamp[i].z * CP / SP); float g = exp(-d.x * d.x / (.16 + .04 * uLamp[i].z) - d.y * d.y / 5.) * smoothstep(5.2, 4.4, uLamp[i].z) * smoothstep(.47, .6, nz(vec2(dot(w.xy, RV) * 1.7 + sl.x, dot(w.xy, FV) * 10. - uT * 1.6))); c += vec3(1., .62, .28) * g * uNight * min(1., uLamp[i].w) * .8; }
     float gl = step(.985, hash(iq / ivec2(2, 1), int(floor(uT * 3. + 9. * nz(w.xy * 9.))))) * smoothstep(.56, .7, h0) * smoothstep(.5, .72, nz(w.xy * 1.3 + vec2(uT * .5, 0.))); c += uSunC * gl * sh * uK * (uNight > .5 ? .35 : .95);
-    float fo = texture(tF, (w.xy - G0) / ${(FG * FC).toFixed(1)}).r, n1 = nz(w.xy * 8.5 + vec2(uT * 1.7, -uT * 1.1)) * .65 + nz(w.xy * 21. - vec2(uT * 2.)) * .35, br = .5 + .5 * sin(uT * .62 + nz(w.xy * 1.1) * 11.);
-    float sb = smoothstep(.62 * (.45 + .55 * br), 0., D) * .95 + .55 * smoothstep(.16, .0, abs(D - .5 - .75 * (1. - br))) * smoothstep(1.7, .7, D) * (.4 + .6 * br), sf = uT - uSurf.x; if (w.y > -6.) sb *= 1. - .35 * smoothstep(-15.8, -13.4, w.x) * smoothstep(.9, -.9, w.x);
+    float fo = texture(tF, (w.xy - G0) / ${(FG * FC).toFixed(1)}).r, n1 = nz(w.xy * 8.5 + vec2(uT * 1.7, -uT * 1.1)) * .65 + nz(w.xy * 21. - vec2(uT * 2.)) * .35, br = .5 + .5 * sin(uT * .6209612 + nz(w.xy * 1.1) * 11.);
+    float sb = smoothstep(.62 * (.45 + .55 * br), 0., D) * .95 + .55 * smoothstep(.16, .0, abs(D - .5 - .75 * (1. - br))) * smoothstep(1.7, .7, D) * (.4 + .6 * br), sf = mod(uT - uSurf.x, 2560.); if (w.y > -6.) sb *= 1. - .35 * smoothstep(-15.8, -13.4, w.x) * smoothstep(.9, -.9, w.x);
     if (sf > 0. && sf < 4. && w.y > -6.) { float e = smoothstep(0., 1.6, sf), fr = D - mix(1.05, .0, e) - (nz(vec2(w.x * 1.4, 7. + uSurf.x)) - .5) * .4 * (1. - .7 * e); sb = max(sb, uSurf.y * smoothstep(-15.8, -13.4, w.x) * smoothstep(.9, -.9, w.x) * (exp(-fr * fr * mix(60., 130., e)) * smoothstep(0., .5, sf) + step(0., fr) * smoothstep(.45, 0., fr) * .75 * e) * (1. - smoothstep(1.9, 3.8, sf)) * 1.15); }   // kumsala vuran dalga: sırtı kıyıya yürür, ardında köpük kalır
     float f = max(fo * 1.15, sb), fm = smoothstep(.0, .22, f - n1 * .92);
-    c = mix(c, vec3(.95, .98, .96) * (uAmb * 1.05 + uSunC * uK * (.28 + .75 * sh) + lamps(w, up, 1.) * .5), fm * .86); c += vec3(.06, .62, .72) * uBio * (fm * .75 + .5 * fo + .35 * sb * n1);
-    if (uRain > .01) { c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * vec3(.92, 1.02, 1.08), .42 * uRain); vec2 g = w.xy * 1.7; ivec2 ic = ivec2(floor(g)); float h = hash(ic, 4), a = fract(uT * .9 + h * 7.); int cy = int(floor(uT * .9 + h * 7.)); vec2 o = vec2(hash(ic, cy * 2 + 11), hash(ic, cy * 2 + 12)) * .5 + .25; float r = length((fract(g) - o) * vec2(1., 1.)); if (hash(ic, cy + 77) < uRain) c += (uFog * .3 + .04) * smoothstep(.07, .0, abs(r - a * .34)) * (1. - a); }
+    c = mix(c, vec3(.95, .98, .96) * (uAmb * 1.05 + uSunC * uK * (.28 + .75 * sh) + lw * .5), fm * .86); c += vec3(.06, .62, .72) * uBio * (fm * .75 + .5 * fo + .35 * sb * n1);
+    if (uRain > .01) { c = mix(c, vec3(dot(c, vec3(.3, .55, .15))) * vec3(.92, 1.02, 1.08), .42 * uRain); vec2 g = w.xy * 1.7; ivec2 ic = ivec2(floor(g)); float h = hash(ic, 4), a = fract(uT * .9 + h * 7.); int cy = int(mod(floor(uT * .9 + h * 7.), 2304.)); vec2 o = vec2(hash(ic, cy * 2 + 11), hash(ic, cy * 2 + 12)) * .5 + .25; float r = length((fract(g) - o) * vec2(1., 1.)); if (hash(ic, cy + 77) < uRain) c += (uFog * .3 + .04) * smoothstep(.07, .0, abs(r - a * .34)) * (1. - a); }
   } else {
     float ao = dy ? .82 + .18 * smoothstep(0., .8, w.z) : B.b, lum = A.g * 1.25, nl = dot(n, uL);
     float sh = nl > 0. || kind == 1 || kind == 6 ? (1. - shade(w + n * (kind == 1 ? .5 : .16 + .34 * (1. - smoothstep(.1, .5, nl))), mix(.5, b, smoothstep(.2, .45, nl)))) * (1. - fallen(w, dy ? .55 : .1)) : 0.; sh *= cs;
@@ -125,7 +125,7 @@ void main() {
     c += k.rgb * lum * lamps(w, n, ao);
     if (kind == 5) c = mix(k.rgb, vec3(1., .93, .6), A.g) * (.75 + .5 * uNight);
     c += vec3(.03, .3, .36) * uBio * smoothstep(.5, .0, w.z) * .35;
-    float sf = uT - uSurf.x; if (!dy && kind == 0 && sf > 1.2 && sf < 7. && w.z < .5 && w.y > -1. && w.y < 6. && w.x > -14.5 && w.x < .3) {   // dalga kuma yayılır, ince köpük bırakıp çekilir, kum bir süre ıslak kalır
+    float sf = mod(uT - uSurf.x, 2560.); if (!dy && kind == 0 && sf > 1.2 && sf < 7. && w.z < .5 && w.y > -1. && w.y < 6. && w.x > -14.5 && w.x < .3) {   // dalga kuma yayılır, ince köpük bırakıp çekilir, kum bir süre ıslak kalır
       float r0 = .32 * uSurf.y * smoothstep(-14.5, -13., w.x), e = (nz(vec2(w.x * 2.1, uSurf.x)) - .5) * .16 + (nz(w.xy * 7.) - .5) * .05, dz = r0 * smoothstep(1.2, 2.3, sf) * (1. - smoothstep(2.4, 4., sf)) + e * smoothstep(1.2, 1.8, sf) - w.z; c *= 1. - .2 * smoothstep(.0, .03, r0 + e - w.z) * smoothstep(2., 2.4, sf) * (1. - smoothstep(4., 7., sf));
       if (dz > 0. && sf < 4.) c = mix(c, vec3(.93, .97, .95) * (uAmb + uSunC * uK * (.3 + .7 * sh)), max(.28, .88 * max(smoothstep(.055, .0, dz), smoothstep(.55, .68, nz(w.xy * 11.) + .25 * smoothstep(3., 1.8, sf)))) * (1. - smoothstep(3.2, 4., sf)));
     }
@@ -682,8 +682,8 @@ PIX.run(P, (W, H, _, S) => {
   const uLamp = new Float32Array(LN * 4); let acc = 1, U = null, rainT = 0;
   return (t, d0) => {
     if (t0 === null) { t0 = t; begin(t); }
-    // Hareketliler saniyede en çok 15 kez yürütülüp çizilir; aradaki karelerde yalnız gölgelendiricideki ışık, su ve yapraklar ilerler
-    acc += d0; if (acc < .06) { smoke(d0, U.uL); V.draw({ ...U, uT: t % 3600 }); return false; } const dt = Math.min(.1, acc); acc = 0;
+    // Hareketliler saniyede en çok 15 kez yürütülüp çizilir; aradaki karelerde yalnız gölgelendiricideki ışık, su ve yapraklar ilerler. uT 2560 sn'de başa sarar: kayma hızları bu sürede 256 dokuluk gürültünün tam katını alır
+    acc += d0; if (acc < .06) { smoke(d0, U.uL); V.draw({ ...U, uT: t % 2560 }); return false; } const dt = Math.min(.1, acc); acc = 0;
     const q = (t / DAY) % 1, K = dayAt(q), L = lightAt(q); step(t, dt); window.flowersPhase = nightK > .5 ? 3 : 1; setSun(L);
     TZ.set(ZB); TA.fill(0); TE.fill(0); live = true; AO = 1; sc = 1;
     for (const s of SHIPS) drawShip(s, t); { const u = 1.55 * (1 - PLK.g); frame(PLX, 2.2 + u, 1.34, -Math.PI / 2); const n = 5; for (let i = 0; i < n; i++) { const a = i / n * 1.5, b = (i + 1) / n * 1.5, z0 = Math.max(0, a - u) * .4, z1 = Math.max(0, b - u) * .4; quad([a, -.34, z0, a, 0], [b, -.34, z1, b, 0], [b, .34, z1, b, 1], [a, .34, z0, a, 1], (u, v) => { FM = M.wood3; FL = .9 - (Math.abs(u * 4 % 1) < .2 ? .2 : 0); }); } BACK = false; }
@@ -694,7 +694,8 @@ PIX.run(P, (W, H, _, S) => {
     if (nightK > .25) { for (const s of SHIPS) if (s.lan && s.x > -46) { lamp(...s.lan, .75); frame(...s.lan, 0); ball(0, 0, 0, .13, M.flame, 1); } lamp(...TW.lan, .6); frame(BT.x, BT.y, BT.z, BT.a); W3(2.2, 0, 1.3); lamp(gx, gy, gz, .5); }
     live = false; V.sub('tD', 0, W); V.sub('tE', 0, W); V.sub('tF', 0, FG); smoke(d0, L);
     rainT -= dt; if (rainT < 0) { rainT = .5; if (window.flowersCove && !quiet) window.flowersCove.bed(rainK); }
-    const dim = 1 - .45 * rainK; V.draw(U = { uT: t % 3600, uP: p, uO: [OX, OY], uNight: K[5], uCloud: mix(.05 + .45 * noise(t / 95, 3, 91), 1, rainK), uK: K[4] * dim, uMist: K[6] + .1 * rainK, uRain: rainK, uWet: wetK, uBio: smooth(.72, .78, q) * (1 - smooth(.9, .95, q)) * smooth(.35, .6, noise(Math.floor(t / DAY) + .5, 7, 95) + .3), uFlash: EV.bang, uSurf: [SURF.at % 3600, SURF.k], uL: L, uSunC: K[1], uAmb: K[2], uFog: K[3], uLamp });
+    const dim = (1 - .45 * rainK) * smooth(0, .022, Math.min(q, 1 - q, Math.abs(q - .68)));   // güneş ayla yer değiştirirken doğrudan ışık söner: gölgeler sıçramaz
+    V.draw(U = { uT: t % 2560, uP: p, uO: [OX, OY], uNight: K[5], uCloud: mix(.05 + .45 * noise(t / 95, 3, 91), 1, rainK), uK: K[4] * dim, uMist: K[6] + .1 * rainK, uRain: rainK, uWet: wetK, uBio: smooth(.72, .78, q) * (1 - smooth(.9, .95, q)) * smooth(.35, .6, noise(Math.floor(t / DAY) + .5, 7, 95) + .3), uFlash: EV.bang, uSurf: [SURF.at % 2560, SURF.k], uL: L, uSunC: K[1], uAmb: K[2], uFog: K[3], uLamp });
     if (still) window.cove = { SHIPS, PD, BT, CR, DROP, EV, GL, WK, RG, SP, PF, SEATS, step, get shipT() { return shipT; }, set shipT(v) { shipT = v; }, POD, scX, scY, wz, gh, ND, W, H };
     return false;
   };

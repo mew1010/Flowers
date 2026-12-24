@@ -975,5 +975,20 @@
       "Aura effects run more smoothly, and Aurora is lighter on the processor",
       "Small fixes in Train, Speedway, Rain, Castle Gate, Viaduct, Bridge and Fireplace: the blimp shows up, cars no longer pass through each other, the pit crew stays put"
     ]
+  },
+  "0.9.9": {
+    "major": true,
+    "tr": [
+      "Yeni piksel tema: Ramen Dükkânı. Yağmurlu bir ara sokakta usta siparişleri hazırlıyor, müşteriler şemsiyeyle gelip yiyor, kedi kasasında oturuyor",
+      "Yeni piksel tema: Korsan Koyu. Gemiler koya girip yanaşıyor, tayfa yük taşıyor, akşam ateş başında toplanıyor; arada define kazılıyor, balina geçiyor",
+      "Yeni piksel tema: Cüce Madeni. Dağın kesitinde cüceler damar kırıyor, cevheri eritip dövüyor; en dipte altınların üstünde bir ejderha uyuyor",
+      "Yeni piksel tema: Sera. Karlı bahçeye bakan camlı kış bahçesinde çiçekler gerçek saate göre açılıyor, bahçıvan bitkilerle ilgileniyor, kedi sobanın önünde ısınıyor"
+    ],
+    "en": [
+      "New pixel theme: Ramen Shop. In a rainy back alley the cook prepares each order, guests arrive under umbrellas and eat, and a cat sits on its crate",
+      "New pixel theme: Pirate Cove. Ships sail in and dock, the crew hauls cargo and gathers round the fire at dusk; now and then treasure is dug up or a whale passes",
+      "New pixel theme: Dwarf Mine. In a cutaway mountain dwarves dig, smelt and forge the ore, while a dragon sleeps on its gold at the bottom",
+      "New pixel theme: Greenhouse. In a glasshouse facing a snowy garden the flowers follow the real clock, the gardener tends the plants and the cat warms itself by the stove"
+    ]
   }
 }
