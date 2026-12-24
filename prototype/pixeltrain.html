@@ -38,8 +38,8 @@ const { clamp, mix, smooth, hash, noise, fbm, BAYER, rgb, pack, ramp, blend, Sce
 /* ================= Güzergâh: [bölge, saniye]; her bölgenin özellikleri aşağıda ================= */
 const ROUTE = [['fields', 80], ['lake', 66], ['bridge', 26], ['lake', 24], ['forest', 56], ['gorge', 64], ['snow', 84], ['coast', 66], ['causeway', 28], ['coast', 24], ['city', 72]];
 const RT = ROUTE.reduce((a, r) => a + r[1], 0), startOf = n => { let a = 0; for (const [k, d] of ROUTE) { if (k === n) return a; a += d; } }, TUNNELS = [startOf('gorge') - 1, startOf('coast') - 1], GORGE = [startOf('gorge') + 13, startOf('gorge') + 38];
-// wt, wb: suyun ufuktan başladığı ve bittiği satır; hill: tepelerin boyu; far, mid: dağların görünürlüğü
-const REG = { fields: { hill: 1, far: 1, mid: 1 }, lake: { wt: 5, wb: 34, hill: 1.15, far: 1.1, mid: 1.1 }, bridge: { wt: 5, wb: 158, hill: 1.1, far: 1.1, mid: 1.1 }, forest: { forest: 1, hill: 1.9, far: .7, mid: 1 }, gorge: { forest: .7, hill: 1.7, far: 1.1, mid: 1.35 }, snow: { snow: 1, hill: 1.35, far: 1.35, mid: 1.45, forest: .1 }, coast: { wt: .6, wb: 62, sand: 1, hill: 0, far: 0, mid: 0 }, causeway: { wt: .6, wb: 158, sand: 1, hill: 0, far: 0, mid: 0 }, city: { city: 1, hill: 1, far: .5, mid: .3 } };
+// wt, wb: suyun ufuktan başladığı ve bittiği satır (ilk satırın ortası .5'tir; deniz ondan önce başlamalı, yoksa ufukta kumdan bir çizgi kalır); hill: tepelerin boyu; far, mid: dağların görünürlüğü
+const REG = { fields: { hill: 1, far: 1, mid: 1 }, lake: { wt: 5, wb: 34, hill: 1.15, far: 1.1, mid: 1.1 }, bridge: { wt: 5, wb: 158, hill: 1.1, far: 1.1, mid: 1.1 }, forest: { forest: 1, hill: 1.9, far: .7, mid: 1 }, gorge: { forest: .7, hill: 1.7, far: 1.1, mid: 1.35 }, snow: { snow: 1, hill: 1.35, far: 1.35, mid: 1.45, forest: .1 }, coast: { wt: .3, wb: 62, sand: 1, hill: 0, far: 0, mid: 0 }, causeway: { wt: .3, wb: 158, sand: 1, hill: 0, far: 0, mid: 0 }, city: { city: 1, hill: 1, far: .5, mid: .3 } };
 const modR = v => ((v % RT) + RT) % RT, regAt = tc => { let q = modR(tc); for (const [k, d] of ROUTE) { if (q < d) return k; q -= d; } return 'fields'; };
 const PROPS = {}; for (const k of ['wt', 'wb', 'hill', 'far', 'mid', 'snow', 'city', 'sand', 'forest']) PROPS[k] = Float32Array.from({ length: RT }, (_, i) => REG[regAt(i + .5)][k] || 0);
 const prop = (k, tc, w = 5) => { let a = 0, n = 0; for (let d = -w; d <= w; d++) { a += PROPS[k][Math.floor(modR(tc + d))]; n++; } return a / n; };
@@ -81,7 +81,7 @@ vec3 world(vec2 d) {
   }
   vec2 c = strip(tNear, d.x + oNear, d.y); if (c.x > 0.) return lit(c, 0.);
   if (uPass > -.5) {                                                             // yandaki hattan geçen yolcu ya da yük treni
-    float u = d.x - uR.x + uPass, n = floor(u / 380.), s = mod(u, 380.), y = q.y - 30., yb = uHZ + 76.;   // yb: rayın üstü
+    float o = 30. + max(0., uHZ - 147.), u = d.x - uR.x + uPass, n = floor(u / 380.), s = mod(u, 380.), y = q.y - o, yb = uHZ + 106. - o;   // yb: rayın üstü
     if (u > 0. && u < 2280. && y > 0. && y < yb) {
       float e = min(s, 380. - s), wy = y - yb + 15., wx = min(abs(e - 44.), abs(e - 92.)); if (wy > -16. && length(vec2(wx, wy)) < 14.) { float r = length(vec2(wx, wy)); return lit(vec2(${id.steel}, r > 11. ? .9 : r < 4. ? .7 : .28), 0.); }
       if (y > yb - 44. && y < yb - 32. && e > 5. || y > yb - 34. && y < yb - 20. && abs(e - 68.) < 34.) return lit(vec2(${id.dark}, .55), 0.); if (e < 6. && y > yb - 42. && y < yb - 36.) return lit(vec2(${id.dark}, .3), 0.);
@@ -114,7 +114,8 @@ vec3 world(vec2 d) {
     }
     if (x1 > gl - .16 && x1 < gr + .16) return lit(vec2(${id.rock}, .5 + .4 * fine), hz);
   }
-  vec4 A = texture(tRoute, vec2((uR0 + x1) / uRT, .25)), B = texture(tRoute, vec2((uR0 + x1) / uRT, .75)); float wt = A.r * 32., wb = A.g * 160. * (.86 + .28 * n) + (A.g > .9 ? 40. : 0.);
+  float xr = (uR0 + clamp(x1, -20., 20.)) / uRT;                                 // ufka yakın yer tepelerden uzağa bakmaz, yoksa çok ilerideki karlı bölge ufukta çizgi olur
+  vec4 A = texture(tRoute, vec2(xr, .25)), B = texture(tRoute, vec2(xr, .75)); float wt = A.r * 32., wb = A.g * 160. * (.86 + .28 * n) + (A.g > .9 ? 40. : 0.);
   if (k > wt && k < wb && A.g > .02) {                                            // su: göğü ve kıyıyı yansıtır
     float sea = 1. - smoothstep(1., 4., wt), sw = nz(vec2(uu / 2. + uT * 12., k * 7. - uT * 9.)), rp = nz(vec2(floor(uu / (2.5 + 30. / k)) * 8., k * 26. + floor(uT * 5.) * 9.)), wv = (sw - .5) * (.2 + .8 * sea) + (rp - .5) * .7;
     vec2 m = vec2(d.x + wv * k * .3, uHZ - k * (1.05 + .25 * sea) - 1. + wv * min(9., k * .3)); vec2 v = strip(tVil, m.x + oVil, 79. - (k - 16.) * 1.); vec3 r = k > 15. && v.x > 0. ? lit(v, .13) * .8 : back(vec2(m.x, clamp(m.y, 0., uHZ - .5)));
@@ -122,7 +123,7 @@ vec3 world(vec2 d) {
     float shoal = smoothstep(wb - 22., wb, k) * step(wb, 158.); c2 = mix(c2, vec3(.42, .72, .66) * (uAmb + uSunC * uK * .8), shoal * .42);
     vec2 sm = uSunA > .1 ? uSun : uMoon; float gl = exp(-abs(d.x - sm.x + wv * 26.) / (7. + k * .5)) * (uSunA * 1.1 + uNight * .7) * (1. - uCloud); if (wv > .1 - .12 * gl) c2 += gl * uSunC * .62; c2 += uFlash * .2;
     float cr = nz(vec2(uu / 4. + 60., k * 5. - uT * 22.)); if (sea > .5 && cr > .66 && k > 9.) c2 = mix(c2, uAmb + uSunC * uK, .5);   // kırılan tepeler
-    float fo = wb - k, ph = 3.5 + 3. * sin(uT * .9 + uu * .0122718) + 7. * (n - .5); if (wb < 158. && fo < 14. * (.3 + .7 * sea) && (abs(fo - ph) < 1.3 + 1.6 * sea * fine || fo < 1.5)) c2 = mix(c2, (uAmb + uSunC * uK) * 1.05, .3 + .5 * sea);
+    float fo = wb - k, ph = 3.5 + 3. * sin(uT * .89953 + uu * .0122718) + 7. * (n - .5); if (wb < 158. && fo < 14. * (.3 + .7 * sea) && (abs(fo - ph) < 1.3 + 1.6 * sea * fine || fo < 1.5)) c2 = mix(c2, (uAmb + uSunC * uK) * 1.05, .3 + .5 * sea);
     if (uRain > .1 && hash(ivec2(q.x, q.y) + ivec2(int(uT * 9.) * 7, 0), 9) < .012 * uRain) c2 += .13;
     return mix(floor(clamp(c2, 0., 1.) * 30. + b) / 30., mix(uLow, uMidC, .45), clamp(hz * .8 + uFog * (1. - k / 200.), 0., 1.));
   }
@@ -140,7 +141,7 @@ vec3 world(vec2 d) {
 // Camdaki damlalar: her hücrede duran damlacıklar, rüzgârın geriye sürüklediği akanlar; kayma vektörü manzarayı ters gösterir
 vec3 drops(vec2 q) {
   if (uRain < .02) return vec3(0.); vec3 r = vec3(0.);
-  for (int i = 0; i < 2; i++) { float s = i == 0 ? 9. : 21.; ivec2 g = ivec2(floor(q / s)); float h = hash(g, 11 + i), life = fract(uT * .035 + hash(g, 13 + i)); if (h > uRain * (i == 0 ? .5 : .42)) continue; float R = (i == 0 ? 1.2 : 2.6) * (.7 + .6 * hash(g, 15 + i)) * smoothstep(0., .08, life) * smoothstep(1., .9, life); vec2 c = floor((vec2(g) + .2 + .6 * vec2(hash(g, 17 + i), hash(g, 19 + i))) * s) + .5, d = q + .5 - c; float l = length(d * vec2(1., .9)); if (l < R) r = vec3(-d * 5., l > R * .62 ? sign(d.y) : 0.1); }
+  for (int i = 0; i < 2; i++) { float s = i == 0 ? 9. : 21.; ivec2 g = ivec2(floor(q / s)); float h = hash(g, 11 + i), life = fract(uT * .03515625 + hash(g, 13 + i)); if (h > uRain * (i == 0 ? .5 : .42)) continue; float R = (i == 0 ? 1.2 : 2.6) * (.7 + .6 * hash(g, 15 + i)) * smoothstep(0., .08, life) * smoothstep(1., .9, life); vec2 c = floor((vec2(g) + .2 + .6 * vec2(hash(g, 17 + i), hash(g, 19 + i))) * s) + .5, d = q + .5 - c; float l = length(d * vec2(1., .9)); if (l < R) r = vec3(-d * 5., l > R * .62 ? sign(d.y) : 0.1); }
   for (int i = 0; i < 3; i++) {                                                 // akanlar: eğik şeritlerde titreyerek ilerler
     float ln = 23. + 8. * float(i), v = q.y - q.x * -(.22 + .1 * float(i)), j = floor(v / ln), h = hash(ivec2(int(j), i), 21); if (h > uRain * .9) continue; float sp = 46. + 80. * hash(ivec2(int(j), i), 22), T = uT * sp + h * 997., x = uR.x + 60. - mod(T + 14. * sin(uT * 2.3 + h * 40.), uR.x + 220.), mid = (j + .5) * ln + 2.5 * sin(q.x * .13 + h * 30.); vec2 d = vec2(q.x - x, v - mid); float R = 2.2 + 1.4 * hash(ivec2(int(j), i), 23);
     if (length(d) < R) r = vec3(-d * 5., length(d) > R * .65 ? sign(d.y) : .1); else if (d.x > 0. && d.x < 90. && abs(d.y) < 1. && hash(ivec2(int(q.x) / 3, int(j)), 24) > .35 + d.x / 150.) r = vec3(0., 7., .1);
@@ -159,7 +160,7 @@ void main() {
 
 PIX.run(P, (W, H, out0, S) => {
   const s = new Scene(W, H), cx = Math.round(W * .5), U = clamp(W / 640, .62, 1), X0 = 30, X1 = W - 30, Y0 = 16, SY = H - Math.round(clamp(H * .27, 82, 104)), R = 16, GH = SY + 2;   // camın kenarları, yuvarlak köşe
-  const HZ = Math.round(SY * .56), SP = 2.75;                                    // ufuk; ufuktan k satır aşağıdaki yer saniyede SP·k piksel akar
+  const HZ = Math.max(Math.round(SY * .56), SY - 170), SP = 2.75;                                    // ufuk; ufuktan k satır aşağıdaki yer saniyede SP·k piksel akar
   const at = (x, y) => y * W + x, wrap = (v, n) => ((v % n) + n) % n;
 
   /* ---- Günün akışı: 12 dakikada gün batımı → gece → şafak → gündüz. [an, gök üst, orta, ufuk, güneş/ay ışığı, gölge, güç] ---- */
@@ -263,8 +264,10 @@ PIX.run(P, (W, H, out0, S) => {
       for (let x = 0; x < C; x++) { const g = u0 + x, h = (r === 'coast' ? 3 : 7) + 16 * Math.max(0, fbm(g / 42, 95, 95, 3) - .38) * 2; for (let b = 0; b < h; b++) if (hash(g, b, 96) < .93) dot(T, g, YB - b, sn ? (hash(g >> 1, b >> 1, 97) < .75 ? 'snow' : 'pine') : r === 'coast' ? (b > h - 4 && hash(g, 3) < .5 ? 'grass' : 'sand') : hash(g >> 2, b >> 1, 97) < .3 ? 'leafB' : 'grass', .32 + .35 * b / h + .25 * hash(g, b, 98)); }   // hat boyunca çalılar
       if (r === 'coast') { if (n(0) < .5) palm(T, u0 + 30 + n(1) * 60, YB - 3, 78 + n(2) * 40, sd); else if (n(0) < .7) { const x = u0 + 60; for (let k = -24; k <= 24; k++) for (let b = 0; b < 15 * Math.cos(k / 24 * 1.5) + 1; b++) dot(T, x + k, YB - 40 - b, Math.floor((k + 24) / 8) & 1 ? 'sail' : 'c1', .75 - k * .006 - b * .01); box(T, x, YB - 42, 2, 42, 'wood', .6); } return; }   // palmiye, plaj şemsiyesi
       const cnt = r === 'forest' ? 1.7 : r === 'gorge' || sn ? .8 : r === 'lake' ? .3 : .42; if (n(0) < cnt) tree(T, u0 + n(1) * C, YB - 1, 92 + n(2) * 60, sn || (r === 'forest' || r === 'gorge') && n(3) < .8 || n(3) < .2 ? 0 : 1 + sd % 3, sd * 3, sn); if (n(4) < cnt - 1) tree(T, u0 + n(5) * C, YB - 1, 80 + n(6) * 60, n(7) < .8 ? 0 : 2, sd * 5, sn);
-      if (r === 'fields' && n(8) < .16) { const x = u0 + 30; line(T, x, YB, x, YB - 30, 3, 'conc', .7); box(T, x - 2, YB - 38, 7, 8, 'dark', .5); dot(T, x + 1, YB - 35, 'red', 1); dot(T, x + 2, YB - 35, 'red', 1); for (let a = 0; a < 74; a++) box(T, x + 4 + a, YB - 22, 1, 3, Math.floor(a / 9) & 1 ? 'c1' : 'sail', .8);   // hemzemin geçitte bekleyen araba
-        box(T, x + 22, YB - 15, 56, 10, 'c2', (a, b) => .75 - b * .04); for (let b = 0; b < 9; b++) box(T, x + 33 + b * .6, YB - 24 + b * 0 + (8 - b), 31 - b * 1.2, 1, b > 0 && b < 7 ? 'glassb' : 'c2', .7); disc(T, x + 34, YB - 4, 5, 'dark', .4); disc(T, x + 66, YB - 4, 5, 'dark', .4); box(T, x + 21, YB - 13, 3, 3, 'lit', 1); }
+      if (r === 'fields' && n(8) < .16) { const x = u0 + 30; line(T, x, YB, x, YB - 30, 3, 'conc', .7); box(T, x - 2, YB - 38, 7, 8, 'dark', .5); dot(T, x + 1, YB - 35, 'red', 1); dot(T, x + 2, YB - 35, 'red', 1); const c = x + 26;   // hemzemin geçitte bekleyen araba: yol hatta dik geldiği için önü bize dönük
+        box(T, x + 8, YB - 5, 68, 6, 'dark', .55); for (const w of [c + 1, c + 24]) box(T, w, YB - 5, 5, 6, 'dark', .3); for (let b = 0; b < 10; b++) { const e = 6 - b * .35; box(T, c + e, YB - 23 + b, 30 - e * 2, 1, 'c2', .85); if (b > 1) box(T, c + e + 2, YB - 23 + b, 26 - e * 2, 1, 'glassb', .7); }
+        box(T, c, YB - 13, 30, 9, 'c2', (a, b) => .8 - b * .05); box(T, c + 9, YB - 10, 12, 3, 'dark', .45); box(T, c + 12, YB - 6, 6, 2, 'sail', .8); for (const l of [c + 1, c + 25]) box(T, l, YB - 11, 4, 3, 'lit', 1);
+        for (let a = 0; a < 74; a++) box(T, x + 4 + a, YB - 18, 1, 3, Math.floor(a / 9) & 1 ? 'c1' : 'sail', .8); }
     },
     tNear(T, u0, sd) {
       const v = T.v, tcAt = x => modR((x - cx) / v), cs = startOf('city') + 24, by = GH - 1;
@@ -360,7 +363,7 @@ PIX.run(P, (W, H, out0, S) => {
   const T2 = RING[3], yT2 = HZ + 80 - 177, WX = {};                               // bölge başına hava: [bulut, yağmur, kar, sis]
   const wxAt = n => { const cyc = Math.floor(n / ROUTE.length), i = wrap(n, ROUTE.length), k = ROUTE[i][0], h = hash(cyc, i, 77); return k === 'snow' ? (h < .62 ? [.8, 0, 1, .22] : [.25, 0, .12, 0]) : n < 2 ? [0, 0, 0, 0] : h < .42 ? [.1 * h, 0, 0, 0] : h < .56 ? [.55, 0, 0, .06] : h < .78 ? [.85, .75, 0, .14] : h < .88 ? [1, 1, 0, .2] : [.6, 0, 0, .5]; };
   const segAt = t => { const cyc = Math.floor(t / RT); let q = modR(t), i = 0; while (q >= ROUTE[i][1]) q -= ROUTE[i++][1]; return [cyc * ROUTE.length + i, q, ROUTE[i][1]]; };
-  const weather = t => { const [n, q, d] = segAt(t), a = wxAt(n), k = smooth(d - 9, d, q), b = wxAt(n + 1); return { w: a.map((v, i) => mix(v, b[i], k)), bow: a[1] < .1 && wxAt(n - 1)[1] > .5 ? smooth(0, 8, q) * (1 - smooth(26, 40, q)) : 0 }; };
+  const weather = t => { const [n, q, d] = segAt(t), a = wxAt(n), k = smooth(d - 9, d, q), b = wxAt(n + 1); return { w: a.map((v, i) => mix(v, b[i], k)), bow: a[1] < .1 && wxAt(n - 1)[1] > .5 ? smooth(0, 8, q) * (1 - smooth(Math.min(26, d - 14), Math.min(40, d), q)) : 0 }; };
   let first = true;
 
   return (t, dt, out) => {
@@ -375,15 +378,15 @@ PIX.run(P, (W, H, out0, S) => {
     if (inTun !== wasTun) { wasTun = inTun; if (window.flowersTunnel) window.flowersTunnel(inTun); }
     passT -= dt; if (passT < 0) { passT = 90 + 70 * hash(Math.floor(t), 3); const r = regAt(tt + 3); if (r !== 'gorge' && r !== 'bridge' && r !== 'causeway' && r !== 'city' && tun[0] > 9e4) { passX = 0; passKind = hash(Math.floor(t), 4) < .5 ? 0 : 1; } }
     if (passX >= 0 && (passX += dt * (passKind ? 560 : 760)) > W + 2290) passX = -1;
-    const sunUp = q > .5 ? Math.sin((q - .5) / .5 * Math.PI) : 0, sunA = q < .06 ? 1 - q / .06 : q > .54 ? 1 : 0, sx = q > .5 ? mix(X0 + W * .14, W * .66, (q - .54) / .46) : W * .66 + q * 240, sy = q > .5 ? HZ + 8 - (HZ - 32) * Math.min(1, sunUp * 1.25) * (q > .9 ? smooth(1.02, .8, q) * .85 + .15 : 1) : HZ - 22 + q * 520;
+    const elev = q > .75 ? mix(1, 30 / (HZ - 32), smooth(.75, 1, q)) : Math.min(1, Math.sin(clamp((q - .53) / .22) * Math.PI / 2) * 1.25), sunA = q < .06 ? 1 - q / .06 : clamp((q - .53) / .01), sx = q > .5 ? mix(X0 + W * .14, W * .66, (q - .54) / .46) : W * .66 + q * 240, sy = q > .5 ? HZ + 8 - (HZ - 32) * elev : HZ - 22 + q * 520;
     const gor = d => { const v = wrap(d - tt + RT / 2, RT) - RT / 2; return v; }, g0 = gor(GORGE[0]), g1 = gor(GORGE[1]), amp = n => { let a = 0; for (let d = -24; d <= 24; d += 4) a += prop(n, t + d, 1); return a / 13; }, fa = amp('far'), ma = amp('mid'), off = v => (v * t) % L;
-    V.draw({ uT: t % 3600, uHZ: HZ, uGH: GH, uCX: cx, uSP: SP, uR0: tt, uU0: (t * 63 * SP / .8) % 4096, uRT: RT, uFar: fa, uMid: ma, uK: k, uNight: D.night, uCloud: cloud, uRain: wx[1], uSnow: wx[2], uFog: wx[3], uFlash: flash * flash, uPass: passX, uPassKind: passKind, uBow: bow * (1 - D.night) * (1 - cloud), uAur: D.night * (1 - cloud) * prop('snow', t, 6) * .8, uSunA: sunA, uJolt: .8 * (noise(t * 5, 5, 2) - .5) + (noise(t * 2.1, 5, 2) > .74 ? .5 * Math.sin(t * 40) : 0),
+    V.draw({ uT: t % 5120, uHZ: HZ, uGH: GH, uCX: cx, uSP: SP, uR0: tt, uU0: (t * 63 * SP / .8) % 4096, uRT: RT, uFar: fa, uMid: ma, uK: k, uNight: D.night, uCloud: cloud, uRain: wx[1], uSnow: wx[2], uFog: wx[3], uFlash: flash * flash, uPass: passX, uPassKind: passKind, uBow: bow * (1 - D.night) * (1 - cloud), uAur: D.night * (1 - cloud) * prop('snow', t, 6) * .8, uSunA: sunA, uJolt: .8 * (noise(t * 5, 5, 2) - .5) + (noise(t * 2.1, 5, 2) > .74 ? .5 * Math.sin(t * 40) : 0),
       uSun: [sx, sy], uMoon: [W * .28 + (q - .3) * 200, 36 + (q - .33) ** 2 * 1100], uTun: tun, uGor: g0 < 140 && g1 > -140 ? [g0, g1] : [1, 0], uTop: top, uMidC: mid3, uLow: low, uSunC: sun, uAmb: amb,
       oFar: (SP * .7 * t) % 2048, oMid: (SP * 2.4 * t) % 2048, oHill: off(RING[0].v), oVil: off(RING[1].v), oT1: off(RING[2].v), oT2: off(RING[3].v), oNear: off(RING[4].v), oCl: (t * 1.9) % 1024, yFar: HZ + 1 - 95 * Math.min(1, fa) - 8 * Math.max(0, fa - 1), yMid: HZ + 1 - 58 * Math.min(1, ma) - 12 * Math.max(0, ma - 1), yHill: HZ + 3 - 73, yT1: HZ + 42 - 117, yT2 });
 
     /* kompartıman: ışık değişince yeniden boyanır; güneşin önünden geçen ağaç odayı bir an gölgeler */
-    const c2 = sunA && sy > 0 ? T2.d[(clamp(Math.round(sy - yT2), 0, 177) * L + wrap(Math.floor(off(T2.v) + sx), L)) * 2] : 0; shade += ((inTun ? .1 : c2 || passX > W * .3 ? .62 : 1) - shade) * Math.min(1, dt * 14);
-    const dim = Math.max(D.night, inTun ? 1 : 0, (1 - k) * .9), day = Math.round((k * (1 - D.night * .8) * shade + flash * .5) * 16) / 16, lamp = Math.round(clamp(.32 + dim * 1.1, .32, 1) * 12) / 12, refl = clamp(dim * 1.15) * .55; let all = first;
+    const c2 = sunA && sy > 0 && cloud < .5 ? T2.d[(clamp(Math.round(sy - yT2), 0, 177) * L + wrap(Math.floor(off(T2.v) + sx), L)) * 2] : 0; shade += ((inTun ? .1 : c2 || passX > W * .3 ? .62 : 1) - shade) * Math.min(1, dt * 14);
+    const dim = Math.max(D.night, inTun ? 1 : 0, (1 - k) * .9), day = Math.round((k * (1 - D.night * .8) * shade + (inTun ? 0 : flash * .5)) * 16) / 16, lamp = Math.round(clamp(.32 + dim * 1.1, .32, 1) * 12) / 12, refl = clamp(dim * 1.15) * .55; let all = first;
     if (day !== lit || lamp !== lampK) { lit = day; lampK = lamp; all = true; s.compose(room, [daylight, lampL, roof], [day * 1.5, lamp * .95, .5 + .5 * lamp]);
       for (let i = 0; i < W * GH; i++) if (glass[i]) room[i] = 0;
       if (refl > .12) { const m = (x, y, r, g, b, a) => { const i = at(x, y); if (glass[i]) room[i] = (Math.round(a * 255) << 24 | b << 16 | g << 8 | r) >>> 0; };   // camda lambanın ve abajurun yansıması

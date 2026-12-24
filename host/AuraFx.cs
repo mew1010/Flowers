@@ -444,12 +444,14 @@ sealed class AuraUpscaler
 {
     int lastW, lastH, lastS;
     int[] x0, x1, wx, y0, y1, wy;
+    uint[] rowAg, rowRb;
 
     void Prep(int w, int h, int s)
     {
         if (w == lastW && h == lastH && s == lastS) return;
         lastW = w; lastH = h; lastS = s;
         int bw = w * s, bh = h * s;
+        rowAg = new uint[w]; rowRb = new uint[w];
         x0 = new int[bw]; x1 = new int[bw]; wx = new int[bw];
         y0 = new int[bh]; y1 = new int[bh]; wy = new int[bh];
         for (int dx = 0; dx < bw; dx++)
@@ -477,21 +479,25 @@ sealed class AuraUpscaler
         int[] src = q.Buf;
         if (s <= 1) { Array.Copy(src, dst, Math.Min(src.Length, dst.Length)); return; }
         Prep(w, h, s);
+        // Önce iki kaynak satırı dikeyde karıştırılır, sonra o satır yatayda açılır: piksel başına dört yerine iki çarpım
         for (int dy = 0; dy < bh; dy++)
         {
-            int r0 = y0[dy], r1 = y1[dy], fy = wy[dy], ify = 256 - fy, dstRow = dy * bw;
+            int r0 = y0[dy], r1 = y1[dy], dstRow = dy * bw;
+            uint fy = (uint)wy[dy], ify = 256 - fy, any = 0;
+            for (int x = 0; x < w; x++)
+            {
+                uint a = (uint)src[r0 + x], b = (uint)src[r1 + x];
+                any |= a | b;
+                rowAg[x] = ((((a >> 8) & 0x00FF00FFu) * ify + ((b >> 8) & 0x00FF00FFu) * fy + 0x00800080u) >> 8) & 0x00FF00FFu;
+                rowRb[x] = (((a & 0x00FF00FFu) * ify + (b & 0x00FF00FFu) * fy + 0x00800080u) >> 8) & 0x00FF00FFu;
+            }
+            if (any == 0) { Array.Clear(dst, dstRow, bw); continue; }
             for (int dx = 0; dx < bw; dx++)
             {
                 int c0 = x0[dx], c1 = x1[dx];
-                int p00 = src[r0 + c0], p10 = src[r0 + c1], p01 = src[r1 + c0], p11 = src[r1 + c1];
-                if ((p00 | p10 | p01 | p11) == 0) { dst[dstRow + dx] = 0; continue; }
-                int fx = wx[dx], ifx = 256 - fx;
-                int w00 = (ifx * ify) >> 8, w10 = (fx * ify) >> 8, w01 = (ifx * fy) >> 8, w11 = 256 - w00 - w10 - w01;
-                uint u00 = (uint)p00, u10 = (uint)p10, u01 = (uint)p01, u11 = (uint)p11;
-                uint ag = (((u00 >> 8) & 0x00FF00FFu) * (uint)w00 + ((u10 >> 8) & 0x00FF00FFu) * (uint)w10
-                         + ((u01 >> 8) & 0x00FF00FFu) * (uint)w01 + ((u11 >> 8) & 0x00FF00FFu) * (uint)w11) & 0xFF00FF00u;
-                uint rb = (((u00 & 0x00FF00FFu) * (uint)w00 + (u10 & 0x00FF00FFu) * (uint)w10
-                          + (u01 & 0x00FF00FFu) * (uint)w01 + (u11 & 0x00FF00FFu) * (uint)w11) >> 8) & 0x00FF00FFu;
+                uint fx = (uint)wx[dx], ifx = 256 - fx;
+                uint ag = (rowAg[c0] * ifx + rowAg[c1] * fx + 0x00800080u) & 0xFF00FF00u;
+                uint rb = ((rowRb[c0] * ifx + rowRb[c1] * fx + 0x00800080u) >> 8) & 0x00FF00FFu;
                 dst[dstRow + dx] = (int)(ag | rb);
             }
         }
@@ -507,6 +513,8 @@ abstract class AuraEffect
 
     // Bu karede duyulması gereken patlamalar (sabun köpüğü) ve yeri (-1 sol .. 1 sağ); çizen okuyup sıfırlar
     public int Pops; public double PopPan;
+    // Bu kare öncekinin aynısı ve tuvale çizilmedi: pencere ekrana yeniden göndermez
+    public bool Same;
 
     public static AuraEffect Create(string id)
     {
@@ -1969,22 +1977,17 @@ sealed class AuroraFx : AuraEffect
     static readonly double[] Opacity = { 0.58, 0.78, 0.96 };
     sealed class Ray { public double X, Hem, H, K; }
 
-    int[] cache;
-    int cacheLevel;
-    double cacheFloor;
+    int lastLevel;
+    double lastFloor;
     static double Cyc(double t, double c, double ph) { return AuraMath.Tau * c * t / D + ph; }
 
-    // Işık yavaş değişir: 15 karede bir hesaplanır, aradaki kare önbellekten gelir (işlemciyi yarıya indirir)
+    // Işık yavaş değişir: iki karede bir çizilir (~15 fps), aradaki karede ekrandaki görüntü kalır
     public override void Draw(AuraCanvas q, double t, int level, int frame)
     {
-        if (cache == null || cache.Length != q.Buf.Length || cacheLevel != level || cacheFloor != q.Floor || (frame & 1) == 0)
-        {
-            Render(q, t % D, level);
-            if (cache == null || cache.Length != q.Buf.Length) cache = new int[q.Buf.Length];
-            Array.Copy(q.Buf, cache, cache.Length);
-            cacheLevel = level; cacheFloor = q.Floor;
-        }
-        else Array.Copy(cache, q.Buf, cache.Length);
+        Same = (frame & 1) == 1 && lastLevel == level && lastFloor == q.Floor;
+        if (Same) return;
+        Render(q, t % D, level);
+        lastLevel = level; lastFloor = q.Floor;
     }
 
     void Render(AuraCanvas q, double t, int level)

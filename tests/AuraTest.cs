@@ -242,6 +242,17 @@ static class AuraTest
             Check(center == unchecked((int)0xFFFFFFFF) && ea > 0 && ea < 255 && lit > 9 && lit <= 25,
                 "çift doğrusal büyütme bekleneni vermedi (lit=" + lit + ", edgeA=" + ea + ")");
         }
+        // aurora iki karede bir çizer; aradaki kare "aynı" der ve tuvale dokunmaz, yoğunluk ya da zemin değişince beklemez
+        {
+            var q = new AuraCanvas(320, 180); q.Floor = 170;
+            var fx = new AuroraFx();
+            fx.Draw(q, 4, 2, 0); bool first = !fx.Same && Painted(q) > 0;
+            q.Clear(); fx.Draw(q, 4.03, 2, 1); bool skip = fx.Same && Painted(q) == 0;
+            fx.Draw(q, 4.03, 3, 1); bool level = !fx.Same && Painted(q) > 0;
+            q.Floor = 160; fx.Draw(q, 4.03, 3, 1); bool floor = !fx.Same;
+            fx.Draw(q, 4.06, 3, 2);
+            Check(first && skip && level && floor && !fx.Same, "aurora kare atlaması yanlış (" + first + " " + skip + " " + level + " " + floor + ")");
+        }
         // tam çözünürlüklü çizim: K = 3 tamponda her efekt bir şey çizer, boyut K katıdır
         foreach (string id in AuraEffect.Ids)
         {

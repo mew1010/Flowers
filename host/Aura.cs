@@ -257,7 +257,7 @@ sealed class AuraWindow : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Text = "Aura";
-        timer.Interval = 33;                            // ~30 fps
+        timer.Interval = 31;                            // ~32 fps; Windows zamanlayıcısı 15,6 ms adımlıdır, 33 yazılırsa 47 ms'ye (21 fps) yuvarlanır
         timer.Tick += delegate { Step(); };
     }
 
@@ -311,6 +311,7 @@ sealed class AuraWindow : Form
             int lw = Math.Max(1, b.Width / scale), lh = Math.Max(1, b.Height / scale);
             bw = lw * scale; bh = lh * scale;
             canvas = new AuraCanvas(lw, lh, k);
+            frame = 0;                                  // yeni bitmap boş: ilk kare atlanmasın
             pix = k == 1 ? new int[bw * bh] : null;
             FreeBitmap();
             var bmi = new Native.BITMAPINFOHEADER { biSize = 40, biWidth = bw, biHeight = -bh, biPlanes = 1, biBitCount = 32 };
@@ -407,6 +408,18 @@ sealed class AuraWindow : Form
         ProbeMouse(tNow);
         fx.Draw(canvas, tNow + Phase, level, frame++);
         if (fx.Pops > 0) { if (Popped != null) Popped(fx.Pops, fx.PopPan); fx.Pops = 0; }
+        if (!fx.Same) Present();
+        if (++raiseTick >= 60)                          // iki saniyede bir: başka üstte-duran pencerelerin altında kalmasın
+        {
+            raiseTick = 0;
+            Native.RaiseTopmost(Handle);
+            if (Raised != null) Raised();
+        }
+    }
+
+    // Tuvali ekrana verir
+    void Present()
+    {
         int[] frameBuf = canvas.Buf;
         if (canvas.K == 1) { up.Run(canvas, scale, pix); frameBuf = pix; }
         Marshal.Copy(frameBuf, 0, bits, frameBuf.Length);
@@ -417,12 +430,6 @@ sealed class AuraWindow : Form
         IntPtr screen = Native.GetDC(IntPtr.Zero);
         Native.UpdateLayeredWindow(Handle, screen, ref dst, ref size, dc, ref from, 0, ref blend, 2 /* ULW_ALPHA */);
         Native.ReleaseDC(IntPtr.Zero, screen);
-        if (++raiseTick >= 60)                          // iki saniyede bir: başka üstte-duran pencerelerin altında kalmasın
-        {
-            raiseTick = 0;
-            Native.RaiseTopmost(Handle);
-            if (Raised != null) Raised();
-        }
     }
 
     void FreeBitmap()

@@ -963,5 +963,17 @@
       "New pixel theme: Forest Road. 29 kinds of vehicles stream both ways through a bend in the woods: cars, pickups, tankers, timber trucks, tractors, motorbikes",
       "Now and then deer step onto the road and the traffic waits; the weather changes slowly and the road gets wet in the rain"
     ]
+  },
+  "0.9.8": {
+    "tr": [
+      "Piksel temalar uzun süre açık kalınca bulut, deniz ve sis artık bir anda sıçramıyor; gölgeler gündüzden geceye yumuşakça dönüyor",
+      "Aura efektleri daha akıcı, Kutup Işığı işlemciyi daha az yoruyor",
+      "Tren, Yarış, Yağmur, Kale Kapısı, Viyadük, Köprü ve Şömine'de küçük düzeltmeler: zeplin görünüyor, arabalar birbirinin içinden geçmiyor, pit ekibi kaybolmuyor"
+    ],
+    "en": [
+      "Clouds, sea and mist no longer jump when a pixel theme stays open for a long time, and shadows turn smoothly from day to night",
+      "Aura effects run more smoothly, and Aurora is lighter on the processor",
+      "Small fixes in Train, Speedway, Rain, Castle Gate, Viaduct, Bridge and Fireplace: the blimp shows up, cars no longer pass through each other, the pit crew stays put"
+    ]
   }
 }

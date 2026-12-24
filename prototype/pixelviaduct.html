@@ -35,8 +35,8 @@ const P = { fps: 30, gpu: true, starts: [60, 200, 330, 470, 640] };             
 const { clamp, mix, smooth, hash, noise, fbm, rgb } = PIX;
 
 /* ================= Ölçüler (metre): x sağa, d ileri, z yukarı; z = 0 rayın üstü, göz (0, 0, EYE) =================
-   Hat, merkezi (CX, CD) olan R yarıçaplı çemberdir; açı A0..A1 arası viyadük, gerisi yamaçta. Çift hat çemberin iki yanında (±GAUGE) */
-const TAU = Math.PI * 2, EYE = 27, CX = 100, CD = 190, R = 140, A0 = .94, A1 = 3.27, BAY = 14, OPEN = 5.65, SPRING = -7.9, HALF = 4.3, GAUGE = 1.75, DAY = 900;
+   Hat, merkezi (CX, CD) olan R yarıçaplı çemberdir; açı A0..A1 arası viyadük, gerisi yamaçta; A1 = A0 + 23 açıklık × BAY / R (tam tutmazsa tabliye ile yamaç arasında boşluk kalır). Çift hat çemberin iki yanında (±GAUGE) */
+const TAU = Math.PI * 2, EYE = 27, CX = 100, CD = 190, R = 140, A0 = .94, A1 = 3.24, BAY = 14, OPEN = 5.65, SPRING = -7.9, HALF = 4.3, GAUGE = 1.75, DAY = 900;
 const angOf = (x, d) => { const a = Math.atan2(d - CD, x - CX); return a < -.7 ? a + TAU : a; };
 
 /* ================= Malzemeler: renk ve ışık türü (1 yaprak, 2 su, 3 pencere, 4 parlak metal, 5 lamba) ================= */
@@ -66,7 +66,7 @@ float shadow(vec3 w) {                                                          
 float cloudShade(vec2 p) { vec2 q = p * .16 + vec2(uT * 1.5, uT * .5); return .24 + .76 * smoothstep(.3 + .16 * uCloud, .47 + .16 * uCloud, nz(q) * .75 + nz(q * 2.7 + 40.) * .25); }
 vec3 sky(vec2 q) {
   float v = clamp(q.y / (uHZ * .72), 0., 1.); vec3 c = v < .55 ? mix(uTop, uMid, v / .55) : mix(uMid, uLow, (v - .55) / .45);
-  if (uNight > .05) { float h = hash(ivec2(q), 5); if (h > .9965) c += uNight * (1. - uCloud) * (h - .9965) * 250. * (.7 + .3 * sin(uT * 2. + h * 9e4)) * vec3(.85, .92, 1.); }
+  if (uNight > .05) { float h = hash(ivec2(q), 5); if (h > .9965) c += uNight * (1. - uCloud) * (h - .9965) * 250. * (.7 + .3 * sin(uT * 2.00031 + h * 9e4)) * vec3(.85, .92, 1.); }
   vec2 a = texture(tCloud, vec2((q.x + uT * 1.7) / 1024., v)).rg; float k = smoothstep(.52 - .2 * uCloud, .7 - .14 * uCloud, a.x) * (1. - .55 * uNight); return mix(c, uAmb * (1.1 - .4 * a.y) + uSunC * a.y * uK * .95, k * .92);
 }
 void main() {
@@ -109,8 +109,8 @@ PIX.run(P, (W, H, _, S) => {
 
   /* ================= Arazi: vadi, hat yatağı, iki yamaç ve aralarındaki dere yatağı, arkada dağlar ================= */
   const riverX = d => d < 330 ? 26 + 17 * Math.sin(d / 31) + 7 * Math.sin(d / 13) + (d > 270 ? -(d - 270) * .95 : 0) : mix(26 + 17 * Math.sin(330 / 31) + 7 * Math.sin(330 / 13) - 57, -.12 * d, smooth(330, 460, d)), riverW = d => 2.5 + .9 * Math.sin(d / 17);
-  const land = (x, d) => {
-    const dx = x - CX, dd = d - CD, r = Math.sqrt(dx * dx + dd * dd), q = R - r, a = angOf(x, d), bank = Math.max(smooth(A1 - .2, A1 + .015, a), smooth(A0 + .2, A0 - .015, a)), u = x / d;   // q > 0: kavisin içi
+  const land = (x, d) => {                                                       // yamaç, viyadük bitmeden hat hizasına varır
+    const dx = x - CX, dd = d - CD, r = Math.sqrt(dx * dx + dd * dd), q = R - r, a = angOf(x, d), bank = Math.max(smooth(A1 - .2, A1 - .03, a), smooth(A0 + .2, A0 + .03, a)), u = x / d;   // q > 0: kavisin içi
     let z = -23.5 + 5 * (fbm(x / 46, d / 46, 3, 3) - .5);
     if (d < 420) z -= 1.9 * Math.exp(-(((x - riverX(d)) / (riverW(d) * 1.5)) ** 2)) * smooth(0, 40, q + 60);
     if (bank > 0) { const n = 6 * (fbm(x / 21, d / 21, 5, 4) - .5), shelf = q > 0 ? mix(-.4, z, smooth(5.5, 60, q + n * .8)) : -.4 + (2.2 * smooth(5, 26, -q) + 17 * smooth(8, 130, -q) * smooth(-10, -80, x)) * (1 + n * .14); z = mix(z, shelf + n * .35 * smooth(6, 20, Math.abs(q)), bank); }
@@ -364,7 +364,8 @@ PIX.run(P, (W, H, _, S) => {
   /* ================= Gün: [an, gök üst, orta, ufuk, güneş/ay ışığı, gölge ışığı, güç, gece, sis] ================= */
   const DAYS = [[0, '#5d7fae', '#b9a9b4', '#ffc79a', '#ffb98a', '#5a6a86', .62, .12, .8], [.07, '#5f93c8', '#a8c8dc', '#f7e3c4', '#ffdcae', '#647c94', .95, 0, .62], [.17, '#4b8fd2', '#94c4e4', '#dcebee', '#fff0d2', '#6b8aa4', 1.08, 0, .12], [.42, '#4a8ccf', '#92c0e0', '#e2ebe6', '#fff2d6', '#6b88a2', 1.1, 0, .04], [.54, '#4f7fb8', '#b0b8c0', '#ffdc9c', '#ffd08a', '#64748c', 1, 0, .1], [.62, '#3d4f86', '#b06f7e', '#ff9d5c', '#ff9a58', '#525478', .72, .16, .24], [.68, '#141d42', '#39396a', '#8a5a74', '#8a7aa8', '#2c3560', .4, .72, .3], [.74, '#070d22', '#0f1b3a', '#22345a', '#9dbcec', '#22315a', .58, 1, .4], [.92, '#0a1230', '#182850', '#34486e', '#9dbcec', '#25345e', .58, 1, .62], [1, '#5d7fae', '#b9a9b4', '#ffc79a', '#ffb98a', '#5a6a86', .62, .12, .8]].map(k => [k[0], ...k.slice(1, 6).map(h => rgb(h).map(v => v / 255)), ...k.slice(6)]);
   const dayAt = q => { let i = 0; while (i < DAYS.length - 2 && DAYS[i + 1][0] <= q) i++; const a = DAYS[i], b = DAYS[i + 1], t = smooth(a[0], b[0], q); return a.map((v, j) => Array.isArray(v) ? v.map((c, n) => mix(c, b[j][n], t)) : mix(v, b[j], t)); };
-  const lightAt = q => { const n = q > .68, p = n ? .3 + .4 * (q - .68) / .32 : clamp(q / .66, .045, .955), e = n ? .75 : .1 + .86 * Math.sin(p * Math.PI), a = -.12 - 2.8 * p; return [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)]; };   // güneş sağdan doğar, gözün arkasından geçer, solda batar
+  const sunAt = q => { const n = q > .68, p = n ? .3 + .4 * (q - .68) / .32 : clamp(q / .66, .045, .955), e = n ? .75 : .1 + .86 * Math.sin(p * Math.PI), a = -.12 - 2.8 * p; return [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)]; };   // güneş sağdan doğar, gözün arkasından geçer, solda batar
+  const lightAt = q => { const D = .02; for (const e of [0, .68, 1]) if (Math.abs(q - e) < D) { const A = sunAt((e - D + 1) % 1), B = sunAt((e + D) % 1), k = smooth(-D, D, q - e), v = A.map((x, i) => mix(x, B[i], k)), l = Math.hypot(...v); return v.map(x => x / l); } return sunAt(q); };   // güneşle ay yer değiştirirken gölgeler sıçramaz, 36 saniyede döner
 
   /* ---- Kuşlar: seyrek geçen küçük sürü, tuvalde ---- */
   const birds = []; let birdT = 6, BR = null;
@@ -399,7 +400,7 @@ PIX.run(P, (W, H, _, S) => {
     for (let y = SBX[1]; y <= SBX[3]; y++) for (let x = SBX[0], i = y * QW + x; x <= SBX[2]; x++, i++) if (sA[i] > 0) { const o = i * 4, a = sA[i]; SD[o] = a * 255; SD[o + 1] = Math.min(255, sL[i] / a * 255); SD[o + 2] = Math.min(255, sK[i] / a * 255); }
     const s0 = Math.min(ax, SBX[0]), s1 = Math.max(bx, SBX[2]); if (s1 >= s0) V.sub('tSteam', s0, Math.min(QW, s1 + 1) - s0);
 
-    V.draw({ uT: t % 3600, uHZ: HZ, uF: F, uCX: cx, uNight: night, uCloud: cloud, uMist: K[8] * (.7 + .5 * noise(t / 60, 5, 95)), uK: K[6] * (1 - .25 * smooth(.4, .65, cloud)), uL: L, uSunC: K[4], uAmb: K[5], uTop: K[1], uMid: K[2], uLow: K[3], uTr, uLamp, uFire, uWin: [croft.x, croft.y, 1, croft.s * 5] });
+    V.draw({ uT: t % 10240, uHZ: HZ, uF: F, uCX: cx, uNight: night, uCloud: cloud, uMist: K[8] * (.7 + .5 * noise(t / 60, 5, 95)), uK: K[6] * (1 - .25 * smooth(.4, .65, cloud)), uL: L, uSunC: K[4], uAmb: K[5], uTop: K[1], uMid: K[2], uLow: K[3], uTr, uLamp, uFire, uWin: [croft.x, croft.y, 1, croft.s * 5] });
 
     /* kuşlar */
     if (BR) for (let y = BR[1]; y < BR[1] + BR[3]; y++) out.fill(0, at(BR[0], y), at(BR[0] + BR[2], y)); birdT -= dt; if (birdT < 0 && night < .3) { birdT = 35 + 40 * rnd(); const dir = rnd() < .5 ? 1 : -1, y = H * (.2 + .22 * rnd()), v = 15 + 8 * rnd(); for (let k = 0, n = 4 + rnd() * 6 | 0; k < n; k++) birds.push({ x: dir > 0 ? -12 - k * 9 - rnd() * 8 : W + 12 + k * 9 + rnd() * 8, y: y + (k & 1 ? 1 : -1) * k * 3 + rnd() * 5, v: dir * v, f: rnd() * 6, s: rnd() }); }
