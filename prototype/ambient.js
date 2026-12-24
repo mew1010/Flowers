@@ -2,17 +2,17 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race', pixelroad: 'road' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 0.55 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
+    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
     master.connect(hp).connect(trim).connect(ac.destination);
 
     // 5 sn'lik döngülü gürültü; sonu başına karıştırılır, döngü yerinde tık duyulmaz
@@ -243,6 +243,33 @@
         }
       };
     }
+    // Piksel Orman Yolu: yolun tok uğultusu ve geçen araçlar (sayfadan gelen konumla), üstüne kuşlar; yağmurda kayıt açılır. Düzeyler örnek videonun frekans dağılımına göre
+    function road() {
+      const loop = (type, f, q, to) => { const src = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = white; src.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; src.connect(b).connect(g).connect(to); src.start(0, rand(0, 4)); return { f: b.frequency, g: g.gain, src }; };
+      const air = loop('lowpass', 95, 0.4, master), leaves = loop('bandpass', 5200, 0.5, panned(master, 0.3)), far = loop('bandpass', 420, 0.5, panned(master, -0.2));   // yolun uzaktan gelen uğultusu, yaprak hışırtısı
+      air.g.value = 0.34; leaves.g.value = 0.004; far.g.value = 0.05;
+      // Her araç bir ses: gövdenin tok uğultusu, lastiğin asfalttaki hışırtısı ve motor; en yakın sekizi duyulur
+      const voices = Array.from({ length: 8 }, () => {
+        const p = panned(master, 0), low = loop('lowpass', 120, 0.9, p), hiss = loop('bandpass', 1300, 1.1, p), o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+        o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(p); o.start(); return { id: 0, p: p.pan, low, hiss, o: o.frequency, g: g.gain };
+      });
+      const TYPE = { car: [0.42, 0.075, 0.012, 34, 5, 300], truck: [1, 0.11, 0.05, 24, 3, 240], tractor: [0.5, 0.03, 0.1, 21, 2.5, 420], moto: [0.12, 0.035, 0.05, 62, 13, 900] };   // uğultu, hışırtı, motor, boştaki devir, hızla artışı
+      let wash = null; recording('sounds/rain.ogg', 0, 1).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));
+      const to = (a, v, tc = 0.16) => { const t = ac.currentTime; a.cancelScheduledValues(t); a.setTargetAtTime(v, t, tc); }, fade = (a, v, tc) => { to(a, v, tc); a.setTargetAtTime(0, ac.currentTime + 1.5, 0.8); };   // duvar kâğıdı durunca araç sesi kendiliğinden söner
+      window.flowersRoad = (cars, rain) => {                      // sayfa saniyede sekiz kez çağırır: x ekrandaki yer (-1..1), d göze uzaklık, v hız, kind tür
+        if (ac.state !== 'running' && !(ac instanceof OfflineAudioContext)) return;
+        const near = cars.slice().sort((a, b) => a.d - b.d).slice(0, voices.length);
+        for (const c of near) if (!voices.some(v => v.id === c.id)) { const v = voices.find(v => !near.some(q => q.id === v.id)); v.id = c.id; v.p.setValueAtTime(clampPan(c.x), ac.currentTime); }
+        for (const v of voices) {
+          const c = near.find(q => q.id === v.id); if (!c) { v.id = 0; for (const a of [v.low.g, v.hiss.g, v.g]) to(a, 0, 0.3); continue; }
+          const T = TYPE[c.kind], k = 1 / (1 + (c.d / 15) ** 2), s = Math.min(1, c.v / 10); to(v.p, clampPan(c.x));
+          fade(v.low.g, T[0] * k * (0.25 + 0.75 * s)); fade(v.hiss.g, T[1] * k * s * s * (1 + 1.2 * rain)); to(v.hiss.f, 850 + 900 * k + 500 * rain); fade(v.g, T[2] * k); to(v.o, T[3] + T[4] * c.v, 0.25);
+        }
+        if (wash) to(wash, 0.36 * rain, 1.5);
+      };
+      every(1.4, 6, 'day', t => songbird(t, master), 3);
+    }
+    const clampPan = x => Math.max(-0.8, Math.min(0.8, x));
     // Piksel Yarış Stadyumu: her arabanın motoru ve tribün uğultusu sayfadan gelen konumla sürer; havalı anahtar, korna, savrulma, anons ve havai fişek olaylarla (window.flowersRace) çalar
     function race() {
       const live = () => ac.state === 'running' || ac instanceof OfflineAudioContext, now = () => ac.currentTime + 0.02;
@@ -343,6 +370,8 @@
       };
       every(1.6, 7, 'day', t => songbird(t, master), 3);
       crickets();
+    } else if (theme === 'road') {                                // Piksel Orman Yolu
+      road();
     } else if (theme === 'castle') {                              // Piksel Kale Kapısı: pazar uğultusu, nal, teker, kağnı gıcırtısı ve kralın borusu
       castle();
     } else if (theme === 'race') {                                // Piksel Yarış Stadyumu

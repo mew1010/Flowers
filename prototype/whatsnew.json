@@ -952,5 +952,16 @@
       "The pixel Fireplace room looks more real: the armchair faces the fire, presents are scattered around the tree, and everything casts its shadow away from the flames",
       "The Christmas tree now has hundreds of tiny lights that twinkle section by section"
     ]
+  },
+  "0.9.7": {
+    "major": true,
+    "tr": [
+      "Yeni piksel tema: Orman Yolu. Ormanın içindeki virajda 29 tür araç iki yönde akıyor: otomobiller, kamyonetler, tankerler, tomruk tırları, traktörler, motosikletler",
+      "Arada geyikler yola iniyor, araçlar durup bekliyor; hava ağır ağır değişiyor, yağmurda yol ıslanıyor"
+    ],
+    "en": [
+      "New pixel theme: Forest Road. 29 kinds of vehicles stream both ways through a bend in the woods: cars, pickups, tankers, timber trucks, tractors, motorbikes",
+      "Now and then deer step onto the road and the traffic waits; the weather changes slowly and the road gets wet in the rain"
+    ]
   }
 }

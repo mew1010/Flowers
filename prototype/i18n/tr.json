@@ -287,6 +287,10 @@
     "pixelrace": {
       "name": "Yarış Stadyumu",
       "desc": "Işıklar altında oval bir pist, tribündeki yerimizden, piksellerle: stok arabalar, formula, kamyonetler, GT ve klasikler tur tur yarışıyor, pite giriyor, bazen savruluyor; yeşil, sarı, beyaz ve damalı bayrak, güvenlik aracı, gerçek sıralamayı gösteren kule, ayağa fırlayan seyirciler, havai fişek ve podyum"
+    },
+    "pixelroad": {
+      "name": "Orman Yolu",
+      "desc": "Ormanın içinden kıvrılan bir yol, yukarıdan, piksellerle: otomobil, kamyonet, minibüs, otobüs, tanker, tomruk tırı, traktör ve motosikletler iki yönde akıyor, virajda yavaşlıyor, geyik geçerken duruyor; hep gündüz, güneş, bulut gölgesi, sis ve yağmur ağır ağır değişiyor"
     }
   }
 }

@@ -670,6 +670,17 @@
       "accent": "#ffcf4a",
       "status": "ready",
       "thumb": "url(thumbs/pixelrace.webp?v=313b7cd45d) center / cover no-repeat, linear-gradient(180deg, #16203a 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelroad",
+      "cat": "cozy",
+      "name": "Forest Road",
+      "desc": "A winding road through the forest seen from above, in pixels: cars, pickups, vans, buses, tankers, timber trucks, tractors and motorbikes stream both ways, brake into the bend and stop when deer cross; always daylight, with sun, cloud shadows, mist and rain that change slowly",
+      "page": "pixelroad.html",
+      "bg": "#33452a",
+      "accent": "#b7c46a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelroad.webp?v=780fb1f08e) center / cover no-repeat, linear-gradient(180deg, #33452a 0%, #05070c 100%)"
     }
   ]
 }
