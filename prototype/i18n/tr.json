@@ -291,6 +291,10 @@
     "pixelroad": {
       "name": "Orman Yolu",
       "desc": "Ormanın içinden kıvrılan bir yol, yukarıdan, piksellerle: otomobil, kamyonet, minibüs, otobüs, tanker, tomruk tırı, traktör ve motosikletler iki yönde akıyor, virajda yavaşlıyor, geyik geçerken duruyor; hep gündüz, güneş, bulut gölgesi, sis ve yağmur ağır ağır değişiyor"
+    },
+    "pixelmine": {
+      "name": "Cüce Madeni",
+      "desc": "Ortadan kesilmiş bir dağ, piksellerle: karlı çam ormanının altında cüceler kazmayla damar kırıyor, rayda araba itiyor, halatlı asansöre biniyor, cevheri eritip dövüyor ve kızağa yüklüyor; kimi çorbasını içiyor, kimi uyuyor; en altta kristal mağarası, yeraltı gölü ve altınlarının üstünde uyuyan bir ejderha var"
     }
   }
 }
