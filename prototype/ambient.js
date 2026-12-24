@@ -307,7 +307,7 @@
       window.flowersRoad = cars => {                              // sayfa saniyede sekiz kez çağırır: x ekrandaki yer (-1..1), d kavşağın önüne uzaklık (m), v hız, kind tür
         if (!clip || ac.state !== 'running' && !(ac instanceof OfflineAudioContext)) return;
         const near = cars.slice().sort((a, b) => a.d - b.d).slice(0, voices.length), now = ac.currentTime;
-        for (const v of voices) if (v.id && !near.some(c => c.id === v.id)) { v.id = 0; to(v.g, 0, 0.25); to(v.tyre, 0, 0.25); v.src.stop(now + 1.5); v.free = now + 0.9; }
+        for (const v of voices) if (v.id && !near.some(c => c.id === v.id)) { v.id = 0; to(v.g, 0, 0.25); to(v.tyre, 0, 0.25); v.src.stop(now + 0.9); v.free = now + 0.9; }
         for (const c of near) if (!voices.some(v => v.id === c.id)) {
           const v = voices.find(v => !v.id && !(v.free > now)); if (!v) continue;                   // eski araç sönmeden yenisi başlamaz
           const T = TYPE[c.kind], at = T[0] * 5 + 0.5; v.id = c.id; v.T = T; v.own = 0.86 + 0.28 * ((c.id * 0.618) % 1); v.v = c.v; v.gas = 0; v.stopped = c.v < 0.4;

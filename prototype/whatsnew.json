@@ -1005,5 +1005,14 @@
       "Daily rhythm: your pet sleeps more at night, stretches in the morning and runs to greet you after a long break",
       "Tidier Flowers page: all three theme rows share one size and theme settings sit in the header; hover a card to preview it, or browse with the arrow keys"
     ]
+  },
+  "0.9.11": {
+    "major": true,
+    "tr": [
+      "Yeni piksel tema: Noel Kavşağı. Karlı bir İngiliz kasabasında araçlar ışıl ışıl bir Noel ağacının çevresinde birbirine yol vererek dönüyor; farlar karı aydınlatıyor, ekrandaki araçların sesi de duyuluyor"
+    ],
+    "en": [
+      "New pixel theme: Christmas Roundabout. In a snowy English town cars give way and circle a glittering Christmas tree; headlights glow on the snow, and you can hear the cars on screen"
+    ]
   }
 }
