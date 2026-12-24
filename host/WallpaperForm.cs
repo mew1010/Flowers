@@ -39,6 +39,7 @@ class WallpaperForm : Form
     public bool CoverLow { get { return coverLow; } }
     public string LastIcons { get { return lastIcons; } }
 
+    public string ScreenId = "", Theme = "";            // ekranın kimliği (birincilde boş) ve o ekranda oynayan tema
     string page;                                        // seçili temanın sayfası (themes.json "page")
     public Func<string> SettingsJson;                   // sayfa hazır olunca ilk gönderilen ayar iletisi
     public Func<string> HostPause;                      // programın duraklatma nedeni (elle, kilit, kapalı ekran); yoksa null

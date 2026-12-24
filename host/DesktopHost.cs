@@ -418,22 +418,38 @@ class HostContext : ApplicationContext
 
     string SettingsMessage(WallpaperForm f)
     {
-        var v = new Dictionary<string, object>(Settings.For(Settings.Theme));
+        var v = new Dictionary<string, object>(Settings.For(f.Theme));
         foreach (var kv in Settings.PrefObj(f.IsSilent, f.CoverLow)) v[kv.Key] = kv.Value;
         v["sun"] = Place.Sun;
         return Json.Stringify(Json.Obj("t", "settings", "v", v));
     }
 
-    void SwitchTheme(string id)
+    void SwitchTheme(string id, string screen)
     {
-        string page = Themes.PageFor(pageDir, id);
-        if (page == null || id == Settings.Theme) return;
-        Settings.Theme = id;
+        Settings.SetTheme(id, screen);
         SaveSoon();
-        Videos.Ensure(pageDir, id);
-        Color bg = Themes.BgFor(pageDir, id);
-        foreach (WallpaperForm f in forms.ToArray()) f.LoadPage(page, bg);
-        Log.Write("Tema değişti: " + id);
+        LoadThemes(false);
+        Log.Write("Tema değişti: " + id + (string.IsNullOrEmpty(screen) || screen == "*" ? "" : " (" + screen + ")"));
+    }
+
+    // Ekranın teması; artık listede olmayan temada genel tema
+    string ThemeOn(string screen)
+    {
+        string id = Settings.ThemeFor(screen);
+        return Themes.PageFor(pageDir, id) == null ? Settings.Theme : id;
+    }
+
+    // Pencerelere ekranlarının temasını yükler; all değilse yalnız teması değişenlere
+    void LoadThemes(bool all)
+    {
+        foreach (WallpaperForm f in forms.ToArray())
+        {
+            string id = ThemeOn(f.ScreenId), page = Themes.PageFor(pageDir, id);
+            if (page == null || (!all && id == f.Theme)) continue;
+            f.Theme = id;
+            Videos.Ensure(pageDir, id);
+            f.LoadPage(page, Themes.BgFor(pageDir, id));
+        }
     }
 
     // app: "alive" ise ileti Alive sayfasına gider (app.html "app" alanına bakar)
@@ -467,16 +483,10 @@ class HostContext : ApplicationContext
 
     void ApplySyncedSettings()
     {
-        string page = Themes.PageFor(pageDir, Settings.Theme);
-        if (page == null) { Settings.Theme = "beach"; page = Themes.PageFor(pageDir, Settings.Theme); }
+        if (Themes.PageFor(pageDir, Settings.Theme) == null) Settings.Theme = "beach";
         I18n.Load(pageDir, Settings.Lang);
         ApplyTrayTexts();
-        if (page != null)
-        {
-            Videos.Ensure(pageDir, Settings.Theme);
-            Color bg = Themes.BgFor(pageDir, Settings.Theme);
-            foreach (WallpaperForm f in forms.ToArray()) f.LoadPage(page, bg);
-        }
+        LoadThemes(true);
         BroadcastSettings();
         var common = Json.Obj("lang", Settings.Lang, "langEff", I18n.Code, "autostart", IsAutoStart(), "isolated", InstallProfile.Isolated, "version", CurrentVersion());
         if (pet != null) pet.ReloadFromSettings(common);
@@ -722,7 +732,7 @@ class HostContext : ApplicationContext
                 lastSettingsLoad = "";
                 lastHadLoad = false;
                 Rectangle scr = Settings.Pick().Bounds;
-                settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "params", Settings.Params,
+                settingsWin.Post(Json.Stringify(Json.Obj("t", "init", "theme", Settings.Theme, "themeOf", Settings.ThemeOf, "params", Settings.Params,
                     "screen", Json.Obj("w", scr.Width, "h", scr.Height), "monitors", Settings.MonitorList(), "monitor", Settings.Monitor,
                     "autostartWarn", autoStartSw != null, "autostartSw", autoStartSw ?? "",
                     "langEff", I18n.Code, "langSys", I18n.Sys,
@@ -741,11 +751,8 @@ class HostContext : ApplicationContext
                 string theme = m["theme"] as string, key = m["key"] as string;
                 if (theme == null || key == null) return;
                 Settings.For(theme)[key] = m["value"];
-                if (theme == Settings.Theme)
-                {
-                    string msg = Json.Stringify(Json.Obj("t", "settings", "v", Json.Obj(key, m["value"])));
-                    foreach (WallpaperForm f in forms.ToArray()) f.Post(msg);
-                }
+                string msg = Json.Stringify(Json.Obj("t", "settings", "v", Json.Obj(key, m["value"])));
+                foreach (WallpaperForm f in forms.ToArray()) if (f.Theme == theme) f.Post(msg);
                 SaveSoon();
                 break;
             }
@@ -754,8 +761,8 @@ class HostContext : ApplicationContext
                 string theme = m["theme"] as string;
                 if (theme == null) return;
                 Settings.Params.Remove(theme);
-                if (theme == Settings.Theme)
-                    foreach (WallpaperForm f in forms.ToArray())
+                foreach (WallpaperForm f in forms.ToArray())
+                    if (f.Theme == theme)
                         f.Post(Json.Stringify(Json.Obj("t", "reset", "v", Settings.PrefObj(f.IsSilent, f.CoverLow))));
                 SaveSoon();
                 Log.Write("Varsayılana dönüldü: " + theme);
@@ -763,14 +770,14 @@ class HostContext : ApplicationContext
             }
             case "theme":
             {
-                string id = m["id"] as string;
-                if (id == null || Themes.PageFor(pageDir, id) == null)
+                string id = m["id"] as string, screen = m.ContainsKey("screen") ? m["screen"] as string : null;
+                if (id == null || Themes.PageFor(pageDir, id) == null || (screen != null && !Settings.KnownMonitor(screen)))
                 {
-                    settingsWin.Post(Json.Stringify(Json.Obj("t", "themeChanged", "id", Settings.Theme)));
+                    settingsWin.Post(Json.Stringify(Json.Obj("t", "themeChanged", "id", Settings.Theme, "themeOf", Settings.ThemeOf)));
                     Log.Write("Bilinmeyen tema isteği reddedildi: " + (id ?? "null"));
                     return;
                 }
-                SwitchTheme(id);
+                SwitchTheme(id, screen);
                 break;
             }
             case "pref":
@@ -1055,20 +1062,19 @@ class HostContext : ApplicationContext
         if (forms.Count > 0 || exiting) return;
         nextStart = DateTime.MaxValue;
         if (Themes.PageFor(pageDir, Settings.Theme) == null) Settings.Theme = "beach";
-        Videos.Ensure(pageDir, Settings.Theme);
-        string page = Themes.PageFor(pageDir, Settings.Theme);
-        if (page == null)
+        if (Themes.PageFor(pageDir, Settings.Theme) == null)
         {
             Log.Write("Yüklenebilir tema yok; 5 saniye sonra yeniden denenecek");
             nextStart = DateTime.Now.AddSeconds(5);
             return;
         }
-        Color bg = Themes.BgFor(pageDir, Settings.Theme);
         List<Screen> screens = Settings.PickAll(Settings.Monitor);
         for (int i = 0; i < screens.Count; i++)
         {
             bool silent = i > 0;
-            var f = new WallpaperForm(pageDir, page, screens[i], bg, silent);
+            string screenId = screens[i].Primary ? "" : screens[i].DeviceName, theme = ThemeOn(screenId);
+            Videos.Ensure(pageDir, theme);
+            var f = new WallpaperForm(pageDir, Themes.PageFor(pageDir, theme), screens[i], Themes.BgFor(pageDir, theme), silent) { ScreenId = screenId, Theme = theme };
             f.SettingsJson = delegate { return SettingsMessage(f); };
             f.HostPause = delegate { return panic ? "acil durdurma" : manualPause ? "elle" : hotkey.Locked ? "oturum kilitli" : hotkey.DisplayOff ? "ekran kapalı" : null; };
             if (!silent)

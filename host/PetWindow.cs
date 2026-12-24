@@ -212,7 +212,9 @@ class PetWindow : Form
     readonly Timer timer = new Timer();
     readonly Stopwatch clock = Stopwatch.StartNew();
     double last;
-    bool pressed, dragging, away;
+    bool pressed, dragging;
+    DateTime lastActive = DateTime.Now;                 // kullanıcının son hareketi; gizliyken ve kilitliyken de tutulur
+    double awayFor;                                     // karşılanmayı bekleyen ayrılık süresi (dk)
     Point downAt;
     int topmostTick, ledgeTick, keyTick;
     bool leftDown;
@@ -228,6 +230,8 @@ class PetWindow : Form
     int lastX = int.MinValue, lastY, lastPad;
 
     public Pet Pet { get { return pet; } }
+    public PetDef Def { get { return def; } }
+    public bool Second;                                 // ikinci canlı
     public Screen Area;                                 // canlının yaşadığı ekran
     static readonly Random seeds = new Random();        // aynı anda açılan canlılar birbirinin eşi davranmasın
 
@@ -335,6 +339,14 @@ class PetWindow : Form
     {
         double now = clock.Elapsed.TotalSeconds, dt = now - last;
         last = now;
+        uint idle = Native.IdleMs();
+        DateTime clockNow = DateTime.Now;
+        if (idle < 3000)
+        {
+            double gone = (clockNow - lastActive).TotalMinutes;
+            if (gone > 10) awayFor = gone;              // kilit ve uyku da sayılır; canlı görününce karşılar
+            lastActive = clockNow;
+        }
         bool hide = Hidden != null && Hidden();
         for (int i = marks.Count - 1; i >= 0; i--) if (hide || !marks[i].Fade()) { marks[i].Close(); marks[i].Dispose(); marks.RemoveAt(i); }
         if (hide)
@@ -346,13 +358,12 @@ class PetWindow : Form
         if (!Visible) Show();
         if (bubble != null && bubble.Expired) CloseBubble();
 
-        int hour = DateTime.Now.Hour;
-        uint idle = Native.IdleMs();
+        int hour = clockNow.Hour;
+        pet.Hour = clockNow.TimeOfDay.TotalHours;
         pet.Drowsy = hour >= 23 || hour < 7 || idle > 3 * 60000 || (Night != null && Night());   // duvar kâğıdında gece: o da uykulu
         pet.Flakes = Flakes != null && Flakes();
         pet.UserActive = idle < 3000;
-        if (idle > 10 * 60000) away = true;
-        else if (away && idle < 3000) { away = false; pet.Welcome(); }   // uzun aradan dönen kullanıcıyı karşılar
+        if (awayFor > 0) { pet.Welcome(awayFor > 60); awayFor = 0; }   // uzun aradan dönen kullanıcıyı karşılar
         Point c = Cursor.Position;
         if (pet.Polite)
         {

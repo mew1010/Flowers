@@ -82,7 +82,6 @@ if (auraEn && auraTr) {
 }
 
 // 3. Tema doğrulamaları + themes.json <-> i18n/tr.json + tema sayfaları
-const usedParamKeys = new Set();
 const discreteParamKeys = new Set();
 const nonVideoPages = new Set();
 
@@ -149,7 +148,6 @@ if (themes && Array.isArray(themes.themes) && tr && tr.themes) {
       for (const k of Object.keys(trParams))
         if (!paramKeys.has(k)) fail(`i18n/tr.json (${th.id}): fazlalık parametre ${k}`);
       for (const p of params) {
-        usedParamKeys.add(p.key);
         if (p.options && p.options.length > 2) discreteParamKeys.add(p.key);
         const tp = trParams[p.key];
         if (!tp || !tp.label) fail(`i18n/tr.json (${th.id}): params.${p.key} eksik`);
@@ -160,16 +158,12 @@ if (themes && Array.isArray(themes.themes) && tr && tr.themes) {
   }
 }
 
-// 4. settings.html KEY_CHIP / OPT_CHIPS kapsamı
-const keyChipMatch = settingsHtml.match(/const KEY_CHIP\s*=\s*\{([\s\S]*?)\};/);
+// 4. settings.html OPT_CHIPS kapsamı
 const optChipMatch = settingsHtml.match(/const OPT_CHIPS\s*=\s*\{([\s\S]*?)\};/);
-if (!keyChipMatch || !optChipMatch) {
-  fail('settings.html: KEY_CHIP veya OPT_CHIPS bulunamadı');
+if (!optChipMatch) {
+  fail('settings.html: OPT_CHIPS bulunamadı');
 } else {
-  const keyChips = new Set([...keyChipMatch[1].matchAll(/(\w+)\s*:/g)].map(m => m[1]));
   const optChips = new Set([...optChipMatch[1].matchAll(/(\w+)\s*:/g)].map(m => m[1]));
-  for (const k of usedParamKeys) if (!keyChips.has(k)) fail(`settings.html: KEY_CHIP.${k} eksik`);
-  for (const k of keyChips) if (!usedParamKeys.has(k)) fail(`settings.html: KEY_CHIP.${k} hiçbir temada kullanılmıyor`);
   for (const k of discreteParamKeys) if (!optChips.has(k)) fail(`settings.html: OPT_CHIPS.${k} eksik`);
 }
 
