@@ -1,4 +1,4 @@
-# Piksel Şömine, Piksel Yağmur ve Piksel Orman Yolu'nun sesleri: python3 studio/theme-sounds.py → prototype/sounds/{fire,crackle,rain,drops,birds,songs}.ogg (numpy, scipy ve ffmpeg ister)
+# Piksel Şömine, Piksel Yağmur ve Piksel Orman Yolu'nun sesleri: python3 studio/theme-sounds.py → prototype/sounds/{fire,crackle,rain,drops,birds,songs,breeze}.ogg (numpy, scipy ve ffmpeg ister)
 # Zemin (fire, rain) sakin bir döngüdür; çıtırtılar ve damlalar gerçek kayıtlardan tek tek ayıklanır, ambient.js onları düzensiz aralıkla çalar: ses hiç tekrarlamaz.
 # crackle ve drops eşit gözlere (SLOT sn) dizilir; kayıtların lisansları THIRD-PARTY.md'de.
 import os, subprocess, tempfile, urllib.request
@@ -80,3 +80,5 @@ b = level(birds_only(load('birds', 2)[:105 * SR]), .45); save('birds', np.clip(b
 calls = [birds_only(load(c))[:5 * SR] for c in ('2-122616-A-14', '3-181132-A-14', '4-182795-A-14', '4-223127-A-14')]; s = np.zeros((5 * SR * len(calls), 1))
 for i, c in enumerate(calls): n = len(c); c = c / np.abs(c).max() * .6; c[-SR // 3:] *= np.linspace(1, 0, SR // 3)[:, None]; s[i * 5 * SR:i * 5 * SR + n] = c
 save('songs', s, 4)
+# Ağaçların arasındaki esinti: gerçek rüzgâr kaydı; gümbürtüsü ve tiz hışırtısı alınır, kısa kayıt döngüsü sezilmesin diye bir dakikaya yayılır, geriye yaprakların derinden gelen soluğu kalır
+w = level(filt(filt(load('wind'), 'highpass', 320), 'lowpass', 1500, 1), .5); w = stretch([w], 60, 5, 2); save('breeze', np.clip(w / np.sqrt((w ** 2).mean()) * .05, -.9, .9), 3)

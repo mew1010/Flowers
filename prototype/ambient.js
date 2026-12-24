@@ -9,7 +9,7 @@
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 0.8 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
@@ -244,19 +244,22 @@
       };
     }
     // Piksel Orman Yolu: araçların yeri ve hızı ile yağmur sayfadan gelir (window.flowersRoad); kuşlar ve damlalar gerçek kayıttır
-    function road() {                                             // önde orman: kuşlar yankısıyla; arabalar uzaktan gelen yumuşak bir uğultu, hışırtı katmanı yok
+    function road() {                                             // ağaçlarda esinti, uzakta seyrek kuşlar, arkada yumuşak bir uğultuyla geçen arabalar
       const loop = (f, to) => { const src = ac.createBufferSource(), b = ac.createBiquadFilter(), c = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = white; src.loop = true; b.type = c.type = 'lowpass'; b.frequency.value = c.frequency.value = f; b.Q.value = c.Q.value = 0.5; g.gain.value = 0; src.connect(b).connect(c).connect(g).connect(to); src.start(0, rand(0, 4)); return { f: b.frequency, f2: c.frequency, g: g.gain }; };
       // En yakın altı araç duyulur: gövdenin tok uğultusu ve kısık motor
       const voices = Array.from({ length: 6 }, () => {
         const p = panned(master, 0), low = loop(170, p), o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
         o.type = 'triangle'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 220; g.gain.value = 0; o.connect(f).connect(g).connect(p); o.start(); return { id: 0, p: p.pan, low, o: o.frequency, g: g.gain };
       });
-      const TYPE = { car: [0.13, 0.004, 34, 4], truck: [0.18, 0.01, 24, 2.5], tractor: [0.1, 0.014, 21, 2.5], moto: [0.08, 0.012, 55, 8] };   // uğultu, motor, boştaki devir, hızla artışı
-      let wash = null, choir = null;
-      const mild = ac.createBiquadFilter(); mild.type = 'peaking'; mild.frequency.value = 4300; mild.Q.value = 0.9; mild.gain.value = -5; mild.connect(master); recording('sounds/birds.ogg', 0.42, 1, false, mild).then(g => { choir = g.gain; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err));
-      const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 800; soft.connect(master); recording('sounds/rain.ogg', 0, 1, false, soft).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));   // yağmurun zemini kısık ve boğuktur (tizi yol hışırtısı gibi duyulur); yağmuru yaprağa düşen gerçek damlalar anlatır
+      const TYPE = { car: [0.14, 0.004, 34, 4], truck: [0.19, 0.01, 24, 2.5], tractor: [0.12, 0.016, 21, 2.5], moto: [0.08, 0.011, 55, 8] };   // uğultu, motor, boştaki devir, hızla artışı
+      let wash = null, choir = null, leaves = null, calm = 0.6, gust = 0.5;   // calm: kuşların o anki canlılığı, gust: esintinin kabarması; ikisi de ara ara neredeyse susar
+      every(8, 18, 'any', () => { gust = rand(0.1, 1); }, 6);
+      every(9, 24, 'any', () => { calm = Math.max(0.05, rand(-0.6, 1)); }, 9);
+      recording('sounds/breeze.ogg', 0.045, 1).then(g => { leaves = g.gain; }).catch(err => console.warn('Esinti kaydı yüklenemedi', err));
+      const mild = ac.createBiquadFilter(); mild.type = 'lowpass'; mild.frequency.value = 2300; mild.Q.value = 0.4; mild.connect(master); recording('sounds/birds.ogg', 0.05, 1, false, mild).then(g => { choir = g.gain; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err));
+      const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1800; soft.connect(master); recording('sounds/rain.ogg', 0, 1, false, soft).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));   // yağmurun zemini yumuşaktır (tizi yol hışırtısı gibi duyulur), üstüne yaprağa düşen seyrek damlalar gelir
       const drop = grains('sounds/drops.ogg'); drop.loaded.catch(err => console.warn('Damla kaydı yüklenemedi', err));
-      every(0.012, 0.055, 'any', t => { if (Math.random() < shower) { const k = Math.random() ** 2; drop.play(t, 0.004 + 0.014 * k, 900 + 1800 * k, rand(-0.85, 0.85)); } }, 0.2);
+      every(0.012, 0.055, 'any', t => { if (Math.random() < shower) { const k = Math.random() ** 2; drop.play(t, 0.004 + 0.012 * k, 900 + 1800 * k, rand(-0.85, 0.85)); } }, 0.2);
       const to = (a, v, tc = 0.35) => { const t = ac.currentTime; a.cancelScheduledValues(t); a.setTargetAtTime(v, t, tc); }, fade = (a, v) => { to(a, v); a.setTargetAtTime(0, ac.currentTime + 1.5, 0.8); };   // duvar kâğıdı durunca araç sesi kendiliğinden söner
       let shower = 0;
       window.flowersRoad = (cars, rain) => {                      // sayfa saniyede sekiz kez çağırır: x ekrandaki yer (-1..1), d göze uzaklık, v hız, kind tür
@@ -266,15 +269,15 @@
         for (const v of voices) {
           const c = near.find(q => q.id === v.id); if (!c) { v.id = 0; for (const a of [v.low.g, v.g]) to(a, 0); continue; }
           const T = TYPE[c.kind], own = (c.id * 0.618) % 1, k = 1 / (1 + (c.d / 13) ** 2), s = Math.min(1, c.v / 10), f = (150 + 170 * k) * (0.85 + 0.3 * own); to(v.p, clampPan(c.x));
-          fade(v.low.g, T[0] * k * (0.3 + 0.7 * s) * (0.75 + 0.5 * own) * (1 - 0.65 * rain)); to(v.low.f, f); to(v.low.f2, f); fade(v.g, T[1] * k); to(v.o, (T[2] + T[3] * c.v) * (0.8 + 0.4 * own));
+          fade(v.low.g, T[0] * k * (0.3 + 0.7 * s) * (0.75 + 0.5 * own) * (1 - 0.88 * rain)); to(v.low.f, f); to(v.low.f2, f); fade(v.g, T[1] * k * (1 - 0.7 * rain)); to(v.o, (T[2] + T[3] * c.v) * (0.8 + 0.4 * own));
         }
-        if (wash) to(wash, 0.06 * rain, 1.5); if (choir) to(choir, 0.42 * (1 - 0.55 * rain), 1.5);
+        if (wash) to(wash, 0.06 * rain, 1.5); if (leaves) to(leaves, 0.09 * gust * (1 - 0.5 * rain), 3); if (choir) to(choir, 0.05 * calm * (1 - 0.55 * rain), 3);
       };
       // Arada öten tek kuş: gözlerdeki kayıtlardan biri, her seferinde başka uzaklık, yön ve hızda; yağmurda seyrekleşir
       let songs, last = -1; fetch('sounds/songs.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { songs = b; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err));
-      every(9, 26, 'any', t => {
+      every(16, 45, 'any', t => {
         if (!songs || shower > 0.3 && Math.random() < 0.7) return; const n = Math.round(songs.duration / 5); let i; do i = Math.floor(Math.random() * n); while (n > 1 && i === last); last = i;
-        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), k = rand(0.3, 1); src.buffer = songs; src.playbackRate.value = rand(0.88, 1.04); f.type = 'lowpass'; f.frequency.value = 2600 + 4000 * k; g.gain.value = 0.11 * k; src.connect(f).connect(g).connect(panned(master, rand(-0.8, 0.8))); src.start(t, i * 5, 4.9);
+        const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), k = rand(0.25, 0.8); src.buffer = songs; src.playbackRate.value = rand(0.88, 1.04); f.type = 'lowpass'; f.frequency.value = 1600 + 2000 * k; g.gain.value = 0.022 * k; src.connect(f).connect(g).connect(panned(master, rand(-0.8, 0.8))); src.start(t, i * 5, 4.9);
       }, 6);
     }
     const clampPan = x => Math.max(-0.8, Math.min(0.8, x));
