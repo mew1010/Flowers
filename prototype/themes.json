@@ -714,6 +714,17 @@
       "accent": "#ffb14a",
       "status": "ready",
       "thumb": "url(thumbs/pixelmine.webp?v=8c5a64c037) center / cover no-repeat, linear-gradient(180deg, #2a2233 0%, #05070c 100%)"
+    },
+    {
+      "id": "pixelgreenhouse",
+      "cat": "cozy",
+      "name": "Greenhouse",
+      "desc": "The inside of an old iron-framed glasshouse in winter, in pixels: monstera, orchids, a lemon tree and climbing vines whose flowers open and close by the real clock, a lily pond with fish and a frog, a cat, butterflies, a stove; a gardener comes in to water, prune, repot and have tea, while sun, snow, rain and fog pass over the garden outside",
+      "page": "pixelgreenhouse.html",
+      "bg": "#6f93a8",
+      "accent": "#8fd06a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelgreenhouse.webp?v=374b8c9af3) center / cover no-repeat, linear-gradient(180deg, #9fc4dc 0%, #2f4a34 100%)"
     }
   ]
 }

@@ -303,6 +303,10 @@
     "pixelmine": {
       "name": "Cüce Madeni",
       "desc": "Ortadan kesilmiş bir dağ, piksellerle: karlı çam ormanının altında cüceler kazmayla damar kırıyor, rayda araba itiyor, halatlı asansöre biniyor, cevheri eritip dövüyor ve kızağa yüklüyor; kimi çorbasını içiyor, kimi uyuyor; en altta kristal mağarası, yeraltı gölü ve altınlarının üstünde uyuyan bir ejderha var"
+    },
+    "pixelgreenhouse": {
+      "name": "Sera",
+      "desc": "Eski, demir çatkılı bir kış bahçesinin içi, piksellerle: devetabanı, orkideler, limon ağacı ve gerçek saate göre açılıp kapanan çiçekleriyle sarmaşıklar, nilüferli havuzda balıklar ve bir kurbağa, kedi, kelebekler, soba; bahçıvan gelip sular, budar, saksı değiştirir, çayını içer, camın ardındaki bahçeden güneş, kar, yağmur ve sis geçer"
     }
   }
 }
