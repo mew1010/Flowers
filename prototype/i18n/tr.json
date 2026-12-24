@@ -291,6 +291,10 @@
     "pixelroad": {
       "name": "Orman Yolu",
       "desc": "Ormanın içinden kıvrılan bir yol, yukarıdan, piksellerle: otomobil, kamyonet, minibüs, otobüs, tanker, tomruk tırı, traktör ve motosikletler iki yönde akıyor, virajda yavaşlıyor, geyik geçerken duruyor; hep gündüz, güneş, bulut gölgesi, sis ve yağmur ağır ağır değişiyor"
+    },
+    "pixelramen": {
+      "name": "Ramen Dükkânı",
+      "desc": "Yağmurlu gecede dar bir ara sokakta küçücük bir ramen tezgâhı, piksellerle: usta her kâse için erişteyi haşlıyor, süzüyor, çorbasını döküp tezgâha koyuyor; müşteriler şemsiyesini silkeleyip perdeyi aralıyor ve yemeğini yiyor; tüten buhar, sallanan fenerler, balığını bekleyen kedi, sokağın ucundan geçen tren ve bir bastırıp bir dinen yağmur"
     }
   }
 }
