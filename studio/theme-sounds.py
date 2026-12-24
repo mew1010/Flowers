@@ -1,4 +1,4 @@
-# Piksel Şömine, Piksel Yağmur ve Piksel Orman Yolu'nun sesleri: python3 studio/theme-sounds.py → prototype/sounds/{fire,crackle,rain,drops,birds,songs,breeze}.ogg (numpy, scipy ve ffmpeg ister)
+# Piksel Şömine, Piksel Yağmur, Piksel Orman Yolu ve Piksel Noel Kavşağı'nın sesleri: python3 studio/theme-sounds.py → prototype/sounds/{fire,crackle,rain,drops,birds,songs,breeze,town,motors}.ogg (numpy, scipy ve ffmpeg ister)
 # Zemin (fire, rain) sakin bir döngüdür; çıtırtılar ve damlalar gerçek kayıtlardan tek tek ayıklanır, ambient.js onları düzensiz aralıkla çalar: ses hiç tekrarlamaz.
 # crackle ve drops eşit gözlere (SLOT sn) dizilir; kayıtların lisansları THIRD-PARTY.md'de.
 import os, subprocess, tempfile, urllib.request
@@ -82,3 +82,18 @@ for i, c in enumerate(calls): n = len(c); c = c / np.abs(c).max() * .6; c[-SR //
 save('songs', s, 4)
 # Ağaçların arasındaki esinti: gerçek rüzgâr kaydı; gümbürtüsü ve tiz hışırtısı alınır, kısa kayıt döngüsü sezilmesin diye bir dakikaya yayılır, geriye yaprakların derinden gelen soluğu kalır
 w = level(filt(filt(load('wind'), 'highpass', 320), 'lowpass', 1500, 1), .5); w = stretch([w], 60, 5, 2); save('breeze', np.clip(w / np.sqrt((w ** 2).mean()) * .05, -.9, .9), 3)
+
+# Noel Kavşağı'nın zemini: uzaktan akşam şehri. Kaydın konuşmasız, kornasız, yakın araçsız iki aralığı bir dakikaya yayılır; altında kapalı kapı ardından gelir gibi kısık bir kalabalık mırıltısı
+c = load('city'); c = [level(filt(c[int(a * SR):int(b * SR)], 'highpass', 70), .7) for a, b in ((9.5, 14.5), (19, 22.5))]; c = stretch(c, 60, 3.2, 1.3)
+m = stretch([level(filt(filt(load('coffee-shop'), 'highpass', 250), 'lowpass', 1100), .4)], 60, 5, 2); n = min(len(c), len(m)); rms = lambda x: np.sqrt((x ** 2).mean())
+c = c[:n] / rms(c) + m[:n] / rms(m) * .2; save('town', np.clip(c / rms(c) * .06, -.9, .9), 4)
+# Motorlar: 5 sn'lik gözler; ilk dördü (iki otomobil, dizel taksi, kamyon) 3 sn'de bir kendini yineleyen dikişsiz döngüdür (ambient.js gözün 0,5-3,5 sn'sini döndürür), sonra kısa korna ve uzak çan
+def cycle(name, at):
+    n, k = 3 * SR, int(.8 * SR); x = level(filt(load(name)[:, :1], 'highpass', 55), .8)[int(at * SR):][:n + k, 0]; w = np.linspace(0, np.pi / 2, k); y = x[:n].copy(); y[:k] = y[:k] * np.sin(w) + x[n:n + k] * np.cos(w)
+    return np.tile(y / rms(y) * .12, 2)[:5 * SR - 2000]
+def once(name, secs, peak):
+    x = load(name)[:int(secs * SR), 0].copy(); r = int(.25 * SR); x[-r:] *= np.linspace(1, 0, r); return x / np.abs(x).max() * peak
+slots = [cycle('3-154758-A-44', .3), cycle('5-243773-A-44', .3), cycle('3-119455-A-44', .3), cycle('3-128160-A-44', .3), once('5-179860-A-43', 1.2, .5), once('4-125825-B-46', 4.8, .5)]
+y = np.zeros((5 * SR * len(slots), 1))
+for i, x in enumerate(slots): y[i * 5 * SR:i * 5 * SR + len(x), 0] = x
+save('motors', y, 5)

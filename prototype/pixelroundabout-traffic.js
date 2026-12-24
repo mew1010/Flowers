@@ -72,7 +72,7 @@ const KAVSAK = (() => {
         for (const b of v.bodies) items.push({ m: b.mesh, x: b.x, y: b.y, z: 0, a: b.a, brake: v.br, line: 1 });
         const c = Math.cos(h.a), s = Math.sin(h.a), ce = Math.cos(e.a), se = Math.sin(e.a); glow.push([h.x + c * h.f, h.y + s * h.f, h.a, clamp(v.free + 1.5, 5, 19), 1, .9, .66, 0], [e.x - ce * (e.b + .9), e.y - se * (e.b + .9), e.a, 3.4, v.br ? 1.5 : .22, .02, .015, 1]);
         if (flash && (v.name === 'police' || v.name === 'ambulance')) glow.push([h.x, h.y, 0, 13, .12, .34, 1.3, 1]); if (v.name === 'loader') glow.push([h.x, h.y, 0, 6, .5 * ((t * 1.4) % 1 > .55 ? 1 : .2), .25 * ((t * 1.4) % 1 > .55 ? 1 : .2), 0, 1]);
-        sound.push({ id: v.id, x: h.x * p / W * 2, d: Math.hypot(h.x, h.y + 14, 5), v: v.v, kind: v.name === 'moto' ? 'moto' : v.len > 6.9 ? 'truck' : 'car' });
+        sound.push({ id: v.id, x: h.x * p / W * 2, d: Math.hypot(h.x, h.y + 14, 5), v: v.v, kind: v.name === 'moto' || v.name === 'taxi' ? v.name : v.name === 'bus' ? 'bus' : v.len > 6.9 ? 'truck' : 'car' });
       }
       return { items, glow, sound, cars };
     };
