@@ -307,6 +307,10 @@
     "pixelgreenhouse": {
       "name": "Sera",
       "desc": "Eski, demir çatkılı bir kış bahçesinin içi, piksellerle: devetabanı, orkideler, limon ağacı ve gerçek saate göre açılıp kapanan çiçekleriyle sarmaşıklar, nilüferli havuzda balıklar ve bir kurbağa, kedi, kelebekler, soba; bahçıvan gelip sular, budar, saksı değiştirir, çayını içer, camın ardındaki bahçeden güneş, kar, yağmur ve sis geçer"
+    },
+    "pixelroundabout": {
+      "name": "Noel Kavşağı",
+      "desc": "Karlı bir gecede küçük bir İngiliz kasabası, yukarıdan, piksellerle: otomobiller, minibüsler, kamyonlar, otobüsler ve taksiler ortasında ışıl ışıl bir Noel ağacı olan göbekli kavşakta birbirine yol vererek dönüyor; sokak lambaları, vitrinler ve farlar karı aydınlatıyor, arada mavi çakarlı bir polis arabası geçiyor, kar bir sıklaşıp bir seyreliyor"
     }
   }
 }

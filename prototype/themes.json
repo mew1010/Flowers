@@ -725,6 +725,17 @@
       "accent": "#8fd06a",
       "status": "ready",
       "thumb": "url(thumbs/pixelgreenhouse.webp?v=374b8c9af3) center / cover no-repeat, linear-gradient(180deg, #9fc4dc 0%, #2f4a34 100%)"
+    },
+    {
+      "id": "pixelroundabout",
+      "cat": "cozy",
+      "name": "Christmas Roundabout",
+      "desc": "A snowy English town at night, seen from above in pixels: cars, vans, lorries, buses and taxis circle a roundabout with a glittering Christmas tree in the middle, giving way as they join; street lamps, shop windows and headlights glow on the snow, now and then a police car passes with its blue lights on, and the snowfall thickens and thins",
+      "page": "pixelroundabout.html",
+      "bg": "#4a3a34",
+      "accent": "#ffb45a",
+      "status": "ready",
+      "thumb": "url(thumbs/pixelroundabout.webp?v=3f12256fef) center / cover no-repeat, linear-gradient(180deg, #4a3a34 0%, #0b0d16 100%)"
     }
   ]
 }

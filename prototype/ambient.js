@@ -2,17 +2,17 @@
    Ana programın ayar iletisindeki vol (0-100; ses kapalıyken ya da başka ses çalarken 0) sesi belirler. Duraklatma ve gizlenme sesi kesmez. */
 (() => {
   const PAGE = location.pathname.split('/').pop().replace('.html', '');
-  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race', pixelroad: 'road', pixelramen: 'ramen', pixelcove: 'cove', pixelmine: 'mine', pixelgreenhouse: 'greenhouse' }[PAGE];
+  const THEME = { flat: 'sea', maldives: 'sea', meadow: 'meadow', forest: 'forest', city: 'town', space: 'space', koi: 'aquarium', iceland: 'polar', volcano: 'volcano', ants: 'ants', liquidglass: 'glass', pixelfire: 'fire', pixelrain: 'rain', pixeltrain: 'train', pixellight: 'storm', pixelbridge: 'bridge', pixelviaduct: 'steam', pixelgate: 'castle', pixelrace: 'race', pixelroad: 'road', pixelramen: 'ramen', pixelcove: 'cove', pixelmine: 'mine', pixelgreenhouse: 'greenhouse', pixelroundabout: 'roundabout' }[PAGE];
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3, ramen: 1, cove: 1, mine: 1, greenhouse: 1.8 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3, ramen: 1, cove: 1, mine: 1, greenhouse: 1.8, roundabout: 1.3 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road', 'cove', 'mine'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
+    hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road', 'roundabout', 'cove', 'mine'].includes(theme) ? 45 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
     master.connect(hp).connect(trim).connect(ac.destination);
 
     // 5 sn'lik döngülü gürültü; sonu başına karıştırılır, döngü yerinde tık duyulmaz
@@ -244,7 +244,7 @@
       };
     }
     // Piksel Orman Yolu: araçların yeri ve hızı ile yağmur sayfadan gelir (window.flowersRoad); kuşlar ve damlalar gerçek kayıttır
-    function road() {                                             // ağaçlarda esinti, uzakta seyrek kuşlar, arkada yumuşak bir uğultuyla geçen arabalar
+    function road(winter) {                                           // ağaçlarda esinti, uzakta seyrek kuşlar, arkada yumuşak bir uğultuyla geçen arabalar. winter: Noel Kavşağı, yalnız esinti ve trafik
       const loop = (f, to) => { const src = ac.createBufferSource(), b = ac.createBiquadFilter(), c = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = white; src.loop = true; b.type = c.type = 'lowpass'; b.frequency.value = c.frequency.value = f; b.Q.value = c.Q.value = 0.5; g.gain.value = 0; src.connect(b).connect(c).connect(g).connect(to); src.start(0, rand(0, 4)); return { f: b.frequency, f2: c.frequency, g: g.gain }; };
       // En yakın altı araç duyulur: gövdenin tok uğultusu ve kısık motor
       const voices = Array.from({ length: 6 }, () => {
@@ -256,10 +256,11 @@
       every(8, 18, 'any', () => { gust = rand(0.1, 1); }, 6);
       every(9, 24, 'any', () => { calm = Math.max(0.05, rand(-0.6, 1)); }, 9);
       recording('sounds/breeze.ogg', 0.045, 1).then(g => { leaves = g.gain; }).catch(err => console.warn('Esinti kaydı yüklenemedi', err));
-      const mild = ac.createBiquadFilter(); mild.type = 'lowpass'; mild.frequency.value = 2300; mild.Q.value = 0.4; mild.connect(master); recording('sounds/birds.ogg', 0.05, 1, false, mild).then(g => { choir = g.gain; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err));
-      const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1800; soft.connect(master); recording('sounds/rain.ogg', 0, 1, false, soft).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));   // yağmurun zemini yumuşaktır (tizi yol hışırtısı gibi duyulur), üstüne yaprağa düşen seyrek damlalar gelir
-      const drop = grains('sounds/drops.ogg'); drop.loaded.catch(err => console.warn('Damla kaydı yüklenemedi', err));
-      every(0.012, 0.055, 'any', t => { if (Math.random() < shower) { const k = Math.random() ** 2; drop.play(t, 0.004 + 0.012 * k, 900 + 1800 * k, rand(-0.85, 0.85)); } }, 0.2);
+      if (!winter) { const mild = ac.createBiquadFilter(); mild.type = 'lowpass'; mild.frequency.value = 2300; mild.Q.value = 0.4; mild.connect(master); recording('sounds/birds.ogg', 0.05, 1, false, mild).then(g => { choir = g.gain; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err)); }
+      if (!winter) { const soft = ac.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1800; soft.connect(master); recording('sounds/rain.ogg', 0, 1, false, soft).then(g => { wash = g.gain; }).catch(err => console.warn('Yağmur kaydı yüklenemedi', err));   // yağmurun zemini yumuşaktır (tizi yol hışırtısı gibi duyulur), üstüne yaprağa düşen seyrek damlalar gelir
+        const drop = grains('sounds/drops.ogg'); drop.loaded.catch(err => console.warn('Damla kaydı yüklenemedi', err));
+        every(0.012, 0.055, 'any', t => { if (Math.random() < shower) { const k = Math.random() ** 2; drop.play(t, 0.004 + 0.012 * k, 900 + 1800 * k, rand(-0.85, 0.85)); } }, 0.2);
+      }
       const to = (a, v, tc = 0.35) => { const t = ac.currentTime; a.cancelScheduledValues(t); a.setTargetAtTime(v, t, tc); }, fade = (a, v) => { to(a, v); a.setTargetAtTime(0, ac.currentTime + 1.5, 0.8); };   // duvar kâğıdı durunca araç sesi kendiliğinden söner
       let shower = 0;
       window.flowersRoad = (cars, rain) => {                      // sayfa saniyede sekiz kez çağırır: x ekrandaki yer (-1..1), d göze uzaklık, v hız, kind tür
@@ -274,6 +275,7 @@
         if (wash) to(wash, 0.06 * rain, 1.5); if (leaves) to(leaves, 0.09 * gust * (1 - 0.5 * rain), 3); if (choir) to(choir, 0.05 * calm * (1 - 0.55 * rain), 3);
       };
       // Arada öten tek kuş: gözlerdeki kayıtlardan biri, her seferinde başka uzaklık, yön ve hızda; yağmurda seyrekleşir
+      if (winter) return;
       let songs, last = -1; fetch('sounds/songs.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { songs = b; }).catch(err => console.warn('Kuş kaydı yüklenemedi', err));
       every(16, 45, 'any', t => {
         if (!songs || shower > 0.3 && Math.random() < 0.7) return; const n = Math.round(songs.duration / 5); let i; do i = Math.floor(Math.random() * n); while (n > 1 && i === last); last = i;
@@ -543,6 +545,8 @@
       crickets();
     } else if (theme === 'road') {                                // Piksel Orman Yolu
       road();
+    } else if (theme === 'roundabout') {                          // Piksel Noel Kavşağı
+      road(true);
     } else if (theme === 'mine') {                                // Piksel Cüce Madeni: kazma, örs, ray, çıkrık, damla; yalnız olay sesleri
       mine();
     } else if (theme === 'castle') {                              // Piksel Kale Kapısı: pazar uğultusu, nal, teker, kağnı gıcırtısı ve kralın borusu
