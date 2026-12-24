@@ -465,7 +465,7 @@ PIX.run(P, (W, H, _, S) => {
   /* ---- Yollar: soldan, sağdan ya da aralıktan ---- */
   const ends = { L: y => [[edge(y, -1), y]], R: y => [[edge(y, 1), y]], A: (y, k) => [[1.1, 13.3], [k + .02, 12.8], [k, 9], [k, 1.2], [k - .04, -.6]], B: (y, k) => [[4.6, 13.3], [k + .02, 12.8], [k, 9], [k, 1.2], [k - .04, -.6]] };   // aralıkta gelen solundan, giden sağından yürür
   const place = (o, x, y, a) => { o.x = o.px = x; o.y = o.py = y; o.a = a; o.R = rest(o, 1); o.L = rest(o, -1); };
-  const laneY = dir => dir > 0 ? -1.72 : -2.12;
+  const laneY = dir => dir > 0 ? -1.68 : -2.2;
   const walkIn = function* (o, from) { const p = ends[from](o.ly, 2.58); place(o, p[0][0], p[0][1], Math.atan2(p.length > 1 ? 0 : 1.9 - p[0][0] > 0 ? .001 : -.001, p.length > 1 ? 1.4 - p[0][0] + 1 : 1.9 - p[0][0])); for (const q of p.slice(1)) yield* go(o, q[0], q[1], o.sp, 0, 0); };
   const walkOut = function* (o, to) { const p = ends[to](o.ly, 3).reverse(); const al = to === 'A' || to === 'B', x = al ? 2.5 : to === 'L' ? Math.min(o.x - .5, 2.1) : o.x + .5; if (!al || Math.abs(o.x - x) > .3) yield* go(o, x, o.ly, o.sp, 0, 0); for (const q of p) yield* go(o, q[0], q[1], o.sp, 0, 0); };
   const passer = function* (o, from, to) { o.street = 1; holdUmb(o); o.um = rain > .06 ? 1 : 0; yield* walkIn(o, from); if (o.stopAt !== undefined) { yield* go(o, o.stopAt, o.ly, o.sp); yield* face(o, BACK); look(o, -.4, 0, 1.3); yield* wait(rr(3, 6)); o.thy = o.thp = 0; } yield* walkOut(o, to); };

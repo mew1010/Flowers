@@ -194,6 +194,7 @@ static class Settings
 {
     static readonly string FilePath = Path.Combine(Log.DataDir, "settings.json");
     public static string Theme = "beach";
+    public static Dictionary<string, string> ThemeOf = new Dictionary<string, string>();   // birincil dışındaki ekranın kendi teması (Screen.DeviceName → tema); yalnız Monitor "*" iken kullanılır, bu bilgisayara özeldir (eşitlenmez)
     public static string SeenVersion = "";            // yenilikleri gösterilmiş son sürüm (boşsa ilk kurulum: popup çıkmaz)
     public static string Lang = "auto";                // arayüz dili: "auto" ya da I18n.Supported içinden biri
     public static Dictionary<string, Dictionary<string, object>> Params = new Dictionary<string, Dictionary<string, object>>();
@@ -235,6 +236,26 @@ static class Settings
         if (id == "" || id == "*") return true;
         if (id != null) foreach (Screen s in Screen.AllScreens) if (s.DeviceName == id && !s.Primary) return true;
         return false;
+    }
+
+    // Ekranın teması; kimlik birincil ekranda boştur
+    public static string ThemeFor(string screen)
+    {
+        string id;
+        return Monitor == "*" && ThemeOf.TryGetValue(screen, out id) ? id : Theme;
+    }
+
+    // screen: "*" bütün ekranlar, "" birincil (ötekiler şimdiki temasında kalır), başka bir ekran ya da null (tek ekran seçili: ekranların kendi teması korunur)
+    public static void SetTheme(string id, string screen)
+    {
+        if (screen == "*") ThemeOf.Clear();
+        else if (screen == "")
+        {
+            foreach (Screen s in Screen.AllScreens)
+                if (!s.Primary && !ThemeOf.ContainsKey(s.DeviceName)) ThemeOf[s.DeviceName] = Theme;
+        }
+        else if (screen != null) { ThemeOf[screen] = id; return; }
+        Theme = id;
     }
 
     // Pencere kurulacak ekranlar ("*" iken hepsi, birincil başta). Duvar kâğıdı, canlı ve Aura ortak kullanır
@@ -312,6 +333,9 @@ static class Settings
             if (root == null) return;
             object v;
             if (root.TryGetValue("theme", out v) && v is string) Theme = (string)v;
+            if (root.TryGetValue("themeOf", out v) && v is Dictionary<string, object>)
+                foreach (var kv in (Dictionary<string, object>)v)
+                    if (kv.Value is string) ThemeOf[kv.Key] = (string)kv.Value;
             if (root.TryGetValue("lang", out v) && v is string) Lang = (string)v;
             SeenVersion = "0.2.3";                            // ayar dosyası var ama kayıt yok: bu özellikten önceki sürümden güncelleme
             if (root.TryGetValue("seen", out v) && v is string) SeenVersion = (string)v;
@@ -341,7 +365,7 @@ static class Settings
         try
         {
             Directory.CreateDirectory(Log.DataDir);
-            Json.WriteAtomic(FilePath, Json.Obj("version", 1, "theme", Theme, "lang", Lang, "seen", SeenVersion,
+            Json.WriteAtomic(FilePath, Json.Obj("version", 1, "theme", Theme, "themeOf", ThemeOf, "lang", Lang, "seen", SeenVersion,
                 "fps", Fps, "res", Res, "vol", Vol, "mute", Mute ? 1 : 0, "shade", Shade ? 1 : 0, "duck", Duck ? 1 : 0,
                 "interact", Interact ? 1 : 0, "monitor", Monitor, "favs", Favs, "params", Params));
             CloudSync.MarkDirty();

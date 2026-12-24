@@ -990,5 +990,20 @@
       "New pixel theme: Dwarf Mine. In a cutaway mountain dwarves dig, smelt and forge the ore, while a dragon sleeps on its gold at the bottom",
       "New pixel theme: Greenhouse. In a glasshouse facing a snowy garden the flowers follow the real clock, the gardener tends the plants and the cat warms itself by the stove"
     ]
+  },
+  "0.9.10": {
+    "major": true,
+    "tr": [
+      "İkinci canlı: Alive'da iki hayvan birlikte yaşıyor. Kovalaşıyor, yan yana uyuyor; türü, cinsi, adı ve yaşı ayrı seçiliyor",
+      "Ekran başına tema: \"Tüm ekranlar\" açıkken her ekrana kendi temasını seçebilirsin",
+      "Canlının günlük ritmi: gece daha çok uyuyor, sabah geriniyor, uzun aradan sonra seni koşup karşılıyor",
+      "Flowers sayfası düzenlendi: üç tema satırı aynı boyda, tema ayarları başlıkta; kartın üstünde bekleyince tema önizlemede oynuyor, ok tuşlarıyla gezilebiliyor"
+    ],
+    "en": [
+      "Second pet: two animals live together in Alive. They chase each other and sleep side by side; kind, breed, name and age are set separately",
+      "A theme per screen: with \"All screens\" on, each screen can have its own theme",
+      "Daily rhythm: your pet sleeps more at night, stretches in the morning and runs to greet you after a long break",
+      "Tidier Flowers page: all three theme rows share one size and theme settings sit in the header; hover a card to preview it, or browse with the arrow keys"
+    ]
   }
 }

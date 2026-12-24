@@ -19,6 +19,9 @@ static class PetSettings
     public static string Coat = "mainecoon";            // cins: pet.json "coats" listesinden
     public static readonly Dictionary<string, string> CoatOf = new Dictionary<string, string>();   // tür başına son seçilen cins: köpeğe bakıp kediye dönünce cins kaybolmasın
     public static bool Kitten;                          // 1-2 aylık yavru hâli
+    public static bool Two;                             // ikinci canlı da var; boy, hareketlilik, davranış ve ekran ortaktır
+    public static string Pet2 = "cat", Name2 = "", Coat2 = "sarman";
+    public static bool Kitten2;
     public static int Size = 158;                       // mantıksal px: 94 küçük, 125 orta, 158 büyük
     public static string Activity = "playful";          // calm, normal, playful
     public static bool Windows = true;                  // pencerelerin üstüne çıkma
@@ -57,6 +60,7 @@ static class PetSettings
             if (root.TryGetValue("coatOf", out v) && v is Dictionary<string, object>)
                 foreach (var kv in (Dictionary<string, object>)v) if (kv.Value is string) CoatOf[kv.Key] = (string)kv.Value;
             if (root.TryGetValue("kitten", out v) && v is bool) Kitten = (bool)v;
+            ReadSecond(root);
             if (root.TryGetValue("size", out v) && v is int)
             {
                 int n = (int)v, old = Math.Max(Array.IndexOf(new[] { 64, 80, 96 }, n), Array.IndexOf(new[] { 78, 104, 132 }, n));   // eski boylar
@@ -77,12 +81,23 @@ static class PetSettings
         catch (Exception ex) { Log.Write("Canlı ayarları okunamadı (varsayılanlar kullanılacak): " + ex.Message); }
     }
 
+    static void ReadSecond(Dictionary<string, object> root)
+    {
+        object v;
+        if (root.TryGetValue("two", out v) && v is bool) Two = (bool)v;
+        if (root.TryGetValue("pet2", out v) && v is string && (string)v != "") Pet2 = (string)v;
+        if (root.TryGetValue("name2", out v) && v is string) Name2 = CleanName((string)v);
+        if (root.TryGetValue("coat2", out v) && v is string) Coat2 = (string)v;
+        if (root.TryGetValue("kitten2", out v) && v is bool) Kitten2 = (bool)v;
+    }
+
     public static void Save()
     {
         try
         {
             Directory.CreateDirectory(Log.DataDir);
             Json.WriteAtomic(FilePath, Json.Obj("version", 3, "pet", Pet, "name", Name, "coat", Coat, "coatOf", CoatOf, "kitten", Kitten,
+                "two", Two, "pet2", Pet2, "name2", Name2, "coat2", Coat2, "kitten2", Kitten2,
                 "size", Size, "activity", Activity, "windows", Windows, "interact", Interact, "quiet", Quiet, "hidden", Hidden, "monitor", Monitor,
                 "welcomed", Welcomed, "lastGreet", LastGreet, "reminders", Reminders.Data(true)));
             CloudSync.MarkDirty();
@@ -93,6 +108,7 @@ static class PetSettings
     public static Dictionary<string, object> ExportPortable()
     {
         return Json.Obj("pet", Pet, "name", Name, "coat", Coat, "coatOf", CoatOf, "kitten", Kitten,
+            "two", Two, "pet2", Pet2, "name2", Name2, "coat2", Coat2, "kitten2", Kitten2,
             "size", Size, "activity", Activity, "windows", Windows, "interact", Interact,
             "quiet", Quiet, "hidden", Hidden, "reminders", Reminders.Data(true));
     }
@@ -110,6 +126,7 @@ static class PetSettings
             foreach (var kv in (Dictionary<string, object>)v) if (kv.Value is string) CoatOf[kv.Key] = (string)kv.Value;
         }
         if (root.TryGetValue("kitten", out v) && v is bool) Kitten = (bool)v;
+        ReadSecond(root);
         if (root.TryGetValue("size", out v) && v is int && Array.IndexOf(Sizes, (int)v) >= 0) Size = (int)v;
         if (root.TryGetValue("activity", out v) && Array.IndexOf(Activities, v as string) >= 0) Activity = (string)v;
         if (root.TryGetValue("windows", out v) && v is bool) Windows = (bool)v;
@@ -132,8 +149,8 @@ static class PetSettings
 class PetHost : IDisposable
 {
     readonly List<PetDef> pets = new List<PetDef>();
-    PetDef def;
-    readonly List<PetWindow> wins = new List<PetWindow>();   // seçili her ekranda bir canlı; ilki birincil ya da seçili ekranda
+    PetDef def, def2;                                   // ilk ve ikinci canlının türü
+    readonly List<PetWindow> wins = new List<PetWindow>();   // önce seçili her ekranın ilk canlısı (ilki birincil ya da seçili ekranda), sonra aynı sırayla ikinciler
     Func<bool> night, flakes;
     ContextMenuStrip menu;
     readonly Action<string> send;                       // ayar penceresine ileti (pencere kapalıysa yutulur)
@@ -163,35 +180,45 @@ class PetHost : IDisposable
             if (File.Exists(Path.Combine(d, "pet.json"))) pets.Add(PetDef.Load(d));
         }
         if (pets.Count == 0) throw new FileNotFoundException("Canlı çizimleri bulunamadı: " + petsDir);
-        foreach (PetDef p in pets) if (p.Id == PetSettings.Pet) def = p;
-        if (def == null) def = pets[0];
-        PetSettings.Pet = def.Id;
-        if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
-
+        Resolve();
         SyncWindows();
     }
 
+    // Ayardaki tür ve cinsler; listede yoksa ilki
+    void Resolve()
+    {
+        def = pets.Find(p => p.Id == PetSettings.Pet) ?? def ?? pets[0];
+        def2 = pets.Find(p => p.Id == PetSettings.Pet2) ?? def2 ?? pets[0];
+        PetSettings.Pet = def.Id; PetSettings.Pet2 = def2.Id;
+        if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
+        if (!def2.Coats.Contains(PetSettings.Coat2)) PetSettings.Coat2 = def2.Coats[0];
+    }
+
     // Pencereler seçili ekranlara uydurulur: fazlası kapanır, kalanlar ekranına taşınır, eksikler açılır
-    void SyncWindows()
+    void SyncWindows(bool move = true)
     {
         List<Screen> screens = Settings.PickAll(PetSettings.Monitor);
-        for (int i = wins.Count - 1; i >= screens.Count; i--) { wins[i].Close(); wins[i].Dispose(); wins.RemoveAt(i); }
-        for (int i = 0; i < screens.Count; i++)
+        int n = screens.Count, all = PetSettings.Two ? 2 * n : n;
+        for (int i = wins.Count - 1; i >= all; i--) { wins[i].Close(); wins[i].Dispose(); wins.RemoveAt(i); }
+        for (int i = 0; i < all; i++)
         {
             if (i < wins.Count)
             {
-                wins[i].Area = screens[i];
+                wins[i].Second = i >= n;
+                if (!move) continue;
+                wins[i].Area = screens[i % n];
                 Dress(wins[i]);                         // yeni ekranın ölçeği farklı olabilir
                 wins[i].Relocate();
                 continue;
             }
-            var w = new PetWindow(def, screens[i]) { Night = night, Flakes = flakes, PopupMenu = menu };
+            var w = new PetWindow(i >= n ? def2 : def, screens[i % n]) { Second = i >= n, Night = night, Flakes = flakes, PopupMenu = menu };
             w.Hidden = delegate { return PetSettings.Hidden || hostHidden() || FullscreenFront(w.Area); };
             Tune(w);
             Dress(w);
             wins.Add(w);
             w.Show();
         }
+        for (int i = 0; i < all; i++) wins[i].Pet.Mate = PetSettings.Two ? wins[(i + n) % all].Pet : null;   // aynı ekrandaki iki canlı birbirini tanır
     }
 
     static void Tune(PetWindow w)
@@ -202,7 +229,13 @@ class PetHost : IDisposable
         w.Pet.Polite = PetSettings.Quiet;
     }
 
-    static void Dress(PetWindow w) { w.Configure(PetSettings.Coat, PetSettings.Kitten, PetSettings.Size); }
+    void Dress(PetWindow w)
+    {
+        PetDef d = w.Second ? def2 : def;
+        string coat = w.Second ? PetSettings.Coat2 : PetSettings.Coat;
+        bool kitten = w.Second ? PetSettings.Kitten2 : PetSettings.Kitten;
+        if (w.Def != d) w.SetPet(d, coat, kitten, PetSettings.Size); else w.Configure(coat, kitten, PetSettings.Size);
+    }
 
     // Balonu söyleyecek canlı: imlecin ekranındaki, o gizliyse görünen ilk canlı; hiçbiri görünmüyorsa null
     PetWindow Speaker()
@@ -247,6 +280,7 @@ class PetHost : IDisposable
                 foreach (PetDef p in pets) petList.Add(Json.Obj("id", p.Id, "name", p.Name));
                 var init = Json.Obj("t", "init", "pet", def.Id, "pets", petList, "name", PetSettings.Name,
                     "coat", def.Coats.Contains(PetSettings.Coat) ? PetSettings.Coat : def.Coats[0], "coats", def.Coats, "kitten", PetSettings.Kitten,
+                    "two", PetSettings.Two, "pet2", PetSettings.Pet2, "name2", PetSettings.Name2, "coat2", PetSettings.Coat2, "kitten2", PetSettings.Kitten2,
                     "size", PetSettings.Size, "activity", PetSettings.Activity, "windows", PetSettings.Windows, "interact", PetSettings.Interact,
                     "quiet", PetSettings.Quiet, "monitors", Settings.MonitorList(), "monitor", PetSettings.Monitor, "show", !PetSettings.Hidden, "whatsNew", null, "welcome", !PetSettings.Welcomed,
                     "reminders", PetSettings.Reminders.Data(false, DateTime.Now), "intervals", Reminders.Intervals);
@@ -262,8 +296,8 @@ class PetHost : IDisposable
                 if (!PetSettings.Welcomed) { PetSettings.Welcomed = true; SaveSoon(); }
                 break;
             case "pref":
-                object key;
-                if (m.TryGetValue("key", out key)) SetPref(key as string, v);
+                object key, who;
+                if (m.TryGetValue("key", out key)) SetPref(key as string, v, m.TryGetValue("who", out who) && who is int && (int)who == 2);
                 break;
             case "reminders":                           // hatırlatma listesi (eklendi, silindi, açıldı / kapandı, aralığı değişti)
                 object list;
@@ -272,26 +306,31 @@ class PetHost : IDisposable
         }
     }
 
-    void SetPref(string key, object v)
+    // second: tür, cins, ad ve yaş ikinci canlının; öteki ayarlar ortak
+    void SetPref(string key, object v, bool second)
     {
         if (key == "pet" && v is string)
         {
             PetDef next = null;
             foreach (PetDef p in pets) if (p.Id == (string)v) { next = p; break; }
             if (next == null) return;
-            PetSettings.CoatOf[def.Id] = PetSettings.Coat;
-            def = next;
-            PetSettings.Pet = def.Id;
-            string last;
-            if (PetSettings.CoatOf.TryGetValue(def.Id, out last) && def.Coats.Contains(last)) PetSettings.Coat = last;
-            else if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
-            foreach (PetWindow w in wins) w.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size);
-            Post("t", "coat", "v", PetSettings.Coat);
-            Log.Write("Tercih: pet = " + def.Id + ", " + PetSettings.Coat);
+            string last = second ? PetSettings.Coat2 : PetSettings.Coat;
+            PetSettings.CoatOf[(second ? def2 : def).Id] = last;
+            string coat = PetSettings.CoatOf.TryGetValue(next.Id, out last) && next.Coats.Contains(last) ? last : next.Coats[0];
+            if (second) { def2 = next; PetSettings.Pet2 = next.Id; PetSettings.Coat2 = coat; }
+            else { def = next; PetSettings.Pet = next.Id; PetSettings.Coat = coat; }
+            foreach (PetWindow w in wins) if (w.Second == second) Dress(w);
+            Post("t", "coat", "v", coat, "who", second ? 2 : 1);
+            Log.Write("Tercih: pet" + (second ? "2" : "") + " = " + next.Id + ", " + coat);
             SaveSoon();
             return;
         }
-        if (key == "coat" && def.Coats.Contains(v as string)) PetSettings.Coat = (string)v;
+        if (second && key == "coat" && def2.Coats.Contains(v as string)) PetSettings.Coat2 = (string)v;
+        else if (second && key == "name" && v is string) PetSettings.Name2 = PetSettings.CleanName((string)v);
+        else if (second && key == "kitten" && v is int) PetSettings.Kitten2 = (int)v == 1;
+        else if (second) return;
+        else if (key == "two" && v is int) { PetSettings.Two = (int)v == 1; SyncWindows(false); }
+        else if (key == "coat" && def.Coats.Contains(v as string)) PetSettings.Coat = (string)v;
         else if (key == "name" && v is string) PetSettings.Name = PetSettings.CleanName((string)v);
         else if (key == "kitten" && v is int) PetSettings.Kitten = (int)v == 1;
         else if (key == "interact" && v is int) PetSettings.Interact = (int)v == 1;
@@ -302,7 +341,7 @@ class PetHost : IDisposable
         else if (key == "windows" && v is int) PetSettings.Windows = (int)v == 1;
         else if (key == "show" && v is int) { SetHidden((int)v == 0); Log.Write("Tercih: show = " + v); return; }
         else return;
-        foreach (PetWindow w in wins) { Tune(w); if (key == "coat" || key == "kitten" || key == "size") Dress(w); }
+        foreach (PetWindow w in wins) { Tune(w); if (key == "size" || (key == "coat" || key == "kitten") && w.Second == second) Dress(w); }
         Log.Write("Tercih: " + key + " = " + v);
         SaveSoon();
     }
@@ -363,12 +402,9 @@ class PetHost : IDisposable
 
     public void ReloadFromSettings(Dictionary<string, object> common)
     {
-        PetDef next = def;
-        foreach (PetDef p in pets) if (p.Id == PetSettings.Pet) { next = p; break; }
-        def = next;
-        PetSettings.Pet = def.Id;
-        if (!def.Coats.Contains(PetSettings.Coat)) PetSettings.Coat = def.Coats[0];
-        foreach (PetWindow w in wins) { Tune(w); w.SetPet(def, PetSettings.Coat, PetSettings.Kitten, PetSettings.Size); }
+        Resolve();
+        SyncWindows(false);
+        foreach (PetWindow w in wins) { Tune(w); Dress(w); }
         Handle(Json.Obj("t", "hello"), common);
     }
 
@@ -378,15 +414,17 @@ class PetHost : IDisposable
     public bool CatFeet(Rectangle screen, out double x, out double y, out bool moving)
     {
         x = y = 0; moving = false;
+        bool found = false;
         foreach (PetWindow w in wins)
         {
             Pet p = w.Pet;
             if (!w.Visible || p.Roams || p.X < screen.Left || p.X >= screen.Right || p.Y < screen.Top || p.Y > screen.Bottom) continue;   // uçan ve yüzen canlı yerdeki yaprağa basmaz
-            x = p.X; y = p.Y;
-            moving = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || p.State == PetState.Tumble || Math.Abs(p.Vx) > 20;
-            return true;
+            bool walks = p.State == PetState.Walk || p.State == PetState.Run || p.State == PetState.Trail || p.State == PetState.Carry || p.State == PetState.Tumble || Math.Abs(p.Vx) > 20;
+            if (found && !walks) continue;
+            x = p.X; y = p.Y; moving = walks; found = true;
+            if (moving) break;                          // iki canlıdan yürüyeni yaprakları dağıtır
         }
-        return false;
+        return found;
     }
 
     // Ekran takıldı / çıkarıldı: sayfaya yeni liste, canlının ekranı yoksa birincile geçer
@@ -465,8 +503,9 @@ class PetHost : IDisposable
         if (win == null) return;
         string today = now.ToString("yyyy-MM-dd");
         int hour = now.Hour;
-        if (hour >= 6 && hour < 12 && PetSettings.LastGreet != today + ":m")
+        if (hour >= 6 && hour < 12 && PetSettings.LastGreet != today + ":m" && Native.IdleMs() < 60000)
         {
+            foreach (PetWindow w in wins) w.Pet.Morning();   // sabah esneyip gerinerek karşılar
             PetSettings.LastGreet = today + ":m"; SaveSoon();
             win.Say(I18n.T("greetMorning"), 5.0);
         }

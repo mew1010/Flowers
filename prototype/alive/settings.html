@@ -12,14 +12,14 @@
     ?embedded=1: kabuğun ortak üst çubuğu (anahtar, kaynak kullanımı, güncelleme) boş .top'un üstünde durur; genel ayarlar (dil, Windows ile başlat) Flowers sayfasındadır
   - Tarayıcıda tek başına açılınca sahte veriyle çalışır (node prototype/serve.mjs → /alive/settings.html)
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / pref {key,v} (pet, name, coat, kitten, size, activity, windows, interact, quiet, monitor, show, lang, autostart)
+      gönderilen: hello / pref {key,v} (pet, name, coat, kitten, size, activity, windows, interact, quiet, monitor, show, two, lang, autostart); pet, name, coat ve kitten ikinci canlı içinse who: 2 taşır
                   / reminders {list} (bütün liste, her değişiklikte) / log {v} (sayfa hatası, günlüğe yazılır)
-      alınan: init {pet,pets,name,coat,coats,kitten,size,activity,windows,interact,quiet,monitors,monitor,show,lang,langEff,autostart,isolated,version,reminders,intervals}
+      alınan: init {pet,pets,name,coat,coats,kitten,two,pet2,name2,coat2,kitten2,size,activity,windows,interact,quiet,monitors,monitor,show,lang,langEff,autostart,isolated,version,reminders,intervals}
               / reminders {list} (balondaki cevaptan sonra; bir kezlik olan kapanmış olabilir)
               / remLeft {map} (aralıklı hatırlatmalarda id: kalan dk, -1 = kapalı)
               / monitors {monitors,monitor} (ekran takıldı / çıkarıldı)
               / show {v} (tepsiden gizlendi / gösterildi) / lang {eff} / autostart {v}
-              / coat {v} (tür değişince o türde son seçilen cins)
+              / coat {v,who} (tür değişince o türde son seçilen cins)
               / petState {v} (ayar penceresi açıkken, değişince: walking, resting, sleeping, grooming, purring, playing, eating, held, hidden)
               (updateState, stats ve whatsNew iletilerini kabuk (app.html) alır, bu sayfa kullanmaz)
       hatırlatma: {id, kind (water, stand, custom), on, every (dk; 0 ise belli saatte)}; aralıklı olanda isteğe bağlı left (kalan dk); custom ayrıca {text, at (gece yarısından beri dk), repeat (once, daily, weekdays)}
@@ -75,6 +75,13 @@
   /* Yaş seçimi maskot başlığının sağında: yetişkin ve yavru küçük resimle */
   .mascot-top .age-seg { margin-left: auto; }
   .age-seg:empty { display: none; }
+  .who { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .who .seg { min-width: 0; }
+  .who .seg[hidden] { display: none; }
+  .who .seg button { flex: 0 1 auto; padding-inline: 14px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .plain { flex: none; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+  .who .plain:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+  .who .plain:focus-visible { outline: 2px solid var(--accent); }
   .age-seg { flex: none; padding: 3px; border-radius: 16px; }
   .age-seg button { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 12px 4px; border-radius: 13px; font-size: 12px; white-space: nowrap; }
   .age-seg canvas { width: 56px; height: 36px; }
@@ -220,6 +227,7 @@
           <input id="name" maxlength="24" autocomplete="off" spellcheck="false">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/></svg>
         </label>
+        <div class="who"><div class="seg" id="who" role="group" hidden></div><button type="button" class="plain" id="twoBtn"></button></div>
         <div class="seg age-seg" id="ages" role="group"></div>
       </div>
     </div>
@@ -302,11 +310,14 @@ const host = query.has('relay')
       addEventListener: (type, fn) => addEventListener('message', e => { if (e.source === parent && e.data && typeof e.data.host === 'string') fn({ data: e.data.host }); }) }
   : window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
+// Tür, cins, ad ve yaş o an düzenlenen canlının (state.who)
+const sendPet = (key, v) => send({ t: 'pref', key, v, ...(state.who === 2 && { who: 2 }) });
 // Sayfadaki betik ve görsel hataları ana programın günlüğüne düşer (yalnız ilk birkaçı), "kedi görünmüyor" gibi durumlar incelenebilsin
 let logged = 0;
 const logErr = v => { if (logged++ < 8) send({ t: 'log', v }); };
 addEventListener('error', e => logErr(e.message + ' ' + e.filename + ':' + e.lineno));
-const state = { pet: 'cat', pets: [], monitors: [], monitor: '', name: '', coat: 'mainecoon', coats: [], kitten: false, size: 158, activity: 'playful', windows: true, interact: true, quiet: true,
+// pet, coat, kitten, name düzenlenen canlınındır; ötekininkiler state.other'da durur
+const state = { who: 1, two: false, other: { pet: 'cat', coat: 'sarman', kitten: false, name: '' }, pet: 'cat', pets: [], monitors: [], monitor: '', name: '', coat: 'mainecoon', coats: [], kitten: false, size: 158, activity: 'playful', windows: true, interact: true, quiet: true,
   lang: 'auto', autostart: false, version: '', updateStatus: '', updateVersion: '', updateError: '', reminders: [], intervals: [20, 30, 45, 60, 90, 120, 180, 240] };
 
 /* ---------- Dil: i18n/<dil>.json "ui" bölümü ---------- */
@@ -488,7 +499,7 @@ function drawThumbs() {
 
 // Kürk baloncuğu: kartın üstünde (yer yoksa altında) açılır; seçince, dışına basınca, Esc ile ya da kayınca kapanır
 const furPop = $('furPop');
-const pickCoat = c => { state.coat = c; send({ t: 'pref', key: 'coat', v: c }); closeFur(); render(); };
+const pickCoat = c => { state.coat = c; sendPet('coat', c); closeFur(); render(); };
 function closeFur() { furPop.hidden = true; $('coats').closest('.strip').classList.remove('fur-open'); }
 function refreshFur() {
   if (furPop.hidden) return;
@@ -550,8 +561,41 @@ function showMonitors() {
   $('monitor').replaceChildren(option('*', t('monitorAll')), ...l.map((m, i) => option(m.id, `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : ''))));
 }
 $('monitor').onchange = e => { state.monitor = e.target.value; send({ t: 'pref', key: 'monitor', v: state.monitor }); };
+// Düzenlenen canlıyı değiştirir: iki canlının bilgisi yer değiştirir
+function editPet(who) {
+  if (who === state.who) return;
+  flushName(false);
+  const mine = {};
+  for (const k of ['pet', 'coat', 'kitten', 'name']) { mine[k] = state[k]; state[k] = state.other[k]; }
+  state.other = mine; state.who = who;
+  scene.override = null; scene.t = 0; scene.step = 0;
+  closeFur();
+  render();
+}
+function setTwo(on) {
+  if (!on) editPet(1);
+  state.two = on;
+  send({ t: 'pref', key: 'two', v: on ? 1 : 0 });
+  if (on) editPet(2); else render();
+}
+$('twoBtn').onclick = () => setTwo(!state.two);
+function showWho() {
+  const el = $('who');
+  if (!el.children.length) el.append(...[1, 2].map(n => Object.assign(document.createElement('button'), { type: 'button', onclick: () => editPet(n) })));
+  el.hidden = !state.two;
+  el.setAttribute('aria-label', t('who'));
+  el.querySelectorAll(':scope > button').forEach((b, i) => {
+    const p = i + 1 === state.who ? state : state.other;
+    b.textContent = b.title = p.name.trim() || t('pet_' + p.pet) + (i && state.pet === state.other.pet ? ' 2' : '');
+    b.setAttribute('aria-pressed', i + 1 === state.who);
+  });
+  $('twoBtn').textContent = state.two ? '×' : '+ ' + t('twoAdd');
+  if (state.two) { $('twoBtn').title = t('twoRemove'); $('twoBtn').setAttribute('aria-label', t('twoRemove')); }
+  else { $('twoBtn').title = ''; $('twoBtn').removeAttribute('aria-label'); }
+}
 function render() {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  showWho();
   $('coatHead').textContent = texts['coat_' + state.pet + '_head'] ?? t('coat');   // Claude'da cins yok, renk var
   const def = defs[state.pet];
   let needThumbs = false;
@@ -571,7 +615,7 @@ function render() {
         const d = defs[p.id];
         if (d && d.coats.includes(coatOf[p.id])) state.coat = coatOf[p.id];        // ana program da hatırlar ve coat iletisiyle doğrular
         else if (d && !d.coats.includes(state.coat)) state.coat = d.coats[0];
-        send({ t: 'pref', key: 'pet', v: p.id });
+        sendPet('pet', p.id);
         render();
       };
       return b;
@@ -595,7 +639,7 @@ function render() {
       const b = document.createElement('button');
       b.dataset.k = k ? '1' : '0';
       b.append(document.createElement('canvas'), document.createElement('span'));
-      b.onclick = () => { state.kitten = k; send({ t: 'pref', key: 'kitten', v: k ? 1 : 0 }); render(); };
+      b.onclick = () => { state.kitten = k; sendPet('kitten', k ? 1 : 0); render(); };
       return b;
     }));
   }
@@ -641,8 +685,8 @@ function render() {
   showMonitors();
   $('monitorRow').title = t('monitorNote');
   // yüzen canlı pencereye çıkmaz, uçan canlı ekrana iz bırakmaz
-  const move = def && def.move;
-  $('windowsRow').hidden = move === 'swim'; $('interactRow').hidden = move === 'fly';
+  const moves = [def, state.two && defs[state.other.pet]].filter(Boolean).map(d => d.move);
+  $('windowsRow').hidden = moves.every(m => m === 'swim'); $('interactRow').hidden = moves.every(m => m === 'fly');
   $('windowsRow').querySelector('span').textContent = texts['windows_' + state.pet] ?? t('windows');
   $('interactRow').querySelector('span').textContent = texts['interact_' + state.pet] ?? t('interact');
   $('interactRow').title = texts['interactNote_' + state.pet] ?? t('interactNote'); $('quietRow').title = t('quietNote');
@@ -665,7 +709,7 @@ function flushName(redraw) {
   clearTimeout(nameTimer);
   if (!nameDirty) return;
   nameDirty = false;
-  send({ t: 'pref', key: 'name', v: state.name.trim() });
+  sendPet('name', state.name.trim());
   if (redraw) render();
 }
 $('name').oninput = e => { state.name = e.target.value; nameDirty = true; clearTimeout(nameTimer); nameTimer = setTimeout(() => flushName(true), 500); };
@@ -820,15 +864,20 @@ $('remPop').addEventListener('close', () => {
 addEventListener('message', e => { if (e.source === parent && e.data && e.data.setLang) setLang(e.data.setLang); });
 function onHost(m) {
   if (m.t === 'init') {
+    const was = state.who;
+    flushName(false);                                         // yarım kalan ad, yazıldığı canlıya gitsin
     Object.assign(state, m);
     state.show = m.show !== false;
+    state.who = 1; state.two = !!m.two;
+    state.other = { pet: m.pet2 || 'cat', coat: m.coat2 || 'sarman', kitten: !!m.kitten2, name: m.name2 || '' };
+    if (was === 2 && state.two) { [state.other, state.who] = [{ pet: state.pet, coat: state.coat, kitten: state.kitten, name: state.name }, 2]; Object.assign(state, { pet: m.pet2, coat: m.coat2, kitten: !!m.kitten2, name: m.name2 || '' }); }
     Promise.all(state.pets.map(p => loadPet(p.id))).then(() => setLang(m.langEff)).then(() => { document.documentElement.classList.add('ready');
       const on = $('coats').querySelector('[aria-pressed="true"]'); if (on) $('coats').scrollLeft = on.offsetLeft - $('coats').clientWidth / 2; });   // seçili cins görünsün
   }
   else if (m.t === 'lang') setLang(m.eff);
   else if (m.t === 'autostart') { state.autostart = !!m.v; render(); }
   else if (m.t === 'show') { state.show = !!m.v; render(); }
-  else if (m.t === 'coat') { state.coat = m.v; render(); }
+  else if (m.t === 'coat') { ((m.who || 1) === state.who ? state : state.other).coat = m.v; render(); }
   else if (m.t === 'monitors') { state.monitors = m.monitors || []; state.monitor = m.monitor || ''; showMonitors(); }
   else if (m.t === 'reminders') { state.reminders = m.list || []; showReminders(); }
   else if (m.t === 'remLeft') {

@@ -12,8 +12,8 @@
   - Tema ve parametreler themes.json'dan gelir, denetimler listeye göre kendiliğinden üretilir
   - Canlı önizleme: iframe tema sayfasını ?preview=1 ile açar ve masaüstündeki gerçek simge yerlerini verir
   - Ana programla iletiler (JSON metni):
-      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id} / pref {key,v} / favs {v} / pause {v} / autostartWarnSeen / lang {v}
-      alınan: init {theme,params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,interact,favs,cachedVideos,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id} / lang {eff} / sound {vol,mute} / paused {v} / refit (pencere başka ölçekli ekrana geçti) / cache {cachedVideos}
+      gönderilen: hello / set {theme,key,value} / reset {theme} / theme {id,screen} (screen yalnız "Tüm ekranlar" seçiliyken: "*" hepsi, "" birincil, ekran kimliği) / pref {key,v} / favs {v} / pause {v} / autostartWarnSeen / lang {v}
+      alınan: init {theme,themeOf {ekran: tema},params,screen,monitors,monitor,autostartWarn,autostartSw,fps,res,vol,mute,sun,shade,duck,interact,favs,cachedVideos,autostart,isolated,paused,version,langEff,langSys} / themeChanged {id,themeOf} (istek reddedildi) / lang {eff} / sound {vol,mute} / paused {v} / refit (pencere başka ölçekli ekrana geçti) / cache {cachedVideos}
               / icons {vis,r} / load {p}
               (updateState, stats ve whatsNew iletilerini kabuk (app.html) alır; üst çubuk, ortak genel ayarlar, güncelleme ve yenilikler kabukta)
 -->
@@ -44,9 +44,9 @@
   .collection-head .pref { font-size: 12.5px; }
   .collection-head .pref .dd-btn { padding: 1px 8px; }
   .pref .dd-btn { padding: 4px 9px; }
-  .fps-note { flex: none; color: #f0b04a; font-size: 12px; white-space: nowrap; }
+  .fps-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #f0b04a; font-size: 12px; white-space: nowrap; }
   .fps-note[hidden] { display: none; }
-  .pref[hidden] { display: none; }
+  .pref[hidden], .side .menu-row[hidden] { display: none; }
   /* Ayar menüsü: dişli düğmesi, açılır pencere (popover) */
   .flags { display: flex; gap: 6px; }
   .flags button { padding: 2px; border: 2px solid transparent; border-radius: 7px; background: transparent; line-height: 0; opacity: .5; cursor: pointer; }
@@ -81,40 +81,33 @@
 
   /* Yeni sürüm popup'ı; sürüm bilgisi ana programdan gelir. */
   /* ---------- Sahne: büyük önizleme, altında ayar çubuğu, en altta yatay tema şeridi ---------- */
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "notices notices" "preview side" "bar bar" "strip strip"; gap: 0 14px; padding: 0 24px 14px; min-height: 0; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "notices notices" "preview side" "strip strip"; gap: 0 14px; padding: 0 24px 14px; min-height: 0; }
   .notices { grid-area: notices; grid-column: 1 / -1; }
 
   /* ---------- Tema şeridi ---------- */
   .themes { grid-area: strip; min-width: 0; margin-top: 14px; }
-  .collection-head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; padding: 3px; margin: -3px; }   /* odak halkası kırpılmasın */
+  .collection-head { display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; padding: 3px; margin: -3px; }   /* odak halkası kırpılmasın */
   .collection-head h1, .collection-head h2 { font-size: 15px; font-weight: 650; }
   .sub-row { margin-top: 4px; }
-  /* İnteraktif temalar: küçük kart */
-  #themes .theme-item { flex-basis: 120px; }
-  #themes .theme .thumb { height: 58px; }
-  #themes .theme-copy { padding: 4px 8px 5px; }
-  #themes .theme-meta { left: 4px; top: 4px; }
-  #themes .theme .badge { padding: 1px 6px; font-size: 10.5px; }
-  #themes .fav { width: 22px; height: 22px; top: 4px; right: 4px; }
-  #themes .fav svg { width: 13px; height: 13px; }
-  /* Video satırı: tema kartıyla aynı en, yarı boy; ad resmin üstünde */
-  .sub-row .theme .thumb { height: 52px; }
-  .sub-row .theme-copy { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 14px 10px 5px; border-radius: 0 0 13px 13px;
-    background: linear-gradient(transparent, rgba(0, 0, 0, .7)); pointer-events: none; }
-  .sub-row .theme .name { color: #fff; }
-  .sub-row .theme.on .name { color: var(--accent); }
-  .theme .mb { flex: none; font-size: 10.5px; font-weight: 500; opacity: .7; }
-  .sub-row .theme-copy { display: flex; align-items: baseline; gap: 5px; }   /* uzun adda boyut değil ad kısalır */
-  .sub-row .theme-meta { display: none; }   /* küçük kartta etiket resmi kapatır; seçili olan çerçevesinden belli */
-  .sub-row .fav { width: 22px; height: 22px; top: 4px; right: 4px; }
-  .sub-row .fav svg { width: 13px; height: 13px; }
-  .theme-list { position: relative; display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; }
+  /* Üç satırın kartı aynıdır: küçük resim üstte, ad altta; video boyutu resmin köşesinde */
+  .theme-list { --thumb-h: 41px; }
+  .theme-list .theme-item { flex-basis: 86px; }
+  .theme-list .theme .thumb { height: var(--thumb-h); }
+  .theme-list .theme-copy { padding: 3px 6px 4px; }
+  .theme-list .theme .name { font-size: 10.5px; font-weight: 600; letter-spacing: -.2px; }
+  .theme-list .theme-meta { left: 4px; top: 4px; }
+  .theme-list .theme .badge { width: 18px; height: 18px; padding: 0; justify-content: center; font-size: 0; }   /* dar kartta yazı yerine onay işareti */
+  .theme-list .theme.on .badge::before { content: "✓"; width: auto; height: auto; background: none; font-size: 11px; font-weight: 700; line-height: 1; }
+  .theme-list .fav { width: 20px; height: 20px; top: 3px; right: 3px; }
+  .theme-list .fav svg { width: 12px; height: 12px; }
+  .theme-list .theme .mb { position: absolute; right: 4px; top: calc(var(--thumb-h) - 18px); padding: 0 5px; border-radius: 6px; background: rgba(6, 18, 30, .62); color: #fff; font-size: 10px; line-height: 15px; opacity: 1; }
+  .theme-list { position: relative; display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 10px 2px 8px; scroll-padding-inline: 60px; }
   .theme-list.fade-r { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l { mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent); }
   .theme-list.fade-l.fade-r { mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
-  .theme-list::-webkit-scrollbar { height: 12px; }
-  .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 6px; }
+  .theme-list::-webkit-scrollbar { height: 6px; }
+  .theme-list::-webkit-scrollbar-thumb { background: var(--track); border-radius: 3px; }
   .theme-list::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   .theme {
     position: relative; display: flex; flex: 1 1 auto; min-width: 0; flex-direction: column-reverse; justify-content: flex-end; padding: 0;
@@ -138,7 +131,7 @@
   .fav:hover, .fav:focus-visible { opacity: 1; transform: scale(1.12); }
   .fav.on { color: #ffd24a; opacity: 1; }
   .fav.on svg { fill: currentColor; }
-  .collection-head .view-all { margin-left: auto; padding: 5px 12px; font-weight: 600; color: var(--accent); border-color: var(--accent); }
+  .collection-head .view-all { flex: none; margin-left: auto; padding: 5px 12px; font-weight: 600; color: var(--accent); border-color: var(--accent); }
   /* ---------- Tema galerisi: tüm temalar ızgarada, kategori çipleri ---------- */
   .gallery { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; padding: 24px; background: rgba(5, 10, 18, .72); backdrop-filter: blur(2px); }
   .gallery[hidden] { display: none; }
@@ -184,22 +177,20 @@
   .preview iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
   .preview.interactive { cursor: pointer; }
 
-  /* ---------- Sahne ayarları: önizlemenin altında tek sıra; her ayar bir açılır menü ---------- */
-  .controls { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 8px; padding: 4px 10px; border-radius: 12px; }
-  .controls .no-params { color: var(--muted); font-size: 12.5px; }
-  .controls:has(.no-params) .reset-all { visibility: hidden; }   /* yer kaplamayı sürdürür: çubuğun boyu temadan temaya değişmesin, yoksa pencere oranı oynar ve pencere sarsılır */
-  #barBody { display: contents; }
-  .ghost-btn.reset-all { margin-left: auto; padding: 3px 10px; }
-  .param { display: flex; align-items: center; gap: 10px; padding: 0; }
-  .param .plabel { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12.5px; white-space: nowrap; }
-  .param:not(.changed) .plabel .tag { display: none; }
-  .param.changed .plabel .tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* yalnız ekran okuyucu için */
-  .param .value { min-width: 3.2em; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .param.changed .plabel > span:nth-child(2)::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
-  .param .dd { width: 136px; }
-  .controls .chip { width: 22px; height: 22px; }
-  .controls .chip svg { width: 17px; height: 17px; }
-  .param .track { width: 140px; }
+  /* ---------- Sahne ayarları (ışık, mevsim, canlılık): interaktif tema başlığında, fps ve kalitenin yanında ---------- */
+  .controls, #barBody { display: contents; }
+  .controls .value { min-width: 3.2em; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .controls .track { width: 100px; }
+  .controls .dd-btn .chip { display: none; }   /* satır sığsın; simgeler açılan listede */
+  .controls .dd-btn { gap: 5px; }
+  @media (max-width: 1180px) { .collection-head { gap: 7px; } .collection-head .pref { gap: 5px; } }   /* dar pencerede üç ayar da sığsın */
+  .param .tag { display: none; }
+  .param.changed .tag { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* yalnız ekran okuyucu için */
+  .param.changed .plabel::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: var(--accent); vertical-align: 2px; }
+  .reset-all { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); cursor: pointer; }
+  .reset-all:hover { background: var(--accent-soft); }
+  .reset-all[hidden] { display: none; }
+  .reset-all svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* ---------- Genel ayarlar paneli: önizlemenin sağında (eski çark menüsü) ---------- */
   .side { grid-area: side; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 12px 14px 18px; }
@@ -288,16 +279,14 @@
     .top-right { gap: 8px 12px; }
     .layout { padding: 0 20px 12px; }
     .theme-item { flex-basis: 132px; }
-    #themes .theme-item { flex-basis: 106px; }
+    .theme-list .theme-item { flex-basis: 77px; }
   }
   @media (max-height: 740px) {
     .themes { margin-top: 8px; }
     .theme-list { padding-top: 6px; }
     .theme .thumb { height: 54px; }
-    #themes .theme .thumb { height: 43px; }
-    .sub-row .theme .thumb { height: 40px; }
+    .theme-list { --thumb-h: 32px; }
     .preview-card { padding: 8px; }
-    .controls { margin-top: 6px; padding: 3px 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
@@ -310,14 +299,10 @@
   html.glass { --glass: linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04));
     --glass-edge: rgba(255, 255, 255, .16);
     --glass-shine: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 0 rgba(0, 0, 0, .22), inset 0 0 12px rgba(255, 255, 255, .04); }
-  html.glass .card:not(.controls):not(.side), html.glass .stats, html.glass .gal-panel, html.glass .dd-list {
+  html.glass .card:not(.side), html.glass .stats, html.glass .gal-panel, html.glass .dd-list {
     background: var(--glass); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%);
     box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
-  /* Alt çubukta bulanıklık ayrı katmanda: öğenin kendisindeki backdrop-filter içindeki açılır listelerin (position: fixed) konumunu bozar */
-  html.glass .controls { position: relative; isolation: isolate; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
-  html.glass .controls::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-    -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
-  /* Yan kartta da bulanıklık yok: içinde açılır listeler var (position: fixed), backdrop-filter olsa kartın içine hapsolurlar */
+  /* Yan kartta bulanıklık yok: içinde açılır listeler var (position: fixed), backdrop-filter olsa kartın içine hapsolurlar */
   html.glass .side { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shine), 0 12px 32px rgba(0, 0, 0, .28); }
   html.glass .dd-list { background: linear-gradient(180deg, rgba(40, 60, 85, .72), rgba(20, 34, 52, .78)); }
   /* Düğmeler, anahtar, kaydırıcı ve kutucuklar liquid.css içinde */
@@ -366,12 +351,7 @@
   </aside>
 
   <section class="card preview-card" id="previewCard">
-    <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe><span class="preview-tag" data-i18n="previewLabel">Desktop preview</span><span class="preview-load" id="previewLoad" hidden></span></div></div>
-  </section>
-
-  <section class="card controls" id="controls">
-    <div id="barBody"></div>
-    <button class="ghost-btn reset-all" id="resetAll" data-i18n="resetAll" data-i18n-title="resetAllTitle">Reset all</button>
+    <div class="stage" id="stage"><div class="preview" id="previewBox"><iframe id="preview" data-i18n-title="livePreview" title="Live preview" tabindex="-1"></iframe><span class="preview-tag" id="previewTag" data-i18n="previewLabel">Desktop preview</span><span class="preview-load" id="previewLoad" hidden></span></div></div>
   </section>
 
   <section class="themes">
@@ -379,6 +359,9 @@
       <h1 data-i18n="collectionTitle">Interactive themes</h1>
       <div class="pref" data-i18n-title="fpsTitle"><span data-i18n="fps">FPS</span><div class="dd" id="fpsDD" data-pref="fps"></div></div>
       <div class="pref" data-i18n-title="qualityTitle"><span data-i18n="quality">Quality</span><div class="dd" id="resDD" data-pref="res"></div></div>
+      <div class="pref" id="whereRow" data-i18n-title="whereTitle" hidden><span data-i18n="where">Screen</span><div class="dd" id="whereDD" data-pref="where"></div></div>
+      <div class="controls" id="controls"><div id="barBody"></div>
+        <button type="button" class="reset-all" id="resetAll" data-i18n-title="resetAllTitle" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.600 10A8 8 0 1 1 4 14"/></svg></button></div>
       <span class="info" id="pauseInfo" data-i18n-title="pauseNote" tabindex="0" role="img" aria-label="Info">i</span>
       <span class="fps-note" id="fpsNote" role="status" hidden></span>
       <button type="button" class="ghost-btn view-all" id="viewAll"></button>
@@ -414,6 +397,7 @@ const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
   langSys: 'en', paused: false, version: '', fps: 30, res: 100, vol: 20, mute: false, duck: true, interact: true,
   autostartWarn: false, autostartSw: '',
+  mainTheme: 'beach', themeOf: {}, where: '*',   // where: seçilen temanın gideceği ekran ("*" hepsi); theme o ekranın teması
   monitor: '', monitors: [], cachedVideos: [], load: {} };
 const $ = id => document.getElementById(id);
 const frame = $('preview');
@@ -467,6 +451,7 @@ function applyStatic() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+  $('resetAll').setAttribute('aria-label', t('resetAllTitle'));   // liquid.js title'ı ipucuna çevirir, simgeli düğme adsız kalmasın
   $('flags').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));   // seçili bayrak = kullanılan dil
   showPlay();
   $('autostart').checked = state.autostart;
@@ -490,7 +475,7 @@ async function setLang(code) {
 // Dil değişti: tüm metinler yeniden doldurulur (önizleme yeniden yüklenmez)
 function rerenderTexts() {
   if (!state.screen) return;
-  renderHead(); renderThemes(); renderControls(); showAutostartWarn();
+  renderHead(); renderThemes(); renderControls(); showAutostartWarn(); loadPreview();
   if (!$('gallery').hidden) renderGallery();
 }
 $('flags').addEventListener('click', e => {
@@ -537,14 +522,38 @@ function fillMonitors() {
     l.map((m, i) => ({ v: m.id, label: `${i + 1} · ${m.w}×${m.h}` + (m.primary ? ' · ' + t('monitorPrimary') : '') }))
   );
   renderPrefDD('monitorDD', items, state.monitor || '', t('monitor'));
+  fillWhere();
+}
+// Ekran başına tema: yalnız "Tüm ekranlar" seçiliyken görünür
+const perScreen = () => state.monitor === '*' && state.monitors.length > 1;
+const themeOn = screen => perScreen() && state.registry && themeById(state.themeOf[screen])?.status === 'ready' ? state.themeOf[screen] : state.mainTheme;
+const mixed = () => state.monitors.some(m => themeOn(m.id) !== state.mainTheme);
+function fillWhere() {
+  if (perScreen() && $('whereRow').hidden && state.where === '*' && mixed()) state.where = '';   // ekranlar farklı: ilk seçim hepsini birden değiştirmesin
+  $('whereRow').hidden = !perScreen();
+  if (!perScreen() || (state.where !== '*' && !state.monitors.some(m => m.id === state.where))) state.where = '*';
+  if (!perScreen() || !state.registry) return;
+  renderPrefDD('whereDD', [{ v: '*', label: t('monitorAll') }].concat(
+    state.monitors.map((m, i) => ({ v: m.id, label: `${i + 1} · ${themeById(themeOn(m.id)).name}` }))), state.where, t('where'));
+}
+// Seçili ekranın teması değiştiyse sayfa ona döner
+function followScreen() {
+  if (!state.registry) return;
+  const id = themeOn(state.where);
+  if (id === state.theme) return;
+  if (Object.keys(pending).length) flush();                   // bekleyen ayar eski temanındır
+  state.theme = id;
+  showTheme();
 }
 function setPrefDD(pref, raw) {
   if (pref === 'fps') {
     state.fps = +raw; send({ t: 'pref', key: 'fps', v: state.fps }); renderTopPrefs(); showSlow(); flashSaved();
   } else if (pref === 'res') {
     state.res = +raw; send({ t: 'pref', key: 'res', v: state.res }); renderTopPrefs(); flashSaved();
+  } else if (pref === 'where') {
+    state.where = raw; fillWhere(); followScreen();
   } else if (pref === 'monitor') {
-    state.monitor = raw; send({ t: 'pref', key: 'monitor', v: state.monitor }); fillMonitors(); flashSaved();
+    state.monitor = raw; send({ t: 'pref', key: 'monitor', v: state.monitor }); fillMonitors(); followScreen(); flashSaved();
   }
 }
 $('duck').addEventListener('change', e => { state.duck = e.target.checked; send({ t: 'pref', key: 'duck', v: +state.duck }); flashSaved(); });
@@ -560,7 +569,7 @@ const isVideoCached = th => !!(th && th.video && state.cachedVideos.includes(th.
 const mbText = th => loadOf(th) != null ? t('pct', { n: loadOf(th) }) : isVideoCached(th) ? t('videoCached', { mb: th.mb }) : th.mb + ' MB';   // kartta yer dar: yalnız yüzde
 function paintLoad() {
   document.querySelectorAll('.theme[data-id] .mb').forEach(el => { const th = themeById(el.closest('.theme').dataset.id); if (th) el.textContent = mbText(th); });
-  const n = loadOf(themeById(state.theme));
+  const n = loadOf(themeById(shownTheme()));
   $('previewLoad').hidden = n == null;
   if (n != null) $('previewLoad').textContent = t('loadingPct', { n });
 }
@@ -606,23 +615,42 @@ const CATS = { all: 'catAll', fav: 'catFav', water: 'catWater', nature: 'catNatu
 state.cat = 'all';
 const inCat = th => state.cat === 'all' || (state.cat === 'fav' ? state.favs.includes(th.id) : th.cat === state.cat);
 const chipsHtml = () => Object.keys(CATS).map(c => `<button type="button" class="cat-chip" data-cat="${c}" aria-pressed="${c === state.cat}">${t(CATS[c])}</button>`).join('');
+// Kartlar yeniden çizilince odak aynı kartta kalsın (klavyeyle seçim ve yıldız)
+function cardFocus() {
+  const el = document.activeElement, box = el && el.closest('.theme-list, #galBody'), k = el && (el.dataset.id ? 'id' : el.dataset.fav ? 'fav' : '');
+  if (!box || !k) return () => { };
+  const id = el.dataset[k];
+  return () => box.querySelector(`[data-${k}="${id}"]`)?.focus({ preventScroll: k === 'fav' });
+}
 // Şerit: hepsi, favoriler başta; kategori süzgeci yalnız "Tümünü gör" ızgarasındadır
 function renderThemes() {
-  const all = state.registry.themes.filter(th => th.status === 'ready'), ready = all.filter(th => th.cat !== 'cozy'), cozy = all.filter(th => th.cat === 'cozy');
-  // Piksel temalar ve ambiyans videoları kendi satırlarında
-  for (const [row, list, l] of [['pixelRow', 'pixels', cozy.filter(th => !th.video)], ['videoRow', 'videos', cozy.filter(th => th.video)]]) {
-    $(row).hidden = !l.length;
-    $(list).innerHTML = l.map(th => themeCard(th, true)).join('');
+  const back = cardFocus();
+  const all = state.registry.themes.filter(th => th.status === 'ready'), cozy = all.filter(th => th.cat === 'cozy'), fav = th => state.favs.includes(th.id);
+  // Piksel temalar ve ambiyans videoları kendi satırlarında; üç satırın kuralı aynı
+  for (const [row, id, l] of [['', 'themes', all.filter(th => th.cat !== 'cozy')], ['pixelRow', 'pixels', cozy.filter(th => !th.video)], ['videoRow', 'videos', cozy.filter(th => th.video)]]) {
+    if (row) $(row).hidden = !l.length;
+    const list = $(id);
+    list.innerHTML = l.filter(fav).concat(l.filter(th => !fav(th))).map(th => themeCard(th, true)).join('');   // favoriler başa
+    const on = list.querySelector('.theme.on');                // seçili tema görünür alanda kalsın
+    if (on) { const it = on.parentElement; if (it.offsetLeft + it.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = it.offsetLeft + it.offsetWidth - list.clientWidth + 2; }
   }
-  const shown = ready.filter(th => state.favs.includes(th.id)).concat(ready.filter(th => !state.favs.includes(th.id)));   // favoriler başa
-  const list = $('themes');
-  list.innerHTML = shown.map(th => themeCard(th, true)).join('');
   $('viewAll').textContent = t('viewAll', { n: all.length });
-  const on = list.querySelector('.theme.on');                  // seçili tema görünür alanda kalsın
-  if (on) { const it = on.parentElement; if (it.offsetLeft + it.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = it.offsetLeft + it.offsetWidth - list.clientWidth + 2; }
-  fadeThemes();
+  fadeThemes(); fitNames(); back();
 }
+// Karta sığmayan ad, sığana kadar küçülür (en az 7 px; satır yüksekliği aynı kalır)
+function fitNames() {
+  const l = [...document.querySelectorAll('.theme .name')];
+  l.forEach(e => { e.style.fontSize = e.style.lineHeight = ''; });
+  const r = document.createRange();                            // scrollWidth yuvarlar, yarım piksellik taşmayı kaçırır
+  const m = l.map(e => { const c = getComputedStyle(e); r.selectNodeContents(e); return [e.getBoundingClientRect().width, r.getBoundingClientRect().width, parseFloat(c.fontSize), c.lineHeight]; });
+  l.forEach((e, i) => {
+    const [w, need, size, line] = m[i];
+    if (w && need > w) { e.style.fontSize = Math.max(7, Math.floor(size * (w - .5) / need * 10) / 10) + 'px'; e.style.lineHeight = line; }
+  });
+}
+addEventListener('resize', fitNames);
 function renderGallery() {
+  const back = cardFocus();
   $('galClose').setAttribute('aria-label', t('close'));
   $('galChips').innerHTML = chipsHtml();
   const match = inCat;
@@ -632,6 +660,7 @@ function renderGallery() {
   const secs = [['', ready.filter(th => th.cat !== 'cozy')], ['pixelTitle', ready.filter(th => th.cat === 'cozy' && !th.video)], ['catCozy', ready.filter(th => th.cat === 'cozy' && th.video)]].filter(s => s[1].length);
   $('galBody').innerHTML = (secs.map(([k, l]) => (k ? `<h3 class="gal-sec">${t(k)}</h3>` : '') + grid(l)).join('') || `<p class="gal-empty">${t(state.cat === 'fav' ? 'favEmpty' : 'catAll')}</p>`) +
     (soon.length ? `<h3 class="gal-sec">${t('badgeSoon')}</h3><div class="gal-grid">${soon.map(th => themeCard(th, false)).join('')}</div>` : '');
+  fitNames(); back();
 }
 let galFocus = null;
 function openGallery() {
@@ -648,9 +677,18 @@ function closeGallery() {
   if (galFocus && galFocus.isConnected) galFocus.focus();
 }
 function pickTheme(id) {
-  if (id === state.theme) return;
+  if (id === state.theme && !(state.where === '*' && mixed())) return;
+  if (!perScreen()) state.mainTheme = id;
+  else if (state.where === '*') { state.themeOf = {}; state.mainTheme = id; }
+  else if (state.where) state.themeOf[state.where] = id;
+  else {                                                      // yalnız birincil: ötekiler şimdiki temasında kalır
+    for (const m of state.monitors) if (m.id) state.themeOf[m.id] = themeOn(m.id);
+    state.mainTheme = id;
+  }
+  if (Object.keys(pending).length) flush();                   // bekleyen ayar eski temanındır
   state.theme = id;
-  send({ t: 'theme', id: state.theme });
+  send({ t: 'theme', id, ...(perScreen() && { screen: state.where }) });
+  fillWhere();
   showTheme();
 }
 function setCat(c) {
@@ -669,13 +707,15 @@ $('gallery').addEventListener('click', e => {
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('gallery').hidden) { e.preventDefault(); closeGallery(); } });
 // Tema şeridi yataydır: fare tekerleği sağa sola kaydırır
 // Şerit taşıyorsa kenarda solma: daha fazla tema olduğunu gösterir
-const fadeThemes = () => { const l = $('themes'); l.classList.toggle('fade-l', l.scrollLeft > 2); l.classList.toggle('fade-r', l.scrollLeft + l.clientWidth < l.scrollWidth - 2); };
-$('themes').addEventListener('scroll', fadeThemes); addEventListener('resize', fadeThemes);
+const LISTS = ['themes', 'pixels', 'videos'].map($);
+const fadeThemes = () => { for (const l of LISTS) { l.classList.toggle('fade-l', l.scrollLeft > 2); l.classList.toggle('fade-r', l.scrollLeft + l.clientWidth < l.scrollWidth - 2); } };
+addEventListener('resize', fadeThemes);
 const fadeSide = () => { const s = $('menu'); s.classList.toggle('more', s.scrollTop + s.clientHeight < s.scrollHeight - 4); };
 $('menu').addEventListener('scroll', fadeSide);
 new ResizeObserver(fadeSide).observe($('menu')); new ResizeObserver(fadeSide).observe($('menu').querySelector('.side-cols'));
 $('sideMore').onclick = () => $('menu').scrollTo({ top: $('menu').scrollHeight, behavior: 'smooth' });
-for (const list of [$('themes'), $('pixels'), $('videos')]) {
+for (const list of LISTS) {
+  list.addEventListener('scroll', fadeThemes);
   list.addEventListener('wheel', e => { list.scrollLeft += e.deltaY; }, { passive: true });
   list.addEventListener('click', e => {
     const f = e.target.closest('.fav');
@@ -683,11 +723,40 @@ for (const list of [$('themes'), $('pixels'), $('videos')]) {
     const b = e.target.closest('.theme');
     if (b && !b.disabled) pickTheme(b.dataset.id);
   });
+  // Üzerinde biraz durulan ya da klavyeyle odaklanan kart önizlemede oynar; ayrılınca seçili tema döner.
+  // pointermove: şerit kayarken imlecin altından geçen kartlar açılmaz
+  list.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { const c = e.target.closest('.theme-item'); if (c) peek(c.querySelector('.theme').dataset.id); } });
+  list.addEventListener('pointerleave', () => peek(null));
+  list.addEventListener('focusin', e => { const b = e.target.closest('.theme'); if (b && b.matches(':focus-visible')) peek(b.dataset.id); });
+  list.addEventListener('focusout', () => peek(null));
 }
+let peekWant = null, peekTimer = 0;   // peekWant: bekleyen ya da gösterilen kart
+function peek(id) {
+  if (id === state.theme) id = null;
+  if (id === peekWant) return;
+  peekWant = id;
+  clearTimeout(peekTimer);
+  if (id !== state.peek) peekTimer = setTimeout(() => { state.peek = peekWant; loadPreview(); }, id ? 400 : 250);
+}
+// Oklar kartlar arasında gezer: sağ sol sıradaki, yukarı aşağı komşu satırdaki en yakın kart; Home ve End satırın uçları
+addEventListener('keydown', e => {
+  const cur = e.target.closest('.theme'), box = cur && cur.closest('.themes, #galBody');
+  if (!box || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+  const row = [...(cur.closest('.theme-list') || box).querySelectorAll('.theme:not(:disabled)')], i = row.indexOf(cur);
+  let to = { ArrowRight: row[i + 1], ArrowLeft: row[i - 1], Home: row[0], End: row[row.length - 1] }[e.key];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const a = cur.getBoundingClientRect(), d = e.key === 'ArrowDown' ? 1 : -1; let best = 1e9;
+    for (const c of box.querySelectorAll('.theme:not(:disabled)')) {
+      const r = c.getBoundingClientRect(), dy = (r.top - a.top) * d, s = dy * 1e3 + Math.abs(r.left + r.width / 2 - a.left - a.width / 2);
+      if (r.width && dy > a.height / 2 && s < best) { best = s; to = c; }
+    }
+  } else if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  if (to) { to.focus({ focusVisible: true }); if (cur.closest('.theme-list')) peek(to.dataset.id); }   // fareyle tıklanmış karttan oka geçince de çerçeve ve önizleme gelsin
+});
 
-/* ---------- Parametre denetimleri (listeye göre üretilir; hepsi alt çubukta) ---------- */
-/* Her parametreye küçük simge */
-// Her ayarın ve seçeneğin rengi ve simgesi: [renk1, renk2, çizgi simgesi]
+/* ---------- Parametre denetimleri (listeye göre üretilir; hepsi interaktif tema başlığında) ---------- */
+// Seçenek simgeleri (çizgi)
 const SVG = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const G = {
   // dolgulu, kalın, tek bakışta okunan simgeler (fill="currentColor" olanlar dolu çizilir)
@@ -696,7 +765,6 @@ const G = {
   dusk: '<path d="M3 18h18" /><path d="M6.500 18a5.500 5.500 0 0 1 11 0z" fill="currentColor"/><path d="M12 4v3.200M4.800 8.500l2 2M19.200 8.500l-2 2"/>',
   moon: '<path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z" fill="currentColor"/><path d="M17 3.500v3M15.500 5h3" />',
   ban: '<circle cx="12" cy="12" r="8.500"/><path d="M6 18L18 6"/>',
-  paw: '<circle cx="7" cy="10" r="2" fill="currentColor"/><circle cx="12" cy="6.800" r="2" fill="currentColor"/><circle cx="17" cy="10" r="2" fill="currentColor"/><path d="M12 12c-3.200 0-5.500 2.800-5.500 5 0 1.700 1.400 2.600 3 2.300 1-.2 1.800-.6 2.500-.6s1.500.4 2.500.6c1.600.3 3-.6 3-2.300 0-2.200-2.300-5-5.500-5z" fill="currentColor"/>',
   bars1: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor" class="keep"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" opacity=".35"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" opacity=".35"/>',
   bars2: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor" class="keep"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" fill="currentColor" class="keep"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" opacity=".35"/>',
   bars3: '<rect x="4" y="14" width="4.600" height="6" rx="1.200" fill="currentColor" class="keep"/><rect x="9.700" y="9" width="4.600" height="11" rx="1.200" fill="currentColor" class="keep"/><rect x="15.400" y="4" width="4.600" height="16" rx="1.200" fill="currentColor" class="keep"/>',
@@ -704,14 +772,7 @@ const G = {
   eyeoff: '<path d="M2.500 12S6 5.500 12 5.500c2 0 3.700.7 5.200 1.700M21.500 12S18 18.500 12 18.500c-2 0-3.700-.7-5.200-1.700"/><path d="M4 4l16 16"/>',
   leaf: '<path d="M5 19c0-8.500 5-14 14.500-14.500C19 14 14 19.500 5 19z" fill="currentColor"/><path d="M5 19l8-8"/>',
   snow: '<path d="M12 2.500v19M3.800 7.200l16.400 9.600M3.800 16.800l16.400-9.600"/>',
-  flame: '<path d="M12 21c-4 0-6.500-2.500-6.500-6 0-3 2-4.500 3-7 1 2 2 2.500 2.500 2.500C11 8 11.500 5.500 13 3c1 3.500 5.500 6 5.500 12 0 3.500-2.500 6-6.500 6z" fill="currentColor"/>',
-  pulse: '<path d="M2 12h4l2.500-6 4 12 2.500-6H22"/>',
-  spring: '<path d="M12 21v-9"/><path d="M12 12c-4 0-6-2.500-6-6 4 0 6 2 6 6zM12 12c4 0 6-2.500 6-6-4 0-6 2-6 6z" fill="currentColor"/>',
-  ant: '<ellipse cx="12" cy="7" rx="2.200" ry="2.500" fill="currentColor"/><ellipse cx="12" cy="12" rx="1.800" ry="2.200" fill="currentColor"/><ellipse cx="12" cy="17.500" rx="2.600" ry="3.200" fill="currentColor"/><path d="M10 10.500L5.500 8M14 10.500L18.500 8M10 12.500L4.500 13M14 12.500L19.500 13M10 14.500L5.500 18M14 14.500L18.500 18M10.500 5L8.500 2.500M13.500 5L15.500 2.500"/>'
-};
-// ayar anahtarı → etiket rozeti
-const KEY_CHIP = {
-  time: G.auto, season: G.leaf, lively: G.paw, activity: G.flame, shake: G.pulse, count: G.ant
+  spring: '<path d="M12 21v-9"/><path d="M12 12c-4 0-6-2.500-6-6 4 0 6 2 6 6zM12 12c4 0 6-2.500 6-6-4 0-6 2-6 6z" fill="currentColor"/>'
 };
 // seçenek rozetleri (sırayla)
 const OPT_CHIPS = {
@@ -724,7 +785,6 @@ const OPT_CHIPS = {
   season: [G.spring, G.sun, G.leaf, G.snow, G.auto]
 };
 const chipHTML = (icon, small) => `<span class="chip${small ? ' sm' : ''}" aria-hidden="true">${SVG(icon)}</span>`;
-const keyChip = key => chipHTML(KEY_CHIP[key] || G.leaf);
 const optChip = (p, i) => { const a = OPT_CHIPS[p.key] || (isToggle(p) ? OPT_CHIPS.toggle : null); return chipHTML(a && a[i] ? a[i] : G.leaf, true); };
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
@@ -732,29 +792,28 @@ const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="
 const isToggle = p => p.options && p.options.length === 2 && p.default !== undefined;
 function paramHTML(p, vals) {
   const changed = vals[p.key] !== p.default;
-  const info = p.hint ? `<span class="info" tabindex="0" role="img" data-tip="${esc(p.hint)}" aria-label="${esc(p.hint)}">i</span>` : '';
-  const head = `<div class="plabel">${keyChip(p.key)}<span>${p.label}</span>${info}<span class="tag">${t('changedTag')}</span></div>`;
+  const head = `<span class="plabel">${p.label}<span class="tag">${t('changedTag')}</span></span>`;
   let body;
   if (p.options) {
     const v = vals[p.key];
     body = head + `<div class="dd" data-key="${p.key}">
-      <button type="button" class="dd-btn" role="combobox" aria-haspopup="listbox" aria-controls="dl-${p.key}" aria-expanded="false" aria-label="${esc(p.label)}">${optChip(p, v)}<span class="dd-val">${p.options[v] || ''}</span>${CHEV}</button>
+      <button type="button" class="dd-btn" role="combobox" aria-haspopup="listbox" aria-controls="dl-${p.key}" aria-expanded="false" aria-label="${esc(p.label)}"${p.hint ? ` aria-description="${esc(p.hint)}"` : ''}>${optChip(p, v)}<span class="dd-val">${p.options[v] || ''}</span>${CHEV}</button>
       <ul class="dd-list" id="dl-${p.key}" role="listbox" aria-label="${esc(p.label)}" tabindex="-1">${p.options.map((o, i) =>
         `<li role="option" id="do-${p.key}-${i}" data-opt="${i}" aria-selected="${v === i}">${optChip(p, i)}<span>${o}</span>${TICK}</li>`).join('')}</ul></div>`;
   } else {
     body = head + `<div class="track" title="${t('dblclickReset', { v: fmt(p, p.default) })}">
       <input type="range" data-key="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${vals[p.key]}" aria-label="${esc(p.label)}" aria-valuetext="${fmt(p, vals[p.key])}" aria-keyshortcuts="Delete"></div><span class="value" id="v-${p.key}">${fmt(p, vals[p.key])}</span>`;
   }
-  return `<div class="param${changed ? ' changed' : ''}" id="p-${p.key}">${body}</div>`;
+  return `<div class="pref param${changed ? ' changed' : ''}" id="p-${p.key}" title="${esc(p.hint || p.label)}">${body}</div>`;
 }
 function updateResetBtn() {
   const th = themeById(state.theme), params = (th.groups || []).flatMap(g => g.params), vals = valuesOf(th);
-  $('resetAll').disabled = !params.some(p => vals[p.key] !== p.default);
+  $('resetAll').hidden = !params.some(p => vals[p.key] !== p.default);
 }
 function renderControls() {
   const theme = themeById(state.theme), params = (theme.groups || []).flatMap(g => g.params), vals = valuesOf(theme);
   closeDD();
-  $('barBody').innerHTML = params.map(p => paramHTML(p, vals)).join('') || `<span class="no-params">${t('noParams')}</span>`;
+  $('barBody').innerHTML = params.map(p => paramHTML(p, vals)).join('');
   $('barBody').querySelectorAll('input[type=range]').forEach(fill);
   updateResetBtn();
 }
@@ -790,7 +849,6 @@ function pickOption(dd, li) {
 }
 document.addEventListener('pointerdown', e => { if (openDD && !e.target.closest('.dd')) closeDD(); });
 addEventListener('blur', closeDD); addEventListener('resize', closeDD);
-$('barBody').addEventListener('scroll', closeDD);
 document.addEventListener('click', e => {
   const o = e.target.closest('.dd li[role="option"]');
   if (o) { pickOption(o.closest('.dd'), o); return; }
@@ -843,7 +901,7 @@ function resetTheme() {
 }
 // Tek ayarı döndürme: sürgüye çift tık
 $('controls').addEventListener('click', e => {
-  if (e.target.closest('#resetAll')) resetTheme();
+  if (e.target.closest('#resetAll')) { resetTheme(); $('barBody').querySelector('.dd-btn')?.focus(); }   // düğme gizlenir, odak kaybolmasın
 });
 $('controls').addEventListener('dblclick', e => {
   const inp = e.target.closest('.track') && e.target.closest('.track').querySelector('input');
@@ -917,7 +975,7 @@ new ResizeObserver(layoutPreview).observe($('stage'));
 {
   let lastPtrT = 0;
   const sendPtr = (e, on, down) => {
-    if (!state.interact || !state.screen || themeById(state.theme)?.video) return;
+    if (!state.interact || !state.screen || themeById(shownTheme())?.video) return;
     const now = performance.now();
     if (on && !down && now - lastPtrT < 33) return;
     lastPtrT = now;
@@ -941,7 +999,7 @@ addEventListener('message', e => {
   if (e.source !== frame.contentWindow) return;
   const m = JSON.parse(e.data);
   if (m.t === 'ready') {                 // önizleme sayfası hazır: önce ayarlar, sonra simgeler
-    toPreview({ t: 'settings', v: Object.assign(valuesOf(themeById(state.theme)), { sun: state.sun, shade: +state.shade, lang }) });
+    toPreview({ t: 'settings', v: Object.assign(valuesOf(themeById(shownTheme())), { sun: state.sun, shade: +state.shade, lang }) });
     if (state.icons) toPreview(state.icons);
     if (Object.keys(state.load).length) toPreview({ t: 'load', p: state.load });
   }
@@ -958,12 +1016,22 @@ function renderHead() {
   $('previewBox').classList.toggle('interactive', !!(state.interact && !th.video));
   showSlow();
 }
+const shownTheme = () => state.peek || state.theme;   // önizlemede oynayan tema
+function loadPreview() {
+  const th = themeById(shownTheme());
+  $('previewTag').textContent = state.peek ? t('peekLabel', { name: th.name }) : t('previewLabel');
+  paintLoad();
+  if (frame.dataset.id === th.id) return;                     // gezilen tema seçildiyse yeniden yüklenmez
+  frame.dataset.id = th.id;
+  frame.src = th.page + '?preview=1&ps=' + ((state.previewScale || 0.45) * 0.4).toFixed(2);   // önizleme çok düşük ayrıntıda: görünen boyutun %40'ı (pencere hafif kalır)
+}
 function showTheme() {
+  clearTimeout(peekTimer); state.peek = peekWant = null;
   renderHead();
   renderThemes();
   renderControls();
   layoutPreview();
-  frame.src = themeById(state.theme).page + '?preview=1&ps=' + ((state.previewScale || 0.45) * 0.4).toFixed(2);   // önizleme çok düşük ayrıntıda: görünen boyutun %40'ı (pencere hafif kalır)
+  loadPreview();
 }
 
 /* ---------- Ana programla iletişim ---------- */
@@ -993,7 +1061,11 @@ function onHost(m) {
       }
     }
     setLang(m.langEff || state.langSys).then(() => {        // önce dil dosyaları okunur, sonra arayüz çizilir
-      state.theme = themeById(m.theme) && themeById(m.theme).status === 'ready' ? m.theme : 'beach';
+      state.mainTheme = themeById(m.theme) && themeById(m.theme).status === 'ready' ? m.theme : 'beach';
+      state.themeOf = m.themeOf || {};
+      if (state.where === '*' && mixed()) state.where = '';     // ekranlar farklı: ilk seçim hepsini birden değiştirmesin
+      fillWhere();
+      state.theme = themeOn(state.where);
       state.params = m.params || {};
       state.sun = m.sun;                          // kaba konum: önizleme de duvar kâğıdı gibi güneşe uysun
       state.autostartWarn = !!m.autostartWarn;
@@ -1004,13 +1076,15 @@ function onHost(m) {
     });
   } else if (m.t === 'screen') {                 // duvar kâğıdının ekranı değişti: önizleme yeni oranda çizilir
     state.screen = { w: m.w, h: m.h };
-    if (Array.isArray(m.monitors)) { state.monitors = m.monitors; if (typeof m.monitor === 'string') state.monitor = m.monitor; fillMonitors(); }
+    if (Array.isArray(m.monitors)) { state.monitors = m.monitors; if (typeof m.monitor === 'string') state.monitor = m.monitor; fillMonitors(); followScreen(); }
     layoutPreview();
   } else if (m.t === 'refit') {                  // pencere başka ölçekli ekrana geçti: oranı yeniden bildir
     state.fitA = null; layoutPreview();
   } else if (m.t === 'themeChanged') {
     if (!themeById(m.id) || themeById(m.id).status !== 'ready') return;
-    state.theme = m.id;
+    state.mainTheme = m.id; state.themeOf = m.themeOf || {};
+    fillWhere();
+    state.theme = themeOn(state.where);
     showTheme();
   } else if (m.t === 'lang') {                                // dil değişti (ana program kaydetti, tepsi menüsünü güncelledi)
     setLang(m.eff).then(() => { rerenderTexts(); toPreview({ t: 'settings', v: { lang } }); });
@@ -1048,7 +1122,7 @@ function mockHost() {
   for (const [c, row] of [[6, 0], [6, 1], [7, 3], [8, 3], [8, 4], [12, 1], [13, 1], [14, 1], [13, 2], [14, 2], [20, 0], [21, 0], [19, 5], [20, 5]]) cell(c, row);
   const bl = browserLang(), two = new URLSearchParams(location.search).get('monitors') === '2';
   const monitors = two ? [{ id: '', w: W * k, h: H * k, primary: true }, { id: '\\\\.\\DISPLAY2', w: 2560, h: 1440, primary: false }] : [];
-  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, monitors, monitor: '', fps: 30, vol: 20, mute: false, duck: true, interact: true, favs: [], cachedVideos: [], version: '0.0.0', langEff: bl, langSys: bl });
+  onHost({ t: 'init', theme: 'beach', params: {}, screen: { w: W * k, h: H * k }, monitors, monitor: two ? '*' : '', fps: 30, vol: 20, mute: false, duck: true, interact: true, favs: [], cachedVideos: [], version: '0.0.0', langEff: bl, langSys: bl });
   onHost({ t: 'icons', vis: true, r });
 }
 

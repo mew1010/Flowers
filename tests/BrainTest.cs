@@ -360,6 +360,85 @@ static class BrainTest
         Check(s.OnGround && s.Y == 1040 && s.Angle == 0, "kuştan kediye: yere iner: " + s.State);
     }
 
+    // Günlük ritim, sabah karşılaması, uzun aradan dönüş ve iki canlının birlikte yaşaması
+    static void Together()
+    {
+        var w = new World(0, 0, 1920, 1032);
+        Func<double, bool, double> asleep = delegate(double hour, bool late)
+        {
+            double n = 0;
+            for (int seed = 1; seed <= 6; seed++)
+            {
+                var r = new Pet(Anims(), seed) { Hour = hour, Drowsy = late, UserActive = false };
+                r.Call(900, w);
+                for (int i = 0; i < 30 * 1800; i++) { r.Update(1 / 30.0, w); if (r.State == PetState.Sleep) n++; }
+            }
+            return n / (6 * 30 * 1800);
+        };
+        double morning = asleep(8, false), noon = asleep(14, false), night = asleep(2, true);
+        Check(night > 0.6 && night > noon && noon > morning, "gece en çok, sabah en az uyur " + night + " " + noon + " " + morning);
+
+        var m = new Pet(Anims(), 4); m.Call(900, w); Run(m, w, 3);
+        m.Morning();
+        var seen = new List<PetState>();
+        for (int i = 0; i < 30 * 12; i++) { m.Update(1 / 30.0, w); if (seen.Count == 0 || seen[seen.Count - 1] != m.State) seen.Add(m.State); }
+        int y = seen.IndexOf(PetState.Yawn);
+        Check(y >= 0 && y + 2 < seen.Count && seen[y + 1] == PetState.Stretch && seen[y + 2] == PetState.Welcome, "sabah esner, gerinir, karşılar: " + string.Join(",", seen));
+
+        var far = new Pet(Anims(), 5); far.Call(300, w); Run(far, w, 3);
+        far.See(1500, 500, 1 / 30.0); far.See(1500, 500, 1 / 30.0);
+        far.Welcome(true);
+        bool ran = false, met = false;
+        for (int i = 0; i < 30 * 15 && !met; i++) { far.See(1500, 500, 1 / 30.0); far.Update(1 / 30.0, w); ran |= far.State == PetState.Run; met = far.State == PetState.Welcome; }
+        Check(ran && met && Math.Abs(far.X - 1500) < 120, "uzun aradan sonra imlecin yanına koşup karşılar " + far.X);
+
+        int chases = 0, naps = 0; double worst = 0;
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            Pet a = new Pet(CatAnims(), seed) { UserActive = false }, b = new Pet(Anims(), seed + 50) { UserActive = false };
+            a.Mate = b; b.Mate = a;
+            a.Call(900, w); b.Call(1000, w);
+            double over = 0; bool running = false, napping = false;
+            for (int i = 0; i < 30 * 3600; i++)
+            {
+                if (i == 30 * 1800) { a.Drowsy = b.Drowsy = true; a.Hour = b.Hour = 23.5; }
+                a.Update(1 / 30.0, w); b.Update(1 / 30.0, w);
+                bool run = a.State == PetState.Run && b.State == PetState.Run;
+                if (run && !running) chases++;
+                running = run;
+                double gap = Math.Abs(a.X - b.X) / (68 * a.Scale);
+                bool both = a.State == PetState.Sleep && b.State == PetState.Sleep, nap = both && gap < 0.9;
+                if (nap && !napping) naps++;
+                napping = nap;
+                over = both && gap < 0.4 ? over + 1 / 30.0 : 0;
+                worst = Math.Max(worst, over);
+            }
+            Check(a.X >= 0 && a.X <= 1920 && b.X >= 0 && b.X <= 1920, "ikisi de ekranda kalır");
+        }
+        Check(chases >= 8, "kovalaşırlar " + chases);
+        Check(naps >= 8, "yan yana uyurlar " + naps);
+        Check(worst < 1, "üst üste uyumazlar " + worst);
+
+        string[] names = { "stand", "walk", "run", "sleep", "stretch", "yawn", "dig", "shake", "watch", "purr", "held", "turn", "welcome", "fly", "glide", "land", "cling", "sing", "sit", "groom", "peek", "jump", "drink" };
+        foreach (string move in new[] { "fly", "swim" })
+        {
+            Pet a = new Pet(RoamAnims(names, "stretch yawn shake purr turn welcome land"), 3) { UserActive = false }, b = new Pet(RoamAnims(names, "stretch yawn shake purr turn welcome land"), 8) { UserActive = false };
+            a.SetAnims(a.Anims, 48, 88, move); b.SetAnims(b.Anims, 48, 88, move);
+            a.Mate = b; b.Mate = a;
+            a.Call(500, w); b.Call(1400, w);
+            double near = 0, over = 0, worstR = 0;
+            for (int i = 0; i < 30 * 1800; i++)
+            {
+                a.Update(1 / 30.0, w); b.Update(1 / 30.0, w);
+                double d = Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
+                if (d < 160) near++;
+                over = d < 12 && a.State == PetState.Sleep && b.State == PetState.Sleep ? over + 1 / 30.0 : 0;
+                worstR = Math.Max(worstR, over);
+            }
+            Check(near / (30 * 1800) > 0.08 && worstR < 5, move + ": birbirine yakın gezer, üst üste durmaz " + near / (30 * 1800) + " " + worstR);
+        }
+    }
+
     static int Main()
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -809,6 +888,7 @@ static class BrainTest
         CatPlay();
         Species();
         Roaming();
+        Together();
         Console.WriteLine(fails == 0 ? "Tüm testler geçti" : fails + " test başarısız");
         return fails == 0 ? 0 : 1;
     }
