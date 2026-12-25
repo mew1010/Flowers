@@ -825,9 +825,9 @@ function openEditRem(r) {
   $('remNewTitle').textContent = t('remEdit');
   $('remSave').textContent = t('remUpdate');
   $('remText').value = r.text;
-  $('remAt').value = clock(r.at || ((new Date().getHours() + 1) % 24) * 60);
+  $('remAt').value = clock(r.every ? ((new Date().getHours() + 1) % 24) * 60 : r.at);
   showDraft();
-  $('remPop').showModal();
+  $('remPop').returnValue = ''; $('remPop').showModal();
   $('remText').focus();
 }
 $('remEvery').onchange = e => { draft.every = +e.target.value; };
@@ -838,7 +838,7 @@ $('remAdd').onclick = () => {
   $('remSave').textContent = t('remSave');
   $('remText').value = ''; $('remAt').value = String((new Date().getHours() + 1) % 24).padStart(2, '0') + ':00';   // bir sonraki tam saat
   showDraft();
-  $('remPop').showModal();
+  $('remPop').returnValue = ''; $('remPop').showModal();
   $('remText').focus();
 };
 $('remPop').addEventListener('close', () => {

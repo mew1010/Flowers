@@ -180,7 +180,7 @@ class HostContext : ApplicationContext
     readonly List<WallpaperForm> deadForms = new List<WallpaperForm>();
     SettingsForm settingsWin;
     DateTime nextStart = DateTime.MaxValue, saveDue = DateTime.MaxValue;
-    bool manualPause, exiting, planned;
+    bool manualPause, exiting, planned, waitingDesktop;
     static readonly string[] Falling = { "snow", "leaves", "blossom", "dandelion" };   // kedinin patiyle yakalamaya çalıştığı Aura efektleri
     DateTime nightAt;
     bool night;
@@ -188,8 +188,8 @@ class HostContext : ApplicationContext
     // Duvar kâğıdı oynuyor ve gece ışığında mı (yarım dakikada bir bakılır): canlı da uykulu olur
     bool WallNight()
     {
-        if (DateTime.Now < nightAt) return night;
-        nightAt = DateTime.Now.AddSeconds(30);
+        if (DateTime.UtcNow < nightAt) return night;
+        nightAt = DateTime.UtcNow.AddSeconds(30);
         Dictionary<string, object> p; object v;
         int mode = Settings.Params.TryGetValue(Settings.Theme, out p) && p.TryGetValue("time", out v) ? Convert.ToInt32(v) : 1;
         return night = !manualPause && !panic && Place.Night(mode, DateTime.Now);
@@ -664,8 +664,8 @@ class HostContext : ApplicationContext
         string msg = statsMessage, petMsg = petStatsMessage;
         if (msg != null) { statsMessage = null; if (settingsWin != null) settingsWin.Post(msg); }
         if (petMsg != null) { petStatsMessage = null; if (settingsWin != null) settingsWin.Post(petMsg); }
-        if (settingsWin == null || statsBusy || DateTime.Now < nextStats) return;
-        nextStats = DateTime.Now.AddSeconds(2);
+        if (settingsWin == null || statsBusy || DateTime.UtcNow < nextStats) return;
+        nextStats = DateTime.UtcNow.AddSeconds(2);
         statsBusy = true;
         ThreadPool.QueueUserWorkItem(delegate
         {
@@ -710,7 +710,7 @@ class HostContext : ApplicationContext
         });
     }
 
-    void SaveSoon() { saveDue = DateTime.Now.AddMilliseconds(600); }
+    void SaveSoon() { saveDue = DateTime.UtcNow.AddMilliseconds(600); }
 
     public void OnSettingsMessage(string s)
     {
@@ -1061,11 +1061,19 @@ class HostContext : ApplicationContext
     {
         if (forms.Count > 0 || exiting) return;
         nextStart = DateTime.MaxValue;
+        if (!WallpaperForm.DesktopReady())
+        {
+            if (!waitingDesktop) Log.Write("Masaüstü henüz hazır değil; hazır olunca takılacak");
+            waitingDesktop = true;
+            nextStart = DateTime.UtcNow.AddSeconds(2);
+            return;
+        }
+        waitingDesktop = false;
         if (Themes.PageFor(pageDir, Settings.Theme) == null) Settings.Theme = "beach";
         if (Themes.PageFor(pageDir, Settings.Theme) == null)
         {
             Log.Write("Yüklenebilir tema yok; 5 saniye sonra yeniden denenecek");
-            nextStart = DateTime.Now.AddSeconds(5);
+            nextStart = DateTime.UtcNow.AddSeconds(5);
             return;
         }
         List<Screen> screens = Settings.PickAll(Settings.Monitor);
@@ -1090,7 +1098,7 @@ class HostContext : ApplicationContext
 
     void RebuildForms()
     {
-        if (forms.Count == 0) { nextStart = DateTime.Now; return; }
+        if (forms.Count == 0) { nextStart = DateTime.UtcNow; return; }
         planned = true;
         nextStart = DateTime.MaxValue;
         foreach (WallpaperForm f in forms.ToArray()) f.Shutdown();
@@ -1120,13 +1128,13 @@ class HostContext : ApplicationContext
             if (forms.Count == 0)
             {
                 planned = false;
-                if (nextStart == DateTime.MaxValue) nextStart = DateTime.Now;
+                if (nextStart == DateTime.MaxValue) nextStart = DateTime.UtcNow;
             }
             return;
         }
 
-        restarts.Enqueue(DateTime.Now);
-        while (restarts.Count > 0 && (DateTime.Now - restarts.Peek()).TotalSeconds > 60) restarts.Dequeue();
+        restarts.Enqueue(DateTime.UtcNow);
+        while (restarts.Count > 0 && (DateTime.UtcNow - restarts.Peek()).TotalSeconds > 60) restarts.Dequeue();
         if (restarts.Count > 5)
         {
             Log.Write("Duvar kâğıdı penceresi 1 dakikada 5 kereden fazla yok oldu; deneme bırakıldı");
@@ -1135,7 +1143,7 @@ class HostContext : ApplicationContext
             return;
         }
         Log.Write("Duvar kâğıdı penceresi yok oldu (Gezgin katmanı yeniden kurdu); 1 saniye sonra yeniden takılacak");
-        nextStart = DateTime.Now.AddSeconds(1);
+        nextStart = DateTime.UtcNow.AddSeconds(1);
         if (forms.Count > 0)
         {
             planned = true;
@@ -1186,8 +1194,8 @@ class HostContext : ApplicationContext
         PostSettingsLoad();
         PollAudio();
         if (settingsEvent.WaitOne(0)) OpenSettings();
-        if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; Settings.Save(); }
-        if (forms.Count == 0 && !exiting && DateTime.Now >= nextStart) StartForms();
+        if (DateTime.UtcNow >= saveDue) { saveDue = DateTime.MaxValue; Settings.Save(); }
+        if (forms.Count == 0 && !exiting && DateTime.UtcNow >= nextStart) StartForms();
     }
 
     void Exit()

@@ -394,7 +394,7 @@ const meadowDecor = (() => {
   function animate(t, night) {
     let flyN = 0, birdN = 0, glowN = 0;
     if (P.showFauna === 1) {
-      const L = P.lively === undefined ? 2 : P.lively, flyMax = [0, 3, 6, 6][L], glowMax = [0, 12, 32, 32][L], period = [38, 80, 38, 20][L];   // canlılık: kelebek, ateş böceği ve kuş sürüsü sıklığı
+      const L = P.lively === undefined ? 2 : P.lively, flyMax = [0, 3, 6, 6][L], glowMax = [0, 12, 32, 32][L], period = Math.max([38, 80, 38, 20][L], (W + 340) / 112 + 6);   // canlılık: kelebek, ateş böceği ve kuş sürüsü sıklığı
       const ground = H - TASKBAR, flowerHomes = scene.flowers;   // manzara gizliyken de bu noktalar kelebek ve ateş böceklerinin "yuvası" olur
       if (night < 1 && !look.snow && flowerHomes.length) for (let i = 0; i < flyMax; i++) {
         const home = flowerHomes[Math.floor(hash(i, 1) * flowerHomes.length)];

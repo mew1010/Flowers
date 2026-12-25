@@ -1397,12 +1397,16 @@ const openSpot = (minClear, minNest, tries = 40) => {
   }
   return null;
 };
-const fromEdge = (tx, ty, dist) => { const an = rand(0, TAU); return [tx + Math.cos(an) * dist, ty + Math.sin(an) * dist, an + Math.PI]; };
+const fromEdge = (tx, ty) => {                                   // hedefe rastgele bir yönden, ekranın hemen dışından gelir
+  const an = rand(0, TAU), c = Math.cos(an), s = Math.sin(an), m = 150;
+  const d = Math.min(c > 0 ? (W + m - tx) / c : c < 0 ? (-m - tx) / c : 1e9, s > 0 ? (H + m - ty) / s : s < 0 ? (-m - ty) / s : 1e9);
+  return [tx + c * d, ty + s * d, an + Math.PI];
+};
 
 let bird = null, cloud = null, magpie = null, lizard = null;
 function startBird() {
   if (bird || magpie) return false;
-  const [x, y, a] = fromEdge(W / 2 + rand(-W / 4, W / 4), H / 2 + rand(-H / 4, H / 4), Math.hypot(W, H) * 0.7);
+  const [x, y, a] = fromEdge(W / 2 + rand(-W / 4, W / 4), H / 2 + rand(-H / 4, H / 4));
   const bat = nightK > 0.5;
   bird = { x, y, a: a + rand(-0.3, 0.3), span: bat ? rand(45, 60) : rand(90, 130), flap: 0, life: 0, id: Math.random(), bat };
   return true;
@@ -1435,7 +1439,7 @@ function startMagpie(t) {
   }
   spot = spot || openSpot(50, nest.R + 80) || openSpot(25, nest.R + 60);
   if (!spot) return false;
-  const [x, y, a] = fromEdge(spot[0], spot[1], 520);
+  const [x, y, a] = fromEdge(spot[0], spot[1]);
   magpie = { x, y, a, tx: spot[0], ty: spot[1], z: 1, mode: 'in', t: 0, hop: null, hopT: rand(1, 2), peck: 0, flap: 0, len: 88 };
   return true;
 }
@@ -1444,7 +1448,7 @@ function stepMagpie(dt, t) {
   if (!m) return;
   m.flap += dt * 13;
   if (m.mode === 'in') {
-    const d = Math.hypot(m.tx - m.x, m.ty - m.y), v = Math.min(d, Math.max(60, d * 0.9) * dt);
+    const d = Math.hypot(m.tx - m.x, m.ty - m.y), v = Math.min(d, clamp(d * 0.9, 60, 480) * dt);
     m.a = Math.atan2(m.ty - m.y, m.tx - m.x);
     m.x += Math.cos(m.a) * v; m.y += Math.sin(m.a) * v; m.z = Math.min(1, d / 450);
     if (d < 1.5) { m.mode = 'ground'; m.z = 0; m.t = rand(12, 25); if (window.flowersCall) window.flowersCall('magpie'); }
@@ -1463,9 +1467,9 @@ function stepMagpie(dt, t) {
     m.peck = Math.max(0, Math.sin(t * 9)) * (Math.sin(t * 0.9 + 1) > 0.3 ? 1 : 0);
     if (m.t <= 0) { m.mode = 'out'; m.a = rand(0, TAU); m.peck = 0; if (window.flowersCall) window.flowersCall('magpie'); }
   } else {
-    m.z += dt / 2; const v = 60 + m.z * 200;
+    m.z = Math.min(1.6, m.z + dt / 2); const v = 60 + m.z * 200;
     m.x += Math.cos(m.a) * v * dt; m.y += Math.sin(m.a) * v * dt;
-    if (m.z > 1.6 || m.x < -200 || m.x > W + 200 || m.y < -200 || m.y > H + 200) magpie = null;
+    if (m.x < -200 || m.x > W + 200 || m.y < -200 || m.y > H + 200) magpie = null;
   }
 }
 
@@ -1483,7 +1487,7 @@ function startLizard() {
     if (spot) break;
   }
   if (!spot) return false;
-  const [x, y, a] = fromEdge(spot[0], spot[1], Math.hypot(W, H) * 0.6);
+  const [x, y, a] = fromEdge(spot[0], spot[1]);
   lizard = { x, y, a, tx: spot[0], ty: spot[1], mode: 'in', t: 0, phase: 0, still: 0, len: gecko ? 62 : 78, wob: rand(0, 100), gecko };
   return true;
 }
@@ -1573,10 +1577,10 @@ function stepFlight(dt, t) {
       q.x += Math.cos(q.a) * v * dt; q.y += Math.sin(q.a) * v * dt; q.phase = (q.phase + v * dt / (q.len * 0.5) * Math.PI) % TAU;
       if (t > q.tk) { q.mode = 'fly'; q.a = rand(0, TAU); }
     } else {
-      q.z += dt / 3; const v = 25 + q.z * 70;
+      q.z = Math.min(2.2, q.z + dt / 3); const v = 25 + q.z * 70;
       q.a += Math.sin(t * 3 + q.wob) * 0.8 * dt;
       q.x += Math.cos(q.a) * v * dt; q.y += Math.sin(q.a) * v * dt;
-      if (q.z > 2.2 || q.x < -80 || q.x > W + 80 || q.y < -80 || q.y > H + 80) q.gone = true;
+      if (q.x < -80 || q.x > W + 80 || q.y < -80 || q.y > H + 80) q.gone = true;
     }
   }
   for (let i = alates.length - 1; i >= 0; i--) if (alates[i].gone) alates.splice(i, 1);
@@ -1638,6 +1642,7 @@ function initGeometry() {
   geomReady = true;
   if (iconsSeen) { iconsDirty = true; iconsApplied = false; }
 }
+const UT = 200 * Math.PI;                          // gölgelendiricideki bütün salınımlar (hızları 0,01'in katı) bu sürede tam tur atar: saat başa dönerken gölge sıçramaz
 let lastT = 0, loop;
 function step(now, prev) {
   if (now - prev < FlowersHost.stepLimit(P.fps, P.cap30)) return false;
@@ -1647,7 +1652,7 @@ function step(now, prev) {
   if (iconsDirty) {
     iconsDirty = false;
     applyIcons(!iconsApplied);
-    if (!iconsApplied) { ants = []; makeAnts(COUNTS[P.count]); nightK = window.flowersPhase === 3 ? 1 : 0; }
+    if (!iconsApplied) { ants = []; preys.length = 0; makeAnts(COUNTS[P.count]); nightK = window.flowersPhase === 3 ? 1 : 0; }
     iconsApplied = true;
   }
   if (!iconsApplied) return false;
@@ -1710,7 +1715,7 @@ function draw(t) {
   const U = PM.U;
   gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uGround, 1); gl.uniform1i(U.uPher, 2);
   gl.uniform2f(U.uSize, cv.width, cv.height); gl.uniform2f(U.uGrid, GW, GH);
-  gl.uniform1f(U.uScale, cv._scale); gl.uniform1f(U.uCell, CELL); gl.uniform1f(U.uT, t % 3600); gl.uniform1f(U.uWet, wet);
+  gl.uniform1f(U.uScale, cv._scale); gl.uniform1f(U.uCell, CELL); gl.uniform1f(U.uT, t % UT); gl.uniform1f(U.uWet, wet);
   gl.uniform3f(U.uNest, nest.x, nest.y, nest.R);
   gl.uniform4fv(U.uPud, pudData);
   gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1719,7 +1724,7 @@ function draw(t) {
   const sprites = (prog, vao, data, n, from, count) => {
     if (!count) return;
     gl.useProgram(prog.p);
-    gl.uniform2f(prog.U.uRes, W, H); gl.uniform1f(prog.U.uScale, cv._scale); gl.uniform1f(prog.U.uMaxPt, MAX_PT); gl.uniform1f(prog.U.uT, t % 3600);
+    gl.uniform2f(prog.U.uRes, W, H); gl.uniform1f(prog.U.uScale, cv._scale); gl.uniform1f(prog.U.uMaxPt, MAX_PT); gl.uniform1f(prog.U.uT, t % UT);
     if (prog.U.uNoise) gl.uniform1i(prog.U.uNoise, 0);
     if (prog.U.uLoad) gl.uniform3fv(prog.U.uLoad, LOAD_COL.flat());
     if (prog.U.uCut) gl.uniform4fv(prog.U.uCut, cutData);
@@ -1733,7 +1738,7 @@ function draw(t) {
   // gölge geçişi: ağaç taçları, bulut ve kuş gölgesi her şeyin üstüne çarpılır
   gl.blendFunc(gl.DST_COLOR, gl.ZERO);
   gl.useProgram(PS.p);
-  gl.uniform1i(PS.U.uNoise, 0); gl.uniform2f(PS.U.uSize, cv.width, cv.height); gl.uniform1f(PS.U.uScale, cv._scale); gl.uniform1f(PS.U.uT, t % 3600); gl.uniform1f(PS.U.uWind, windK);
+  gl.uniform1i(PS.U.uNoise, 0); gl.uniform2f(PS.U.uSize, cv.width, cv.height); gl.uniform1f(PS.U.uScale, cv._scale); gl.uniform1f(PS.U.uT, t % UT); gl.uniform1f(PS.U.uWind, windK);
   gl.uniform4fv(PS.U.uBird, bB); gl.uniform4fv(PS.U.uBird2, bC);
   gl.uniform4f(PS.U.uCloud, cloud ? cloud.x : 0, cloud ? cloud.y : 0, cloud ? cloud.r : 1, cloud ? cloud.k : 0);
   gl.bindVertexArray(quadVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1777,7 +1782,7 @@ function applySettings(v) {
 }
 function dropUserCrumb(x, y) {
   const userSrcs = sources.filter(s => s.user && !s.dead);
-  if (userSrcs.length >= 4) userSrcs[0].dead = true;
+  if (userSrcs.length >= 4) { userSrcs[0].dead = true; userSrcs[0].amount = 0; }
   const t = nowS(), s = makeSource({ x: x - 12, y: y - 12, w: 24, h: 24 }, t);
   s.orphan = true; s.user = true;
   s.crumbs = s.crumbs.slice(0, 6).map(c => Object.assign(c, { x: x + rand(-10, 10), y: y + rand(-10, 10), a: 0.9, at: t }));

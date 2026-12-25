@@ -328,6 +328,7 @@ function showSync() {
 }
 function onSyncState(m) {
   if (!m || typeof m !== 'object') return;
+  if (sync.status === 'signing_in' && !m.signedIn && m.error) toast(t('syncSignInFail'));
   sync.signedIn = !!m.signedIn;
   sync.email = m.email || '';
   sync.name = m.name || '';

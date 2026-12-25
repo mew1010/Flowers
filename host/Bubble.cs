@@ -82,7 +82,7 @@ class BubbleWindow : Form
     }
     protected override bool ShowWithoutActivation { get { return true; } }
 
-    public bool Expired { get { return autoClose > 0 && shownAt != DateTime.MinValue && (DateTime.Now - shownAt).TotalSeconds >= autoClose; } }
+    public bool Expired { get { return autoClose > 0 && shownAt != DateTime.MinValue && (DateTime.UtcNow - shownAt).TotalSeconds >= autoClose; } }
 
     public void ResetFade() { shownAt = DateTime.MinValue; alpha = 0; }
 
@@ -99,8 +99,8 @@ class BubbleWindow : Form
         top = Math.Max(screen.Top, top);
         int tail = Math.Max((int)body.Left + (int)(18 * k), Math.Min((int)body.Right - (int)(18 * k), (int)Math.Round(x) - left));
         bool first = !Visible || shownAt == DateTime.MinValue;
-        if (first) shownAt = DateTime.Now;
-        byte a = (byte)Math.Min(255, (int)((DateTime.Now - shownAt).TotalSeconds / FadeSecs * 255));
+        if (first) shownAt = DateTime.UtcNow;
+        byte a = (byte)Math.Min(255, (int)((DateTime.UtcNow - shownAt).TotalSeconds / FadeSecs * 255));
         if (Visible && left == at.X && top == at.Y && tail == tailX && a == alpha) return;
         if (tail != tailX) InvalidateBmp();
         at = new Point(left, top); tailX = tail; alpha = a;

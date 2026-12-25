@@ -357,7 +357,11 @@ static class Settings
                 }
             Log.Write("Ayarlar okundu: tema " + Theme);
         }
-        catch (Exception ex) { Log.Write("Ayarlar okunamadı (varsayılanlar kullanılacak): " + ex.Message); }
+        catch (Exception ex)
+        {
+            Log.Write("Ayarlar okunamadı (varsayılanlar kullanılacak): " + ex.Message);
+            try { File.Copy(FilePath, FilePath + ".bad", true); } catch { }   // ilk kayıt bozuk dosyanın üstüne yazar, kopyası kalsın
+        }
     }
 
     public static void Save()

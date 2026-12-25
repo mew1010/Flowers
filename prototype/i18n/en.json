@@ -106,6 +106,7 @@
     "syncTitle": "Account & sync",
     "syncSignIn": "Sign in with Google",
     "syncWaiting": "Waiting in browser…",
+    "syncSignInFail": "Sign-in didn't finish, try again",
     "syncNow": "Sync now",
     "syncSignOut": "Sign out",
     "syncSynced": "Synced",

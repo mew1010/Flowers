@@ -871,14 +871,14 @@ function stepSquirrels(dt) {
     }
   }
 }
-const critBuf = new Float32Array(180 * 10), critVBO = gl.createBuffer(), critVAO = gl.createVertexArray();
+const critBuf = new Float32Array(220 * 10), critVBO = gl.createBuffer(), critVAO = gl.createVertexArray();
 gl.bindVertexArray(critVAO);
 gl.bindBuffer(gl.ARRAY_BUFFER, critVBO); gl.bufferData(gl.ARRAY_BUFFER, critBuf.byteLength, gl.DYNAMIC_DRAW);
 [[0, 4, 0], [1, 4, 16], [2, 2, 32]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 40, off); gl.vertexAttribDivisor(loc, 1); });
 gl.bindVertexArray(baseVAO);
 function drawCritters(resW, resH) {
   let n = 0;
-  const add = (x, y, ang, ph, c, kind, a, size) => { if (a > 0.01 && n < 180) critBuf.set([x, y, ang, ph % (Math.PI * 4), c[0], c[1], c[2], kind, a, size], n++ * 10); };
+  const add = (x, y, ang, ph, c, kind, a, size) => { if (a > 0.01 && n < 220) critBuf.set([x, y, ang, ph % (Math.PI * 4), c[0], c[1], c[2], kind, a, size], n++ * 10); };
   for (const m of squirrels) add(m.x, m.y, m.face, m.ph, m.c, 4, m.a, m.up);
   for (const b of bits) add(b.x, b.y, b.ang, b.ph, b.c, b.kind, b.a * (b.kind === 2 ? 1 - nightK : b.kind === 3 ? nightK : 1), b.size);
   if (!n) return;
@@ -920,7 +920,7 @@ function resize() {
   if (window.ForestLife) ForestLife.resize();
 }
 
-const T0 = performance.now();
+let T0 = performance.now();
 let lastT = 0, frameN = 0;
 let paused = false, loop;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 let curMix = 1;
@@ -1071,6 +1071,7 @@ function startHostedMode() {
     }
     if (m.t === 'pause') {
       paused = PREVIEW ? false : !!m.v;
+      if (!paused && performance.now() - T0 > 3.6e6) T0 = performance.now();   // günlerce büyüyen saat ekran kartında ince adımlarını yitirir: arada baştan başlar
       loop.setPaused(paused);
       settlePaused();
       return;

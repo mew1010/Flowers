@@ -106,6 +106,7 @@
     "syncTitle": "Hesap ve eşitleme",
     "syncSignIn": "Google ile giriş yap",
     "syncWaiting": "Tarayıcıda bekleniyor…",
+    "syncSignInFail": "Giriş tamamlanamadı, yeniden dene",
     "syncNow": "Şimdi eşitle",
     "syncSignOut": "Çıkış yap",
     "syncSynced": "Eşitlendi",

@@ -160,6 +160,7 @@ class WallpaperForm : Form
             }
             if (!AttachToDesktop())
             {
+                if (everAttached) { Shutdown(); return; }    // Gezgin yeniden kuruluyor: HostContext yeniden dener, program kapanmaz
                 Fail(I18n.T("errNoDesktop"));
                 return;
             }
@@ -247,7 +248,8 @@ class WallpaperForm : Form
     IntPtr winEventHook;
     Native.WinEventDelegate winEventProc;               // GC toplamasın diye tutulur
 
-    static IntPtr FindClassicWorker()
+    // Simge katmanını taşıyan üst düzey pencere
+    static IntPtr FindIconHost()
     {
         IntPtr host = IntPtr.Zero;
         Native.EnumWindows(delegate(IntPtr h, IntPtr l)
@@ -255,6 +257,12 @@ class WallpaperForm : Form
             if (Native.FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) { host = h; return false; }
             return true;
         }, IntPtr.Zero);
+        return host;
+    }
+
+    static IntPtr FindClassicWorker()
+    {
+        IntPtr host = FindIconHost();
         return host != IntPtr.Zero ? Native.FindWindowEx(IntPtr.Zero, host, "WorkerW", null) : IntPtr.Zero;
     }
 
@@ -264,6 +272,14 @@ class WallpaperForm : Form
         IntPtr res;
         Native.SendMessageTimeout(progman, 0x052C, new IntPtr(0xD), new IntPtr(1), 0, 1000, out res);
         for (int i = 0; i < 20 && !ready(); i++) Thread.Sleep(100);
+    }
+
+    static bool everAttached;
+
+    // Gezgin masaüstünü kurdu mu (yeniden başlarken birkaç saniye simge katmanı olmaz)
+    public static bool DesktopReady()
+    {
+        return Native.FindWindow("Progman", null) != IntPtr.Zero && FindIconHost() != IntPtr.Zero;
     }
 
     bool AttachToDesktop()
@@ -332,6 +348,7 @@ class WallpaperForm : Form
             winEventHook = Native.SetWinEventHook(0x8000 /* OBJECT_CREATE */, 0x8004 /* OBJECT_REORDER */, IntPtr.Zero,
                 winEventProc, pid, 0, 0 /* WINEVENT_OUTOFCONTEXT */);
         }
+        everAttached = true;
         Log.Write(string.Format("Takıldı ({0}), ekran {1}", mode, screen));
         return true;
     }

@@ -255,7 +255,7 @@ class PetHost : IDisposable
         send(Json.Stringify(o));
     }
 
-    void SaveSoon() { saveDue = DateTime.Now.AddMilliseconds(600); }
+    void SaveSoon() { saveDue = DateTime.UtcNow.AddMilliseconds(600); }
 
     void SetHidden(bool on)
     {
@@ -439,9 +439,9 @@ class PetHost : IDisposable
     {
         Remind();
         Greet();
-        if (settingsOpen && DateTime.Now >= nextRemLeft)
+        if (settingsOpen && DateTime.UtcNow >= nextRemLeft)
         {
-            nextRemLeft = DateTime.Now.AddSeconds(2);
+            nextRemLeft = DateTime.UtcNow.AddSeconds(2);
             var leftMap = PetSettings.Reminders.LeftMap(DateTime.Now);
             string cur = Json.Stringify(leftMap);
             if (cur != lastRemLeft) { lastRemLeft = cur; Post("t", "remLeft", "map", leftMap); }
@@ -451,7 +451,7 @@ class PetHost : IDisposable
             string st = StateName();
             if (st != lastState) { lastState = st; Post("t", "petState", "v", st); }
         }
-        if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; PetSettings.Save(); }
+        if (DateTime.UtcNow >= saveDue) { saveDue = DateTime.MaxValue; PetSettings.Save(); }
     }
 
     string StateName()

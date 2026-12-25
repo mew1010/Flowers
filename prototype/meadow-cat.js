@@ -317,12 +317,16 @@ function meadowPalTurn(c,dx,dy,dt,rate) {
   return Math.abs(turn);
 }
 // Hedefe giden yol boştaysa {x,y}, değilse null
+function meadowPalPath(c,tx,ty,r,area) {                // aradaki düz yolda gölet, ağaç ya da simge yok
+  const far=Math.hypot(tx-c.x,ty-c.y)||1;
+  for(let s=12;s<far+12;s+=12){const k=Math.min(1,s/far);if(!meadowPalClear(c.x+(tx-c.x)*k,c.y+(ty-c.y)*k,r,area))return false;}
+  return true;
+}
 function meadowPalPick(c,area,others,random,minFar,maxFar,r) {
   for(let n=0;n<14;n++){
     const a=random()*Math.PI*2,far=minFar+random()*(maxFar-minFar),tx=c.x+Math.sin(a)*far,ty=c.y-Math.cos(a)*far;
     let open=others.every(o=>o===c||Math.hypot(o.x-tx,o.y-ty)>c.size*1.3);
-    for(let s=12;open&&s<far+12;s+=12){const k=Math.min(1,s/far);open=meadowPalClear(c.x+(tx-c.x)*k,c.y+(ty-c.y)*k,r,area);}
-    if(open)return {x:tx,y:ty};
+    if(open&&meadowPalPath(c,tx,ty,r,area))return {x:tx,y:ty};
   }
   return null;
 }
@@ -334,7 +338,7 @@ function meadowPalSit(c,random,long) {
 }
 // Bir iş bitince sıradakini seçer: oturur, uyur, gezinir, koşar, başka kediyi ziyaret eder ya da av kollar
 function meadowPalNext(c,area,others,random,sq) {
-  const r=random(),near=others.filter(o=>o!==c&&['rest','sit','walk','stretch'].includes(o.state));
+  const r=random(),near=others.filter(o=>o!==c&&['rest','sit','walk','stretch'].includes(o.state)&&meadowPalPath(c,o.x,o.y,c.size*.5,area));
   if(r<.16){meadowPalSit(c,random,false);return;}
   if(r<.26){meadowPalRest(c,random);return;}
   if(r<.40){                                            // pusu: yakındaki sincap ya da boş bir nokta

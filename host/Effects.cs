@@ -12,7 +12,7 @@ class MarkWindow : Form
 {
     const double ScratchDraw = 0.14;                     // çizik çizilme süresi (sn)
     readonly double Hold = 2.6, Life = 4.2;             // tam görünür süre, toplam süre (sn); hediye çiçek daha uzun kalır
-    readonly DateTime born = DateTime.Now;
+    readonly DateTime born = DateTime.UtcNow;
     readonly double rise;                               // belirme süresi: buğu soluk verdikçe yavaşça oluşur
     readonly bool isScratch;
     readonly double scale;
@@ -180,7 +180,7 @@ class MarkWindow : Form
     // Belirir, bekler, soldurur; bitince false
     public bool Fade()
     {
-        double t = (DateTime.Now - born).TotalSeconds;
+        double t = (DateTime.UtcNow - born).TotalSeconds;
         if (t >= Life) return false;
         byte a = (byte)(t < rise ? 255 * t / rise : t <= Hold ? 255 : 255 * (1 - (t - Hold) / (Life - Hold)));
         if (isScratch && hbmp == IntPtr.Zero)

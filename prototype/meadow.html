@@ -586,7 +586,10 @@ function commit(fromEmpty = false) {
   const target = 1 - toI;
   if (fromEmpty) decorEpoch++;
   if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
-  else FA = FB;
+  else if (curMix < 1) {                          // geçiş sürerken gelen yeni düzen o an görünen ara hâlden başlar
+    const a = FA.s;
+    FA = { s: FB.s.map((v, k) => a[k] + (v - a[k]) * curMix) }; uploadField(toI, FA);
+  } else FA = FB;
   FB = nf;
   uploadField(target, FB);
   fromI = toI; toI = target;
@@ -705,7 +708,7 @@ function stepSkyClouds(dt) {
     c.grow = c.dying ? c.grow - dt * 0.5 : Math.min(1, c.grow + dt * 0.5);
     if (c.grow <= 0) { skyClouds.splice(i, 1); continue; }
     // ekrandan çıkan, rüzgâr tarafındaki ekran dışından yeniden girer
-    if (c.x - c.hw > W + 50) { const n = makeSkyCloud(-c.hw - 50, c.hi); n.grow = 1; skyClouds[i] = n; }
+    if (c.x - c.hw > W + 50) { const n = makeSkyCloud(0, c.hi); n.x = -n.hw - 50; n.grow = 1; skyClouds[i] = n; }
   }
   // ince bulut telleri: birkaç uzun soluk bulut ağır ağır geçer
   const wantWisps = Math.round(P.cover * 8);
@@ -713,7 +716,7 @@ function stepSkyClouds(dt) {
   wisps.length = Math.min(wisps.length, wantWisps);
   wisps.forEach((w, i) => {
     w.x += P.flow * 7 * w.v * dt;
-    if (w.x - w.rx > W) wisps[i] = w = makeWisp(-w.rx);
+    if (w.x - w.rx > W) { w = wisps[i] = makeWisp(0); w.x = -w.rx; }
     wispData.set([w.x, w.y, w.rx, w.ry], i * 4);
   });
 }
@@ -867,17 +870,17 @@ function resize() {
   allocField();
 }
 
-const T0 = performance.now();
+let T0 = performance.now();
 let decorEpoch = 0;                                    // yeni görüntüde (açılış, yeni tohum) bir artar: çevre ayrıntıları yeniden yerleşir
 let night = 0, nightTarget = 0, nightLast = 0;
 window.flowersNight = on => { nightTarget = on ? 1 : 0; };   // daylight.js: geceye CSS filtresi uygulanmaz, rengi burada ayarlanır
-let lastT = 0, frameN = 0, ptrBoost = 0;
+let lastT = 0, frameN = 0, ptrBoost = 0, boostT = 0;
 let paused = false;                              // ana programdan: öndeki pencere ekranı kapladı → duraklat
 let loop;
 function step(now, prev) {
   if (now - prev < FlowersHost.stepLimit(P.fps, P.cap30)) return false;   // shortcut: 60 kare modu ekran yenileme hızına yuvarlanır, gerçekte 45-75 olur; kesin olması gerekirse birikmiş zamana göre geçir
   const dt = prev ? Math.min((now - prev) / 1000, 0.1) : 0.03;
-  ptrBoost = Math.max(0, ptrBoost - dt * 1.2);
+  ptrBoost = Math.max(0, ptrBoost - dt * 1.2); boostT += ptrBoost * dt;   // tıklama canlıları bir süre hızlandırır; saat sıçramaz, geri akmaz
   const e = Math.min((now - morphT0) / morphDur, 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   stepSkyClouds(dt);
@@ -891,7 +894,7 @@ function draw(now) {
   const dtNight = nightLast ? Math.min((now - nightLast) / 2000, 1) : 1;
   nightLast = now;
   night = nightTarget > night ? Math.min(nightTarget, night + dtNight) : Math.max(nightTarget, night - dtNight);
-  const decor = meadowDecor.prepare((now - T0) / 1000 + ptrBoost, night, cv._scale);
+  const decor = meadowDecor.prepare((now - T0) / 1000 + boostT, night, cv._scale);
   const cat = P.showCat === 1 && typeof prepareMeadowCat === 'function' ? prepareMeadowCat(now) : null;
   const target = ensureTargets();
   // 30 / 60 karede iki bulut katmanı sırayla güncellenir; 15 karede her karede ikisi birden, yoksa bulut takılır

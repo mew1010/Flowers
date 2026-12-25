@@ -952,7 +952,10 @@ function commit(fromEmpty = false) {
   const nf = computeField(iconRects());
   const target = 1 - toI;
   if (fromEmpty) { FA = computeField([]); uploadField(toI, FA); }
-  else FA = FB;
+  else if (curMix < 1) {                          // geçiş sürerken gelen yeni düzen o an görünen ara hâlden başlar
+    const a = FA.s;
+    FA = { s: FB.s.map((v, k) => a[k] + (v - a[k]) * curMix) }; uploadField(toI, FA);
+  } else FA = FB;
   FB = nf;
   uploadField(target, FB);
   fromI = toI; toI = target;
@@ -1228,7 +1231,7 @@ function resize() {
   allocField();
 }
 
-const T0 = performance.now();
+let T0 = performance.now();
 let lastT = 0;
 const birdBuf = new Float32Array(32), fishBuf = new Float32Array(40), fishKBuf = new Float32Array(40), dolBuf = new Float32Array(32);   // boyutlar gölgelendiricideki dizilerle ve LIVELY üst sınırıyla uyumlu
 const crabBuf = new Float32Array(56), crabABuf = new Float32Array(14);
@@ -1365,6 +1368,7 @@ function startHostedMode() {
     }
     if (m.t === 'pause') {
       paused = PREVIEW ? false : !!m.v;
+      if (!paused && performance.now() - T0 > 3.6e6) T0 = performance.now();   // günlerce büyüyen saat ekran kartında ince adımlarını yitirir: arada baştan başlar
       loop.setPaused(paused);
       settlePaused();
       return;

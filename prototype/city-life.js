@@ -20,6 +20,7 @@ const cityLife = (() => {
     const a = pts[lo], b = pts[hi], len = at[hi] - at[lo] || 1, t = (s - at[lo]) / len;
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx: (b.x - a.x) / len, dy: (b.y - a.y) / len, i: lo };
   }
+  const shown = (line, d) => { const i = Math.floor(d / 6), a = line.vis[i] || 0, b = line.vis[i + 1] || 0; return a + (b - a) * (d / 6 - i); };
   const onBridge = (p, x, y, m = 0) => p.bridges.some(b => lineDist(x, y, b.pts) < b.w / 2 + m);
 
   // Şehir her yerleştiğinde bir kez hesaplanır: yürünebilen yollar ve su konumları
@@ -30,6 +31,10 @@ const cityLife = (() => {
       line.width = s.w; line.kind = s.kind;
       line.open = [];
       for (let d = 0; d <= line.length; d += 6) { const q = along(line, d); line.open.push(!covered(q.x, q.y)); }
+      // Yolun ucunda ve örtülen yerin kıyısında 0'a inen görünürlük: gelen geçen bir anda yok olmaz, yumuşakça belirip söner
+      line.vis = line.open.map(o => o ? 1 : 0);
+      for (let i = 0, k = -1; i < line.vis.length; i++) { k = line.vis[i] ? k + 1 : -1; line.vis[i] = Math.max(0, Math.min(1, k / 3)); }
+      for (let i = line.vis.length, k = -1; i--;) { k = line.vis[i] || line.open[i] ? k + 1 : -1; line.vis[i] = Math.min(line.vis[i], Math.max(0, k / 3)); }
       return line;
     });
     const wide = roads.filter(l => l.kind !== 'alley');           // araçlar dar ara sokağa girmez
@@ -163,14 +168,21 @@ const cityLife = (() => {
       path.moveTo(x - dx * w.len / 2, y - dy * w.len / 2); path.quadraticCurveTo(x - dy * 1.6, y + dx * 1.6, x + dx * w.len / 2, y + dy * w.len / 2);
     }
     bands.forEach((path, i) => { c.strokeStyle = tint(ripple) + (night > 0.5 ? ['3c', '66', '90'] : ['2c', '4c', '72'])[i]; c.stroke(path); });
-    // Tekneler (köprünün altından geçer)
+    // Tekneler köprünün altından geçer: köprülerin üstü kırpılır, tekne kenarda kesilip öbür yandan çıkar
+    c.save(); c.beginPath(); c.rect(-1e4, -1e4, 2e4 + p.W, 2e4 + p.H);
+    for (const b of p.bridges) {
+      const A = b.pts[0], B = b.pts[b.pts.length - 1], L = Math.hypot(B.x - A.x, B.y - A.y) || 1, m = b.w / 2 + 3, nx = -(B.y - A.y) / L * m, ny = (B.x - A.x) / L * m, s = ny < 0 ? -1 : 1;
+      c.moveTo(A.x + nx * s, A.y + ny * s + 10); c.lineTo(B.x + nx * s, B.y + ny * s + 10); c.lineTo(B.x - nx * s, B.y - ny * s); c.lineTo(A.x - nx * s, A.y - ny * s); c.closePath();   // +10: bize bakan yan yüz
+    }
+    c.clip('evenodd');
     if (opts.boats) for (const b of a.boats) {
       const q = along(a.water, mod(b.s * a.water.length + b.v * t, a.water.length)), half = p.river.half[q.i], x = q.x - q.dy * b.off * 2 * half, y = q.y + q.dx * b.off * 2 * half;
-      if (half < 18 || onBridge(p, x, y, b.length * 0.5) || p.homes.taken(x, y)) continue;      // dar boğazda tekne görünmez
+      if (half < 18 || p.homes.taken(x, y)) continue;      // dar boğazda tekne görünmez
       const dir = Math.sign(b.v), angle = Math.atan2(q.dy * dir, q.dx * dir);
       boat(c, x, y, angle, b.color, b.length, tint);
       c.fillStyle = tint('#ebe7da'); c.beginPath(); c.arc(x - Math.cos(angle) * b.length * 0.24, y - Math.sin(angle) * b.length * 0.24, 3, 0, TAU); c.fill();
     }
+    c.restore();
     // Ördekler ve kuğular: akıntıyla yavaşça sürüklenir, dalgacık bırakır
     for (const g of a.ducks.slice(0, opts.ducks || 0)) {
       const q = along(a.water, mod(g.s * a.water.length + g.v * t, a.water.length)), half = p.river.half[q.i];
@@ -199,9 +211,9 @@ const cityLife = (() => {
     const nWalk = Math.round(a.walkers.length * busy * (1 - 0.6 * night));
     for (let i = 0; i < nWalk; i++) {
       const w = a.walkers[i], d = mod(w.s * w.road.length + w.v * t, w.road.length);
-      if (!w.road.open[Math.round(d / 6)]) continue;
+      const a1 = shown(w.road, d); if (a1 < 0.02) continue;
       const q = along(w.road, d), dir = Math.sign(w.v);
-      people.push([w, q.x - q.dy * w.side * w.road.width, q.y + q.dx * w.side * w.road.width, q.dx * dir, q.dy * dir, Math.sin(t * 7 + w.ph) > 0]);
+      people.push([w, q.x - q.dy * w.side * w.road.width, q.y + q.dx * w.side * w.road.width, q.dx * dir, q.dy * dir, Math.sin(t * 7 + w.ph) > 0, a1]);
     }
     const nStroll = Math.round(a.strollers.length * busy * (1 - 0.55 * night));
     for (let i = 0; i < nStroll; i++) {
@@ -210,29 +222,31 @@ const cityLife = (() => {
         area.y + area.h * (0.5 + 0.34 * Math.sin(time * s.w * 1.31 + s.ph[2]) + 0.14 * Math.sin(time * s.w * 2.9 + s.ph[3]))];
       const u = at(t), v = at(t + 0.2), len = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
       if (Math.hypot(u[0] - area.cx, u[1] - area.cy) < area.clear || p.homes.taken(u[0], u[1])) continue;
-      people.push([s, u[0], u[1], (v[0] - u[0]) / len, (v[1] - u[1]) / len, Math.sin(t * 6 + i) > 0]);
+      people.push([s, u[0], u[1], (v[0] - u[0]) / len, (v[1] - u[1]) / len, Math.sin(t * 6 + i) > 0, 1]);
     }
     if (opts.vehicles) {
       const count = Math.round(Math.min(a.vehicles.length, opts.vcount) * (1 - 0.5 * night));
       for (let i = 0; i < count; i++) {
         const v = a.vehicles[i], d = mod(v.s * v.road.length + v.v * t, v.road.length);
-        if (!v.road.open[Math.round(d / 6)]) continue;
+        const a1 = shown(v.road, d); if (a1 < 0.02) continue;
         const q = along(v.road, d), dir = Math.sign(v.v), side = v.road.width * 0.2 * dir;
-        cars.push([v, q.x - q.dy * side, q.y + q.dx * side, q.dx * dir, q.dy * dir]);
+        cars.push([v, q.x - q.dy * side, q.y + q.dx * side, q.dx * dir, q.dy * dir, a1]);
       }
     }
     c.fillStyle = 'rgba(40,22,18,0.26)'; c.beginPath();
     // Her gölge kendi elipsinin başlangıç noktasından çizilir, yoksa sivri bir uç çıkar
     const shadow = (x, y, rx, ry, rot) => { c.moveTo(x + rx * Math.cos(rot), y + rx * Math.sin(rot)); c.ellipse(x, y, rx, ry, rot, 0, TAU); };
-    for (const [, x, y] of people) shadow(x + 3.5, y + 4, 4.2, 2.6, 0.6);
-    for (const [v, x, y] of cars) { const r = v.kind === 'bus' ? 16 : v.kind === 'van' ? 12 : v.kind === 'car' ? 9 : 6; shadow(x + 4, y + 4, r, r * (v.kind === 'bike' ? 0.4 : 0.55), 0.5); }
+    for (const [, x, y, , , , a1] of people) if (a1 > 0.6) shadow(x + 3.5, y + 4, 4.2, 2.6, 0.6);
+    for (const [v, x, y, , , a1] of cars) if (a1 > 0.6) { const r = v.kind === 'bus' ? 16 : v.kind === 'van' ? 12 : v.kind === 'car' ? 9 : 6; shadow(x + 4, y + 4, r, r * (v.kind === 'bike' ? 0.4 : 0.55), 0.5); }
     c.fill();
-    for (const [s, x, y, dx, dy, step] of people) stamp(c, personSprite(s.coat, s.hair, step ? 1 : 0, k, tint), k, x, y, dx, dy, 14, 14);
-    for (const [v, x, y, dx, dy] of cars) {
+    for (const [s, x, y, dx, dy, step, a1] of people) c.globalAlpha = faded * a1, stamp(c, personSprite(s.coat, s.hair, step ? 1 : 0, k, tint), k, x, y, dx, dy, 14, 14);
+    for (const [v, x, y, dx, dy, a1] of cars) {
+      c.globalAlpha = faded * a1;
       const vs = vehicleSprite(v, k, tint);
       stamp(c, vs.s, k, x, y, dx, dy, vs.w, vs.h);
-      if (night > 0.2 && v.kind !== 'bike') lights.push([x, y, Math.atan2(dy, dx)]);
+      if (night > 0.2 && v.kind !== 'bike' && a1 > 0.6) lights.push([x, y, Math.atan2(dy, dx)]);
     }
+    c.globalAlpha = faded;
     c.setTransform(k, 0, 0, k, 0, 0);
     // Güvercinler: meydanda yem yer, arada bir hep birlikte havalanıp bir tur atar
     if (a.flock && night < 0.6) {
@@ -247,7 +261,9 @@ const cityLife = (() => {
         if (flying) {
           const e = u * u * (3 - 2 * u), swirl = g.ph + u * TAU * 1.2, radius = lift * (50 + g.r * 60);
           x = from[0] + (to[0] - from[0]) * e + Math.cos(swirl) * radius; y = from[1] + (to[1] - from[1]) * e + Math.sin(swirl) * radius * 0.65;
-          face = swirl + Math.PI / 2;
+          const k = Math.min(1, lift * 4), turn = swirl + Math.PI / 2 - face;                   // kalkışta ve inişte yerdeki duruşa yumuşakça bağlanır
+          x += Math.sin(t * 0.7 + g.ph) * 4 * (1 - k); y += Math.cos(t * 0.9 + g.ph) * 3 * (1 - k);
+          face += Math.atan2(Math.sin(turn), Math.cos(turn)) * k;
         }
         c.fillStyle = g.tone < 0.75 ? '#7d8592' : '#e8e4da'; c.beginPath(); c.ellipse(x, y, 3.4, 2.1, face, 0, TAU); c.fill();
         if (flying && lift > 0.08) {

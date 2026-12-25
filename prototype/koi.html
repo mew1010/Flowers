@@ -161,23 +161,16 @@ function setIconsInput(rawList) {
     currentIcons = targetIcons.map(o => ({ ...o, alpha: 1 }));
     rebuildTerrainCache();
   } else {
-    // Match existing icons by ID or proximity for smooth morphing
+    // Her simge en yakınındaki eskiye bağlanır: sıra numarası, araya simge girip çıkınca kayar
     const next = [];
-    const used = new Set();
+    const used = new Set(), match = new Map(), pairs = [];
+    for (const t of targetIcons) currentIcons.forEach((c, i) => { const d = Math.hypot(c.cx - t.cx, c.cy - t.cy); if (d < 350) pairs.push([d, t, i]); });
+    pairs.sort((a, b) => a[0] - b[0]);
+    for (const [, t, i] of pairs) if (!match.has(t) && !used.has(i)) { match.set(t, currentIcons[i]); used.add(i); }
     for (const t of targetIcons) {
-      let best = null, bestDist = 1e9, bestIdx = -1;
-      for (let i = 0; i < currentIcons.length; i++) {
-        if (used.has(i)) continue;
-        const c = currentIcons[i];
-        const d = Math.hypot(c.cx - t.cx, c.cy - t.cy);
-        if (c.id === t.id || d < bestDist) {
-          bestDist = d; best = c; bestIdx = i;
-          if (c.id === t.id) break;
-        }
-      }
-      if (best && bestDist < 350) {
-        used.add(bestIdx);
-        next.push({ ...best, tx: t.x, ty: t.y, tw: t.w, th: t.h, tcx: t.cx, tcy: t.cy, tr: t.r, id: t.id });
+      const best = match.get(t);
+      if (best) {
+        next.push({ ...best, dying: false, tx: t.x, ty: t.y, tw: t.w, th: t.h, tcx: t.cx, tcy: t.cy, tr: t.r, id: t.id });
       } else {
         next.push({ ...t, tx: t.x, ty: t.y, tw: t.w, th: t.h, tcx: t.cx, tcy: t.cy, tr: t.r, alpha: 0.05 });
       }
@@ -762,7 +755,7 @@ function updateEntities(dt, time) {
     }
 
     // Smooth angle turn
-    let diff = ((k.targetAng - k.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    const diff = Math.atan2(Math.sin(k.targetAng - k.ang), Math.cos(k.targetAng - k.ang));
     k.ang += diff * Math.min(1, dt * (k.fancy ? 1.6 + k.v * 0.03 : 3.8));
 
     const wiggle = Math.sin(k.swimPhase) * (k.fancy ? 0.05 : 0.14);
@@ -817,7 +810,7 @@ function updateEntities(dt, time) {
       const [gx, gy] = sampleSDFGradient(k.x, k.y);
       if (sampleSDF(prevX, prevY) < curSdf && sampleSDF(prevX, prevY) < -12) { k.x = prevX; k.y = prevY; }
       k.targetAng = Math.atan2(-gy, -gx);
-      k.ang += (((k.targetAng - k.ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * 0.5;
+      k.ang += Math.atan2(Math.sin(k.targetAng - k.ang), Math.cos(k.targetAng - k.ang)) * 0.5;
     }
     // Simgeler oynayıp ada balığın üstüne geldiyse sudaki en yakın yere itilir
     for (let g = 0; g < 4 && (curSdf = sampleSDF(k.x, k.y)) > -10; g++) {

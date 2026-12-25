@@ -583,6 +583,8 @@ function paint() {
   });
   const comet0 = spot(75), len = 190;
   const spinList = spinners; spinners = null;
+  const old = spinCv.previousElementSibling;                // dönen gezegenlerin son hâli eski plakaya geçer: yenisi belirirken bir an yok olmazlar
+  if (old && old.width === spinCv.width && old.height === spinCv.height) { const o = old.getContext('2d'); o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.drawImage(spinCv, 0, 0); }
   sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.clearRect(0, 0, spinCv.width, spinCv.height);
   scene = {
     spin: spinList, belt: makeBelt(), moons: [...moons[0], ...moons[1]], stars, ships, station: station0, comet: comet0,
@@ -595,11 +597,15 @@ function paint() {
     twinkle: new Map(STAR_COLORS.map(color => [color, lightSprite(color, 11)])),
     red: lightSprite([255, 80, 70], 8), green: lightSprite([90, 255, 150], 8), white: lightSprite([255, 255, 255], 10), warm: lightSprite([255, 205, 130], 9)
   };
-  for (const ic of icons) {                                 // adların arkasına hafif koyuluk
+  labelShade(c);
+  show(plate);
+}
+function labelShade(c, x, y, r) {                           // adların arkasına hafif koyuluk; r verilirse yalnız o çemberin yakınındakiler
+  for (const ic of icons) {
+    if (r && rectDist(x, y, ic) > r) continue;
     c.save(); c.translate(ic.x + ic.w / 2, ic.y + ic.h * 0.76); c.scale(ic.w * 0.58, ic.h * 0.28);
     glow(c, 0, 0, 1, [0, 0, 0], 0.42); c.restore();
   }
-  show(plate);
 }
 // Yeni durağan görüntü eskisinin üstünde belirir; ilk görüntü ve boyut değişimi anında
 function show(plate) {
@@ -687,9 +693,12 @@ function draw(now) {
       if (P.lively && fade === 1 && budget-- <= 0) break;
       p.next = now2 + 1000 / p.rate; p.fadeDrawn = fade;
       const half = Math.max(p.R * (1.15 + (p.opts.lumps || 0)), p.opts.ring ? p.opts.ring.a + 4 : 0) + 3;
-      sctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); sctx.save(); sctx.beginPath(); sctx.rect(p.x - half, p.y - half, half * 2, half * 2); sctx.clip();
+      sctx.setTransform(SCALE, 0, 0, SCALE, 0, 0); sctx.save(); sctx.beginPath(); sctx.arc(p.x, p.y, p.R * (1.15 + (p.opts.lumps || 0)) + 3, 0, TAU);
+      if (p.opts.ring) { const g = p.opts.ring; sctx.moveTo(p.x, p.y); sctx.ellipse(p.x, p.y, g.a + 6, g.a * g.flat + 6, p.opts.tilt || 0, 0, TAU); }
+      sctx.clip();                                          // yalnız kendi biçimi silinir: yakındaki gezegenin parçası gitmez
       sctx.clearRect(p.x - half, p.y - half, half * 2, half * 2); sctx.globalAlpha = fade;
       planet(sctx, p.x, p.y, p.R, p.kind, p.salt, Object.assign({}, p.opts, { spin: P.lively ? t * p.w : 0 }));
+      sctx.globalAlpha = 1; sctx.globalCompositeOperation = 'source-atop'; labelShade(sctx, p.x, p.y, half);
       sctx.restore();
     }
   }
@@ -816,7 +825,8 @@ function demo(n) {
   commit(0);
 }
 
-addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { resize(); if (DEMO === null) paint(); else demo(+DEMO); }, 100); });
+let resizeT = 0;                                // simge zamanlayıcısından ayrı: araya giren simge iletisi boyutlandırmayı iptal etmesin
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { resize(); if (DEMO === null) paint(); else demo(+DEMO); }, 100); });
 resize();
 commit(1500);                                   // simge iletisi gelmezse boş masaüstü görünümü
 if (DEMO !== null) {

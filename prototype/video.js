@@ -44,7 +44,7 @@
     }
     if (PREVIEW) return;
     // shortcut: ses videonun içinde olduğundan örtülüyken video çözümleme sürer, ayrı ses dosyası eklenirse video duraklatılabilir
-    if (m.t === 'pause') m.v && !m.cover ? v.pause() : v.play().catch(() => { });
+    if (m.t === 'pause') { v.autoplay = !m.v || !!m.cover; v.autoplay ? v.play().catch(() => { }) : v.pause(); }   // autoplay açık kalırsa duraklamışken inen video kendiliğinden başlar
     const vol = m.v && m.v.vol;
     if ((m.t === 'settings' || m.t === 'reset') && typeof vol === 'number') { v.volume = Math.pow(Math.max(0, Math.min(100, vol)) / 100, 1.5) * Math.min(1, th.gain || 1); v.muted = !vol; }   // diğer temalardaki gibi üslü; gain: videonun kendi ses düzeyi (themes.json)
   };

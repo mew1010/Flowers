@@ -402,7 +402,7 @@ PIX.run(P, (W, H, _, S) => {
   const draw1 = (b, src) => { if (!b.length) { const l = src.slice(); while (l.length) b.push(l.splice(Math.floor(rnd() * l.length) % l.length, 1)[0]); } return b.pop(); };
   const passers = (s, L = draw1(bagP, PASS), dx = 0) => { const y = lane(), v = rnd(1.05, 1.4) * (L[0][0] === 'g' && L[0] !== 'guard' ? 1.35 : 1); let f = null; L.forEach((k, i) => { if (k === 'donkey') { const d = donkey(s, y + .2, 1.6 + dx); go(follow(d, f, 1.5, v)); return; } const o = enter(k, s, clamp(y + (i % 2 ? .6 : 0), .6, 2.9), { v, dx: i * 1.3 + dx, brave: HERO.includes(k) }); f = f || o; go((function* () { if (k !== 'reaper' && chance(.22)) { yield* walk(o, rnd(-XM, XM)); if (o.gone) return; o.ta = Math.PI / 2; yield* wait(rnd(2, 5)); } yield* leave(o, -s, v); })()); }); };
   const START = ['skirmish', 'wolves', 'duel', 'cult', 'robbery', 'wraith', 'troll', 'rider', 'slip', 'bones', 'thrown', 'lone', 'dragon'];
-  function* director() { /* ?scene=duel: denemek için hep aynı olay */ const ask = new URLSearchParams(location.search).get('scene'); yield* wait(3); for (;;) { const k = ask || draw1(bag, [...START, 'duel', 'wolves']); calm = !['wolves', 'rider', 'dragon', 'lone', 'cult'].includes(k); if (calm) yield* wait(6); const n0 = now; yield* SC[k](); zone = null; calm = false; last = [k, now - n0]; yield* wait(rnd(5, 12)); } }
+  function* director() { /* ?scene=duel: denemek için hep aynı olay */ const ask = new URLSearchParams(location.search).get('scene'); yield* wait(3); for (;;) { const k = ask || draw1(bag, [...START, 'duel', 'wolves']); const free = ['dragon', 'lone', 'cult'].includes(k); calm = !free; if (!free) yield* wait(['wolves', 'rider'].includes(k) ? 2 : 6); const n0 = now; yield* SC[k](); zone = null; calm = false; last = [k, now - n0]; yield* wait(rnd(5, 12)); } }
   let last = null; function* traffic() { yield* wait(1); for (;;) { if (!calm && live.filter(o => o.kind === 'man').length < 9) passers(side()); yield* wait(rnd(7, 16)); } }
   function* storm() { for (;;) { yield* wait(rnd(22, 70)); fxB = [rnd(-UW * .7, UW * .7), chance(.6) ? rnd(.1, 1) : 0]; for (const [a, d] of [[1, .07], [.2, .06], [.8, .3]]) { for (let t = 0; t < d; t += DT) { flash = a * (1 - t / d * .8); yield; } } flash = 0; fxB[1] = 0; go((function* () { yield* wait(rnd(1, 4)); snd('thunder', fxB[0] / 20, rnd(.5, 1)); })()); } }
   // Kargalar korkuluğa konar, biri yaklaşınca havalanır
@@ -436,7 +436,7 @@ PIX.run(P, (W, H, _, S) => {
   quiet = true; for (const [s, n] of [[1, 9], [-1, 7]]) { passers(s); for (let i = 0; i < n * 30; i++) sim(1 / 30); } quiet = false;
   return (t, dt) => {
     sim(dt); paint(t, dt); V.sub('tD', 0, W); const K = dayAt((t / DAY) % 1), n = K[8];
-    V.draw({ uT: t % 10240, uP: p, uO: [OX, OY], uAY: AY, uNight: n, uFlash: flash, uFx: fxB, uK: K[7], uMist: K[9], uGhost: 1, uPR: PR, uFire: 1 - wrK, uGlow: [60, -150], uMoon: [-UW * .27, -298], uL: n > .5 ? nl3(-.6, .66, .34) : nl3(.68, .56, .34), uSunC: K[1], uAmb: K[2], uFog: K[3], uTop: K[4], uLow: K[5], uRim: K[6], uLamp, uLampC });
+    V.draw({ uT: t % 10240, uP: p, uO: [OX, OY], uAY: AY, uNight: n, uFlash: flash, uFx: fxB, uK: K[7], uMist: K[9], uGhost: 1, uPR: PR, uFire: 1 - wrK, uGlow: [60, -150], uMoon: [-UW * .27, -298], uL: nl3(mix(.68, -.6, smooth(.35, .65, n)), mix(.56, .66, smooth(.35, .65, n)), .34), uSunC: K[1], uAmb: K[2], uFog: K[3], uTop: K[4], uLow: K[5], uRim: K[6], uLamp, uLampC });
     return false;
   };
 }, 500, 640);

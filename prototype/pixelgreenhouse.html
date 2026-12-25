@@ -414,7 +414,7 @@ PIX.run(P, (W, H, _, S) => {
   // Tohum tepsisindeki filizler çok yavaş büyür: birkaç saatte dikilecek boya gelir; bahçıvan söker, yeniden eker
   const TR = TRAYS.map(([x, z], k) => ({ x, z, g: (() => { const h = STILL ? .4 + .35 * k : (Date.now() / 144e5 + k * .45) % 1; return h; })(), sown: k }));
   const sprout = (x, y, z, g, sd) => { if (g < .06) return; const h = .012 + .1 * g ** .8 * (.8 + .4 * hv(sd, 293)), s = sway(sd + 300, .5) * g; stem(x, y, z, x + s * .1, y + h, z, .002, M.sprout, .85); const n = g > .7 ? 4 : g > .3 ? 3 : 2; for (let j = 0; j < n; j++) dab(x + s * .1 + (j & 1 ? 1 : -1) * (.008 + .016 * g), y + h - j * .012 * g, z - .002 * j, .008 + .02 * g, .55, (j & 1 ? -.5 : .5) + Math.PI * (j & 1), j > 1 ? M.leafC : M.sprout, .95 + .1 * hv(sd, j), 0, .7); };
-  plant(() => { for (const q of TR) for (let i = 0; i < 24; i++) if (hash(i, q.sown, 292) > .08) sprout(q.x + (i % 6 + .55) / 6 * TW, BT + .06, q.z + (Math.floor(i / 6) + .55) / 4 * TZD, clamp(q.g * 1.15 - .15 * hash(i, q.sown, 294)), i + q.x * 10 | 0); });
+  plant(() => { for (const q of TR) for (let i = 0; i < 24; i++) if (i >= (q.pull || 0) * 24 && hash(i, q.sown, 292) > .08) sprout(q.x + (i % 6 + .55) / 6 * TW, BT + .06, q.z + (Math.floor(i / 6) + .55) / 4 * TZD, clamp(q.g * 1.15 - .15 * hash(i, q.sown, 294)), i + q.x * 10 | 0); });
 
   // Yük iki kareye bölünür: ilk karede bitkilerin yarısı, ikincide kalanı aynı anın salınımıyla
   let half = 0, T1 = 0;
@@ -558,7 +558,7 @@ PIX.run(P, (W, H, _, S) => {
     smell() { const q = rnd() < .5 ? [15, 3.5, 6.3, .9] : [14, LEM[0], LEM[2], 1.45]; say(go(q[0]), face2(q[1], q[2]), act('smell', 4.5, { y: q[3] })); },
     warm() { say(go(12), face2(SX, SZ), act('warm', rr(6, 9))); }
   };
-  const newVisit = () => { const L = ['water', 'prune', 'sow', 'sit', 'pet', 'smell', 'warm']; if (SLOT.some(s => s.g < 0) || SLOT.some(s => s.g > .75)) L.push('pot'); const order = L.map(n => [n, rnd() + (n === G.lastJob ? 1 : 0) - (n === 'water' && WETZ[1] < .25 ? .6 : 0) - (n === 'sit' ? .15 : 0)]).sort((a, b) => a[1] - b[1]).map(a => a[0]).slice(0, 4 + (rnd() < .5 ? 1 : 0)); G.jobs = order; G.lastJob = order[order.length - 1]; };
+  const newVisit = () => { const L = ['water', 'prune', 'sow', 'sit', 'pet', 'smell', 'warm']; if (SLOT.some(s => s.g < 0)) L.push('pot'); const order = L.map(n => [n, rnd() + (n === G.lastJob ? 1 : 0) - (n === 'water' && WETZ[1] < .25 ? .6 : 0) - (n === 'sit' ? .15 : 0)]).sort((a, b) => a[1] - b[1]).map(a => a[0]).slice(0, 4 + (rnd() < .5 ? 1 : 0)); G.jobs = order; G.lastJob = order[order.length - 1]; };
   const hitT = (T, dt, at0) => T >= at0 && T - dt < at0, cyc = (T, dt, p, o = 0) => Math.floor((T - o) / p) !== Math.floor((T - dt - o) / p) && T > o;
   const REST = [.05, .8, .23];
   const toLoc = (x, y, z) => { const dx = x - G.x, dz = z - G.z, s = Math.sin(G.a), c = Math.cos(G.a); return [dx * s + dz * c, y, dx * c - dz * s]; }, toW = v => { const s = Math.sin(G.a), c = Math.cos(G.a); return [G.x + v[0] * s + v[2] * c, v[1], G.z + v[0] * c - v[2] * s]; };

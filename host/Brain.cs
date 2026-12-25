@@ -426,7 +426,7 @@ class Pet
                 if (met) { Dir = Mate.X > X ? 1 : -1; Mate.Meet(-Dir); }
                 return;
             }
-            if (On != 0 && (X < x1 || X > x2))
+            if (On != 0 && (Dir < 0 && X < x1 || Dir > 0 && X > x2))   // ucun dışına konmuşsa içeri yürürken kenar sayılmaz
             {
                 X = Math.Max(x1, Math.Min(x2, X));
                 double r = rnd.NextDouble();
@@ -435,7 +435,7 @@ class Pet
                 else if (r < 0.75) Dir = -Dir;          // döner
                 else { Drop(); return; }                // ya da aşağı atlar
             }
-            else if (X <= x1 || X >= x2)
+            else if (On == 0 && (X <= x1 || X >= x2))
             {
                 X = Math.Max(x1, Math.Min(x2, X));
                 Dir = -Dir;
@@ -445,7 +445,7 @@ class Pet
         // kuyruk kovalarken yarım turda bir yön değişir: yandan bakınca dönüyormuş gibi
         if (State == PetState.TailChase) Dir = ((int)(T / 0.33)) % 2 == 0 ? spinDir : -spinDir;
         TouchScreen();
-        if (State == PetState.Roll && bellyUp && T >= Anims["roll"].Length * 0.3) { bellyUp = false; Enter(PetState.Belly, Range(4, 10)); return; }
+        if (State == PetState.Roll && bellyUp && Has(PetState.Belly) && T >= Anims["roll"].Length * 0.3) { bellyUp = false; Enter(PetState.Belly, Range(4, 10)); return; }
         bool oneShot = State == PetState.Stretch || State == PetState.Purr || State == PetState.Land || State == PetState.Yawn || State == PetState.Pounce
             || State == PetState.Scratch || State == PetState.Tap || State == PetState.Sniff || State == PetState.Hiss
             || State == PetState.Itch || State == PetState.Shake || State == PetState.Roll || State == PetState.SlowBlink || State == PetState.Welcome || State == PetState.Dig
@@ -597,7 +597,7 @@ class Pet
     // İkisi de aynı yerde (görev çubuğu ya da aynı pencere) ve yakın mı; uçan ve yüzenler kendi kurallarıyla gezer
     bool Together(double near)
     {
-        return Mate != null && !Roams && !Mate.Roams && OnGround && Mate.OnGround && Mate.On == On && Math.Abs(Mate.X - X) < near * S;
+        return Mate != null && !Roams && !Mate.Roams && OnGround && Mate.OnGround && Mate.On == On && (On == 0 || Mate.X >= edge1 - HalfWidth && Mate.X <= edge2 + HalfWidth) && Math.Abs(Mate.X - X) < near * S;   // aynı pencerenin örtüyle ayrılan parçası başka yerdir
     }
 
     // Ötekinin yanındaki boş yer: önce bulunduğu yan, sığmıyorsa öbür yan

@@ -131,6 +131,19 @@ static class BrainTest
         back.Apply(saved.ToArray(), now);
         Check(back.List.Count == 3 && back.Find("e1").Every == 120 && !back.Find("water").On, "kayıttan aynen geri gelir");
 
+        // saatli hatırlatma ertelenip program yeniden açılınca kaybolmaz
+        now = t0; rs = new Reminders(now);
+        rs.Find("water").On = rs.Find("stand").On = false;
+        rs.Apply(new object[] { Item("id", "s1", "kind", "custom", "text", "İlaç", "every", 0, "at", 9 * 60, "repeat", "daily") }, now);
+        r = Tick(rs, ref now, 3600 + 5, 0);
+        Check(r != null && r.Id == "s1", "saatinde söylenir");
+        rs.Later(r, now);
+        back = new Reminders(now); back.Apply(rs.Data(true).ToArray(), now);
+        r = Tick(back, ref now, 60, 0);
+        Check(r != null && r.Id == "s1", "ertelenmişken yeniden açılınca söylenir");
+        back.Done(r, now);
+        Check(Tick(back, ref now, 1800, 0) == null, "tamam denince aynı gün yinelenmez");
+
         // kalan dakika haritası (LeftMap) ve Data(false, now) içindeki left alanı
         now = t0;
         rs = new Reminders(now);
@@ -882,6 +895,16 @@ static class BrainTest
             Check(dogAnims.ContainsKey(sp.Anim), "tür değişince geçerli animasyona geçer: " + sp.Anim);
             Run(sp, w, 3);
             Check(dogAnims.ContainsKey(sp.Anim), "tür değişimi sonrası yeni türde kalır: " + sp.Anim);
+            // yuvarlanma yarıda kesilip göbeği olmayan türe geçilince sonraki yuvarlanma çökmez
+            for (int seed = 1; seed <= 20; seed++)
+            {
+                var bl = new Pet(CatAnims(), seed);
+                bl.Call(900, w);
+                for (int i = 0; i < 30 * 300 && bl.State != PetState.Roll; i++) bl.Update(1 / 30.0, w);
+                bl.Grab(900, w.Floor - 200); bl.SetAnims(dogAnims, 50, 88); bl.Release();
+                Run(bl, w, 200);
+                Check(dogAnims.ContainsKey(bl.Anim), "yarım yuvarlanmadan sonra köpek: " + bl.Anim);
+            }
         }
 
         Reminders();

@@ -190,21 +190,21 @@ class AuraHost : IDisposable
         else if (key == "snowDrift" && v is int) AuraSettings.SnowDrift = (int)v == 1;
         else if (key == "snowDepth" && v is int && (int)v >= 1 && (int)v <= 3) AuraSettings.SnowDepth = (int)v;
         else if (key == "sound" && v is int) AuraSettings.Sound = (int)v == 1;
-        else if (key == "vol" && v is int && (int)v >= 0 && (int)v <= 100) { AuraSettings.Vol = (int)v; ApplySound(); saveDue = DateTime.Now.AddMilliseconds(600); return; }   // kaydırırken pencere yeniden kurulmasın
+        else if (key == "vol" && v is int && (int)v >= 0 && (int)v <= 100) { AuraSettings.Vol = (int)v; ApplySound(); saveDue = DateTime.UtcNow.AddMilliseconds(600); return; }   // kaydırırken pencere yeniden kurulmasın
         else if (key == "monitor" && v is string && Settings.KnownMonitor((string)v)) AuraSettings.Monitor = (string)v;
         else return;
         Log.Write("Tercih: aura " + key + " = " + v);
         Apply();
-        saveDue = DateTime.Now.AddMilliseconds(600);
+        saveDue = DateTime.UtcNow.AddMilliseconds(600);
     }
 
     // Yarım saniyede bir (HostContext.Watch)
     public void Tick(bool settingsOpen)
     {
-        if (DateTime.Now >= saveDue) { saveDue = DateTime.MaxValue; AuraSettings.Save(); }
-        if (DateTime.Now >= nextCheck)
+        if (DateTime.UtcNow >= saveDue) { saveDue = DateTime.MaxValue; AuraSettings.Save(); }
+        if (DateTime.UtcNow >= nextCheck)
         {
-            nextCheck = DateTime.Now.AddMilliseconds(450);
+            nextCheck = DateTime.UtcNow.AddMilliseconds(450);
             foreach (AuraWindow w in wins)
             {
                 w.Paused = hostHidden() || PetHost.FullscreenFront(w.Area);

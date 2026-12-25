@@ -178,7 +178,7 @@
   }
   function step(o, dt) {
     o.a = Math.min(1, o.a + dt * 1.2);
-    if (!okSpot(o.x, o.y, -9999, 22) && o.kind !== 'owl') { o.dead = true; return; }     // altına simge geldi / açıklık kaydı: yeniden doğar
+    if (!okSpot(o.x, o.y, -9999, 22) && o.kind !== 'owl' && o.state !== 'hop') { o.dead = true; return; }     // altına simge geldi / açıklık kaydı: yeniden doğar
     o.t -= dt;
     if (o.kind === 'deer') {
       const herd = animals.filter(m => m.kind === 'deer' && m.herdId === o.herdId);
@@ -220,7 +220,7 @@
         let herd = have; const n = want;
         while (herd.length > n) { const x = herd.pop(); animals.splice(animals.indexOf(x), 1); }
         while (herd.length < n) {
-          const lead = herd[0], a = spawn('deer', lead ? { x: lead.x, y: lead.y, herdId: lead.herdId, stagWanted: true } : null, herd.length);
+          const lead = herd[0], a = spawn('deer', lead ? { x: lead.x, y: lead.y, herdId: lead.herdId, stagWanted: true } : null, !herd.some(d => d.stag) ? 0 : herd.length > 2 && !herd.some(d => d.fawn) ? 3 : 1);   // eksilen hangisiyse o gelir
           if (!a) break; animals.push(a); herd.push(a);
         }
         continue;

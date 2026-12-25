@@ -684,7 +684,7 @@ function onHostMessage(m) {
   } else if (m.t === 'settings') {
     applySettings(m.v);
   } else if (m.t === 'reset') {
-    applySettings(DEFAULTS);
+    applySettings(Object.assign({}, DEFAULTS, m.v || {}));
   } else if (m.t === 'pause') {
     loop.setPaused(!!m.v);
   } else if (m.t === 'ptr') {

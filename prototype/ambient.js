@@ -9,7 +9,7 @@
   // Verilen ses bağlamında temanın seslerini kurar; tick(until, night) o ana kadarki olayları planlar
   function engine(ac, theme) {
     const master = ac.createGain(), trim = ac.createGain();
-    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3, ramen: 1, cove: 1, mine: 1, greenhouse: 1.8, roundabout: 0.45 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
+    trim.gain.value = { sea: 1, meadow: 1.8, forest: 1.8, town: 1, space: 1, aquarium: 1, polar: 1, volcano: 1.5, ants: 0.8, glass: 1, fire: 1.7, rain: 0.8, train: 1, storm: 1, bridge: 1.7, steam: 1, castle: 1, race: 1.8, road: 1.3, ramen: 1, cove: 1, mine: 1, greenhouse: 1.8, roundabout: 0.8 }[theme];   // temalar aynı yükseklikte duyulsun (çevrimdışı ölçümle)
     // Alçak uğultu kesilir: boğuk, baş ağrıtan gürültü kalmaz; tüm sesler 180 Hz üstünde, açık ve havadar duyulur
     const hp = ac.createBiquadFilter();
     hp.type = 'highpass'; hp.frequency.value = ['volcano', 'fire', 'train', 'rain', 'storm', 'bridge', 'steam', 'race', 'road', 'cove', 'mine'].includes(theme) ? 45 : theme === 'roundabout' ? 78 : 180; hp.Q.value = 0.6;   // volkanın, trenin ve gök gürültüsünün gümbürtüsü alçak kalır
@@ -284,17 +284,17 @@
     // Piksel Noel Kavşağı: uzaktan akşam şehri; üstünde ekrandaki araçların kendi motoru (gerçek kayıt), ıslak yolda lastik sesi, büyüklerin hava freni. Yeri ve hızı sayfa verir, kalkışta devir yükselir
     function roundabout() {
       const out = ac.createBiquadFilter(), snow = ac.createBiquadFilter(), calm = ac.createDynamicsCompressor();   // kar tizi yumuşatır; öne fırlayan motor nazikçe bastırılır
-      out.type = 'peaking'; out.frequency.value = 200; out.Q.value = 0.9; out.gain.value = -3; snow.type = 'highshelf'; snow.frequency.value = 3500; snow.gain.value = -3;
-      calm.threshold.value = -28; calm.ratio.value = 2; calm.attack.value = 0.03; calm.release.value = 0.25; out.connect(snow).connect(calm).connect(master);
+      out.type = 'peaking'; out.frequency.value = 200; out.Q.value = 0.8; out.gain.value = -5; snow.type = 'highshelf'; snow.frequency.value = 3500; snow.gain.value = -3;
+      calm.threshold.value = -20; calm.ratio.value = 2; calm.attack.value = 0.03; calm.release.value = 0.25; out.connect(snow).connect(calm).connect(master);
       const far = ac.createBiquadFilter(); far.type = 'lowpass'; far.frequency.value = 5000; far.Q.value = 0.4; far.connect(out);
-      recording('sounds/town.ogg', 0.5, 1, false, far).catch(err => console.warn('Şehir kaydı yüklenemedi', err));
+      recording('sounds/town.ogg', 0.3, 1, false, far).catch(err => console.warn('Şehir kaydı yüklenemedi', err));
       let clip; fetch('sounds/motors.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(b => { clip = b; }).catch(err => console.warn('Motor kaydı yüklenemedi', err));
       const n = ac.sampleRate, room = ac.createBuffer(2, n * 1.2, n), echo = ac.createConvolver(), wet = ac.createGain();   // karşılıklı taş evlerin kısa, boğuk yankısı
       for (let c = 0; c < 2; c++) { const d = room.getChannelData(c); let y = 0; for (let i = 0; i < d.length; i++) { y += ((Math.random() * 2 - 1) - y) * 0.2; d[i] = y * Math.exp(-i / n * 6.9); } }
       echo.buffer = room; wet.gain.value = 0.3; echo.connect(wet).connect(out);
       const filter = (type, f, q) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
       // kayıttaki göz, devir, motor düzeyi, en açık tizi, devrin kalkışta artışı, lastik düzeyi
-      const TYPE = { car: [0, 0.9, 0.17, 1500, 0.24, 0.03], taxi: [2, 0.92, 0.15, 1300, 0.2, 0.03], truck: [3, 0.94, 0.25, 1000, 0.16, 0.04], bus: [3, 0.88, 0.23, 950, 0.16, 0.04], moto: [1, 1.35, 0.11, 1500, 0.35, 0.018] };
+      const TYPE = { car: [0, 0.9, 0.34, 1400, 0.16, 0.05], taxi: [2, 0.92, 0.3, 1250, 0.14, 0.05], truck: [3, 0.94, 0.44, 1000, 0.12, 0.065], bus: [3, 0.88, 0.42, 950, 0.12, 0.065], moto: [1, 1.35, 0.2, 1500, 0.25, 0.03] };
       const voices = Array.from({ length: 3 }, () => {
         const p = panned(out, 0), lp = filter('lowpass', 900, 0.5), g = ac.createGain(), hiss = ac.createBufferSource(), a = filter('highpass', 500, 0.5), b = filter('lowpass', 2800, 0.4), t = ac.createGain();
         p.connect(echo); g.gain.value = t.gain.value = 0; lp.connect(g).connect(p); hiss.buffer = white; hiss.loop = true; hiss.connect(a).connect(b).connect(t).connect(p); hiss.start(0, rand(0, 4));
@@ -315,9 +315,9 @@
         }
         for (const v of voices) {
           const c = near.find(q => q.id === v.id); if (!c) continue;
-          const T = v.T, push = Math.max(0, Math.min(1, (c.v - v.v) / 0.12 / 1.6)), s = Math.min(1, c.v / 10), k = 1 / (1 + (c.d / 14) ** 2); v.gas += (push - v.gas) * (push > v.gas ? 0.25 : 0.12); v.v = c.v;
+          const T = v.T, push = Math.max(0, Math.min(1, (c.v - v.v) / 0.12 / 1.6)), s = Math.min(1, c.v / 10), k = 1 / (1 + (c.d / 11) ** 2); v.gas += (push - v.gas) * (push > v.gas ? 0.25 : 0.12); v.v = c.v;
           to(v.p.pan, clampPan(c.x)); to(v.src.playbackRate, T[1] * v.own * (0.94 + T[4] * v.gas + 0.1 * s) * rand(0.97, 1.03), 0.8); to(v.lp.frequency, T[3] * (0.5 + 0.1 * k + 0.4 * v.gas));
-          fade(v.g, T[2] * k * (0.25 + 0.2 * s + 0.75 * v.gas), 0.6); fade(v.tyre, T[5] * k * s * rand(0.75, 1.25), 0.6); to(v.bright, 1000 + 900 * k);
+          fade(v.g, T[2] * k * (0.25 + 0.2 * s + 0.75 * v.gas), 0.6); fade(v.tyre, T[5] * k * s * rand(0.75, 1.25), 0.6); to(v.bright, 1000 + 1200 * k);
           const stopped = c.v < 0.4, big = c.kind === 'bus' || c.kind === 'truck';
           if (stopped && !v.stopped) { if (big && Math.random() < 0.35) hit(now + 0.3, rand(0.45, 0.8), 2600, 0.7, 0.03 * k, v.p); else if (honk && !big) { honk = false; once(now + 0.8, 4, 1.2, 0.09 * k, clampPan(c.x), 450, 2200); } }
           v.stopped = stopped;
@@ -638,6 +638,7 @@
         hit(t, rand(0.8, 1.6), rand(110, 190), 0.8, 0.07, out); tone(t, 0.5, [52, 34], 0.05, out, 'sine', 0.05);
       }, 6);
       window.flowersBoom = k => {                                 // sayfa fıskiyeyi başlatınca: gürültü süpürmesi + alçak vuruş
+        if (ac.state !== 'running') return;                       // askıdayken saat durur: sesler birikip açılınca hep birden çalardı
         const t = ac.currentTime + 0.02, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
         src.buffer = white; f.type = 'lowpass'; f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(70, t + 2.6);
         g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * k, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
@@ -725,7 +726,7 @@
         }
       };
       every(6, 18, 'day', magpieSong, 4);
-      window.flowersCall = () => magpieSong(ac.currentTime + 0.05);      // sayfa: saksağan inince ve kalkınca
+      window.flowersCall = () => { if (ac.state === 'running') magpieSong(ac.currentTime + 0.05); };      // sayfa: saksağan inince ve kalkınca
       window.flowersGust = () => {                                // sayfa: esinti geçerken hışırtı kabarır
         const now = ac.currentTime;
         wg.gain.cancelScheduledValues(now); wg.gain.setTargetAtTime(0.055, now, 0.5); wg.gain.setTargetAtTime(0.018, now + 2.5, 1.2);

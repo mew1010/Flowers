@@ -27,7 +27,7 @@ static class CloudSync
     static DateTime idExpiry = DateTime.MinValue, lastSyncUtc = DateTime.MinValue;
     static string status = "signed_out";                // signed_out, signing_in, syncing, synced, error
     static string errorCode = "";                       // "", "net", "auth", "timeout"
-    static bool dirty, applyingPull, busy, stateChanged, pendingApply;
+    static bool dirty, applyingPull, busy, stateChanged, pendingApply, retryPull;   // retryPull: başarısız olan işlem buluta bakarak başlamıştı, yinelenince de öyle başlar
     static DateTime pushDue = DateTime.MaxValue;
     static HttpListener activeListener;
     static Dictionary<string, object> pulledFlowers, pulledAlive, pulledAura;
@@ -55,6 +55,7 @@ static class CloudSync
             if (plain == null) return;
             var o = Json.Parse(Encoding.UTF8.GetString(plain)) as Dictionary<string, object>;
             if (o == null) return;
+            bool unsent;
             object v;
             lock (Gate)
             {
@@ -69,13 +70,14 @@ static class CloudSync
                     if (DateTime.TryParse((string)v, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out parsed))
                         lastSyncUtc = parsed;
                 }
+                unsent = o.TryGetValue("dirty", out v) && v is bool && (bool)v;
                 if (!string.IsNullOrEmpty(uid) && !string.IsNullOrEmpty(refreshToken))
                 {
                     status = "synced";
                     Log.Write("Bulut hesabı yüklendi: " + email);
                 }
             }
-            if (SignedIn) StartBackgroundSync(true, false);
+            if (SignedIn) StartBackgroundSync(true, unsent);   // önceki oturumda gönderilemeden kalan değişiklik, bulut daha yeni değilse şimdi gider
         }
         catch (Exception ex) { Log.Write("Bulut hesabı okunamadı: " + ex.Message); }
     }
@@ -89,7 +91,7 @@ static class CloudSync
             {
                 if (string.IsNullOrEmpty(uid) || string.IsNullOrEmpty(refreshToken)) return;
                 json = Json.Stringify(Json.Obj("uid", uid, "email", email, "name", name, "photo", photo,
-                    "refreshToken", refreshToken,
+                    "refreshToken", refreshToken, "dirty", dirty,
                     "lastSyncUtc", lastSyncUtc == DateTime.MinValue ? "" : lastSyncUtc.ToString("o", CultureInfo.InvariantCulture)));
             }
             byte[] cipher = Native.Protect(Encoding.UTF8.GetBytes(json));
@@ -105,12 +107,15 @@ static class CloudSync
     // Yerel bir ayar değiştiğinde 3 sn sonra arka planda buluta gönderir
     public static void MarkDirty()
     {
+        bool first;
         lock (Gate)
         {
             if (applyingPull || string.IsNullOrEmpty(uid) || string.IsNullOrEmpty(refreshToken)) return;
-            dirty = true;
+            first = !dirty;
+            dirty = true; retryPull = false;
             pushDue = DateTime.UtcNow.AddSeconds(3);
         }
+        if (first) SaveAccount();                       // gönderilemeden kapanırsa sonraki açılışta gönderilir
     }
 
     public static void StartSignIn(string lang)
@@ -282,13 +287,18 @@ static class CloudSync
         {
             if (busy || string.IsNullOrEmpty(uid) || string.IsNullOrEmpty(refreshToken)) return;
             busy = true;
+            preferPull |= retryPull || lastSyncUtc == DateTime.MinValue;   // hiç eşitlenmemiş cihaz önce buluta bakar, yedeğin üstüne yazmaz
             status = "syncing";
             errorCode = "";
             stateChanged = true;
         }
-        flJson = Json.Stringify(Settings.ExportPortable());
-        alJson = Json.Stringify(PetSettings.ExportPortable());
-        auJson = Json.Stringify(AuraSettings.ExportPortable());
+        try
+        {
+            flJson = Json.Stringify(Settings.ExportPortable());
+            alJson = Json.Stringify(PetSettings.ExportPortable());
+            auJson = Json.Stringify(AuraSettings.ExportPortable());
+        }
+        catch { lock (Gate) { busy = false; status = "error"; errorCode = "net"; stateChanged = true; } throw; }   // ilk girişte arka planda alınır: o anda değişen ayar listesi hata verebilir
         ThreadPool.QueueUserWorkItem(delegate { RunSync(preferPull, pushIfMissing, flJson, alJson, auJson); });
     }
 
@@ -297,10 +307,11 @@ static class CloudSync
         try
         {
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;   // TLS 1.2
-            string tok = EnsureIdToken();
+            bool offline;
+            string tok = EnsureIdToken(out offline);
             if (string.IsNullOrEmpty(tok))
             {
-                lock (Gate) { status = "error"; errorCode = "auth"; stateChanged = true; }
+                lock (Gate) { status = "error"; errorCode = offline ? "net" : "auth"; stateChanged = true; }
                 return;
             }
             string curUid;
@@ -319,7 +330,7 @@ static class CloudSync
                         lock (Gate)
                         {
                             pulledFlowers = fObj; pulledAlive = aObj; pulledAura = uObj;
-                            pendingApply = true;
+                            pendingApply = true; dirty = false; pushDue = DateTime.MaxValue;
                             lastSyncUtc = cloudUpdated == DateTime.MinValue ? DateTime.UtcNow : cloudUpdated;
                             status = "synced"; errorCode = ""; stateChanged = true;
                         }
@@ -362,11 +373,24 @@ static class CloudSync
             Log.Write("Bulut eşitleme hatası: " + ex.Message);
             lock (Gate) { status = "error"; errorCode = "net"; stateChanged = true; }
         }
-        finally { lock (Gate) busy = false; }
+        finally
+        {
+            bool failed;
+            lock (Gate)
+            {
+                busy = false;
+                // Gönderilemeyen değişiklik unutulmaz: ağ gelince yeniden denenir
+                failed = pushIfMissing && status == "error" && !string.IsNullOrEmpty(uid);
+                retryPull = failed && preferPull;
+                if (failed) { dirty = true; pushDue = DateTime.UtcNow.AddSeconds(errorCode == "net" ? 60 : 1800); }
+            }
+            if (failed) SaveAccount();
+        }
     }
 
-    static string EnsureIdToken()
+    static string EnsureIdToken(out bool offline)
     {
+        offline = false;
         string rt;
         lock (Gate)
         {
@@ -375,7 +399,9 @@ static class CloudSync
         }
         if (string.IsNullOrEmpty(rt)) return null;
         string body = "grant_type=refresh_token&refresh_token=" + Uri.EscapeDataString(rt);
-        string resp = HttpRequest("POST", "https://securetoken.googleapis.com/v1/token?key=" + ApiKey, "application/x-www-form-urlencoded", null, body);
+        int code;
+        string resp = HttpRequestStatus("POST", "https://securetoken.googleapis.com/v1/token?key=" + ApiKey, "application/x-www-form-urlencoded", null, body, out code);
+        offline = code == 0 || code >= 500;
         if (string.IsNullOrEmpty(resp)) return null;
         var o = Json.Parse(resp) as Dictionary<string, object>;
         if (o == null || !o.ContainsKey("id_token")) return null;
@@ -451,12 +477,6 @@ static class CloudSync
         if (!fields.TryGetValue(key, out v)) return "";
         var d = v as Dictionary<string, object>;
         return d != null && d.ContainsKey("timestampValue") ? d["timestampValue"] as string ?? "" : "";
-    }
-
-    static string HttpRequest(string method, string url, string contentType, string bearer, string body)
-    {
-        int code;
-        return HttpRequestStatus(method, url, contentType, bearer, body, out code);
     }
 
     static string HttpRequestStatus(string method, string url, string contentType, string bearer, string body, out int statusCode)

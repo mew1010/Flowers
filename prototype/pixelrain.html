@@ -74,7 +74,7 @@ vec3 town(vec2 q) {                                                             
   }
   c += li * (kind == 1 ? .55 : 1.);
   if (up < uF * .1) for (int n = 0; n < ${CAR}; n++) {                            // uzaktan yakına sıralı gövdeler
-    vec4 k = uCar[n]; float zz = k.y, m = uF / zz, sx = uCX + k.x * m, f = exp(-zz / 170.); vec2 lo = vec2(sx - 1.3 * m, uHZ + (CAM - 1.6) * uF / (zz + 4.6) - 1.), hi = vec2(sx + 1.3 * m, uHZ + CAM * m + 1.);
+    vec4 k = uCar[n]; float zz = k.y, m = uF / zz, sx = uCX + k.x * m, f = exp(-zz / 170.); float mb = uF / (zz + 4.6); vec2 lo = vec2(uCX + min((k.x - 1.3) * m, (k.x - 1.3) * mb), uHZ + (CAM - 1.6) * mb - 1.), hi = vec2(uCX + max((k.x + 1.3) * m, (k.x + 1.3) * mb), uHZ + CAM * m + 1.);
     if (all(greaterThan(p, lo)) && all(lessThan(p, hi))) { vec4 s = vec4(0.); for (int j = 0; j < 4; j++) { vec2 o = vec2(j & 1, j >> 1) * .5 - .25; vec4 r = car(vec3((dx + o.x) / uF, (up - o.y) / uF, 1.), k); s += vec4(r.rgb * r.a, r.a); } if (s.a > 0.) c = mix(c, mix(HAZE, s.rgb / s.a, f), s.a / 4.); }
     bool aw = k.x > 0.; vec3 lc = aw ? vec3(1., .14, .1) : vec3(1., .92, .76); float r = .5 * m + 2.6 * uK; for (float a = -1.; a < 2.; a += 2.) { vec2 e = p - vec2(sx + a * .68 * m, uHZ + (CAM - .66) * m); float D = length(e); if (D < r * 3.) c += lc * f * (aw ? .34 : .6) * exp(-D * D / (r * r) * 1.6); }
   }
@@ -194,10 +194,11 @@ PIX.run(P, (W, H, _, S) => {
   const drop = new Uint8Array(W * YS * 4), drop32 = new Uint32Array(drop.buffer), film = new Uint32Array(W * YS).fill(0xff808080); V.tex('tDrop', W, YS, 4, drop);
   const uCar = new Float32Array(CAR * 4), uFoot = new Float32Array(FOOT * 4), uSg = new Float32Array(SIGN * 4), uSc = new Float32Array(SIGN * 4), fading = new Set();
   signs.forEach((g, i) => uSg.set(g.r, i * 4));
+  const Z0 = clamp(21.5 * F / (YS - HZ) - 4.4, 2, 20);   // araçlar pervazın altında kalan uzaklıkta başa sarar: dik ekranda sokak daha yakından görünür
   function outside(t, dt, flash) {
     if (rnd() < dt * 3 && wins.length) { const i = Math.floor(rnd() * wins.length), o = wins[i]; o.on = o.on ? rnd() < .35 : rnd() < .33; fading.add(i); }   // ışıklar yanar söner
     if (fading.size) { for (const i of fading) { const o = wins[i]; let end = true; o.k = o.k.map((v, j) => { const to = o.on ? o.c[j] : 0, n = v + clamp(to - v, -900 * dt, 900 * dt); if (n !== to) end = false; return n; }); setWin(o, i); if (end) fading.delete(i); } V.sub('tState', 0, SW); }
-    for (const c of cars) { c.z += Math.sign(c.x) * c.v * dt; if (c.z > 234) c.z -= 214; if (c.z < 20) c.z += 214; }
+    for (const c of cars) { c.z += Math.sign(c.x) * c.v * dt; if (c.z > Z0 + 214) c.z -= 214; if (c.z < Z0) c.z += 214; }
     cars.sort((a, b) => b.z - a.z).forEach((c, i) => uCar.set([c.x, c.z, c.c, 0], i * 4));
     for (const p of feet) { p.z += p.v * dt; if (p.z < 24 && p.v < 0 || p.z > 82 && p.v > 0) p.v = -p.v; } feet.sort((a, b) => b.z - a.z).forEach((p, i) => uFoot.set([p.x, p.z, p.c, Math.abs(p.x) % 1], i * 4));
     signs.forEach((g, i) => { const f = Math.exp(-g.z / 190) * (g.flick && noise(t * 9, g.seed, 3) > .72 ? .25 : 1); uSc.set([g.c[0] / 255, g.c[1] / 255, g.c[2] / 255, Math.round(f * 100) + g.g / 1000], i * 4); });

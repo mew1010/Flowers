@@ -3,7 +3,7 @@
 # crackle ve drops eşit gözlere (SLOT sn) dizilir; kayıtların lisansları THIRD-PARTY.md'de.
 import os, subprocess, tempfile, urllib.request
 import numpy as np
-from scipy.ndimage import minimum_filter1d, percentile_filter, uniform_filter1d
+from scipy.ndimage import median_filter, minimum_filter1d, percentile_filter, uniform_filter1d
 from scipy.signal import butter, istft, sosfiltfilt, stft
 
 SR, SLOT = 44100, 0.8
@@ -83,13 +83,17 @@ save('songs', s, 4)
 # Ağaçların arasındaki esinti: gerçek rüzgâr kaydı; gümbürtüsü ve tiz hışırtısı alınır, kısa kayıt döngüsü sezilmesin diye bir dakikaya yayılır, geriye yaprakların derinden gelen soluğu kalır
 w = level(filt(filt(load('wind'), 'highpass', 320), 'lowpass', 1500, 1), .5); w = stretch([w], 60, 5, 2); save('breeze', np.clip(w / np.sqrt((w ** 2).mean()) * .05, -.9, .9), 3)
 
-# Noel Kavşağı'nın zemini: uzaktan akşam şehri. Kaydın konuşmasız, kornasız, yakın araçsız iki aralığı bir dakikaya yayılır; altında kapalı kapı ardından gelir gibi kısık bir kalabalık mırıltısı
-c = load('city'); c = [level(filt(c[int(a * SR):int(b * SR)], 'highpass', 70), .7) for a, b in ((9.5, 14.5), (19, 22.5))]; c = stretch(c, 60, 3.2, 1.3)
-m = stretch([level(filt(filt(load('coffee-shop'), 'highpass', 250), 'lowpass', 1100), .4)], 60, 5, 2); n = min(len(c), len(m)); rms = lambda x: np.sqrt((x ** 2).mean())
-c = c[:n] / rms(c) + m[:n] / rms(m) * .2; save('town', np.clip(c / rms(c) * .06, -.9, .9), 4)
+# Komşularının k katını aşan ince frekansları kısar: siren gibi öten tek ton gider, sesin gövdesi kalır
+def calm(x, k, lo=140, hi=4500):
+    f, t, S = stft(x, SR, nperseg=8192, noverlap=6144, axis=0); M = uniform_filter1d(np.abs(S), 9, axis=2); g = np.minimum(1, k * median_filter(M, (61, 1, 1)) / (M + 1e-12)); g[(f < lo) | (f > hi)] = 1
+    return istft(S * g, SR, nperseg=8192, noverlap=6144, time_axis=2, freq_axis=0)[1].T[:len(x)]
+# Noel Kavşağı'nın zemini: uzaktan akşam şehri. Kaydın konuşmasız, kornasız, yakın araçsız iki aralığı üç dakikaya yayılır; altında kapalı kapı ardından gelir gibi kısık bir kalabalık mırıltısı. Parçalar değişik hızlarda çalınır, yoksa aynı motorun sesi birkaç saniyede bir yinelenir
+c = load('city'); c = [level(filt(c[int(a * SR):int(b * SR)], 'highpass', 70), .35) for a, b in ((9, 14.8), (18.4, 23.6))]; c = stretch([np.interp(np.arange(0, len(c[i]) - 1, v), np.arange(len(c[i])), calm(c[i], 2.2)[:, 0])[:, None] for i, v in ((0, 1), (1, .84), (0, .9), (1, 1), (0, 1.1))], 180, 4.4, 1.5)
+m = stretch([level(filt(filt(load('coffee-shop'), 'highpass', 250), 'lowpass', 1100), .4)], 180, 5, 2); n = min(len(c), len(m)); rms = lambda x: np.sqrt((x ** 2).mean())
+c = c[:n] / rms(c) + m[:n] / rms(m) * .35; c = level(filt(c, 'highpass', 80), .3); save('town', np.clip(c / rms(c) * .06, -.9, .9), 3)
 # Motorlar: 5 sn'lik gözler; ilk dördü (iki otomobil, dizel taksi, kamyon) 3 sn'de bir kendini yineleyen dikişsiz döngüdür (ambient.js gözün 0,5-3,5 sn'sini döndürür), sonra kısa korna ve uzak çan
 def cycle(name, at):
-    n, k = 3 * SR, int(.8 * SR); x = level(filt(load(name)[:, :1], 'highpass', 55), .8)[int(at * SR):][:n + k, 0]; w = np.linspace(0, np.pi / 2, k); y = x[:n].copy(); y[:k] = y[:k] * np.sin(w) + x[n:n + k] * np.cos(w)
+    n, k = 3 * SR, int(.8 * SR); x = calm(level(filt(load(name)[:, :1], 'highpass', 55), .8), 2.5, 300)[int(at * SR):][:n + k, 0]; w = np.linspace(0, np.pi / 2, k); y = x[:n].copy(); y[:k] = y[:k] * np.sin(w) + x[n:n + k] * np.cos(w)
     return np.tile(y / rms(y) * .12, 2)[:5 * SR - 2000]
 def once(name, secs, peak):
     x = load(name)[:int(secs * SR), 0].copy(); r = int(.25 * SR); x[-r:] *= np.linspace(1, 0, r); return x / np.abs(x).max() * peak

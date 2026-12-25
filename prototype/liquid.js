@@ -54,7 +54,8 @@
   const tipHide = () => { clearTimeout(tipTimer); tipFor = null; if (tip) tip.classList.remove('on'); };
   const stripTitle = el => {
     if (!el || el.nodeType !== 1 || el.tagName === 'IFRAME' || !el.hasAttribute('title')) return;
-    if (el.title) el.dataset.tip = el.title; else delete el.dataset.tip;
+    if (el.title) { el.dataset.tip = el.title; if (el.title !== el.getAttribute('aria-label')) el.setAttribute('aria-description', el.title); }   // ekran okuyucu açıklamayı yine duyar
+    else { delete el.dataset.tip; el.removeAttribute('aria-description'); }
     el.removeAttribute('title');
     if (el === tipFor && tip && tip.classList.contains('on')) {
       if (el.dataset.tip) tip.textContent = el.dataset.tip; else tipHide();

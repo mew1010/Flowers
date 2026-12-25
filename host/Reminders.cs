@@ -64,7 +64,7 @@ class Reminders
     }
 
     // "10 dk sonra"
-    public void Later(Reminder r, DateTime now) { r.Snooze = now.AddSeconds(SnoozeSecs); r.Armed = now; }
+    public void Later(Reminder r, DateTime now) { r.Snooze = now.AddSeconds(SnoozeSecs); }   // Armed değişmez: erteleme dosyaya yazılmaz, program yeniden açılırsa hatırlatma kaybolmasın
 
     // Aralıklı hatırlatmada kalan tam dakika; kapalıysa ya da saatliyse -1
     public int LeftMinutes(Reminder r, DateTime now)

@@ -1036,7 +1036,7 @@ sealed class SnowFx : AuraEffect
             if (fh > 1.8) SpawnPuff(rx, q.Floor - fh + 0.3, gustV * 3.2 + 8, -5 - AuraMath.Rand(frame, 8, 3) * 8, 0.55, 0.65, true);
             if (q.Ledges.Count > 0)
             {
-                AuraLedge l = q.Ledges[frame % q.Ledges.Count];
+                AuraLedge l = q.Ledges[(frame >> 2) % q.Ledges.Count];
                 LedgeState st;
                 if (ledges.TryGetValue(l.Id, out st))
                 {
@@ -1253,7 +1253,12 @@ sealed class SnowFx : AuraEffect
             double turb = 2.6 * ly[6] * Math.Sin(AuraMath.Tau * (born + age) / D * 2 + i * 0.73);
             double x = x0 + ly[5] * age + (Gust(born + age) - Gust(born)) * ly[6] + sw * Math.Sin(AuraMath.Tau * f * age + ph) + turb;
             double drift = 0.7 * (0.5 + 0.5 * Math.Sin(x * 0.055 + 0.8));   // görev çubuğu üstünde hafif engebeli kar kümecikleri
-            bool floorBlk = q.SnowDrift && q.FloorBlocked(x);
+            bool floorBlk = false;                          // konacağı yerde görev çubuğunu bir pencere örtüyor; tane kenarda salınırken hedefi değişip sıçramasın diye iniş noktasına bakılır
+            if (q.SnowDrift && L > 0)
+            {
+                double aL = air * dur;
+                floorBlk = q.FloorBlocked(x0 + ly[5] * aL + (Gust(born + aL) - Gust(born)) * ly[6] + sw * Math.Sin(AuraMath.Tau * f * aL + ph) + 2.6 * ly[6] * Math.Sin(AuraMath.Tau * (born + aL) / D * 2 + i * 0.73));
+            }
             double y1 = L == 0 ? q.H * (0.33 + AuraMath.Rand(sd, i, j, 1) * 0.59) : (floorBlk ? q.H + 4 : q.Floor + 0.35 - drift - AuraMath.Rand(sd, i, j, 9) * 1.1);
             double y0 = -8, y = y0 + (y1 - y0) * Math.Min(1, u / air);
             double r6 = AuraMath.Rand(sd, i, j, 6), fa = 1;
