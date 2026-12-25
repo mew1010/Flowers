@@ -1028,5 +1028,13 @@
       "Safer cloud sync: changes survive a lost connection, and a new PC no longer overwrites your cloud backup",
       "Many small fixes to the wallpaper, pets, reminders and Aura"
     ]
+  },
+  "0.9.13": {
+    "tr": [
+      "Noel Kavşağı'nda trafik artık Türkiye'deki gibi sağdan akıyor; yön okları ve yol çizgileri de buna göre değişti"
+    ],
+    "en": [
+      "Traffic in Christmas Roundabout now drives on the right; the direction signs and road markings match"
+    ]
   }
 }

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flowers · Pixel Christmas Roundabout</title>
 <!--
-  Piksel Noel Kavşağı: karlı bir İngiliz kasabasında, ortasında ışıklı çam olan göbekli kavşak (video yok, hepsi kod). Hep gecedir.
+  Piksel Noel Kavşağı: karlı bir kasabada, ortasında ışıklı çam olan göbekli kavşak (video yok, hepsi kod). Hep gecedir.
   - Sahne metre ölçüsüyle kurulur: zemin, evler, duvarlar ve ağaçlar bir kez renk + derinlik olarak çizilir; sokak lambası ve vitrin ışıkları gölgesiyle birlikte bir ışık haritasına işlenir
-  - Araçlar Orman Yolu'nun 3B modelleridir (pixelroad-cars.js), her karede ekran kartında çizilir; yol ve sürüş pixelroundabout-traffic.js'tedir (soldan akan trafik, göbektekine yol verme)
+  - Araçlar Orman Yolu'nun 3B modelleridir (pixelroad-cars.js), her karede ekran kartında çizilir; yol ve sürüş pixelroundabout-traffic.js'tedir (sağdan akan trafik, göbektekine yol verme)
   - Far, stop ve çakar ışıkları yarım çözünürlüklü bir yer haritasında toplanır; karı, asfaltı ve araçları aydınlatır
   - Çamın ışıkları göz kırpar, evlerin pencereleri arada yanıp söner, kar bir sıklaşır bir seyrelir
   Tuval ve ana program iletileri: pixel.js. Ses: ambient.js
@@ -121,8 +121,8 @@ PIX.run(P, (W, H, _, S) => {
       if (d0 < 0) {
         if (q < .11 && ((along % 4.4) + 4.4) % 4.4 < 2.3 && (r < R1 + 1 ? true : t > 31)) line = 1;                                    // şerit çizgisi
         if (Math.abs(d0 + .55) < .08 && r > R0 + 2 && worn > .3) line = .9;                                                            // yol kenarı çizgisi
-        for (const m of ARM) { const u = x * m.x + y * m.y, g = x * m.y - y * m.x; if (u > 0 && g > med(u) + .2 && Math.abs(r - STOP + .9) < .17 && ((g % 1.1) + 1.1) % 1.1 < .7) line = 1; }   // yol verme çizgisi: girişte kesikli
-        if (b > 38 && b < 62 && Math.abs(a) < 9) { const g = Math.abs(a) - med(b), z = Math.abs(((b / 3.2) % 1 + 1) % 1 * 2 - 1), e = [.35, 2 * LW - .35].some(o => Math.abs(g - o - (z - .5) * .5) < .1); if (Math.abs(b - 50) > 3.4 ? e : (Math.abs(Math.abs(b - 50) - 1.5) < .13 && ((g % .8) + .8) % .8 < .4 || Math.abs(Math.abs(b - 50) - 2.9) < .14 && g > 0 && (b > 50) === (a > 0 ? true : false))) line = 1; }   // yaya geçidi ve zikzakları
+        for (const m of ARM) { const u = x * m.x + y * m.y, g = y * m.x - x * m.y; if (u > 0 && g > med(u) + .2 && Math.abs(r - STOP + .9) < .17 && ((g % 1.1) + 1.1) % 1.1 < .7) line = 1; }   // yol verme çizgisi: girişte kesikli
+        if (b > 38 && b < 62 && Math.abs(a) < 9) { const g = Math.abs(a) - med(b), z = Math.abs(((b / 3.2) % 1 + 1) % 1 * 2 - 1), e = [.35, 2 * LW - .35].some(o => Math.abs(g - o - (z - .5) * .5) < .1); if (Math.abs(b - 50) > 3.4 ? e : (Math.abs(Math.abs(b - 50) - 1.5) < .13 && ((g % .8) + .8) % .8 < .4 || Math.abs(Math.abs(b - 50) - 2.9) < .14 && g > 0 && (b > 50) === (a < 0))) line = 1; }   // yaya geçidi ve zikzakları
       }
       if (line && worn > .16) { c = LINE; k = (.82 + .2 * h1) * line; }
     } else {
@@ -210,7 +210,7 @@ PIX.run(P, (W, H, _, S) => {
     for (const s of [-1, 1]) { const x = s * 5.3; cube(x, y - .3, 1.5, .7, .35, .5, [84, 80, 88]); cube(x, y - .6, .16, .16, 0, .4, POST); cube(x + s * .62, y, .16, 1, 0, 1.3, [70, 66, 74]); cube(x - s * .62, y - .6, .16, .2, 0, .8, [70, 66, 74]); } }
   { const [x, y] = vid(333, 289), R = rgb('#b8402c'); face([x - .6, y - .6, 0], [1, 0, 0], UP, 1.25, 2.9, (s, z) => z > 2.45 ? [R, 1] : s > .22 && s < 1.03 && z > .7 ? (Math.floor(z / .42) & 1) && Math.abs(s - .62) > .06 ? [PANE, .95, 3, 0] : [R, .8] : [R, .9]); face([x - .75, y - .6, 2.9], [1, 0, 0], [0, 1, 0], 1.5, 1.4, () => [SNOW, 1]); glow(x, y - 1.6, 1.6, .4, 2, WARM); }   // telefon kulübesi
   for (const [a, b] of [[9.9, 45.6], [-9.8, 53.4]]) { const [x, y] = xy(a, b); cube(x, y, .24, .24, 0, 2.6, POST, 1); cube(x, y - .15, .62, .4, 2.3, 4, [30, 28, 30], 1); spot(x, y - .4, 3.7, px(.3), px(.3), [96, 30, 24], .6, 0, 0, 0, 0, 1, .4); spot(x, y - .4, 2.7, px(.34), px(.34), [70, 255, 170], 1, 5, 0, 0, 0, 1, .4); halos.push([x, y, 2.7, .3, [.15, 1, .6]]); }   // yaya geçidinin ışığı araçlara yeşil
-  for (const [X, Y] of [[266, 436], [518, 394], [433, 482]]) { const [x, y] = vid(X, Y), wide = X === 433; for (const o of wide ? [-.8, .8] : [0]) cube(x + o, y, .16, .16, 0, 1, FRAME); face([x - (wide ? 1.7 : .4), y - .1, .9], [1, 0, 0], UP, wide ? 3.4 : .8, 1.25, (s, z) => wide ? ((s + 1.13 - Math.abs(z - .62) * .9) % 1.13 < .56 ? [rgb('#f0b266'), 1] : [DARKW, .9]) : [DARKW, z > 1 ? 2 : 1]); }   // göbekteki yön okları: akış saat yönünde, gelen sürücüye sola
+  for (const [X, Y] of [[524, 436], [272, 394], [357, 482]]) { const [x, y] = vid(X, Y), wide = X === 357; for (const o of wide ? [-.8, .8] : [0]) cube(x + o, y, .16, .16, 0, 1, FRAME); face([x - (wide ? 1.7 : .4), y - .1, .9], [1, 0, 0], UP, wide ? 3.4 : .8, 1.25, (s, z) => wide ? ((s + Math.abs(z - .62) * .9) % 1.13 < .56 ? [rgb('#f0b266'), 1] : [DARKW, .9]) : [DARKW, z > 1 ? 2 : 1]); }   // göbekteki yön okları: akış saat yönünün tersine, gelen sürücüye sağa
 
   /* ================= Çamlar: iğne iğne, katlı; büyüğü süslü ================= */
   const fir = (x, y, h, R, big) => {
