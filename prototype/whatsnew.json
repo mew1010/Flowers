@@ -1014,5 +1014,19 @@
     "en": [
       "New pixel theme: Christmas Roundabout. In a snowy English town cars give way and circle a glittering Christmas tree; headlights glow on the snow, and you can hear the cars on screen"
     ]
+  },
+  "0.9.12": {
+    "tr": [
+      "Noel Kavşağı'nın sesi yenilendi: yinelenen motor vınlaması gitti, şehir sesi daha uzun ve değişken",
+      "Piksel temalarda araç, geyik ve insanlar artık birden belirip kaybolmuyor; yarışta çekici kaza yapan aracı pistten çıkarıyor",
+      "Bulut eşitleme daha güvenli: internet kesilse de değişiklikler unutulmuyor, yeni bilgisayar buluttaki yedeğin üstüne yazmıyor",
+      "Duvar kâğıdı, hayvanlar, hatırlatıcılar ve Aura'da birçok küçük düzeltme"
+    ],
+    "en": [
+      "Christmas Roundabout sounds better: the repeating engine whine is gone and the town ambience is longer and more varied",
+      "Cars, deer and people no longer pop in and out in pixel themes; in the race, the tow truck now clears wrecked cars off the track",
+      "Safer cloud sync: changes survive a lost connection, and a new PC no longer overwrites your cloud backup",
+      "Many small fixes to the wallpaper, pets, reminders and Aura"
+    ]
   }
 }
